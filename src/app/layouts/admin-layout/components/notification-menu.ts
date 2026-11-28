@@ -80,5 +80,6 @@ export class NotificationMenu {
     this.feed.markRead(n.id);
     if (n.ticketId) this.router.navigate(['/support/tickets', n.ticketId]);
     else if (n.followUpId) this.router.navigate(['/follow-ups', n.followUpId]);
+    else if (n.link) this.router.navigateByUrl(n.link);
   }
 }

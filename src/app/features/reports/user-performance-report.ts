@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -343,6 +345,8 @@ export class UserPerformanceReport implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly dialogs = inject(DialogService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Company admin / finance user: pick any branch (mirrors backend FinanceBranchScope.companyWide). */
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
@@ -380,6 +384,10 @@ export class UserPerformanceReport implements OnInit {
       this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     }
     this.load();
+    // A cash handover notification opens ?tab=handovers — also while already on this page.
+    this.route?.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      if (q.get('tab') === 'handovers' && this.tab() !== 'handovers') this.openHandovers();
+    });
   }
 
   private query(): PerformanceQuery {
@@ -412,7 +420,11 @@ export class UserPerformanceReport implements OnInit {
     });
   }
 
-  openHandovers(): void { this.tab.set('handovers'); this.loadHandovers(); }
+  openHandovers(): void {
+    this.tab.set('handovers');
+    if (this.companyWide && !this.branchId()) return; // asks for a branch first; load() fetches once one is chosen
+    this.loadHandovers();
+  }
 
   onBranch(e: Event): void { this.branchId.set((e.target as HTMLSelectElement).value || null); this.load(); }
   onFrom(e: Event): void { const v = (e.target as HTMLInputElement).value; if (v) { this.from.set(v); if (this.to() < v) this.to.set(v); this.load(); } }

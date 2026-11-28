@@ -217,7 +217,9 @@ export type NotificationType =
   | 'INTERNAL_UPDATE' | 'STATUS_CHANGED' | 'PRIORITY_CHANGED' | 'TICKET_RESOLVED'
   | 'TICKET_CLOSED' | 'TICKET_REOPENED' | 'SLA_APPROACHING' | 'SLA_BREACHED'
   // Follow-up Management (V44) — reuses this same in-app feed.
-  | 'FOLLOWUP_ASSIGNED' | 'FOLLOWUP_DUE_TODAY' | 'FOLLOWUP_OVERDUE' | 'FOLLOWUP_URGENT';
+  | 'FOLLOWUP_ASSIGNED' | 'FOLLOWUP_DUE_TODAY' | 'FOLLOWUP_OVERDUE' | 'FOLLOWUP_URGENT'
+  // Cash handover (Reports → User Performance) — same feed; opens the Cash handovers tab.
+  | 'CASH_HANDOVER_SUBMITTED' | 'CASH_HANDOVER_APPROVED' | 'CASH_HANDOVER_REJECTED' | 'CASH_HANDOVER_VOIDED';
 
 /** Mirrors backend NotificationResponse. */
 export interface AppNotification {
