@@ -1,9 +1,9 @@
-import { ConsignmentPrintData, barcodeSvg } from './consignment-print.util';
+import { ConsignmentPrintData, qrSvg } from './consignment-print.util';
 
 /**
  * The booking print (owner's MASTER_COPY layout, 2026-11-28): three copies of the consignment note on one A4 page —
  * Consignor, Consignee and Office copy. Each copy: logo (and, on the first, the company's address, e-mail and GSTIN),
- * the Consignment Note box (origin, destination, mode of payment), booking date, AWB with its barcode, consignor and
+ * the Consignment Note box (origin, destination, mode of payment), booking date, AWB with its QR code, consignor and
  * consignee (name, contact, complete address) with the mode of delivery, the terms, contents / pieces / chargeable
  * weight, the payment mode and amount (Cash and To Pay only), and the customer-care line.
  */
@@ -56,7 +56,7 @@ function shortName(companyName: string): string {
   return (companyName || '').trim().split(/\s+/)[0] || 'Company';
 }
 
-function copy(d: ConsignmentPrintData, label: string, first: boolean, barcode: string): string {
+function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string): string {
   const brand = shortName(d.companyName);
   const pay = paymentLabel(d.paymentModeLabel);
   const amount = printedAmount(d);
@@ -89,9 +89,11 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, barcode: s
         <tr><td class="k">Mode of payment</td><td>${esc(pay)}</td></tr>
       </table>
       <div class="awb">
-        <div class="bk"><b>BK DATE</b> - ${esc(bookingDateShort(d.bookingDate))}</div>
-        <div class="no">${esc(d.trackingNumber)}</div>
-        <div class="bc">${barcode}</div>
+        <div class="awb__t">
+          <div class="bk"><b>BK DATE</b> - ${esc(bookingDateShort(d.bookingDate))}</div>
+          <div class="no">${esc(d.trackingNumber)}</div>
+        </div>
+        <div class="qr">${qr}</div>
       </div>
     </div>
     <div class="parties">
@@ -118,46 +120,48 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, barcode: s
 
 /** The whole printable page: the three copies on one A4 sheet. */
 export function renderConsignmentNoteHtml(d: ConsignmentPrintData, autoPrint = true): string {
-  const barcode = barcodeSvg(d.trackingNumber);
-  const copies = COPY_LABELS.map((label, i) => copy(d, label, i === 0, barcode)).join('');
+  const qr = qrSvg(d.trackingNumber);
+  const copies = COPY_LABELS.map((label, i) => copy(d, label, i === 0, qr)).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Consignment Note ${esc(d.trackingNumber)}</title><style>
     @page { size: A4; margin: 6mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Calibri, Arial, Helvetica, sans-serif; color: #000; font-size: 10.5px; }
+    body { margin: 0; font-family: Calibri, Arial, Helvetica, sans-serif; color: #000; font-size: 13px; }
     .note { position: relative; border: 1px solid #000; height: 93mm; margin-bottom: 1.5mm; display: flex; flex-direction: column;
       page-break-inside: avoid; }
-    .tag { position: absolute; top: -1px; right: -1px; background: #000; color: #fff; font-size: 9px; font-weight: 700;
-      padding: 1px 6px; letter-spacing: .3px; }
-    .top { display: grid; grid-template-columns: 1fr 52mm 50mm; border-bottom: 1px solid #000; min-height: 25mm; }
+    .tag { position: absolute; top: -1px; right: -1px; background: #000; color: #fff; font-size: 10.5px; font-weight: 700;
+      padding: 1px 7px; letter-spacing: .3px; }
+    .top { display: grid; grid-template-columns: 1fr 56mm 62mm; border-bottom: 1px solid #000; min-height: 27mm; }
     .brand { display: flex; gap: 6px; align-items: flex-start; padding: 4px 6px; }
-    .logo { max-height: 15mm; max-width: 30mm; object-fit: contain; }
-    .wordmark { font-size: 18px; font-weight: 800; color: #c0151d; }
-    .co { border: 1px solid #000; padding: 2px 4px; font-size: 8.5px; line-height: 1.25; max-width: 48mm; }
+    .logo { max-height: 16mm; max-width: 30mm; object-fit: contain; }
+    .wordmark { font-size: 20px; font-weight: 800; color: #c0151d; }
+    .co { border: 1px solid #000; padding: 2px 4px; font-size: 10px; line-height: 1.25; max-width: 50mm; }
     .co--blank { border: 0; }
     .cn { border-collapse: collapse; width: 100%; border-left: 1px solid #000; }
-    .cn th { font-size: 10px; text-align: left; padding: 2px 4px; border-bottom: 1px solid #000; }
-    .cn td { border-bottom: 1px solid #000; padding: 1px 4px; font-size: 11px; }
-    .cn td.k { width: 17mm; font-size: 8.5px; font-weight: 700; border-right: 1px solid #000; }
+    .cn th { font-size: 12.5px; text-align: left; padding: 2px 4px; border-bottom: 1px solid #000; }
+    .cn td { border-bottom: 1px solid #000; padding: 2px 4px; font-size: 14px; }
+    .cn td.k { width: 19mm; font-size: 10.5px; font-weight: 700; border-right: 1px solid #000; }
     .cn tr:last-child td { border-bottom: 0; }
-    .awb { border-left: 1px solid #000; padding: 2px 5px; display: flex; flex-direction: column; justify-content: space-between; }
-    .bk { font-size: 11px; }
-    .no { font-size: 17px; font-weight: 800; letter-spacing: .5px; }
-    .bc svg { width: 100%; height: 9mm; display: block; }
+    .awb { border-left: 1px solid #000; padding: 16px 5px 3px; display: flex; gap: 4px; align-items: center; justify-content: space-between; }
+    .awb__t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .bk { font-size: 13px; }
+    .no { font-size: 20px; font-weight: 800; letter-spacing: .5px; word-break: break-all; }
+    .qr { flex: none; width: 21mm; height: 21mm; }
+    .qr svg { width: 100%; height: 100%; display: block; }
     .parties { display: grid; grid-template-columns: 1fr 1fr; flex: 1; border-bottom: 1px solid #000; min-height: 0; }
-    .party { padding: 2px 6px; font-size: 11px; line-height: 1.3; overflow: hidden; }
+    .party { padding: 2px 6px; font-size: 14px; line-height: 1.3; overflow: hidden; }
     .party + .party { border-left: 1px solid #000; }
-    .ph { font-weight: 700; font-size: 11px; border-bottom: 1px solid #000; margin: 0 -6px 2px; padding: 0 6px 1px; }
+    .ph { font-weight: 700; font-size: 13.5px; border-bottom: 1px solid #000; margin: 0 -6px 2px; padding: 0 6px 1px; }
     .mode { float: right; font-weight: 700; color: #c0151d; }
-    .pname { font-weight: 600; }
+    .pname { font-weight: 700; }
     .addr { white-space: pre-line; }
-    .bottom { display: grid; grid-template-columns: 1fr 1fr; min-height: 22mm; }
-    .terms { font-size: 7.6px; line-height: 1.25; padding: 2px 6px; text-align: justify; display: flex; flex-direction: column; }
-    .care { margin-top: auto; padding-top: 2px; border-top: 1px solid #000; font-weight: 700; font-size: 8px; text-align: left; }
+    .bottom { display: grid; grid-template-columns: 1fr 1fr; min-height: 24mm; }
+    .terms { font-size: 9px; line-height: 1.25; padding: 2px 6px; text-align: justify; display: flex; flex-direction: column; }
+    .care { margin-top: auto; padding-top: 2px; border-top: 1px solid #000; font-weight: 700; font-size: 10px; text-align: left; }
     .goods { border-collapse: collapse; width: 100%; border-left: 1px solid #000; }
-    .goods th { font-size: 10.5px; border-bottom: 1px solid #000; padding: 2px 4px; }
+    .goods th { font-size: 13px; border-bottom: 1px solid #000; padding: 2px 4px; }
     .goods th + th, .goods td + td { border-left: 1px solid #000; }
-    .goods td { padding: 2px 4px; font-size: 11px; vertical-align: top; }
-    .goods tr.g td { height: 11mm; }
+    .goods td { padding: 2px 4px; font-size: 14px; vertical-align: top; }
+    .goods tr.g td { height: 10mm; }
     .goods tr.pay td { border-top: 1px solid #000; }
     .c { text-align: center; } .r { text-align: right; }
   </style></head><body>${copies}${autoPrint ? '<script>window.onload=function(){window.focus();window.print();}</script>' : ''}</body></html>`;
