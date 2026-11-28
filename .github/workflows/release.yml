@@ -90,7 +90,7 @@ jobs:
     # Runs after a successful image job, or alone for a rollback (the image job is skipped then).
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: dev
     steps:
       - name: Settings present
@@ -111,6 +111,31 @@ jobs:
           install -d -m 700 ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Wait for a backend release in progress
+        # A web change merged with its backend change deploys at the same time as the backend, which restarts for
+        # about two minutes; the smoke test below would then fail on "the web server does not reach the backend".
+        # Wait (up to 25 minutes) for any running courier-service Release to finish first. If GitHub cannot be asked,
+        # deploy anyway: this is a courtesy wait, not a gate.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKEND: ${{ github.repository_owner }}/courier-service
+        run: |
+          # Prints how many backend Release runs are not finished; fails (no output) when GitHub cannot be asked.
+          # Two steps, not a pipe: without pipefail a failed curl would hand jq nothing and look like success.
+          running() {
+            local body
+            body=$(curl -fsS --max-time 20 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$BACKEND/actions/workflows/release.yml/runs?per_page=20") || return 1
+            jq -e '[.workflow_runs[] | select(.status != "completed")] | length' <<<"$body"
+          }
+          for i in $(seq 1 100); do
+            n=$(running) && [[ "$n" =~ ^[0-9]+$ ]] \
+              || { echo "::warning::Could not ask GitHub about $BACKEND releases; deploying anyway"; exit 0; }
+            if [ "$n" = 0 ]; then echo "No backend release in progress"; exit 0; fi
+            [ "$i" = 1 ] && echo "Waiting for $n backend release(s) of $BACKEND to finish..."
+            sleep 15
+          done
+          echo "::warning::A backend release is still running after 25 minutes; deploying anyway"
       - name: Deploy (the server rolls back by itself when the container is not healthy)
         env:
           HOST: ${{ vars.VPS_HOST }}
@@ -126,6 +151,12 @@ jobs:
           curl -fsS --max-time 20 "$URL/" | grep -q "<app-root" || fail "$URL/ does not serve the app"
           # The Sign in with OCCPL route is part of this build (any path falls back to the app).
           [ "$(code "$URL/sso/smoke")" = 200 ] || fail "$URL/sso/smoke is not answering 200"
-          # The web server reaches the backend (proxy to /api/).
-          [ "$(code "$URL/api/v1/auth/platform/config")" = 200 ] || fail "the web server does not reach the backend"
+          # The web server reaches the backend (proxy to /api/). Retried for up to 5 minutes: a backend that is
+          # restarting (its own deploy, or a rollback) does not answer for a minute or two.
+          for i in $(seq 1 20); do
+            [ "$(code "$URL/api/v1/auth/platform/config")" = 200 ] && break
+            [ "$i" = 20 ] && fail "the web server does not reach the backend (tried for 5 minutes)"
+            echo "backend not answering yet (try $i of 20), retrying in 15s"
+            sleep 15
+          done
           echo "smoke test passed"
