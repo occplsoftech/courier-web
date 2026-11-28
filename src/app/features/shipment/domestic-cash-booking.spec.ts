@@ -147,6 +147,42 @@ describe('DomesticCashBooking', () => {
     expect(c['buildRequest']().codAmount).toBeNull();
   });
 
+  it('Charges Master: ticked charges (typed amounts kept), COD from the master and untickable, all with GST, and booked', () => {
+    const c = make();
+    c['gstPercent'].set(18);
+    c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
+    c['paymentModeId'].set('pm-cod');
+    c['codAmount'].set('8000');
+    c['chargeLines'].set([
+      { code: 'HANDLING', name: 'Handling Charges', calc: 'PER_KG', value: 5, minAmount: 50, amount: 50, customerRate: false },
+      { code: 'PICKUP', name: 'Pick up Charges', calc: 'FIXED', value: 100, minAmount: null, amount: 100, customerRate: false },
+      { code: 'COD', name: 'COD', calc: 'PERCENT_OF_COD', value: 3, minAmount: 100, amount: 240, customerRate: true }
+    ]);
+    const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
+    expect(c['codFee']()).toBe(240); // the master's COD, ticked by default on COD
+    expect(c['pickedCharges']()).toEqual([]);
+    c['toggleCharge']('HANDLING', true);
+    c['toggleCharge']('PICKUP', true);
+    c['setChargeAmount']('PICKUP', { target: { value: '80' } } as unknown as Event);
+    expect(c['pickedTotal']()).toBe(130);
+    expect(c['totalOf'](m)).toBe(Math.round(1180 + 240 + 130 + (240 + 130) * 0.18));
+    expect(c['buildRequest']().additionalCharges).toEqual([
+      { code: 'HANDLING', amount: 50 }, { code: 'PICKUP', amount: 80 }, { code: 'COD', amount: null }]);
+    c['toggleCharge']('COD', false);
+    expect(c['codFee']()).toBe(0);
+    expect(c['buildRequest']().additionalCharges).toEqual([{ code: 'HANDLING', amount: 50 }, { code: 'PICKUP', amount: 80 }]);
+  });
+
+  it('a server without the Charges Master: COD stays 2% (min ₹100) and no additionalCharges are sent', () => {
+    const c = make();
+    c['paymentOptions'].set([{ value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
+    c['paymentModeId'].set('pm-cod');
+    c['codAmount'].set('8000');
+    c['chargeLines'].set(null);
+    expect(c['codFee']()).toBe(160);
+    expect(c['buildRequest']().additionalCharges).toBeUndefined();
+  });
+
   it('starts on Non-Document (Parcel)', () => {
     const c = make();
     expect(c['itemType']()).toBe('PARCEL');

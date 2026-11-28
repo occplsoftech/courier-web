@@ -1,5 +1,5 @@
 import { daysFor } from './delivery-days';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,6 +10,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
+import { BookingChargeCode, BookingChargeService, ChargeQuoteLine, describeRate } from '@features/charges-master/booking-charge.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -228,6 +229,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
                 @if (fovOn()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
+                @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ m.gst + fovGst() | number: '1.2-2' }}</span></div>
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
@@ -365,6 +367,25 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 </label>
                 @if (isCod()) { <ng-container [ngTemplateOutlet]="tCod" /> }
               }
+              @if (chargeLines()?.length) {
+                <div class="xc">
+                  <h3 class="party__title">Additional Charges <small class="muted">· {{ chargeSource() }} Tick what applies.</small></h3>
+                  @for (l of chargeLines()!; track l.code) {
+                    @if (l.code !== 'COD' || isCod()) {
+                      <div class="xc__row">
+                        <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" (change)="toggleCharge(l.code, $any($event.target).checked)" />
+                          <strong>{{ l.name }}</strong></label>
+                        <span class="xc__how">{{ describeCharge(l) }}@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
+                        @if (l.code === 'COD') { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
+                        @else {
+                          <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code)" [value]="chargeAmount(l)"
+                                 (input)="setChargeAmount(l.code, $event)" [attr.aria-label]="l.name + ' amount'" />
+                        }
+                      </div>
+                    }
+                  }
+                </div>
+              }
               <div class="grid2 parties">
                 @for (side of sides; track side.key) {
                   <div>
@@ -429,7 +450,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       <ng-template #tCod>
               <label class="f f--narrow cod"><span class="f__l">COD Collection Amount (₹)</span>
                 <input class="f__i" inputmode="numeric" [value]="codAmount()" (input)="setCodAmount($event)" /></label>
-              <p class="cod__hint">The rider collects this from the consignee for the shipper. COD charge {{ codPercent }}%, minimum ₹{{ codMin }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}</p>
+              <p class="cod__hint">The rider collects this from the consignee for the shipper. COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}</p>
       </ng-template>
 
       @if (weightAsk()) {
@@ -486,6 +507,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   @if (m.extras) { <tr><td>Other Charges</td><td>₹ {{ m.extras | number: '1.2-2' }}</td></tr> }
                   @if (fovOn()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
+                  @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
                   <tr><td>GST {{ gstPercent() }}%</td><td>₹ {{ m.gst + fovGst() | number: '1.2-2' }}</td></tr>
                   @if (amountEdited()) {
                     <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
@@ -601,6 +623,16 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .fov { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font: 400 17px var(--font-sans); color: var(--content-fg); cursor: pointer; }
     .fov input { width: 18px; height: 18px; accent-color: var(--brand-600); }
     .fov__amt { color: var(--brand-600); }
+    .xc { margin: 14px 0 4px; border: 1px solid var(--surface-border); border-radius: 12px; padding: 4px 14px 8px; }
+    .xc__row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--surface-border); }
+    .xc__row:first-of-type { border-top: 0; }
+    .xc__pick { display: flex; align-items: center; gap: 8px; width: 210px; cursor: pointer; font: 400 16px var(--font-sans); }
+    .xc__how { flex: 1; color: var(--content-muted); font: 400 14px var(--font-sans); }
+    .xc__tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--brand-50); color: var(--brand-700); font: 600 12px var(--font-sans); }
+    .xc__amt { width: 110px; text-align: right; border: 1px solid var(--surface-border); border-radius: 8px; padding: 7px 9px; font: 400 16px var(--font-sans); background: var(--surface); color: var(--content-fg); }
+    .xc__amt:disabled { opacity: .5; }
+    .xc__amt--ro { border-color: transparent; }
+    @media (max-width: 640px) { .xc__row { flex-wrap: wrap; } .xc__pick { width: auto; } }
     .cod { margin-top: 12px; }
     .cod__hint { margin: 6px 0 0; color: var(--content-muted); font: 400 15px var(--font-sans); }
     .mode__note, .sum__note { color: var(--occpl-color-success, #15803d); font: 500 15px var(--font-sans); }
@@ -649,6 +681,7 @@ export class DomesticCashBooking implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly customers = inject(CustomerService);
   private readonly businessCustomers = inject(BusinessCustomerService);
+  private readonly chargeMaster = inject(BookingChargeService);
   /** Credit Shipment: same booking, for a business customer picked first, priced from their rate card and billed to them. */
   protected readonly credit = !!this.route.snapshot.data['credit'];
   protected readonly steps: readonly string[] = this.credit ? STEPS.slice(0, 4) : STEPS;
@@ -739,12 +772,84 @@ export class DomesticCashBooking implements OnInit {
   protected readonly codAmount = signal('');
   protected readonly codPercent = COD_PERCENT;
   protected readonly codMin = COD_MINIMUM;
-  protected readonly codFee = computed(() => this.isCod() ? codCharge(Number(this.codAmount()) || 0) : 0);
-  /** GST on what this page adds on top of a mode's rate: FOV and the COD charge. */
-  protected readonly fovGst = computed(() => Math.round((this.fov() + this.codFee()) * this.gstPercent()) / 100);
-  /** What the shipper pays on a mode: its rate plus FOV and the COD charge, with their GST. */
+  /** COD charge: the Charges Master's COD when ticked (on by default on COD); the old 2% / ₹100 on a server without it. */
+  protected readonly codFee = computed(() => {
+    if (!this.isCod()) return 0;
+    const lines = this.chargeLines();
+    if (lines === null) return codCharge(Number(this.codAmount()) || 0);
+    const cod = lines.find((l) => l.code === 'COD');
+    return cod && this.chargeOn('COD') ? cod.amount : 0;
+  });
+
+  // ---- Charges Master (V192): charges the clerk ticks -------------------------------------
+  /** The active charges for this booking with their amounts; null until loaded, or on a server without them. */
+  protected readonly chargeLines = signal<ChargeQuoteLine[] | null>(null);
+  /** The clerk's ticks and typed amounts, by charge code. */
+  private readonly chargePicks = signal<Record<string, { on?: boolean; amount?: number | null }>>({});
+  private chargeKey = '';
+  private chargeSeq = 0;
+  protected readonly describeCharge = describeRate;
+  protected readonly chargeSource = computed(() => {
+    const c = this.client();
+    return c ? `From the Charges Master (${c.displayName}'s own values where set).` : 'From the Charges Master.';
+  });
+  /** The COD rule in words: the Charges Master's (customer's where set), else the old 2%, minimum ₹100. */
+  protected readonly codRule = computed(() => {
+    const cod = this.chargeLines()?.find((l) => l.code === 'COD');
+    return cod ? describeRate(cod).replace(' of COD amount', '') : `${this.codPercent}%, minimum ₹${this.codMin}`;
+  });
+  protected chargeOn(code: BookingChargeCode): boolean {
+    const p = this.chargePicks()[code];
+    return p?.on ?? (code === 'COD' ? this.isCod() : false);
+  }
+  protected chargeAmount(l: ChargeQuoteLine): number {
+    const a = this.chargePicks()[l.code]?.amount;
+    return a ?? l.amount;
+  }
+  protected toggleCharge(code: BookingChargeCode, on: boolean): void {
+    this.chargePicks.update((p) => ({ ...p, [code]: { ...p[code], on } }));
+  }
+  protected setChargeAmount(code: BookingChargeCode, e: Event): void {
+    const el = e.target as HTMLInputElement;
+    el.value = el.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 9);
+    const v = el.value === '' ? 0 : Number(el.value);
+    this.chargePicks.update((p) => ({ ...p, [code]: { ...p[code], amount: Number.isFinite(v) ? v : 0 } }));
+  }
+  /** The ticked charges other than COD, with their amounts (0 left out). */
+  protected readonly pickedCharges = computed(() => (this.chargeLines() ?? [])
+    .filter((l) => l.code !== 'COD' && this.chargeOn(l.code))
+    .map((l) => ({ code: l.code, name: l.name, amount: Math.round(this.chargeAmount(l) * 100) / 100 }))
+    .filter((x) => x.amount > 0));
+  protected readonly pickedTotal = computed(() => this.pickedCharges().reduce((s, x) => s + x.amount, 0));
+  /** Fetches the Charges Master amounts whenever what they depend on changes. */
+  private loadChargeLines(m: ModeRate | null): void {
+    if (!m) return;
+    const customerId = this.client()?.id ?? null;
+    const cod = this.isCod() ? Number(this.codAmount()) || null : null;
+    const pieces = this.numPieces() || 1;
+    const key = [m.serviceTypeId, m.freight, m.chargeable, pieces, cod, customerId].join('|');
+    if (key === this.chargeKey) return;
+    this.chargeKey = key;
+    const seq = ++this.chargeSeq;
+    this.chargeMaster.quote({ customerId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod }).subscribe({
+      next: (l) => { if (seq === this.chargeSeq) this.chargeLines.set(l ?? []); },
+      error: () => { if (seq === this.chargeSeq) this.chargeLines.set(null); }
+    });
+  }
+  /** What goes to the server: every ticked charge (COD only on COD), or nothing on a server without the master. */
+  private additionalCharges(): { code: BookingChargeCode; amount: number | null }[] | undefined {
+    const lines = this.chargeLines();
+    if (lines === null) return undefined;
+    const out: { code: BookingChargeCode; amount: number | null }[] = this.pickedCharges().map((x) => ({ code: x.code, amount: x.amount }));
+    if (this.isCod() && lines.some((l) => l.code === 'COD') && this.chargeOn('COD')) out.push({ code: 'COD', amount: null });
+    return out;
+  }
+
+  /** GST on what this page adds on top of a mode's rate: FOV, the COD charge and the ticked charges. */
+  protected readonly fovGst = computed(() => Math.round((this.fov() + this.codFee() + this.pickedTotal()) * this.gstPercent()) / 100);
+  /** What the shipper pays on a mode: its rate plus FOV, the COD charge and the ticked charges, with their GST. */
   protected totalOf(m: ModeRate): number {
-    return Math.round(m.freight + m.oda + m.extras + m.gst + this.fov() + this.codFee() + this.fovGst());
+    return Math.round(m.freight + m.oda + m.extras + m.gst + this.fov() + this.codFee() + this.pickedTotal() + this.fovGst());
   }
   protected setCodAmount(e: Event): void {
     const el = e.target as HTMLInputElement;
@@ -815,6 +920,12 @@ export class DomesticCashBooking implements OnInit {
   private readonly dialog = inject(MatDialog);
 
   constructor() {
+    // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
+    effect(() => {
+      const m = this.chosen();
+      this.client(); this.isCod(); this.codAmount(); this.numPieces();
+      untracked(() => this.loadChargeLines(m));
+    });
     // A new price (mode, weight, FOV, COD…) clears a final amount typed against the old one.
     let lastSystem = 0;
     effect(() => {
@@ -1294,6 +1405,7 @@ export class DomesticCashBooking implements OnInit {
       remarks: extra || null, deliveryType: 'DOOR', businessCustomerId: this.client()?.id ?? null,
       insuranceApplicable: this.fovOn() || null,
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
+      additionalCharges: this.additionalCharges(),
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
       finalAmount: this.amountEdited() ? this.editedAmount() : null,
