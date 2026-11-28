@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -49,7 +49,7 @@ function handover(over: Partial<CashHandover> = {}): CashHandover {
 
 const dialogs = { confirm: vi.fn(() => of(true)), prompt: vi.fn(() => of('Slip unreadable')), previewImage: vi.fn() };
 
-function create(roles: AppRole[], branchId: string | null = 'b1') {
+function create(roles: AppRole[], branchId: string | null = 'b1', query: Record<string, string> = {}) {
   dialogs.confirm.mockClear(); dialogs.prompt.mockClear(); dialogs.previewImage.mockClear();
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNoopAnimations(),
@@ -57,6 +57,7 @@ function create(roles: AppRole[], branchId: string | null = 'b1') {
         roles: () => roles, hasAnyRole: (r: string[]) => r.some((x) => roles.includes(x as AppRole)),
         user: () => ({ userId: ME, branchId, roles }) } },
       { provide: DialogService, useValue: dialogs },
+      { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap(query)) } },
       { provide: MasterDataService, useValue: { options: () => of([{ value: 'b1', label: 'Pune' }, { value: 'b2', label: 'Mumbai' }]) } }]
   });
   const fixture = TestBed.createComponent(UserPerformanceReport);
@@ -180,6 +181,22 @@ describe('UserPerformanceReport', () => {
     el.querySelector<HTMLButtonElement>('[aria-label="Reject handover from Suresh"]')!.click();
     const req = http.expectOne((r) => r.url.endsWith('/cash-handovers/h1/reject'));
     expect(req.request.body).toEqual({ reason: 'Slip unreadable' });
+  });
+
+  it('opened from a cash handover notification (?tab=handovers), it shows the Cash handovers tab', () => {
+    const { fixture, http, el } = create([AppRole.BRANCH_MANAGER], 'b1', { tab: 'handovers' });
+    flushReport(http, report(), [handover()]);
+    http.expectOne((r) => r.url.endsWith('/cash-handovers') && r.method === 'GET').flush({ success: true, data: [] });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toContain('Cash handovers');
+    expect(el.querySelector('[aria-label="Approve handover from Suresh"]')).not.toBeNull();
+  });
+
+  it('a company admin without a branch opened on ?tab=handovers is asked for a branch, with no failing request', () => {
+    const { fixture, http, el } = create([AppRole.COMPANY_ADMIN], null, { tab: 'handovers' });
+    fixture.detectChanges();
+    http.expectNone((r) => r.url.includes('/cash-handovers'));
+    expect(el.textContent).toContain('Choose a branch');
   });
 
   it('nobody gets approve buttons on their own handover', () => {
