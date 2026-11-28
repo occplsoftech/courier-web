@@ -290,4 +290,34 @@ describe('DomesticCashBooking', () => {
     http.expectOne((r) => r.url.endsWith('/serviceability/check') && r.params.get('areaId') === 'a-erandwane').flush({ success: true, data: { serviceable: true, cityName: 'Pune City' } });
     expect(c['toInfo']()).toMatchObject({ state: 'ok', areaId: 'a-erandwane', areaName: 'Erandwane', zone: 'PUNE' });
   });
+
+  it('lets the final amount be typed within the company limits, with a reason, and books it', () => {
+    const c = make();
+    c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 400, oda: 0, extras: 23.73, gst: 76.27, days: 1, estimate: 500, chargeable: 0.5 }]);
+    c['modeId'].set('svc-air');
+    c['gstPercent'].set(18);
+    expect(c['systemAmount']()).toBe(500);
+    expect(c['amountMin']()).toBe(450);   // 10% below by default
+    expect(c['amountMax']()).toBe(750);   // 50% above by default
+
+    c['editedAmount'].set(449);
+    expect(c['amountError']()).toContain('at least ₹450');
+    c['editedAmount'].set(460);
+    expect(c['amountError']()).toBe('Enter the reason for changing the final amount.');
+    expect(c['stepError'](4)).toBe('Enter the reason for changing the final amount.');
+    c['amountReason'].set('Regular customer');
+    expect(c['amountError']()).toBeNull();
+    expect(c['finalAmount']()).toBe(460);
+
+    c['itemType'].set('DOCUMENT');
+    c['docWeightGrams'].set(500);
+    c['paymentModeId'].set('pm-paid');
+    c['d'].set({ packageDescription: 'Docs', packageValue: '100', pickupName: 'A', pickupAddress: 'X', pickupContact: '9822012345',
+      pickupAltContact: '', pickupEmail: '', deliveryName: 'B', deliveryAddress: 'Y', deliveryContact: '9819098765', deliveryAltContact: '', deliveryEmail: '' });
+    expect(c['buildRequest']()).toMatchObject({ finalAmount: 460, finalAmountReason: 'Regular customer' });
+
+    c['resetAmount']();
+    expect(c['finalAmount']()).toBe(500);
+    expect(c['buildRequest']()).toMatchObject({ finalAmount: null, finalAmountReason: null });
+  });
 });

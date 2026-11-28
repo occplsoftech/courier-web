@@ -537,6 +537,9 @@ export interface CreateShipmentRequest extends ShipmentFields {
   paymentMethod?: CounterPaymentMethod | null;
   /** UPI_QR: the UPI reference (UTR) from the customer's app, optional. */
   paymentReference?: string | null;
+  /** Domestic (CASH): the final amount (GST included) typed instead of the system's, and why (V192). */
+  finalAmount?: number | null;
+  finalAmountReason?: string | null;
   /** Omit for the normal flow. MSRTC requires `deliveryBranchId`. */
   flowType?: FlowType;
   deliveryBranchId?: string | null;
