@@ -24,7 +24,8 @@ export function todayIst(now = new Date()): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatDialogModule, UiButton, UiInput],
   template: `
-    <form class="ssd" (ngSubmit)="send()">
+    <!-- Native submit: this form has no [formGroup], so Angular's (ngSubmit) would never fire. Enter or Send both submit. -->
+    <form class="ssd" (submit)="$event.preventDefault(); send()">
       <h2 class="text-h2">Send booking summary now</h2>
       <p class="ssd__hint">{{ data.customerName }}'s daily booking e-mail, sent at once. Tonight's 11:30 PM e-mail still goes out.</p>
       <app-input [control]="to" label="Send to" type="email" placeholder="name@company.com" />

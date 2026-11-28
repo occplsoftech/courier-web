@@ -32,6 +32,15 @@ describe('SendSummaryDialog', () => {
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ to: 'info@occpllogistics.com', bookings: 3 }));
   });
 
+  it('clicking the Send button sends (not just calling send())', () => {
+    const { fixture, http } = create('orders@chandukaka.test');
+    const send = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Send'))!;
+    send.click();
+    const req = http.expectOne((r) => r.url.endsWith('/booking-summary-email/cust-1/send-now'));
+    expect(req.request.body).toEqual({ to: 'orders@chandukaka.test', day: todayIst() });
+  });
+
   it("shows the server's reason in the dialog and stays open", () => {
     const { fixture, c, http, close } = create('orders@chandukaka.test');
     c.send();
