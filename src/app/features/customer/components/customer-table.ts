@@ -11,7 +11,7 @@ import {
 /** {@code uploadRates}: company admin on the Business Customer list; offered on active business customers. */
 export interface CustomerPerms { update: boolean; lifecycle: boolean; uploadRates?: boolean; }
 
-export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uploadRates';
+export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uploadRates' | 'sendSummary';
 
 /** Customer directory table. Columns follow the backend list projection (CustomerSummaryResponse). */
 @Component({
@@ -41,6 +41,7 @@ export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uplo
             }
             @if (perms().uploadRates && c.customerType === 'BUSINESS' && c.status === 'ACTIVE') {
               <button mat-menu-item (click)="act('uploadRates', c)"><mat-icon>upload_file</mat-icon><span>Upload Rates (Excel)</span></button>
+              <button mat-menu-item (click)="act('sendSummary', c)"><mat-icon>forward_to_inbox</mat-icon><span>Send booking summary now</span></button>
             }
             @if (perms().lifecycle) {
               @if (c.status === 'INACTIVE') {

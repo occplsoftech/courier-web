@@ -15,6 +15,8 @@ import { CustomerTable, CustomerPerms, CustomerAction } from './components/custo
 import { CustomerFilter } from './components/customer-filter';
 import { CustomerService } from './customer.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { MatDialog } from '@angular/material/dialog';
+import { SendSummaryDialog, SendSummaryDialogData, SendSummaryResult } from './components/send-summary-dialog';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -63,6 +65,7 @@ export class CustomerList implements OnInit {
   private readonly service = inject(CustomerService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
+  private readonly dialog = inject(MatDialog);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
   /** Set by the Business Customer menu route: the list is pinned to BUSINESS customers. */
@@ -127,7 +130,22 @@ export class CustomerList implements OnInit {
       case 'activate': return this.lifecycle(customer, 'activate');
       case 'deactivate': return this.lifecycle(customer, 'deactivate');
       case 'uploadRates': return void this.router.navigate(['/business-customer/customers', customer.id, 'upload-rates']);
+      case 'sendSummary': return this.sendSummary(customer);
     }
+  }
+
+  /** Business Customer → ⋮ → Send booking summary now (company admin). */
+  private sendSummary(customer: Customer): void {
+    const c = customer as Customer & { companyName?: string | null; name?: string | null; displayName?: string | null };
+    const data: SendSummaryDialogData = {
+      customerId: customer.id,
+      customerName: c.companyName || c.displayName || c.name || 'This customer',
+      email: customer.email ?? null
+    };
+    this.dialog.open<SendSummaryDialog, SendSummaryDialogData, SendSummaryResult>(SendSummaryDialog, { data, autoFocus: 'first-tabbable' })
+      .afterClosed().subscribe((r) => {
+        if (r) this.notify.success(`Booking summary sent to ${r.to} (${r.bookings} shipment${r.bookings === 1 ? '' : 's'}).`);
+      });
   }
 
   private lifecycle(customer: Customer, op: 'activate' | 'deactivate'): void {
