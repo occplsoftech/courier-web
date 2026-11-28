@@ -265,14 +265,16 @@ export const NAVIGATION: NavNode[] = [
   },
 
   {
-    // OCCPL's own counter flow, as on the earlier OCCPL portal: cash and credit booking, quick booking, and Scan
-    // (outscan / inscan / delivery) together in one group.
+    // OCCPL's own counter flow, as on the earlier OCCPL portal: cash and credit booking, quick booking, Scan
+    // (outscan / inscan / delivery) and Delivery Updation together in one group.
     id: 'occpl-operation', title: 'OCCPL Operation', icon: 'rocket_launch', order: 4.9,
     children: [
       { id: 'domestic-cash-booking', title: 'Domestic (CASH) Shipment', icon: 'receipt_long', route: '/shipments/domestic-cash', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'credit-booking', title: 'Credit Shipment', icon: 'credit_card', route: '/shipments/credit', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'quick-booking', title: 'Quick Booking', icon: 'bolt', route: '/shipments/quick-booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'scan', title: 'Scan', icon: 'qr_code_scanner', route: '/movement/scan', permission: 'TRACKING_CREATE', roles: OPS_BOOKING },
+      // As in the previous software: pending for delivery, update a whole DRS, delivered.
+      { id: 'delivery-updation', title: 'Delivery Updation', icon: 'local_shipping', route: '/movement/delivery-updation', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
     ]
   },
 
@@ -297,8 +299,6 @@ export const NAVIGATION: NavNode[] = [
       { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK },
       { id: 'out-for-delivery', title: 'Generate DRS', icon: 'directions_run', route: '/movement/out-for-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK },
       { id: 'delivery', title: 'Delivery', icon: 'task_alt', route: '/movement/delivery', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
-      // As in the previous software: pending for delivery, update a whole DRS, delivered.
-      { id: 'delivery-updation', title: 'Delivery Updation', icon: 'local_shipping', route: '/movement/delivery-updation', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
       { id: 'undelivered', title: 'Undelivered Shipments', icon: 'report', route: '/movement/undelivered', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
       // Parcels going back to their sender (Phase 12.1): Load Sheet to the booking branch, then hand back.
       { id: 'returns', title: 'Returns (RTO)', icon: 'assignment_return', route: '/movement/returns', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
