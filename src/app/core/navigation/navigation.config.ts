@@ -208,11 +208,10 @@ export const NAVIGATION: NavNode[] = [
   // Master, so the same role tier (company + branch) is reused.
   { id: 'address-distance', title: 'Address Distance', icon: 'social_distance', route: '/distances', order: 2.8, roles: COMPANY_AND_BRANCH },
 
-  // Charge & Charge Settings: a standalone pricing/commission configuration module,
-  // independent of Rate Master and not yet consumed by Shipment Booking. COMPANY_ADMIN
-  // only, the same "own back-office setup" tier Masters/Branches/Settings/Pricing use —
-  // unlike Rate Master, no branch role reads it today.
-  { id: 'charges', title: 'Charges', icon: 'toll', route: '/charges', permission: 'CHARGE_READ', roles: COMPANY_ONLY, order: 2.9 },
+  // Charges Master (V192): the charges a booking clerk ticks (Handling, Pick up, Delivery, AWB, Green Tax, Reverse
+  // Pick Up, COD, Other), per company and per business customer. COMPANY_ADMIN only. The earlier distance/slab
+  // Charge & Charge Settings screen (/charges) is linked from this page, no longer from the menu.
+  { id: 'charges', title: 'Charges Master', icon: 'toll', route: '/charges-master', roles: COMPANY_ONLY, order: 2.9 },
 
   {
     id: 'masters', title: 'Masters', icon: 'inventory_2', order: 3,

@@ -447,6 +447,11 @@ export const routes: Routes = [
       // — unlike Rate Master, no other role needs to read a company's own pricing
       // configuration today. 'new' declared before ':id' so the literal is not swallowed.
       {
+        // Charges Master (V192): booking charges per company and business customer. Replaces Charges in the menu.
+        path: 'charges-master', title: 'Charges Master', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/charges-master/charges-master').then((m) => m.ChargesMaster)
+      },
+      {
         path: 'charges', title: 'Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/charges/charge-list').then((m) => m.ChargeList)
       },

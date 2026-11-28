@@ -555,6 +555,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
   crossingBranchIds?: string[] | null;
   /** The whole route's crossing charge — not per hop. */
   crossingCharge?: number | null;
+  /** Charges Master charges the clerk ticked (COD amount calculated by the server). Omit on screens without them. */
+  additionalCharges?: { code: string; amount: number | null }[];
 }
 
 /** Body of PUT /shipments/{id} — mirrors backend `UpdateShipmentRequest`. `bookingBranchId`

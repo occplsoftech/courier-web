@@ -47,6 +47,8 @@ export const API = {
   /** Charge & Charge Settings — standalone pricing/commission configuration, scoped to
    *  one Service Type per charge. Not yet wired into Shipment Booking. */
   charges: '/charges',
+  /** Charges Master (V192): booking charges per company and per business customer, and a booking's quote. */
+  bookingCharges: '/booking-charges',
   chargeSettings: (chargeId: string) => `/charges/${chargeId}/settings`,
   shipments: '/shipments',
   /** Public (no-login) Track Shipment — reached from the login screen. Redacted
