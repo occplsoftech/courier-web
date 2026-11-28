@@ -232,7 +232,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
               }
-              <div class="sum__tot"><span>Total</span><span>{{ chosen() ? '₹' + (totalOf(chosen()!) | number: '1.0-0') : '—' }}</span></div>
+              @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
+              <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
             </div>
           </section>
           @if (credit) {
@@ -396,6 +397,20 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       </ng-template>
 
       <ng-template #tPay>
+              @if (!credit && chosen()) {
+                <div class="amt">
+                  <label class="f f--narrow"><span class="f__l">Final Amount (₹)</span>
+                    <input class="f__i amt__i" type="number" min="0" step="1" inputmode="decimal" data-final-amount
+                           [value]="editedAmount() ?? systemAmount()" (input)="setEditedAmount($event)" /></label>
+                  <p class="amt__hint">System amount ₹{{ systemAmount() | number: '1.0-0' }} · allowed ₹{{ amountMin() | number: '1.0-2' }} – ₹{{ amountMax() | number: '1.0-2' }}
+                    @if (amountEdited()) { · <button type="button" class="amt__reset" (click)="resetAmount()">Use system amount</button> }</p>
+                  @if (amountEdited()) {
+                    <label class="f"><span class="f__l">Reason for changing the amount</span>
+                      <input class="f__i" maxlength="255" data-amount-reason [value]="amountReason()" (input)="amountReason.set(val($event))" /></label>
+                  }
+                  @if (amountError(); as ae) { <span class="f__err">{{ ae }}</span> }
+                </div>
+              }
               <div class="pay" role="radiogroup" aria-label="Payment method">
                 @for (p of paymentOptions(); track p.value) {
                   <button type="button" class="mode mode--row" role="radio" [attr.aria-checked]="paymentModeId() === p.value" [attr.tabindex]="roving(paymentModeId(), p.value + '', paymentOptions()[0]?.value + '')"
@@ -472,12 +487,18 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   @if (fovOn()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   <tr><td>GST {{ gstPercent() }}%</td><td>₹ {{ m.gst + fovGst() | number: '1.2-2' }}</td></tr>
-                  <tr class="inv__total"><td>Total</td><td>₹ {{ totalOf(m) | number: '1.0-0' }}</td></tr>
+                  @if (amountEdited()) {
+                    <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
+                    <tr class="inv__total"><td>Final Amount</td><td>₹ {{ finalAmount() | number: '1.0-2' }}</td></tr>
+                    <tr><td>Reason</td><td>{{ amountReason() }}</td></tr>
+                  } @else {
+                    <tr class="inv__total"><td>Total</td><td>₹ {{ totalOf(m) | number: '1.0-0' }}</td></tr>
+                  }
                   @if (isCod() && codAmount()) { <tr><td>COD to collect from consignee</td><td>₹ {{ codAmount() | number: '1.0-0' }}</td></tr> }
                 }
               </tbody>
             </table>
-            <p class="text-caption">The final amount is worked out again when the shipment is booked.</p>
+            <p class="text-caption">{{ amountEdited() ? 'The final amount you typed is what is booked and collected; freight and GST are adjusted to it.' : 'The final amount is worked out again when the shipment is booked.' }}</p>
             <div class="nav">
               <app-button data-nav-skip variant="text" [disabled]="busy()" (pressed)="previewOpen.set(false)">Close</app-button>
               <span class="nav__sp"></span>
@@ -547,6 +568,11 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .f__ta { resize: vertical; }
     .f__err { font: 500 15px var(--font-sans); color: var(--danger); }
     .f__place { font: 500 15px var(--font-sans); color: var(--brand-700); }
+    .amt { display: grid; gap: 8px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface); }
+    .amt__i { font: 600 20px var(--font-sans); }
+    .amt__hint { margin: 0; font: 400 15px var(--font-sans); color: var(--content-muted); }
+    .amt__reset { border: 0; background: none; padding: 0; color: var(--brand-700); font: 600 15px var(--font-sans); cursor: pointer; text-decoration: underline; }
+    .sum__was { text-decoration: line-through; color: var(--content-muted); }
     .seg { display: inline-flex; gap: 8px; }
     .seg__opt { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--surface-border); background: var(--surface); font: 500 17px var(--font-sans); color: var(--content-fg); }
@@ -757,11 +783,44 @@ export class DomesticCashBooking implements OnInit {
   /** The company's UPI ID (Settings → Finance) for the QR option. */
   protected readonly upiId = signal<string | null>(null);
   protected readonly upiPayee = signal<string | null>(null);
-  /** What the customer pays: the chosen mode's total. */
-  protected readonly finalAmount = computed(() => { const m = this.chosen(); return m ? this.totalOf(m) : 0; });
+  /** The system's total for the chosen mode (rate + FOV + COD charge, with GST). */
+  protected readonly systemAmount = computed(() => { const m = this.chosen(); return m ? this.totalOf(m) : 0; });
+  /** Domestic (CASH) only: the final amount the operator typed instead, and why; null = the system's. */
+  protected readonly editedAmount = signal<number | null>(null);
+  protected readonly amountReason = signal('');
+  /** How far the final amount may go below / above the system's (Settings → Finance, the server's same limits). */
+  protected readonly amountMaxDown = signal(10);
+  protected readonly amountMaxUp = signal(50);
+  protected readonly amountEdited = computed(() => !this.credit && this.editedAmount() !== null
+    && Math.abs((this.editedAmount() ?? 0) - this.systemAmount()) >= 0.005);
+  protected readonly amountMin = computed(() => Math.ceil(this.systemAmount() * (100 - this.amountMaxDown())) / 100);
+  protected readonly amountMax = computed(() => Math.floor(this.systemAmount() * (100 + this.amountMaxUp())) / 100);
+  /** What the customer pays: the edited final amount, else the system's. */
+  protected readonly finalAmount = computed(() => this.amountEdited() ? (this.editedAmount() ?? 0) : this.systemAmount());
+  protected setEditedAmount(e: Event): void {
+    const v = (e.target as HTMLInputElement).value.trim();
+    this.editedAmount.set(v === '' ? null : Number(v));
+  }
+  protected resetAmount(): void { this.editedAmount.set(null); this.amountReason.set(''); }
+  /** Why the typed final amount cannot be booked, or null. */
+  protected amountError(): string | null {
+    if (!this.amountEdited()) return null;
+    const v = this.editedAmount() ?? 0;
+    if (!(v > 0)) return 'Enter a final amount above 0.';
+    if (v < this.amountMin()) return `The final amount can be at most ${this.amountMaxDown()}% below ₹${this.systemAmount()}: at least ₹${this.amountMin()}.`;
+    if (v > this.amountMax()) return `The final amount can be at most ${this.amountMaxUp()}% above ₹${this.systemAmount()}: at most ₹${this.amountMax()}.`;
+    if (!this.amountReason().trim()) return 'Enter the reason for changing the final amount.';
+    return null;
+  }
   private readonly dialog = inject(MatDialog);
 
   constructor() {
+    // A new price (mode, weight, FOV, COD…) clears a final amount typed against the old one.
+    let lastSystem = 0;
+    effect(() => {
+      const sys = this.systemAmount();
+      if (sys !== lastSystem) { lastSystem = sys; if (this.editedAmount() !== null) { this.editedAmount.set(null); this.amountReason.set(''); } }
+    });
     // Single page: re-price every mode whenever what prices it changes (debounced).
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
@@ -816,9 +875,12 @@ export class DomesticCashBooking implements OnInit {
     // GST: the company's one rate (Settings → Finance), the same the server books with — not the branch's.
     this.settings.get().subscribe({
       next: (d) => {
-        const finance = (d as { finance?: { gstPercentage?: number; upiId?: string | null; upiPayeeName?: string | null } })?.finance;
+        const finance = (d as { finance?: { gstPercentage?: number; upiId?: string | null; upiPayeeName?: string | null;
+          netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number } })?.finance;
         const gst = finance?.gstPercentage;
         if (gst != null) this.gstPercent.set(Number(gst));
+        if (finance?.netAmountMaxDecreasePercent != null) this.amountMaxDown.set(Number(finance.netAmountMaxDecreasePercent));
+        if (finance?.netAmountMaxIncreasePercent != null) this.amountMaxUp.set(Number(finance.netAmountMaxIncreasePercent));
         this.upiId.set(finance?.upiId || null);
         this.upiPayee.set(finance?.upiPayeeName || null);
       },
@@ -1139,6 +1201,7 @@ export class DomesticCashBooking implements OnInit {
         return this.credit ? this.codError() : null;
       }
       case 4:
+        if (this.amountError()) return this.amountError();
         if (this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiId()) {
           return 'No company UPI ID yet: choose Razorpay or Cash, or ask the company admin to add it in Settings.';
         }
@@ -1232,7 +1295,9 @@ export class DomesticCashBooking implements OnInit {
       insuranceApplicable: this.fovOn() || null,
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
-      paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null
+      paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
+      finalAmount: this.amountEdited() ? this.editedAmount() : null,
+      finalAmountReason: this.amountEdited() ? this.amountReason().trim() : null
     };
   }
 
