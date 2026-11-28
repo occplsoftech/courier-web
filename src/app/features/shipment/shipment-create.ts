@@ -41,7 +41,7 @@ import { EwayBillService } from './eway-bill.service';
 import { PickupService } from '@features/pdp/pickup.service';
 import { FreightCalculationService } from './freight-calculation.service';
 import { companyAddressLine } from './consignment-print.util';
-import { printPerformaBillCopies } from './performa-bill-print.util';
+import { itemsText, printConsignmentNote } from './consignment-note-print.util';
 import { parseVoiceBooking } from './voice-booking.util';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
@@ -2151,13 +2151,17 @@ export class ShipmentCreate implements OnInit {
             ? this.masters.pincodeGeo(v.deliveryPincode).pipe(catchError(() => of(null)))
             : of(null)
         }).subscribe(({ company, bookingGeo, deliveryGeo }) => {
-          printPerformaBillCopies({
+          printConsignmentNote({
             companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
             companyLogo: company?.logo ?? this.auth.companyLogo(),
             companyAddress: companyAddressLine(company),
             companyGst: company?.gstNumber ?? null,
             companyContact: company?.mobile ?? null,
             companyWebsite: company?.website ?? null,
+            companyEmail: company?.email ?? null,
+            originLabel: this.myBranchCity() ?? null,
+            destinationLabel: f.destinationCityName ?? null,
+            contents: itemsText(this.items().map((i) => i.itemName)),
             shipmentNumber: s.shipmentNumber, trackingNumber: s.trackingNumber, bookingDate: s.bookingDate,
             expectedDeliveryDate: s.expectedDeliveryDate ?? null,
             bookingBranchLabel: this.myBranchCity() ?? this.myBranchLabel(),

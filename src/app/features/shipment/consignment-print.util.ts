@@ -86,6 +86,13 @@ export interface ConsignmentPrintData {
    *  actual (non-chargeable) weight and box dimensions, neither tracked as a single
    *  shipment-level field. */
   items: Array<{ weight: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }>;
+  /** Company e-mail for the consignment note's letterhead and customer-care line (company profile). */
+  companyEmail?: string | null;
+  /** The note's ORIGIN / DEST.: the booking's From City / To City (towns, not branches); branch labels when absent. */
+  originLabel?: string | null;
+  destinationLabel?: string | null;
+  /** What is inside (the items' descriptions); the package type when absent. */
+  contents?: string | null;
 }
 
 const esc = (s: string): string =>

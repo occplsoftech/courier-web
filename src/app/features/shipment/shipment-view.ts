@@ -25,7 +25,7 @@ import { ShipmentCommunicationCard } from '@features/communication/components/sh
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
-import { printPerformaBillCopies } from './performa-bill-print.util';
+import { itemsText, printConsignmentNote } from './consignment-note-print.util';
 import { ShipmentLabelsDialog } from './shipment-labels-dialog';
 import { ShipmentForwardDialog } from './shipment-forward-dialog';
 import { ShipmentResolveForwardDialog } from './shipment-resolve-forward-dialog';
@@ -868,6 +868,10 @@ export class ShipmentView implements OnInit {
       companyGst: company?.gstNumber ?? null,
       companyContact: company?.mobile ?? null,
       companyWebsite: company?.website ?? null,
+      companyEmail: company?.email ?? null,
+      originLabel: s.fromCity || null,
+      destinationLabel: s.toCity || null,
+      contents: itemsText(s.items.map((i) => i.itemName)),
       shipmentNumber: s.shipmentNumber, trackingNumber: s.trackingNumber, bookingDate: s.bookingDate,
       expectedDeliveryDate: s.expectedDeliveryDate ?? null,
       bookingBranchLabel: this.branchLabel(s.bookingBranchId),
@@ -935,7 +939,7 @@ export class ShipmentView implements OnInit {
   }
 
   print3(c: ShipmentCharge): void {
-    this.buildPrintData(c).subscribe((data) => printPerformaBillCopies(data));
+    this.buildPrintData(c).subscribe((data) => printConsignmentNote(data));
   }
 
   // ------------------------------------------------------------------- E-Way Bill
