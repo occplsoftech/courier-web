@@ -136,4 +136,10 @@ describe('NAVIGATION — SUPER_ADMIN excluded from company-side sections', () =>
       expect(leaf(id).roles).toEqual([AppRole.COMPANY_ADMIN]);
     }
   });
+
+  it('puts Delivery Updation under OCCPL Operation (after Scan), not Operations', () => {
+    const group = (id: string) => NAVIGATION.find((n) => n.id === id)!.children!.map((c) => c.id);
+    expect(group('occpl-operation')).toEqual(['domestic-cash-booking', 'credit-booking', 'quick-booking', 'scan', 'delivery-updation']);
+    expect(group('operations')).not.toContain('delivery-updation');
+  });
 });
