@@ -103,6 +103,7 @@ export const NAVIGATION: NavNode[] = [
       // leaf above and DefaultRoleCatalog's BRANCH_MANAGER definition.
       { id: 'user-permissions', title: 'User Permissions', icon: 'checklist', route: '/permissions/users', permission: 'MENU_ASSIGN', roles: [...ADMINS, AppRole.BRANCH_MANAGER] },
       { id: 'branches', title: 'Branches', icon: 'store', route: '/branches', permission: 'BRANCH_READ', roles: COMPANY_ONLY },
+      { id: 'import-old-branches', title: 'Import Old Branches', icon: 'upload_file', route: '/branches/import-old', roles: COMPANY_ONLY },
       // A Hub is a Branch with branchType HUB (V61), not a separate module — see
       // MEMORY/modules/hub-operations.md decision 1. HUB_VIEW is the catalogue's own
       // legacy alias for HUB_READ (never a "_VIEW" suffix code otherwise).
