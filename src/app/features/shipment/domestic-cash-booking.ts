@@ -101,7 +101,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       <header class="page__head">
         <div>
           <h1 class="text-h1">{{ credit ? 'Credit Shipment' : 'Domestic (CASH) Shipment' }}</h1>
-          <p class="text-caption">{{ credit ? 'Pick the credit client, then book: priced from their rate card and billed to them, with no payment at the counter.'
+          <p class="text-caption">{{ credit ? 'Pick the credit client, then book: billed to them from their rate card (rates are not shown here), with no payment at the counter.'
             : view() === 'steps' ? 'Book step by step: check the pincodes, enter the packages, pick the mode, fill the addresses, take payment.' : 'Every section on one page; the summary on the right prices it as you go.' }}</p>
         </div>
       </header>
@@ -172,7 +172,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               @if (chosen(); as m) {
                 <div class="chosen">
                   <span>Selected Mode of Shipment: <strong>{{ m.label }}</strong></span>
-                  <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span>
+                  @if (!credit) { <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                   <span>Time to Deliver: <strong>{{ m.days != null ? m.days + ' days' : 'N/A' }}</strong></span>
                 </div>
               }
@@ -226,6 +226,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
               @if (chosen(); as m) {
+                @if (!credit) {
                 <div class="sum__row"><span>Freight</span><span>₹{{ m.freight | number: '1.2-2' }}</span></div>
                 @if (m.oda) { <div class="sum__row"><span>ODA</span><span>₹{{ m.oda | number: '1.2-2' }}</span></div> }
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
@@ -234,11 +235,14 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge {{ modeSettings()?.fuelPercent }}%</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
                 <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ m.gst + fovGst() | number: '1.2-2' }}</span></div>
+                }
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
               }
-              @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
-              <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
+              @if (!credit) {
+                @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
+                <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
+              }
             </div>
           </section>
           @if (credit) {
@@ -342,7 +346,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                       @if (m.total === null) {
                         <span class="mode__err">{{ m.error }}</span>
                       } @else {
-                        <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span>
+                        @if (!credit) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                         <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ m.chargeable | number: '1.3-3' }} kg</span>
                         <span class="mode__meta">Time to Deliver: {{ m.days != null ? m.days + ' day' + (m.days === 1 ? '' : 's') : 'N/A' }}</span>
                         @if (cargoNote(m)) { <span class="mode__note">You can ship up to {{ cargoMin }} kg for this same amount.</span> }
@@ -360,8 +364,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 <input class="f__i" inputmode="numeric" [value]="d()['packageValue']" (input)="setDigits('packageValue', $event, 9)" /></label>
               <label class="fov">
                 <input type="checkbox" [checked]="fovOn()" (change)="fovOn.set($any($event.target).checked)" />
-                <span>Risk cover (FOV) <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small></span>
-                @if (fovOn()) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
+                <span>Risk cover (FOV) @if (!credit) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
+                @if (fovOn() && !credit) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
               @if (credit && codModeId()) {
                 <label class="fov">
@@ -378,11 +382,13 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                       <div class="xc__row">
                         <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" (change)="toggleCharge(l.code, $any($event.target).checked)" />
                           <strong>{{ l.name }}</strong></label>
+                        @if (!credit) {
                         <span class="xc__how">{{ describeCharge(l) }}@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
                         @if (l.code === 'COD') { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
                         @else {
                           <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code)" [value]="chargeAmount(l)"
                                  (input)="setChargeAmount(l.code, $event)" [attr.aria-label]="l.name + ' amount'" />
+                        }
                         }
                       </div>
                     }
@@ -453,7 +459,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       <ng-template #tCod>
               <label class="f f--narrow cod"><span class="f__l">COD Collection Amount (₹)</span>
                 <input class="f__i" inputmode="numeric" [value]="codAmount()" (input)="setCodAmount($event)" /></label>
-              <p class="cod__hint">The rider collects this from the consignee for the shipper. COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}</p>
+              <p class="cod__hint">The rider collects this from the consignee for the shipper.@if (!credit) { COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}}</p>
       </ng-template>
 
       @if (weightAsk()) {
