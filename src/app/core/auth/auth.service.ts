@@ -137,6 +137,8 @@ export class AuthService {
 
   private applySession(res: LoginResponse): void {
     this.tokens.setTokens(res.accessToken, res.refreshToken);
+    // A fresh sign-in is activity: the 2-hour idle clock (IdleTimeoutService) starts from now.
+    try { localStorage.setItem('cs.lastActivity', String(Date.now())); } catch { /* storage blocked */ }
     this.tokens.setDisplayName(res.displayName ?? res.email);
     this.session.start(res);
     const claims = decodeJwt(res.accessToken);
