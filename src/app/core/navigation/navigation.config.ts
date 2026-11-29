@@ -154,6 +154,8 @@ export const NAVIGATION: NavNode[] = [
     children: [
       { id: 'business-dashboard', title: 'Dashboard', icon: 'dashboard', route: '/business-customer/dashboard', permission: 'CUSTOMER_READ', roles: COMPANY_ONLY },
       { id: 'business-customers', title: 'Customer', icon: 'contacts', route: '/business-customer/customers', permission: 'CUSTOMER_READ', roles: COMPANY_ONLY },
+      // The old software's business customers and their charges (COMPANY_ADMIN on the server).
+      { id: 'import-old-customers', title: 'Import Old Customers', icon: 'upload_file', route: '/business-customer/import-old', roles: COMPANY_ONLY },
       { id: 'pricing-zones', title: 'Pricing Zone', icon: 'map', route: '/business-customer/pricing-zones', permission: 'PRICING_ZONE_READ', roles: COMPANY_ONLY },
       { id: 'customer-rates', title: 'Rate', icon: 'request_quote', route: '/business-customer/rates', permission: 'CUSTOMER_RATE_READ', roles: COMPANY_ONLY },
       // The printed rate card (air courier + cargo tables) imported for one customer.
