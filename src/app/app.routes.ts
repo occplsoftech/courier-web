@@ -683,6 +683,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/trip-hire-challan').then((m) => m.TripHireChallan)
       },
       {
+        // Old business customers (customer master + Fuel Master) → customers and their Charges Master settings.
+        path: 'business-customer/import-old', title: 'Import Old Customers', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/business-customer/legacy-customer-import/legacy-customer-import').then((m) => m.LegacyCustomerImport)
+      },
+      {
         path: 'shipments/import-old', title: 'Import Old Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/shipment/legacy-import/legacy-shipment-import').then((m) => m.LegacyShipmentImport)
       },
