@@ -3,7 +3,8 @@ import { HttpContext } from '@angular/common/http';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 
-export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'COD' | 'OTHER';
+export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'COD' | 'OTHER'
+  | 'INSURANCE' | 'APPOINTMENT' | 'TO_PAY';
 export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_FREIGHT' | 'PERCENT_OF_COD';
 
 export interface BookingChargeRate {
@@ -14,7 +15,37 @@ export interface ChargeRateInput { calc: BookingChargeCalc; value: number; minAm
 export interface ChargeQuoteLine {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; amount: number; customerRate: boolean;
 }
-export interface ChargeQuoteRequest { customerId: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null; }
+export interface ChargeQuoteRequest {
+  customerId: string | null; serviceTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
+}
+export interface CodSlab { from: number; to: number; percent: number; }
+/** A business customer's automatic settings (V195); null fields = not set / the system's rule. */
+export interface CustomerChargeSettings {
+  fuelPercent: number | null; fuelOn: 'FREIGHT' | 'TOTAL' | null;
+  fovPercent: number | null; fovValueLimit: number | null; fovPercentAbove: number | null; fovMin: number | null;
+  cftSurface: number | null; cftAir: number | null; codSlabs: CodSlab[] | null;
+}
+export const NO_SETTINGS: CustomerChargeSettings = {
+  fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+  cftSurface: null, cftAir: null, codSlabs: null
+};
+export interface ChargeQuote { lines: ChargeQuoteLine[]; settings: CustomerChargeSettings | null; }
+
+/** Tiered FOV, as the server: % up to the limit, the other % above it, at least the minimum; null without a rule. */
+export function customerFov(s: CustomerChargeSettings | null | undefined, value: number): number | null {
+  if (!s || s.fovPercent == null) return null;
+  const v = Number(value) || 0;
+  const limit = Number(s.fovValueLimit) || 0;
+  const raw = !limit || v <= limit ? v * s.fovPercent / 100
+    : limit * s.fovPercent / 100 + (v - limit) * (s.fovPercentAbove ?? s.fovPercent) / 100;
+  return Math.round(Math.max(raw, Number(s.fovMin) || 0) * 100) / 100;
+}
+
+/** The customer's fuel surcharge: % of freight, or of the total (before GST); 0 without one. */
+export function customerFuel(s: CustomerChargeSettings | null | undefined, freight: number, total: number): number {
+  if (!s || !s.fuelPercent) return 0;
+  return Math.round((s.fuelOn === 'FREIGHT' ? freight : total) * s.fuelPercent) / 100;
+}
 
 export const CALC_LABEL: Record<BookingChargeCalc, string> = {
   FIXED: 'Fixed ₹ per shipment', PER_KG: '₹ per kg', PER_PIECE: '₹ per piece', PERCENT_OF_FREIGHT: '% of freight',
@@ -29,19 +60,37 @@ export function describeRate(r: { calc: BookingChargeCalc; value: number; minAmo
   return r.minAmount ? `${main}, min ₹${r.minAmount}` : main;
 }
 
+const scope = (serviceTypeId: string | null) => serviceTypeId ? `?serviceTypeId=${serviceTypeId}` : '';
+
 @Injectable({ providedIn: 'root' })
 export class BookingChargeService {
   private readonly api = inject(ApiService);
 
   company() { return this.api.get<BookingChargeRate[]>(API.bookingCharges); }
   saveCompany(code: BookingChargeCode, body: ChargeRateInput) { return this.api.put<BookingChargeRate>(`${API.bookingCharges}/${code}`, body); }
-  customer(customerId: string) { return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}`); }
-  saveCustomer(customerId: string, code: BookingChargeCode, body: ChargeRateInput) {
-    return this.api.put<BookingChargeRate>(`${API.bookingCharges}/customers/${customerId}/${code}`, body);
+  /** `serviceTypeId` null = All Modes. */
+  customer(customerId: string, serviceTypeId: string | null = null) {
+    return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId)}`);
   }
-  resetCustomer(customerId: string, code: BookingChargeCode) { return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}`); }
+  saveCustomer(customerId: string, code: BookingChargeCode, body: ChargeRateInput, serviceTypeId: string | null = null) {
+    return this.api.put<BookingChargeRate>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`, body);
+  }
+  resetCustomer(customerId: string, code: BookingChargeCode, serviceTypeId: string | null = null) {
+    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`);
+  }
+  /** This scope's own settings and the effective ones a booking uses. */
+  settings(customerId: string, serviceTypeId: string | null = null) {
+    return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
+      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
+  }
+  saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null) {
+    return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, body);
+  }
+  resetSettings(customerId: string, serviceTypeId: string | null = null) {
+    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
+  }
   /** Silent: an older server without the Charges Master just means no extra charges (COD as before). */
   quote(body: ChargeQuoteRequest) {
-    return this.api.post<ChargeQuoteLine[]>(`${API.bookingCharges}/quote`, body, new HttpContext().set(SILENT_ERRORS, true));
+    return this.api.post<ChargeQuote>(`${API.bookingCharges}/quote`, body, new HttpContext().set(SILENT_ERRORS, true));
   }
 }

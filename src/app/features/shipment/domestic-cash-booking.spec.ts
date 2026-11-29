@@ -183,6 +183,29 @@ describe('DomesticCashBooking', () => {
     expect(c['buildRequest']().additionalCharges).toBeUndefined();
   });
 
+  it('a credit client\'s own CFT, FOV and fuel (V195) price the booking', () => {
+    const c = make();
+    c['gstPercent'].set(18);
+    c['itemType'].set('PARCEL');
+    c['rows'].set([{ length: 50, width: 40, height: 30, weightGrams: 8000, pieces: 1 }]);
+    c['divisors'].set(new Map([['srf', 4000], ['air', 5000]]));
+    c['airTypes'].set(new Set(['air']));
+    c['clientSettings'].set({ fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+      cftSurface: 2700, cftAir: 6000, codSlabs: null });
+    expect(c['weightsFor']('srf').chargeable).toBeCloseTo(22.222);
+    expect(c['weightsFor']('air').chargeable).toBe(10);
+    c['modeSettings'].set({ fuelPercent: 20, fuelOn: 'TOTAL', fovPercent: 0.2, fovValueLimit: 50000, fovPercentAbove: 0.1, fovMin: 100,
+      cftSurface: null, cftAir: null, codSlabs: null });
+    c['d'].update((d: any) => ({ ...d, packageValue: '60000' }));
+    c['fovOn'].set(true);
+    expect(c['fov']()).toBe(110);
+    const m = mode('srf', 1000, 1180, { freight: 1000, gst: 180 });
+    c['modes'].set([m]);
+    c['modeId'].set('srf');
+    expect(c['fuel']()).toBe(222); // 20% of (1000 + 110)
+    expect(c['totalOf'](m)).toBe(Math.round(1180 + 110 + 222 + (110 + 222) * 0.18));
+  });
+
   it('starts on Non-Document (Parcel)', () => {
     const c = make();
     expect(c['itemType']()).toBe('PARCEL');

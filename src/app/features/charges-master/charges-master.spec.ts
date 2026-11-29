@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
 import { ChargesMaster } from './charges-master';
-import { describeRate } from './booking-charge.service';
+import { customerFov, customerFuel, describeRate, NO_SETTINGS } from './booking-charge.service';
 
 const API = environment.apiBaseUrl;
 const rate = (code: string, calc: string, value: number, minAmount: number | null, active: boolean) =>
@@ -71,5 +71,37 @@ describe('Charges Master', () => {
     c['patch']({ value: '-5' });
     c['save']();
     http.expectNone((r) => r.method === 'PUT');
+  });
+
+  it('FOV is tiered like the server; fuel is % of freight or of the total', () => {
+    const s = { ...NO_SETTINGS, fovPercent: 0.2, fovValueLimit: 50000, fovPercentAbove: 0.1, fovMin: 100 };
+    expect(customerFov(s, 60000)).toBe(110);
+    expect(customerFov(s, 20000)).toBe(100);
+    expect(customerFov(NO_SETTINGS, 60000)).toBeNull();
+    expect(customerFuel({ ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'TOTAL' }, 1000, 2710)).toBe(542);
+    expect(customerFuel({ ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'FREIGHT' }, 1000, 2710)).toBe(200);
+    expect(customerFuel(null, 1000, 2710)).toBe(0);
+  });
+
+  it('saves a customer\'s automatic settings for one service type (blank = not set)', () => {
+    const { http, c } = setup();
+    c['setTab']('customer');
+    c['customerCtl'].setValue('cust1');
+    http.expectOne(`${API}/booking-charges/customers/cust1`).flush({ success: true, data: [] });
+    http.expectOne(`${API}/booking-charges/customers/cust1/settings`).flush({ success: true, data: { own: NO_SETTINGS, effective: NO_SETTINGS } });
+    c['setServiceType']('prm');
+    http.expectOne(`${API}/booking-charges/customers/cust1?serviceTypeId=prm`).flush({ success: true, data: [] });
+    http.expectOne(`${API}/booking-charges/customers/cust1/settings?serviceTypeId=prm`).flush({ success: true, data: { own: NO_SETTINGS, effective: NO_SETTINGS } });
+    c['editSettings']();
+    c['setF']('fuelPercent', { target: { value: '20' } });
+    c['setF']('cftAir', { target: { value: '5000' } });
+    c['addSlab']();
+    c['setSlab'](0, 'from', { target: { value: '1' } });
+    c['setSlab'](0, 'to', { target: { value: '100' } });
+    c['setSlab'](0, 'percent', { target: { value: '10' } });
+    c['saveSettings']();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/booking-charges/customers/cust1/settings?serviceTypeId=prm`);
+    expect(put.request.body).toEqual({ fuelPercent: 20, fuelOn: 'TOTAL', fovPercent: null, fovValueLimit: null, fovPercentAbove: null,
+      fovMin: null, cftSurface: null, cftAir: 5000, codSlabs: [{ from: 1, to: 100, percent: 10 }] });
   });
 });

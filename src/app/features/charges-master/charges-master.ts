@@ -12,10 +12,18 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import {
-  BookingChargeCalc, BookingChargeCode, BookingChargeRate, BookingChargeService, CALC_LABEL, CustomerChargeRate, describeRate
+  BookingChargeCalc, BookingChargeCode, BookingChargeRate, BookingChargeService, CALC_LABEL, CustomerChargeRate,
+  CustomerChargeSettings, NO_SETTINGS, describeRate
 } from './booking-charge.service';
+import { MasterDataService } from '@features/masters/master-data.service';
 
 const CALCS: BookingChargeCalc[] = ['FIXED', 'PER_KG', 'PER_PIECE', 'PERCENT_OF_FREIGHT'];
+
+/** The automatic settings form: text fields as typed. */
+interface SettingsForm {
+  fuelPercent: string; fuelOn: string; fovPercent: string; fovValueLimit: string; fovPercentAbove: string; fovMin: string;
+  cftSurface: string; cftAir: string; slabs: { from: string; to: string; percent: string }[];
+}
 
 /** What is being edited: a company charge, or one customer's override of it. */
 interface Editing { code: BookingChargeCode; name: string; customer: boolean; calc: BookingChargeCalc; value: string; min: string; active: boolean; }
@@ -34,7 +42,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Charges Master</h1>
-          <p class="text-caption">Charges the booking clerk can tick. Freight, ODA, Fuel Surcharge and FOV are calculated automatically.</p></div>
+          <p class="text-caption">Charges the booking clerk can tick. Freight, ODA, Fuel Surcharge and FOV are calculated automatically; a business customer can have their own fuel, FOV, CFT and COD slabs (Customer tab).</p></div>
         <div class="seg" role="tablist">
           <button role="tab" [class.on]="tab() === 'company'" [attr.aria-selected]="tab() === 'company'" (click)="setTab('company')">Company default</button>
           <button role="tab" [class.on]="tab() === 'customer'" [attr.aria-selected]="tab() === 'customer'" (click)="setTab('customer')">Customer</button>
@@ -47,12 +55,54 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
       </div>
 
       @if (tab() === 'customer') {
-        <div class="pick"><app-select [control]="customerCtl" label="Business customer" [options]="customerOpts()" placeholder="Pick a customer" /></div>
+        <div class="pick">
+          <app-select [control]="customerCtl" label="Business customer" [options]="customerOpts()" placeholder="Pick a customer" />
+          <label class="f"><span>Service type</span>
+            <select class="i" [value]="serviceTypeId() ?? ''" (change)="setServiceType($any($event.target).value)" aria-label="Service type">
+              <option value="" [selected]="!serviceTypeId()">All Modes</option>
+              @for (o of serviceOpts(); track o.value) { <option [value]="o.value" [selected]="o.value === serviceTypeId()">{{ o.label }}</option> }
+            </select></label>
+        </div>
+      }
+
+      @if (setForm(); as f) {
+        <section class="card edit">
+          <h2 class="text-h3">Automatic settings — {{ customerName() }} · {{ scopeName() }}</h2>
+          <p class="hint">Leave a field empty to use {{ serviceTypeId() ? 'All Modes' : 'the system rule' }}.</p>
+          <div class="grid">
+            <label class="f"><span>Fuel surcharge %</span><input class="i" inputmode="decimal" [value]="f.fuelPercent" (input)="setF('fuelPercent', $event)" /></label>
+            <label class="f"><span>Fuel on</span>
+              <select class="i" [value]="f.fuelOn" (change)="setF('fuelOn', $event)">
+                <option value="TOTAL" [selected]="f.fuelOn === 'TOTAL'">Freight + all charges</option>
+                <option value="FREIGHT" [selected]="f.fuelOn === 'FREIGHT'">Freight only</option>
+              </select></label>
+            <label class="f"><span>CFT surface (÷)</span><input class="i" inputmode="numeric" [value]="f.cftSurface" (input)="setF('cftSurface', $event)" placeholder="2700" /></label>
+            <label class="f"><span>CFT air (÷)</span><input class="i" inputmode="numeric" [value]="f.cftAir" (input)="setF('cftAir', $event)" placeholder="5000" /></label>
+            <label class="f"><span>FOV % up to the limit</span><input class="i" inputmode="decimal" [value]="f.fovPercent" (input)="setF('fovPercent', $event)" placeholder="0.2" /></label>
+            <label class="f"><span>FOV value limit ₹</span><input class="i" inputmode="decimal" [value]="f.fovValueLimit" (input)="setF('fovValueLimit', $event)" placeholder="50000" /></label>
+            <label class="f"><span>FOV % above the limit</span><input class="i" inputmode="decimal" [value]="f.fovPercentAbove" (input)="setF('fovPercentAbove', $event)" /></label>
+            <label class="f"><span>FOV minimum ₹</span><input class="i" inputmode="decimal" [value]="f.fovMin" (input)="setF('fovMin', $event)" placeholder="100" /></label>
+          </div>
+          <h3 class="sub">COD slabs <small class="mut">· % of the COD amount by range; empty = the COD charge row</small></h3>
+          @for (sl of f.slabs; track $index; let i = $index) {
+            <div class="slab">
+              <input class="i" inputmode="decimal" [value]="sl.from" (input)="setSlab(i, 'from', $event)" aria-label="From ₹" placeholder="From ₹" />
+              <input class="i" inputmode="decimal" [value]="sl.to" (input)="setSlab(i, 'to', $event)" aria-label="To ₹" placeholder="To ₹" />
+              <input class="i" inputmode="decimal" [value]="sl.percent" (input)="setSlab(i, 'percent', $event)" aria-label="Rate %" placeholder="%" />
+              <button class="lnk" (click)="removeSlab(i)" aria-label="Remove slab">Remove</button>
+            </div>
+          }
+          <button class="lnk" (click)="addSlab()">+ Add slab</button>
+          <div class="bar">
+            <app-button variant="stroked" (pressed)="setForm.set(null)">Cancel</app-button>
+            <app-button icon="save" [loading]="saving()" (pressed)="saveSettings()">Save</app-button>
+          </div>
+        </section>
       }
 
       @if (editing(); as e) {
         <section class="card edit">
-          <h2 class="text-h3">{{ e.name }}{{ e.customer ? ' — ' + customerName() : '' }}</h2>
+          <h2 class="text-h3">{{ e.name }}{{ e.customer ? ' — ' + customerName() + ' · ' + scopeName() : '' }}</h2>
           <div class="grid">
             <label class="f"><span>Calculation</span>
               @if (e.code === 'COD') { <input class="i" readonly value="% of COD amount, or the minimum — whichever is higher" /> }
@@ -98,15 +148,31 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
             </tbody>
           </table>
         } @else if (customerCtl.value) {
+          <h3 class="cap">Automatic on every booking</h3>
           <table class="t">
-            <thead><tr><th>Charge</th><th>Company default</th><th>This customer</th><th></th></tr></thead>
+            <thead><tr><th>Setting</th><th>{{ serviceTypeId() ? 'Without an override here' : 'System' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
+            <tbody>
+              @for (r of autoRows(); track r.name) {
+                <tr><td><strong>{{ r.name }}</strong></td><td class="mut">{{ r.base }}</td>
+                  <td>@if (r.own) { <span class="ov">Override</span> {{ r.own }} } @else { <span class="mut">uses {{ serviceTypeId() ? 'All Modes' : 'default' }}</span> }</td>
+                  <td></td></tr>
+              }
+            </tbody>
+          </table>
+          @if (canWrite()) {
+            <div class="acts"><button class="lnk" (click)="editSettings()">Edit automatic settings</button>
+              @if (hasOwnSettings()) { <button class="lnk" (click)="resetSettings()">Reset</button> }</div>
+          }
+          <h3 class="cap">Clerk ticks on the booking</h3>
+          <table class="t">
+            <thead><tr><th>Charge</th><th>{{ serviceTypeId() ? 'Without an override here' : 'Company default' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
             <tbody>
               @for (r of customerRows(); track r.code) {
                 <tr>
                   <td><strong>{{ r.name }}</strong></td>
                   <td class="mut">{{ r.company.active ? describe(r.company) : 'Inactive' }}</td>
                   <td>@if (r.override; as o) { <span class="ov">Override</span> {{ o.active ? describe(o) : 'Not offered' }} }
-                      @else { <span class="mut">uses default</span> }</td>
+                      @else { <span class="mut">uses {{ serviceTypeId() ? 'All Modes' : 'default' }}</span> }</td>
                   <td class="a">@if (canWrite()) {
                     <button class="lnk" (click)="edit(r.override ?? r.company, true)">{{ r.override ? 'Edit' : 'Override' }}</button>
                     @if (r.override) { <button class="lnk" (click)="reset(r)">Reset</button> }
@@ -129,7 +195,11 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
     .auto { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
     .auto div { background:var(--surface-muted); border:1px solid var(--surface-border); border-radius:10px; padding:10px 12px; font:400 14px var(--font-sans); color:var(--content-muted); }
     .auto b { display:block; color:var(--content-fg); font:600 15px var(--font-sans); }
-    .pick { max-width:420px; margin:0 0 16px; }
+    .pick { display:grid; grid-template-columns:minmax(0,420px) minmax(0,260px); gap:16px; align-items:end; margin:0 0 16px; }
+    .cap { margin:0; padding:12px 14px 8px; font:700 13px var(--font-sans); text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); }
+    .acts { padding:6px 8px 10px; text-align:right; }
+    .sub { margin:14px 0 8px; font:600 15px var(--font-sans); }
+    .slab { display:grid; grid-template-columns:repeat(3,minmax(0,160px)) auto; gap:8px; margin:0 0 8px; align-items:center; }
     .card { background:var(--surface); border:1px solid var(--surface-border); border-radius:14px; margin:0 0 16px; overflow:auto; }
     .edit { padding:16px 18px; } .edit h2 { margin:0 0 12px; }
     .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
@@ -155,6 +225,7 @@ export class ChargesMaster implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
+  private readonly masters = inject(MasterDataService);
 
   protected readonly calcs = CALCS;
   protected readonly calcLabel = CALC_LABEL;
@@ -165,6 +236,35 @@ export class ChargesMaster implements OnInit {
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly editing = signal<Editing | null>(null);
+  protected readonly serviceOpts = signal<SelectOption[]>([]);
+  protected readonly serviceTypeId = signal<string | null>(null);
+  protected readonly scopeName = computed(() => this.serviceOpts().find((o) => o.value === this.serviceTypeId())?.label ?? 'All Modes');
+  /** This scope's own settings row, and the effective ones (what applies here). */
+  protected readonly ownSettings = signal<CustomerChargeSettings>(NO_SETTINGS);
+  protected readonly effectiveSettings = signal<CustomerChargeSettings>(NO_SETTINGS);
+  protected readonly setForm = signal<SettingsForm | null>(null);
+  protected readonly hasOwnSettings = computed(() => Object.values(this.ownSettings()).some((v) => v != null));
+  /** The automatic settings as rows: what applies without this scope's own value, and its own value. */
+  protected readonly autoRows = computed(() => {
+    const own = this.ownSettings();
+    const eff = this.effectiveSettings();
+    const inherited = this.serviceTypeId() ? (k: keyof CustomerChargeSettings) => own[k] == null ? eff : null : () => null;
+    const fuel = (s: CustomerChargeSettings) => s.fuelPercent == null ? null : `${s.fuelPercent}% of ${s.fuelOn === 'FREIGHT' ? 'freight' : 'freight + all charges'}`;
+    const fov = (s: CustomerChargeSettings) => s.fovPercent == null ? null : (s.fovValueLimit
+      ? `${s.fovPercent}% up to ₹${s.fovValueLimit} · ${s.fovPercentAbove ?? s.fovPercent}% above` : `${s.fovPercent}% of value`)
+      + (s.fovMin ? ` · min ₹${s.fovMin}` : '');
+    const cft = (s: CustomerChargeSettings) => s.cftSurface == null && s.cftAir == null ? null
+      : `Surface ÷${s.cftSurface ?? '—'} · Air ÷${s.cftAir ?? '—'}`;
+    const cod = (s: CustomerChargeSettings) => s.codSlabs?.length ? s.codSlabs.map((x) => `₹${x.from}–${x.to} ${x.percent}%`).join(' · ') : null;
+    const base = (k: keyof CustomerChargeSettings, f: (s: CustomerChargeSettings) => string | null, sys: string) =>
+      (inherited(k) && f(inherited(k)!)) || sys;
+    return [
+      { name: 'Fuel Surcharge', own: fuel(own), base: base('fuelPercent', fuel, 'from the rate card') },
+      { name: 'FOV', own: fov(own), base: base('fovPercent', fov, '0.2% of value, min ₹100') },
+      { name: 'CFT (volumetric)', own: cft(own), base: base('cftSurface', cft, "the service type's divisor") },
+      { name: 'COD slabs', own: cod(own), base: base('codSlabs', cod, 'the COD charge row') }
+    ];
+  });
   protected readonly saving = signal(false);
   protected readonly canWrite = computed(() => this.perms.hasRole(AppRole.COMPANY_ADMIN));
   protected readonly customerName = computed(() => {
@@ -177,16 +277,75 @@ export class ChargesMaster implements OnInit {
     this.loadCompany();
     this.customers.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    this.customerCtl.valueChanges.subscribe(() => { this.editing.set(null); this.loadCustomer(); });
+    this.customerCtl.valueChanges.subscribe(() => { this.editing.set(null); this.setForm.set(null); this.loadCustomer(); });
+    this.masters.options('service-types').subscribe((o) => this.serviceOpts.set(o.map((x) => ({ value: String(x.value), label: x.label }))));
   }
 
-  protected setTab(t: 'company' | 'customer'): void { this.tab.set(t); this.editing.set(null); }
+  protected setTab(t: 'company' | 'customer'): void { this.tab.set(t); this.editing.set(null); this.setForm.set(null); }
 
   private loadCompany(): void { this.service.company().subscribe((r) => this.company.set(r ?? [])); }
   private loadCustomer(): void {
     const id = this.customerCtl.value;
     if (!id) { this.customerRows.set([]); return; }
-    this.service.customer(id).subscribe((r) => this.customerRows.set(r ?? []));
+    const st = this.serviceTypeId();
+    this.service.customer(id, st).subscribe((r) => this.customerRows.set(r ?? []));
+    this.service.settings(id, st).subscribe((r) => {
+      this.ownSettings.set({ ...NO_SETTINGS, ...(r?.own ?? {}) });
+      this.effectiveSettings.set({ ...NO_SETTINGS, ...(r?.effective ?? {}) });
+    });
+  }
+  protected setServiceType(v: string): void {
+    this.serviceTypeId.set(v || null); this.editing.set(null); this.setForm.set(null); this.loadCustomer();
+  }
+
+  protected editSettings(): void {
+    const o = this.ownSettings();
+    const t = (v: number | null) => v == null ? '' : String(v);
+    this.editing.set(null);
+    this.setForm.set({ fuelPercent: t(o.fuelPercent), fuelOn: o.fuelOn ?? 'TOTAL', fovPercent: t(o.fovPercent),
+      fovValueLimit: t(o.fovValueLimit), fovPercentAbove: t(o.fovPercentAbove), fovMin: t(o.fovMin),
+      cftSurface: t(o.cftSurface), cftAir: t(o.cftAir),
+      slabs: (o.codSlabs ?? []).map((x) => ({ from: String(x.from), to: String(x.to), percent: String(x.percent) })) });
+  }
+  protected setF(key: keyof SettingsForm, e: Event): void {
+    const v = (e.target as HTMLInputElement | HTMLSelectElement).value;
+    const f = this.setForm(); if (f) this.setForm.set({ ...f, [key]: v });
+  }
+  protected setSlab(i: number, key: 'from' | 'to' | 'percent', e: Event): void {
+    const f = this.setForm(); if (!f) return;
+    const slabs = f.slabs.map((x, j) => j === i ? { ...x, [key]: (e.target as HTMLInputElement).value } : x);
+    this.setForm.set({ ...f, slabs });
+  }
+  protected addSlab(): void { const f = this.setForm(); if (f) this.setForm.set({ ...f, slabs: [...f.slabs, { from: '', to: '', percent: '' }] }); }
+  protected removeSlab(i: number): void { const f = this.setForm(); if (f) this.setForm.set({ ...f, slabs: f.slabs.filter((_, j) => j !== i) }); }
+
+  /** The form as the API's settings; null when a typed number is not a number. */
+  static toSettings(f: SettingsForm): CustomerChargeSettings | null {
+    const n = (v: string) => v.trim() === '' ? null : Number(v);
+    const nums = [f.fuelPercent, f.fovPercent, f.fovValueLimit, f.fovPercentAbove, f.fovMin, f.cftSurface, f.cftAir]
+      .concat(f.slabs.flatMap((x) => [x.from, x.to, x.percent])).map(n);
+    if (nums.some((v) => v !== null && !Number.isFinite(v))) return null;
+    const fuel = n(f.fuelPercent);
+    return { fuelPercent: fuel, fuelOn: fuel == null ? null : (f.fuelOn === 'FREIGHT' ? 'FREIGHT' : 'TOTAL'), fovPercent: n(f.fovPercent), fovValueLimit: n(f.fovValueLimit),
+      fovPercentAbove: n(f.fovPercentAbove), fovMin: n(f.fovMin), cftSurface: n(f.cftSurface), cftAir: n(f.cftAir),
+      codSlabs: f.slabs.filter((x) => x.from || x.to || x.percent).map((x) => ({ from: Number(x.from), to: Number(x.to), percent: Number(x.percent) })) };
+  }
+  protected saveSettings(): void {
+    const f = this.setForm();
+    if (!f) return;
+    const body = ChargesMaster.toSettings(f);
+    if (!body) { this.notify.error('Enter numbers only.'); return; }
+    this.saving.set(true);
+    this.service.saveSettings(this.customerCtl.value, body, this.serviceTypeId()).subscribe({
+      next: () => { this.saving.set(false); this.setForm.set(null); this.notify.success('Automatic settings saved.'); this.loadCustomer(); },
+      error: (err: HttpErrorResponse) => { this.saving.set(false); this.notify.error(err.error?.message ?? 'Could not save the settings.'); }
+    });
+  }
+  protected resetSettings(): void {
+    this.service.resetSettings(this.customerCtl.value, this.serviceTypeId()).subscribe({
+      next: () => { this.notify.success(`Automatic settings: back to ${this.serviceTypeId() ? 'All Modes' : 'the system rules'}.`); this.loadCustomer(); },
+      error: (err: HttpErrorResponse) => this.notify.error(err.error?.message ?? 'Could not reset the settings.')
+    });
   }
 
   protected edit(r: BookingChargeRate, customer: boolean): void {
@@ -205,7 +364,7 @@ export class ChargesMaster implements OnInit {
       return;
     }
     const body = { calc: e.code === 'COD' ? 'PERCENT_OF_COD' as const : e.calc, value, minAmount: min, active: e.active };
-    const call = e.customer ? this.service.saveCustomer(this.customerCtl.value, e.code, body) : this.service.saveCompany(e.code, body);
+    const call = e.customer ? this.service.saveCustomer(this.customerCtl.value, e.code, body, this.serviceTypeId()) : this.service.saveCompany(e.code, body);
     this.saving.set(true);
     call.subscribe({
       next: () => {
@@ -217,7 +376,7 @@ export class ChargesMaster implements OnInit {
   }
 
   protected reset(r: CustomerChargeRate): void {
-    this.service.resetCustomer(this.customerCtl.value, r.code).subscribe({
+    this.service.resetCustomer(this.customerCtl.value, r.code, this.serviceTypeId()).subscribe({
       next: () => { this.notify.success(`${r.name}: back to the company default.`); this.loadCustomer(); },
       error: (err: HttpErrorResponse) => this.notify.error(err.error?.message ?? 'Could not reset the charge.')
     });
