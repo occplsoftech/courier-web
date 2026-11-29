@@ -75,7 +75,7 @@ export class CustomerTable {
 
   readonly columns: TableColumn<Customer>[] = [
     { key: 'customerCode', header: 'Customer Code', sortable: true },
-    { key: 'displayName', header: 'Name' },
+    { key: 'displayName', header: 'Name', sortable: true },
     { key: 'customerType', header: 'Type', sortable: true },
     { key: 'mobile', header: 'Mobile', sortable: true },
     { key: 'email', header: 'Email' },
