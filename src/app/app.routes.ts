@@ -683,6 +683,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/trip-hire-challan').then((m) => m.TripHireChallan)
       },
       {
+        path: 'shipments/import-old', title: 'Import Old Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/shipment/legacy-import/legacy-shipment-import').then((m) => m.LegacyShipmentImport)
+      },
+      {
         path: 'shipments/:id', title: 'Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
       },

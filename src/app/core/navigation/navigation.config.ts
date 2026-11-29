@@ -263,6 +263,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'scan', title: 'Scan', icon: 'qr_code_scanner', route: '/movement/scan', permission: 'TRACKING_CREATE', roles: OPS_BOOKING },
       // As in the previous software: pending for delivery, update a whole DRS, delivered.
       { id: 'delivery-updation', title: 'Delivery Updation', icon: 'local_shipping', route: '/movement/delivery-updation', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
+      // The old software's shipment export, brought in as live shipments (company admins).
+      { id: 'import-old-shipments', title: 'Import Old Shipments', icon: 'upload_file', route: '/shipments/import-old', roles: COMPANY_ONLY },
     ]
   },
 
