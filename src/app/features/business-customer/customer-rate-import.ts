@@ -6,7 +6,8 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
-import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { BusinessCustomerService, RateImportPreview } from './business-customer.service';
 
 /**
@@ -18,7 +19,7 @@ import { BusinessCustomerService, RateImportPreview } from './business-customer.
   selector: 'app-customer-rate-import',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiCard, UiSelect],
+  imports: [ReactiveFormsModule, UiButton, UiCard, UiAutocomplete],
   template: `
     <div class="page">
       <header class="page__head">
@@ -32,10 +33,10 @@ import { BusinessCustomerService, RateImportPreview } from './business-customer.
 
       <app-card title="1 · Customer and file" subtitle="Choose the business customer, then the filled .xlsx file (up to 300 rows).">
         <div class="pick">
-          <app-select [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="Choose a customer" />
+          <app-autocomplete [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="Type a customer name or code" />
           <div class="file">
             <input #f type="file" accept=".xlsx" hidden (change)="choose(f.files)" />
-            <app-button icon="upload" [disabled]="!customerCtl.value || busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
+            <app-button icon="upload" [disabled]="!customerId() || busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
             @if (file(); as fl) { <span class="fname">{{ fl.name }}</span> }
           </div>
         </div>
@@ -104,7 +105,12 @@ export class CustomerRateImport implements OnInit {
   protected readonly preview = signal<RateImportPreview | null>(null);
   protected readonly done = signal<{ zonesCreated: number; zonesReused: number; cardsSaved: number } | null>(null);
   protected readonly busy = signal(false);
-  protected readonly canCheck = computed(() => !!this.customerCtl.value && !!this.file());
+  /** The picked customer's id; '' while the box holds typed text that is not a customer yet. */
+  protected customerId(): string {
+    const v = this.customerCtl.value;
+    return v && this.customerOpts().some((o) => o.value === v) ? v : '';
+  }
+  protected readonly canCheck = () => !!this.customerId() && !!this.file();
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Rate', route: '/business-customer/rates' }, { label: 'Import' }]);
@@ -138,7 +144,7 @@ export class CustomerRateImport implements OnInit {
   private check(): void {
     if (!this.canCheck()) return;
     this.busy.set(true);
-    this.service.importPreview(this.customerCtl.value, this.file()!).subscribe({
+    this.service.importPreview(this.customerId(), this.file()!).subscribe({
       next: (p) => { this.preview.set(p); this.busy.set(false); },
       error: (e: HttpErrorResponse) => { this.preview.set(null); this.busy.set(false); this.notify.error(e.error?.message ?? 'The file could not be checked.'); }
     });
@@ -147,7 +153,7 @@ export class CustomerRateImport implements OnInit {
   protected apply(): void {
     if (!this.canCheck()) return;
     this.busy.set(true);
-    this.service.importApply(this.customerCtl.value, this.file()!).subscribe({
+    this.service.importApply(this.customerId(), this.file()!).subscribe({
       next: (r) => { this.done.set(r); this.preview.set(null); this.busy.set(false); this.notify.success('Rates imported.'); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'The import failed. Nothing was saved.'); this.check(); }
     });

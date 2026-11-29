@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
+import { Page } from '@core/models/page.model';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { Customer } from '@core/models/customer.model';
@@ -65,12 +67,20 @@ export class BusinessCustomerService {
   private readonly api = inject(ApiService);
 
   // ---- customers (pickers) ---------------------------------------------------
-  /** Active BUSINESS customers for the customer dropdowns. */
-  businessCustomers() {
-    return this.api.page<Customer>(API.customers, {
-      page: 0, size: 100, sort: 'customerCode,asc',
+  /** Every active BUSINESS customer for the customer pickers: page by page (100 at a time), all pages joined into one. */
+  businessCustomers(): Observable<Page<Customer>> {
+    const pageOf = (page: number) => this.api.page<Customer>(API.customers, {
+      page, size: 100, sort: 'customerCode,asc',
       customerType: ['BUSINESS'] as unknown as string, status: ['ACTIVE'] as unknown as string
     });
+    return pageOf(0).pipe(switchMap((first) => {
+      if (!(first.totalPages > 1)) return of(first);
+      const rest = Array.from({ length: first.totalPages - 1 }, (_, i) => pageOf(i + 1));
+      return forkJoin(rest).pipe(map((pages) => {
+        const content = [first, ...pages].flatMap((p) => p.content);
+        return { ...first, content, size: content.length, totalPages: 1, last: true, hasNext: false };
+      }));
+    }));
   }
 
   dashboard() { return this.api.get<BusinessDashboard>(API.businessDashboard); }

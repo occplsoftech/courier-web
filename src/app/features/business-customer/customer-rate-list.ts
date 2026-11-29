@@ -12,7 +12,8 @@ import { AppRole } from '@core/models/role.model';
 import { RateCard } from '@core/models/zone-tariff.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
-import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
@@ -26,7 +27,7 @@ import { BusinessCustomerService } from './business-customer.service';
   selector: 'app-customer-rate-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, UiButton, UiSearch, UiSelect, UiTable, StatusBadge, MatMenuModule, MatIconModule],
+  imports: [ReactiveFormsModule, DatePipe, UiButton, UiSearch, UiAutocomplete, UiTable, StatusBadge, MatMenuModule, MatIconModule],
   template: `
     <div class="page">
       <header class="page__head">
@@ -35,14 +36,14 @@ import { BusinessCustomerService } from './business-customer.service';
         <div class="page__actions">
           <app-search placeholder="Search code or name…" (changed)="onSearch($event)" />
           @if (canUpload()) {
-            <app-button icon="upload_file" [disabled]="!customerCtl.value" (pressed)="upload(customerCtl.value)">Upload Rates</app-button>
+            <app-button icon="upload_file" [disabled]="!customerId()" (pressed)="upload(customerId())">Upload Rates</app-button>
           }
         </div>
       </header>
 
       <div class="filters">
-        <app-select [control]="customerCtl" label="Customer" [options]="customerOpts()" [allowEmpty]="true" emptyLabel="All customers" placeholder="All customers" />
-        @if (canUpload() && !customerCtl.value) { <p class="hint">Pick a customer to upload their rate sheet.</p> }
+        <app-autocomplete [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="All customers — type a name or code" />
+        @if (canUpload() && !customerId()) { <p class="hint">Pick a customer to upload their rate sheet.</p> }
       </div>
 
       <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
@@ -97,7 +98,7 @@ export class CustomerRateList implements OnInit {
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly customerOpts = signal<SelectOption[]>([]);
   private readonly cards = signal<RateCard[]>([]);
-  private readonly customerId = signal('');
+  protected readonly customerId = signal('');
   protected readonly rows = computed(() => {
     const id = this.customerId();
     return id ? this.cards().filter((c) => c.customerId === id) : this.cards();
@@ -123,7 +124,7 @@ export class CustomerRateList implements OnInit {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Rate' }]);
     this.customers.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    this.customerCtl.valueChanges.subscribe((v) => this.customerId.set(v));
+    this.customerCtl.valueChanges.subscribe((v) => this.customerId.set(v && this.customerOpts().some((o) => o.value === v) ? v : ''));
     this.load();
   }
 
