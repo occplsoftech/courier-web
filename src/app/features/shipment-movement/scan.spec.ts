@@ -45,11 +45,11 @@ describe('Scan', () => {
         r.flush(page([s('i1', { status: 'IN_SCAN', createdDate: '2026-11-25T10:00:00Z' }), s('r1', { status: 'IN_SCAN', rto: true })]));
       } else if (r.request.url.endsWith('/shipments') && p.getAll('status')?.includes('BOOKED')) {
         r.flush(page([s('b1')]));
-      } else if (r.request.url.endsWith('/shipments') || r.request.url.includes('/manifests')) {
+      } else if (r.request.url.endsWith('/shipments') || r.request.url.endsWith('/manifests')) {
         r.flush(page([]));
-      } else {
+      } else if (r.request.url.endsWith('/drs')) {
         r.flush({ success: true, data: [] });
-      }
+      } // other lookups (branches, vehicles, users) are not this test's business: left unanswered
     }
     expect(c['lists']().out.map((x: { id: string }) => x.id)).toEqual(['i1', 'b1']); // newest booking first; r1 (return) left out
   });
