@@ -67,10 +67,10 @@ export class BusinessCustomerService {
   private readonly api = inject(ApiService);
 
   // ---- customers (pickers) ---------------------------------------------------
-  /** Every active BUSINESS customer for the customer pickers: page by page (100 at a time), all pages joined into one. */
+  /** Every active BUSINESS customer for the customer pickers, A to Z by name: page by page (100 at a time), all pages joined into one. */
   businessCustomers(): Observable<Page<Customer>> {
     const pageOf = (page: number) => this.api.page<Customer>(API.customers, {
-      page, size: 100, sort: 'customerCode,asc',
+      page, size: 100, sort: 'displayName,asc',
       customerType: ['BUSINESS'] as unknown as string, status: ['ACTIVE'] as unknown as string
     });
     return pageOf(0).pipe(switchMap((first) => {

@@ -75,9 +75,9 @@ export class CustomerList implements OnInit {
   readonly exporting = signal(false);
   readonly filterOpen = signal(false);
   readonly page = signal<Page<Customer>>(emptyPage<Customer>());
-  readonly sort = signal<SortState | null>({ active: 'customerCode', direction: 'asc' });
+  readonly sort = signal<SortState | null>({ active: 'displayName', direction: 'asc' });
 
-  private query: PageQuery = { page: 0, size: 20, sort: 'customerCode,asc' };
+  private query: PageQuery = { page: 0, size: 20, sort: 'displayName,asc' };
   private readonly filters = signal<CustomerSearchRequest>({});
   readonly activeFilters = computed(() =>
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);

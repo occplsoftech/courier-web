@@ -31,7 +31,9 @@ describe('BusinessCustomerService.businessCustomers', () => {
     const { service, http } = setUp();
     let got: { content: unknown[] } | undefined;
     service.businessCustomers().subscribe((p) => (got = p));
-    http.expectOne((r) => r.url === `${API}/customers`).flush(page(0, customers(1, 3), 1));
+    const req = http.expectOne((r) => r.url === `${API}/customers`);
+    expect(req.request.params.get('sort')).toBe('displayName,asc');   // A to Z by customer name
+    req.flush(page(0, customers(1, 3), 1));
     http.verify();
     expect(got!.content).toHaveLength(3);
   });
