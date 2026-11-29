@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { TrackShipment } from './track-shipment';
+import { TrackShipment, statusLabel } from './track-shipment';
 
 describe('TrackShipment', () => {
   function create() {
@@ -36,6 +36,34 @@ describe('TrackShipment', () => {
     expect(text).toContain('Shipment No.');
     expect(text).not.toContain('Delivered by');
     expect(text).not.toContain('Latest update');
+  });
+
+  it("shows the shipment's company and logo in the header instead of the platform name", () => {
+    const fixture = create();
+    fixture.componentInstance.result.set({ ...base, companyName: 'OCCPL COURIER', companyLogo: 'data:image/png;base64,AAAA' });
+    fixture.detectChanges();
+    const head = (fixture.nativeElement as HTMLElement).querySelector('header')!;
+    expect(head.textContent).toContain('OCCPL COURIER');
+    expect(head.textContent).not.toContain('Amazing Logistics');
+    expect(head.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+  });
+
+  it('keeps the platform name before a shipment is found', () => {
+    const fixture = create();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('header')!.textContent).toContain('Amazing Logistics');
+  });
+
+  it('timeline and status in words, not codes', () => {
+    const fixture = create();
+    fixture.componentInstance.result.set({ ...base, companyName: 'OCCPL COURIER' });
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Out for delivery');
+    expect(text).toContain('Booked');
+    expect(text).not.toContain('OUT_FOR_DELIVERY');
+    expect(statusLabel('IN_SCAN')).toBe('Arrived at branch');
+    expect(statusLabel('SOME_NEW_STATE')).toBe('Some new state');
   });
 });
 

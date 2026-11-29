@@ -26,6 +26,30 @@ interface PublicTrackResult {
   carrier?: string | null;
   latestStatus?: string | null;
   latestLocation?: string | null;
+  /** The company the shipment belongs to, shown as the page's brand. */
+  companyName?: string | null;
+  /** That company's logo (an image data URL or link), or null. */
+  companyLogo?: string | null;
+}
+
+/** Status codes in the words a customer reads. */
+const STATUS_LABELS: Record<string, string> = {
+  BOOKED: 'Booked',
+  READY_FOR_MANIFEST: 'Ready for dispatch',
+  MANIFEST_CREATED: 'Manifested',
+  DISPATCHED: 'Dispatched',
+  IN_SCAN: 'Arrived at branch',
+  OUT_FOR_DELIVERY: 'Out for delivery',
+  DELIVERED: 'Delivered',
+  RETURNED: 'Returned to sender',
+  CANCELLED: 'Cancelled',
+  FORWARDED: 'Handed to partner courier'
+};
+
+/** "OUT_FOR_DELIVERY" → "Out for delivery"; an unknown code is tidied the same way. */
+export function statusLabel(code: string | null | undefined): string {
+  if (!code) return '';
+  return STATUS_LABELS[code] ?? code.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 }
 /** Proof of delivery from `POST /track/{number}/verify`; links are short-lived. */
 interface PublicTrackPod {
@@ -52,7 +76,14 @@ interface PublicTrackPod {
   template: `
     <div class="pub">
       <header class="pub__bar">
-        <a class="pub__brand" routerLink="/home">Amazing Logistics</a>
+        @if (result()?.companyName; as company) {
+          <span class="pub__brand pub__brand--company">
+            @if (result()?.companyLogo; as logo) { <img class="pub__logo" [src]="logo" [alt]="company" /> }
+            <span>{{ company }}</span>
+          </span>
+        } @else {
+          <a class="pub__brand" routerLink="/home">Amazing Logistics</a>
+        }
         <a class="pub__signin" routerLink="/login">Sign in</a>
       </header>
 
@@ -77,7 +108,7 @@ interface PublicTrackPod {
                 <p class="text-caption">AWB / Tracking No.</p>
                 <p class="track__number">{{ r.trackingNumber }}</p>
               </div>
-              <app-status-badge [value]="r.status" />
+              <app-status-badge [value]="r.status" [label]="label(r.status)" />
             </div>
             <div class="track__grid">
               <div><p class="text-caption">{{ r.carrier ? 'Reference' : 'Shipment No.' }}</p><p>{{ r.shipmentNumber || '—' }}</p></div>
@@ -101,7 +132,7 @@ interface PublicTrackPod {
                 <p class="text-caption">Timeline</p>
                 <ul>
                   @for (event of r.timeline; track $index) {
-                    <li><span class="track__timeline-status">{{ event.status }}</span>
+                    <li><span class="track__timeline-status">{{ label(event.status) }}</span>
                         <span class="track__timeline-date">{{ event.changedAt ? (event.changedAt | date: 'medium') : '' }}</span></li>
                   }
                 </ul>
@@ -151,6 +182,8 @@ interface PublicTrackPod {
     .pub { min-height:100vh; display:flex; flex-direction:column; background:var(--surface-muted); }
     .pub__bar { display:flex; align-items:center; justify-content:space-between; padding:20px 24px; }
     .pub__brand { font:700 21px var(--font-display); color:var(--content-fg); text-decoration:none; letter-spacing:-.01em; }
+    .pub__brand--company { display:inline-flex; align-items:center; gap:10px; min-width:0; }
+    .pub__logo { height:40px; max-width:140px; object-fit:contain; }
     .pub__signin { font:600 16px var(--font-sans); color:var(--brand-600); text-decoration:none; }
     .pub__main { flex:1; width:100%; max-width:640px; margin:0 auto; padding:40px 44px 56px; }
     .pub__intro { color:var(--content-muted); margin-top:8px; margin-bottom:24px; }
@@ -171,7 +204,7 @@ interface PublicTrackPod {
     .track__timeline ul { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:10px; }
     .track__timeline li { display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
       background:var(--surface-muted); border-radius:10px; }
-    .track__timeline-status { font:700 16px var(--font-sans); color:var(--content-fg); text-transform:capitalize; }
+    .track__timeline-status { font:700 16px var(--font-sans); color:var(--content-fg); }
     .track__timeline-date { font:500 15px var(--font-sans); color:var(--content-muted); }
     .pod { margin-top:24px; padding-top:20px; border-top:1px solid var(--surface-border); display:flex; flex-direction:column; gap:12px; }
     .pod__note { font:400 16px var(--font-sans); color:var(--content-muted); margin:0; }
@@ -191,6 +224,7 @@ export class TrackShipment {
   protected readonly business = BUSINESS;
   protected readonly links = PUBLIC_PAGE_LINKS;
   protected readonly year = new Date().getFullYear();
+  protected readonly label = statusLabel;
 
   readonly searchControl = new FormControl('', Validators.required);
   readonly searching = signal(false);
