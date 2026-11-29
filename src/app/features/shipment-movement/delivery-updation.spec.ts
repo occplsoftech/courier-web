@@ -1,0 +1,108 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { DeliveryUpdation } from './delivery-updation';
+import { ShipmentMovementService } from './shipment-movement.service';
+
+const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
+const DRS = { drsNumber: 'DRS-0042', runDate: '2026-11-28', deliveryUserId: 'u-1', deliveryBranchId: 'b-1', coLoaderId: null,
+  shipmentCount: 3, deliveredCount: 0, pendingCount: 3 };
+const row = (id: string, awb: string, status = 'OUT_FOR_DELIVERY') =>
+  ({ shipmentId: id, trackingNumber: awb, receiverName: 'HDFC BANK LTD', status });
+
+function create() {
+  const movement = {
+    userOptions: vi.fn(() => of([{ id: 'u-1', label: 'Manas Bhalerao' }])),
+    deliveryUpdation: vi.fn(() => of(EMPTY_PAGE)),
+    listDrs: vi.fn(() => of([DRS])),
+    drsDetail: vi.fn(() => of({ ...DRS, shipments: [row('s-1', '708001'), row('s-2', '708002'), row('s-3', '708003'), row('s-4', '708004', 'DELIVERED')] })),
+    deliver: vi.fn(() => of({})),
+    markUndelivered: vi.fn(() => of({})),
+    returnToSender: vi.fn(() => of({})),
+    uploadPodFile: vi.fn(() => of({ url: 'https://pod/photo.jpg' }))
+  };
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ShipmentMovementService, useValue: movement }] });
+  const fixture = TestBed.createComponent(DeliveryUpdation);
+  fixture.detectChanges();
+  const c = fixture.componentInstance as any;
+  c.setTab('drs');
+  fixture.detectChanges();
+  return { fixture, c, movement, el: fixture.nativeElement as HTMLElement };
+}
+
+describe('Delivery Updation → Update DRS (as in the old software)', () => {
+  it('lists DRS with DRS ID, DRS Date, Selected Person and View AWBs', () => {
+    const { el } = create();
+    const heads = Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent!.trim());
+    expect(heads).toEqual(['DRS ID', 'DRS Date', 'Selected Person', 'Actions']);
+    expect(el.textContent).toContain('DRS-0042');
+    expect(el.textContent).toContain('Manas Bhalerao');
+    expect(el.textContent).toContain('View AWBs');
+  });
+
+  it('the dialog has only AWB Number, Status and Remarks, with the old status choices', () => {
+    const { fixture, c, el } = create();
+    c.openDrs(DRS);
+    fixture.detectChanges();
+    const dlg = el.querySelector('[role="dialog"]')!;
+    expect(dlg.textContent).toContain('Update AWB Statuses for DRS DRS-0042');
+    const heads = Array.from(dlg.querySelectorAll('thead th')).map((t) => t.textContent!.trim());
+    expect(heads).toEqual(['AWB Number', 'Status', 'Remarks']);
+    const options = Array.from(dlg.querySelector('select')!.querySelectorAll('option')).map((o) => o.textContent!.trim());
+    expect(options).toEqual(['Select Status', 'Delivered', 'RTO', 'Undelivered']);
+    expect(dlg.querySelector('input[placeholder="Enter remarks"]')).toBeTruthy();
+    expect(dlg.textContent).toContain('Select Photo');
+    expect(dlg.textContent).toContain('Upload Photo');
+    expect(dlg.textContent).toContain('Cancel');
+    expect(dlg.textContent).not.toContain('Received by');
+    expect(dlg.textContent).not.toContain('Proof');
+  });
+
+  it('Update saves each chosen status: delivered to the consignee, undelivered with the remarks, RTO back to office', () => {
+    const { c, movement } = create();
+    c.openDrs(DRS);
+    const [a, b, d] = c.drsLines();
+    a.outcome = 'DELIVERED'; a.remarks = 'Stamp taken';
+    b.outcome = 'UNDELIVERED';
+    d.outcome = 'RTO'; d.remarks = 'Refused';
+    c.saveDrs();
+    expect(movement.deliver).toHaveBeenCalledWith(expect.objectContaining({
+      shipmentId: 's-1', receiverName: 'HDFC BANK LTD', remarks: 'Stamp taken', proofType: null, deliveredOn: null }));
+    expect(movement.markUndelivered).toHaveBeenCalledWith('s-2', 'OTHER', 'Not delivered');
+    expect(movement.returnToSender).toHaveBeenCalledWith('s-3', 'Return to office (RTO): Refused');
+    expect(c.drsLines().slice(0, 3).every((l: { done: boolean }) => l.done)).toBe(true);
+  });
+
+  it('Upload Photo uploads the DRS photo once; Update attaches it to the delivered shipments', () => {
+    const { c, movement } = create();
+    c.openDrs(DRS);
+    c.pickDrsPhoto([new File(['x'], 'drs.jpg', { type: 'image/jpeg' })] as unknown as FileList);
+    c.uploadDrsPhoto();
+    expect(movement.uploadPodFile).toHaveBeenCalledTimes(1);
+    expect(c.drsPhotoUrl()).toBe('https://pod/photo.jpg');
+    c.drsLines()[0].outcome = 'DELIVERED';
+    c.drsLines()[1].outcome = 'DELIVERED';
+    c.saveDrs();
+    expect(movement.uploadPodFile).toHaveBeenCalledTimes(1);
+    expect(movement.deliver).toHaveBeenCalledTimes(2);
+    expect(movement.deliver).toHaveBeenCalledWith(expect.objectContaining({ shipmentId: 's-2', photoUrl: 'https://pod/photo.jpg' }));
+  });
+
+  it('refuses a photo over 2 MB, as the old software did', () => {
+    const { c } = create();
+    c.openDrs(DRS);
+    const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.jpg', { type: 'image/jpeg' });
+    c.pickDrsPhoto([big] as unknown as FileList);
+    expect(c.photoFile()).toBeNull();
+    expect(c.dialogError()).toContain('larger than 2 MB');
+  });
+
+  it('Update stays off until a status is chosen; already-delivered rows are not editable', () => {
+    const { fixture, c, el } = create();
+    c.openDrs(DRS);
+    fixture.detectChanges();
+    expect(c.drsChosen()).toBe(0);
+    expect(el.querySelectorAll('[role="dialog"] select')).toHaveLength(3);
+  });
+});
