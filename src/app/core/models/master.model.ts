@@ -158,6 +158,8 @@ export interface ServiceType extends MasterRecord {
   priority: number;
   /** cm3-per-kg divisor of L×W×H for this service; null = the default 5000. */
   volumetricDivisor?: number | null;
+  /** Delivery network (SURFACE, AIR, AIR_CARGO, SURFACE_CARGO, PREMIUM); a customer's air CFT applies to AIR / AIR_CARGO. */
+  network?: string | null;
 }
 
 export interface PaymentMode extends MasterRecord {

@@ -10,7 +10,9 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
-import { BookingChargeCode, BookingChargeService, ChargeQuoteLine, describeRate } from '@features/charges-master/booking-charge.service';
+import {
+  BookingChargeCode, BookingChargeService, ChargeQuoteLine, CustomerChargeSettings, customerFov, customerFuel, describeRate
+} from '@features/charges-master/booking-charge.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -230,6 +232,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 @if (fovOn()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
+                @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge {{ modeSettings()?.fuelPercent }}%</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
                 <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ m.gst + fovGst() | number: '1.2-2' }}</span></div>
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
@@ -508,6 +511,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   @if (fovOn()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
+                  @if (fuel()) { <tr><td>Fuel Surcharge {{ modeSettings()?.fuelPercent }}%</td><td>₹ {{ fuel() | number: '1.2-2' }}</td></tr> }
                   <tr><td>GST {{ gstPercent() }}%</td><td>₹ {{ m.gst + fovGst() | number: '1.2-2' }}</td></tr>
                   @if (amountEdited()) {
                     <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
@@ -737,8 +741,13 @@ export class DomesticCashBooking implements OnInit {
 
   /** Service Type id -> its volumetric divisor (null = 5000). */
   private readonly divisors = signal<Map<string, number | null>>(new Map());
+  /** Service Type id -> whether a customer's air CFT applies (Air / Air Cargo networks). */
+  private readonly airTypes = signal<Set<string>>(new Set());
+  /** The volumetric divisor: the credit client's CFT (air or surface) where set, else the service type's, else 5000. */
   protected divisorFor(serviceTypeId: string | null): number {
-    return (serviceTypeId && this.divisors().get(serviceTypeId)) || DEFAULT_VOLUMETRIC_DIVISOR;
+    const s = this.clientSettings();
+    const cft = s && serviceTypeId ? (this.airTypes().has(serviceTypeId) ? s.cftAir : s.cftSurface) : null;
+    return cft || (serviceTypeId && this.divisors().get(serviceTypeId)) || DEFAULT_VOLUMETRIC_DIVISOR;
   }
 
   /** Chargeable weight on one service: whichever is higher, actual or volumetric
@@ -765,7 +774,12 @@ export class DomesticCashBooking implements OnInit {
   protected readonly fovOn = signal(false);
   protected readonly fovPercent = FOV_PERCENT;
   protected readonly fovMin = FOV_MINIMUM;
-  protected readonly fov = computed(() => this.fovOn() ? fovCharge(Number(this.d()['packageValue']) || 0) : 0);
+  /** FOV when ticked: the credit client's own rule (V195) for the chosen mode, else 0.2% of the value, at least ₹100. */
+  protected readonly fov = computed(() => {
+    if (!this.fovOn()) return 0;
+    const value = Number(this.d()['packageValue']) || 0;
+    return customerFov(this.modeSettings(), value) ?? fovCharge(value);
+  });
   /** Cash on Delivery: the payment mode is COD; the rider collects {@link codAmount}; the shipper pays a COD charge. */
   protected readonly codModeId = computed(() => this.paymentOptions().find((o) => isCodOption(o.label))?.value?.toString() ?? null);
   protected readonly isCod = computed(() => !!this.paymentModeId() && this.paymentModeId() === this.codModeId());
@@ -831,9 +845,15 @@ export class DomesticCashBooking implements OnInit {
     if (key === this.chargeKey) return;
     this.chargeKey = key;
     const seq = ++this.chargeSeq;
-    this.chargeMaster.quote({ customerId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod }).subscribe({
-      next: (l) => { if (seq === this.chargeSeq) this.chargeLines.set(l ?? []); },
-      error: () => { if (seq === this.chargeSeq) this.chargeLines.set(null); }
+    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod }).subscribe({
+      next: (q) => {
+        if (seq !== this.chargeSeq) return;
+        // An older server answered a bare list; the current one {lines, settings}.
+        const lines = Array.isArray(q) ? q as unknown as ChargeQuoteLine[] : q?.lines ?? [];
+        this.chargeLines.set(lines);
+        this.modeSettings.set(Array.isArray(q) ? null : q?.settings ?? null);
+      },
+      error: () => { if (seq === this.chargeSeq) { this.chargeLines.set(null); this.modeSettings.set(null); } }
     });
   }
   /** What goes to the server: every ticked charge (COD only on COD), or nothing on a server without the master. */
@@ -846,10 +866,20 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** GST on what this page adds on top of a mode's rate: FOV, the COD charge and the ticked charges. */
-  protected readonly fovGst = computed(() => Math.round((this.fov() + this.codFee() + this.pickedTotal()) * this.gstPercent()) / 100);
-  /** What the shipper pays on a mode: its rate plus FOV, the COD charge and the ticked charges, with their GST. */
+  /** The credit client's effective settings for the chosen mode (fuel, FOV, CFT, COD slabs); null for none. */
+  protected readonly modeSettings = signal<CustomerChargeSettings | null>(null);
+  /** The credit client's All Modes settings, for the CFT every mode's weight is worked out with. */
+  private readonly clientSettings = signal<CustomerChargeSettings | null>(null);
+  /** Fuel surcharge on a mode: % of freight, or of freight + ODA + FOV + every other charge + COD (before GST). */
+  protected fuelOf(m: ModeRate): number {
+    const base = m.freight + m.oda + m.extras + this.fov() + this.codFee() + this.pickedTotal();
+    return customerFuel(this.modeSettings(), m.freight, base);
+  }
+  protected readonly fuel = computed(() => { const m = this.chosen(); return m ? this.fuelOf(m) : 0; });
+  protected readonly fovGst = computed(() => Math.round((this.fov() + this.codFee() + this.pickedTotal() + this.fuel()) * this.gstPercent()) / 100);
+  /** What the shipper pays on a mode: its rate plus FOV, the COD charge, the ticked charges and fuel, with their GST. */
   protected totalOf(m: ModeRate): number {
-    return Math.round(m.freight + m.oda + m.extras + m.gst + this.fov() + this.codFee() + this.pickedTotal() + this.fovGst());
+    return Math.round(m.freight + m.oda + m.extras + m.gst + this.fov() + this.codFee() + this.pickedTotal() + this.fuel() + this.fovGst());
   }
   protected setCodAmount(e: Event): void {
     const el = e.target as HTMLInputElement;
@@ -920,6 +950,15 @@ export class DomesticCashBooking implements OnInit {
   private readonly dialog = inject(MatDialog);
 
   constructor() {
+    // A credit client's All Modes settings (their CFT prices every mode); none on a cash booking.
+    effect(() => {
+      const id = this.client()?.id ?? null;
+      untracked(() => {
+        this.clientSettings.set(null);
+        if (!id) return;
+        this.chargeMaster.settings(id).subscribe({ next: (r) => { if (this.client()?.id === id) this.clientSettings.set(r?.effective ?? null); }, error: () => {} });
+      });
+    });
     // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
     effect(() => {
       const m = this.chosen();
@@ -951,7 +990,7 @@ export class DomesticCashBooking implements OnInit {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
     return [ready, this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
-      this.serviceOptions().length, this.divisors().size, this.client()?.id].join('|');
+      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir].join('|');
   }
   private ratesSeq = 0;
 
@@ -974,6 +1013,7 @@ export class DomesticCashBooking implements OnInit {
     this.masters.serviceTypeDirectory().subscribe((rows) => {
       this.deliveryDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays])));
       this.divisors.set(new Map(rows.map((r) => [r.id, r.volumetricDivisor ?? null])));
+      this.airTypes.set(new Set(rows.filter((r) => r.network === 'AIR' || r.network === 'AIR_CARGO').map((r) => r.id)));
     });
     this.masters.options('payment-modes').subscribe((o) => {
       this.paymentOptions.set(o);
