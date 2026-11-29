@@ -222,6 +222,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/subscription-plans/plan-edit').then((m) => m.PlanEdit)
       },
       {
+        // The old software's branch master → branches (old codes kept), before old customers and shipments.
+        path: 'branches/import-old', title: 'Import Old Branches', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/branch/legacy-branch-import/legacy-branch-import').then((m) => m.LegacyBranchImport)
+      },
+      {
         path: 'branches', title: 'Branches', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/branch/branch-list').then((m) => m.BranchList)
       },
