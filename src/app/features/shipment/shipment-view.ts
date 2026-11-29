@@ -180,13 +180,17 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               <app-loader [minHeight]="140" caption="Loading…" />
             } @else {
               <div class="tl">
-                @for (step of steps(); track step.status) {
+                @for (step of steps(); track step.status; let i = $index) {
                   <div class="tl__row" [class.tl__row--done]="step.completed">
                     <div class="tl__icon"><mat-icon>{{ timelineIcon(step.status) }}</mat-icon></div>
                     <div class="tl__body">
                       <strong>{{ step.label }}</strong>
                       @if (step.completed) {
                         <span class="text-caption">{{ step.changedAt | date: 'medium' }}</span>
+                      } @else if (step.status === 'BOOKED' && laterDone(i) && shipment()?.bookingDate) {
+                        <span class="text-caption">{{ shipment()!.bookingDate | date: 'mediumDate' }}</span>
+                      } @else if (laterDone(i)) {
+                        <span class="text-caption tl__pending">Skipped</span>
                       } @else {
                         <span class="text-caption tl__pending">Pending</span>
                       }
@@ -290,7 +294,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                 <tbody>
                   <tr>
                     <td class="mt__strong">{{ r.drsNumber || '—' }}</td>
-                    <td><span class="tag">{{ r.status }}</span></td>
+                    <td><span class="tag">{{ words(r.status) }}</span></td>
                     <td>{{ r.assignedAt | date: 'dd MMM yyyy, h:mm a' }}</td>
                     <td>{{ r.deliveredAt ? (r.deliveredAt | date: 'dd MMM yyyy, h:mm a') : 'Pending' }}</td>
                     <td>{{ drsUser() ? drsUser()!.name + (drsUser()!.mobile !== '—' ? ' · ' + drsUser()!.mobile : '') : '—' }}</td>
@@ -376,7 +380,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                   }
                 </dd>
               }
-              <dt>Shipment Type</dt><dd>{{ shipment()!.shipmentType }}</dd>
+              <dt>Shipment Type</dt><dd>{{ shipment()!.shipmentType === 'NON_DOCUMENT' ? 'Non-document' : words(shipment()!.shipmentType) }}</dd>
               <dt>Delivery Type</dt><dd>{{ shipment()!.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</dd>
               @if (shipment()!.appointmentDelivery) {
                 <dt>Appointment Delivery</dt>
@@ -843,6 +847,15 @@ export class ShipmentView implements OnInit {
   }
 
   timelineIcon(status: string): string { return TIMELINE_ICONS[status] ?? 'circle'; }
+
+  /** A step with no record before one that happened was skipped (e.g. an imported shipment, or a local delivery
+   *  with no loading sheet), not still pending. */
+  laterDone(index: number): boolean { return this.steps().slice(index + 1).some((s) => s.completed); }
+
+  /** "DELIVERED" → "Delivered", "OUT_FOR_DELIVERY" → "Out for delivery". */
+  words(code: string | null | undefined): string {
+    return code ? code.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) : '—';
+  }
 
   branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   serviceTypeLabel(id: string): string { return this.serviceTypeOptions().find((o) => o.value === id)?.label ?? id; }
