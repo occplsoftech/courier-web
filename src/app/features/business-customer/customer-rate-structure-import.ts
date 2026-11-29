@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import {
   BusinessCustomerService, StructureCargoRate, StructureImportResult, StructurePreview, StructureServices
 } from './business-customer.service';
@@ -25,7 +26,7 @@ const ORIGIN_LABELS: Record<string, string> = { NORTH: 'North', SOUTH: 'South', 
   selector: 'app-customer-rate-structure-import',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiCard, UiSelect],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiCard, UiSelect, UiAutocomplete],
   template: `
     <div class="page">
       <header class="page__head">
@@ -36,14 +37,14 @@ const ORIGIN_LABELS: Record<string, string> = { NORTH: 'North', SOUTH: 'South', 
 
       <app-card title="1 · Customer, services and file" subtitle="Each table of the rate card prices one service type. A booking on that service uses this customer's rate.">
         <div class="grid">
-          <app-select [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="Choose a customer" />
+          <app-autocomplete [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="Type a customer name or code" />
           <app-select [control]="airCtl" label="Air courier service" [options]="serviceOpts()" [allowEmpty]="true" emptyLabel="Not used" placeholder="Not used" />
           <app-select [control]="surfaceCtl" label="Cargo by surface service" [options]="serviceOpts()" [allowEmpty]="true" emptyLabel="Not used" placeholder="Not used" />
           <app-select [control]="cargoAirCtl" label="Cargo by air service" [options]="serviceOpts()" [allowEmpty]="true" emptyLabel="Not used" placeholder="Not used" />
         </div>
         <div class="file">
           <input #f type="file" accept=".xlsx" hidden (change)="choose(f.files)" />
-          <app-button icon="upload" [disabled]="!customerCtl.value || busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
+          <app-button icon="upload" [disabled]="!customerId() || busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
           @if (file(); as fl) { <span class="fname">{{ fl.name }}</span> }
         </div>
       </app-card>
@@ -134,7 +135,12 @@ export class CustomerRateStructureImport implements OnInit {
   protected readonly preview = signal<StructurePreview | null>(null);
   protected readonly done = signal<StructureImportResult | null>(null);
   protected readonly busy = signal(false);
-  protected readonly canCheck = computed(() => !!this.customerCtl.value && !!this.file());
+  /** The picked customer's id; '' while the box holds typed text that is not a customer yet. */
+  protected customerId(): string {
+    const v = this.customerCtl.value;
+    return v && this.customerOpts().some((o) => o.value === v) ? v : '';
+  }
+  protected readonly canCheck = () => !!this.customerId() && !!this.file();
   protected readonly groups = CARGO_GROUPS;
 
   ngOnInit(): void {
@@ -201,7 +207,7 @@ export class CustomerRateStructureImport implements OnInit {
   private check(): void {
     if (!this.canCheck()) return;
     this.busy.set(true);
-    this.service.structurePreview(this.customerCtl.value, this.services(), this.file()!).subscribe({
+    this.service.structurePreview(this.customerId(), this.services(), this.file()!).subscribe({
       next: (p) => { this.preview.set(p); this.busy.set(false); },
       error: (e: HttpErrorResponse) => { this.preview.set(null); this.busy.set(false); this.notify.error(e.error?.message ?? 'The file could not be checked.'); }
     });
@@ -210,7 +216,7 @@ export class CustomerRateStructureImport implements OnInit {
   protected apply(): void {
     if (!this.canCheck()) return;
     this.busy.set(true);
-    this.service.structureApply(this.customerCtl.value, this.services(), this.file()!).subscribe({
+    this.service.structureApply(this.customerId(), this.services(), this.file()!).subscribe({
       next: (r) => { this.done.set(r); this.preview.set(null); this.busy.set(false); this.notify.success('Rate structure imported.'); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'The import failed. Nothing was saved.'); this.check(); }
     });

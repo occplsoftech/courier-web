@@ -32,6 +32,16 @@ describe('Customer Rates (business customers\' own rate cards)', () => {
     expect(c['rows']().map((r: { id: string }) => r.id)).toEqual(['cust-aex-pune']);
   });
 
+  it('the customer box is an autocomplete: typed text that is not a customer yet does not filter', () => {
+    const { list, c, f } = setUp();
+    list.flush({ success: true, data: [card('cust-aex-pune', 'aex', 'Aexonic'), card('cust-bb-pune', 'bb', 'BB Ltd')] });
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('app-autocomplete')).toBeTruthy();
+    c['customerCtl'].setValue('Aexo');
+    expect(c['rows']()).toHaveLength(2);
+    expect(c['customerId']()).toBe('');
+  });
+
   it('opens a card in the rate card page and uploads a new sheet for its customer', () => {
     const { list, c } = setUp();
     list.flush({ success: true, data: [] });
