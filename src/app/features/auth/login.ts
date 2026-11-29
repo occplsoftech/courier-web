@@ -34,17 +34,24 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
             <button type="button" class="login__unlock" (click)="clearCompanyLock()">Not your company? Sign in without one</button>
           }
         }
-        <app-input [control]="ctrl('email')" label="Email or Mobile Number" type="text" placeholder="you@company.com or mobile number"
+        <app-input [control]="ctrl('email')" label="Email, Mobile Number or Username" type="text" placeholder="you@company.com, mobile number or username"
                    icon="mail" [required]="true" autocomplete="username" [maxLength]="255" />
         <app-input [control]="ctrl('password')" label="Password" type="password" placeholder="••••••••"
                    icon="lock" [required]="true" [togglePassword]="true" autocomplete="current-password" [maxLength]="72" />
+        @if (firstSignIn()) {
+          <p class="login__first">First sign-in: set your own password (at least 10 characters, with letters and digits).</p>
+          <app-input [control]="ctrl('newPassword')" label="New password" type="password" placeholder="••••••••"
+                     icon="lock_reset" [required]="true" [togglePassword]="true" autocomplete="new-password" [maxLength]="72" />
+          <app-input [control]="ctrl('confirmPassword')" label="Confirm new password" type="password" placeholder="••••••••"
+                     icon="lock_reset" [required]="true" [togglePassword]="true" autocomplete="new-password" [maxLength]="72" />
+        }
         <div class="login__row">
           <label class="login__remember">
             <input type="checkbox" formControlName="rememberMe" /> <span>Remember me</span>
           </label>
           <a class="login__forgot" routerLink="/forgot-password">Forgot password?</a>
         </div>
-        <app-button type="submit" [loading]="loading()" [disabled]="form.invalid">Sign in</app-button>
+        <app-button type="submit" [loading]="loading()" [disabled]="form.invalid">{{ firstSignIn() ? 'Set password and sign in' : 'Sign in' }}</app-button>
         @if (error()) { <p class="login__error">{{ error() }}</p> }
       </form>
       @if (ssoAvailable()) {
@@ -90,6 +97,7 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
     .login__remember { display:flex; align-items:center; gap:8px; font:500 16px var(--font-sans); color:var(--content-muted); cursor:pointer; }
     .login__sso { display:block; text-align:center; margin-top:12px; padding:10px 12px; border:1px solid var(--brand-600); border-radius:8px; font:600 17px var(--font-sans); color:var(--brand-600); text-decoration:none; }
     .login__forgot { font:500 16px var(--font-sans); color:var(--brand-600); text-decoration:none; }
+    .login__first { margin:4px 0 0; font:500 14px var(--font-sans); color:var(--brand-700, #9b1230); }
     .login__error { background:var(--danger-bg); color:var(--danger); padding:10px 12px; border-radius:10px; font:500 16px var(--font-sans); margin:0; }
     app-button { display:block; }
     .login__dev { margin-top:20px; padding-top:16px; border-top:1px dashed var(--surface-border); }
@@ -138,8 +146,14 @@ export class Login {
     // credentials message, so no client-side shape check is needed here.
     email: ['', [Validators.required, Validators.maxLength(255)]],
     password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72)]],
-    rememberMe: [false]
+    rememberMe: [false],
+    // Shown only at a first sign-in on a default password (the server answers PASSWORD_CHANGE_REQUIRED).
+    newPassword: ['', Validators.maxLength(72)],
+    confirmPassword: ['', Validators.maxLength(72)]
   });
+
+  /** The server asked for a new password: this is the user's first sign-in on a default one. */
+  readonly firstSignIn = signal(false);
 
   constructor() {
     if (this.sso.lastCompany) {
@@ -157,7 +171,7 @@ export class Login {
     this.companyLocked.set(false);
   }
 
-  ctrl(name: 'companyCode' | 'email' | 'password') { return this.form.controls[name]; }
+  ctrl(name: 'companyCode' | 'email' | 'password' | 'newPassword' | 'confirmPassword') { return this.form.controls[name]; }
 
   /** Fills known dev credentials. Super admin signs in with no company code; the rest use
    *  the current dev company, AMAZING_LOGISTICS — COMPANY-C1's fixtures were wiped when
@@ -183,9 +197,15 @@ export class Login {
 
   submit(): void {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    const { companyCode, email, password, rememberMe, newPassword, confirmPassword } = this.form.getRawValue();
+    if (this.firstSignIn()) {
+      if (newPassword.length < 10) { this.error.set('The new password needs at least 10 characters.'); return; }
+      if (newPassword !== confirmPassword) { this.error.set('The two new passwords do not match.'); return; }
+      if (newPassword === password) { this.error.set('Choose a new password, not the one you were given.'); return; }
+    }
     this.loading.set(true); this.error.set(null);
-    const { companyCode, email, password, rememberMe } = this.form.getRawValue();
-    this.auth.login({ companyCode: companyCode || undefined, email, password, rememberMe }).subscribe({
+    this.auth.login({ companyCode: companyCode || undefined, email, password, rememberMe,
+      ...(this.firstSignIn() ? { newPassword } : {}) }).subscribe({
       next: () => {
         this.notify.success('Signed in.');
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/dashboard';
@@ -193,6 +213,11 @@ export class Login {
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
+        if (err.error?.errorCode === 'PASSWORD_CHANGE_REQUIRED') {
+          this.firstSignIn.set(true);
+          this.error.set('This is your first sign-in: set your own password below.');
+          return;
+        }
         this.error.set(err.error?.message ?? 'Invalid credentials. Please try again.');
       }
     });

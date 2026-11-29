@@ -969,6 +969,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/users/user-list').then((m) => m.UserList)
       },
       {
+        path: 'users/import', title: 'Import Users', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/users/user-import').then((m) => m.UserImport)
+      },
+      {
         path: 'users/new', title: 'New User', canActivate: [roleGuard], data: { roles: USER_WRITERS },
         loadComponent: () => import('@features/users/user-create').then((m) => m.UserCreate)
       },
