@@ -88,7 +88,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
         <div class="bar">
           <div class="search">
             <mat-icon>search</mat-icon>
-            <input type="search" [placeholder]="tab() === 'drs' ? 'Search DRS number or delivery person…' : 'Search AWB, shipment, consignee or DRS…'"
+            <input type="search" [placeholder]="tab() === 'drs' ? 'Search DRS' : 'Search AWB, shipment, consignee or DRS…'"
                    [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search deliveries" />
           </div>
         </div>
@@ -130,17 +130,14 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
           } @else {
             <div class="scroll">
               <table class="t">
-                <thead><tr><th>DRS</th><th>Date</th><th>Delivery person</th><th class="n">Shipments</th><th class="n">Delivered</th><th class="n">Pending</th><th></th></tr></thead>
+                <thead><tr><th>DRS ID</th><th>DRS Date</th><th>Selected Person</th><th>Actions</th></tr></thead>
                 <tbody>
                   @for (d of drsShown(); track d.deliveryUserId + d.deliveryBranchId + d.runDate + d.drsNumber) {
                     <tr (click)="openDrs(d)">
                       <td class="awb">{{ d.drsNumber || '—' }}</td>
                       <td>{{ d.runDate | date: 'dd-MM-yyyy' }}</td>
                       <td>{{ personName(d.deliveryUserId) }}</td>
-                      <td class="n">{{ d.shipmentCount }}</td>
-                      <td class="n">{{ d.deliveredCount }}</td>
-                      <td class="n">@if (d.pendingCount) { <span class="pill">{{ d.pendingCount }}</span> } @else { 0 }</td>
-                      <td class="n"><button type="button" class="link" (click)="$event.stopPropagation(); openDrs(d)">{{ d.pendingCount ? 'Update' : 'View' }}</button></td>
+                      <td><app-button variant="stroked" (pressed)="openDrs(d)" (click)="$event.stopPropagation()">View AWBs</app-button></td>
                     </tr>
                   }
                 </tbody>
@@ -227,51 +224,46 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
         </div>
       }
 
-      <!-- Update a DRS -->
+      <!-- Update a DRS (as in the old software: AWB Number, Status, Remarks; one photo for the DRS) -->
       @if (drs(); as d) {
         <div class="scrim" (click)="closeDrs()"></div>
         <div class="dlg dlg--wide" role="dialog" aria-modal="true" aria-labelledby="drs-title" (keydown.escape)="closeDrs()">
-          <header class="dlg__head"><h2 id="drs-title">Update DRS {{ d.drsNumber || '' }} · {{ d.runDate | date: 'dd-MM-yyyy' }} · {{ personName(d.deliveryUserId) }}</h2>
+          <header class="dlg__head"><h2 id="drs-title">Update AWB Statuses for DRS {{ d.drsNumber || '' }}</h2>
             <button type="button" class="x" aria-label="Close" (click)="closeDrs()"><mat-icon>close</mat-icon></button></header>
           <div class="dlg__body">
             <div class="scroll">
               <table class="t t--form">
-                <thead><tr><th>AWB</th><th>Consignee</th><th>Status</th><th>Proof / reason</th><th>Received by</th><th>Remarks</th></tr></thead>
+                <thead><tr><th>AWB Number</th><th>Status</th><th>Remarks</th></tr></thead>
                 <tbody>
                   @for (l of drsLines(); track l.row.shipmentId) {
                     <tr class="ro">
                       <td class="awb">{{ l.row.trackingNumber }}</td>
-                      <td>{{ l.row.receiverName }}</td>
                       @if (l.row.status !== 'OUT_FOR_DELIVERY' || l.done) {
-                        <td colspan="4" class="muted">{{ l.done ? 'Updated' : statusText(l.row.status) }}</td>
+                        <td class="muted">{{ l.done ? doneText(l.outcome) : statusText(l.row.status) }}</td><td class="muted">{{ l.done ? l.remarks : '' }}</td>
                       } @else {
-                        <td><select [(ngModel)]="l.outcome" (ngModelChange)="l.proof = ''" [attr.aria-label]="'Status of ' + l.row.trackingNumber">
-                          <option value="">—</option><option value="DELIVERED">Delivered</option><option value="UNDELIVERED">Undelivered</option><option value="RTO">RTO</option>
+                        <td><select [(ngModel)]="l.outcome" [attr.aria-label]="'Status of ' + l.row.trackingNumber">
+                          <option value="">Select Status</option><option value="DELIVERED">Delivered</option><option value="RTO">RTO</option><option value="UNDELIVERED">Undelivered</option>
                         </select></td>
-                        <td>@if (l.outcome === 'DELIVERED' || l.outcome === 'UNDELIVERED') {
-                          <select [(ngModel)]="l.proof" [attr.aria-label]="'Proof of ' + l.row.trackingNumber"><option value="">Select</option>
-                            @for (p of (l.outcome === 'DELIVERED' ? proofs : undelivered); track p.value) { <option [value]="p.value">{{ p.label }}</option> }
-                          </select> }</td>
-                        <td>@if (l.outcome === 'DELIVERED') { <input [(ngModel)]="l.receivedBy" maxlength="150" [attr.aria-label]="'Received by for ' + l.row.trackingNumber" /> }</td>
-                        <td><input [(ngModel)]="l.remarks" maxlength="255" placeholder="Remarks" [attr.aria-label]="'Remarks for ' + l.row.trackingNumber" /></td>
+                        <td><input [(ngModel)]="l.remarks" maxlength="255" placeholder="Enter remarks" [attr.aria-label]="'Remarks for ' + l.row.trackingNumber" /></td>
                       }
                     </tr>
-                    @if (l.error) { <tr class="ro"><td></td><td colspan="5" class="err">{{ l.error }}</td></tr> }
+                    @if (l.error) { <tr class="ro"><td></td><td colspan="2" class="err">{{ l.error }}</td></tr> }
                   }
                 </tbody>
               </table>
             </div>
-            <div class="photo">
-              <label class="f f--date">Delivered date <input type="date" [(ngModel)]="drsDate" [max]="maxDate" /></label>
-              <input #dph type="file" accept="image/*" hidden (change)="pickPhoto(dph.files)" />
-              <app-button variant="stroked" icon="photo_camera" (pressed)="dph.click()">{{ photoFile() ? 'Change photo' : 'Upload photo for the DRS' }}</app-button>
-              @if (photoFile(); as p) { <span class="muted">{{ p.name }}</span> }
+            <div class="photo photo--col">
+              <input #dph type="file" accept="image/*" hidden (change)="pickDrsPhoto(dph.files); dph.value = ''" />
+              <app-button variant="stroked" icon="photo_camera" (pressed)="dph.click()">Select Photo</app-button>
+              @if (photoFile(); as p) { <span class="muted">Selected: {{ p.name }}</span> }
+              <app-button icon="cloud_upload" [loading]="uploading()" [disabled]="!photoFile() || uploading()" (pressed)="uploadDrsPhoto()">{{ uploading() ? 'Uploading...' : 'Upload Photo' }}</app-button>
+              @if (drsPhotoUrl()) { <span class="ok">Photo uploaded.</span> }
             </div>
             @if (dialogError()) { <p class="err" role="alert">{{ dialogError() }}</p> }
           </div>
           <footer class="dlg__foot">
-            <app-button variant="stroked" (pressed)="closeDrs()">Close</app-button>
-            <app-button icon="done_all" [loading]="saving()" [disabled]="!drsChosen()" (pressed)="saveDrs()">Update {{ drsChosen() || '' }}</app-button>
+            <app-button variant="stroked" (pressed)="closeDrs()">Cancel</app-button>
+            <app-button [loading]="saving()" [disabled]="!drsChosen()" (pressed)="saveDrs()">Update</app-button>
           </footer>
         </div>
       }
@@ -332,6 +324,8 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
       color:var(--content-fg); font:400 16px var(--font-sans); box-sizing:border-box; }
     .f--date { flex-direction:row; align-items:center; gap:10px; }
     .photo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .photo--col { margin-top:14px; }
+    .ok { color:var(--success, #1a7f37); font-weight:600; }
     .err { margin:0; color:var(--danger); font:500 15px var(--font-sans); white-space:normal; }
     .pod { max-width:100%; border-radius:10px; }
     @media (max-width:640px){ .grid { grid-template-columns:1fr; } }
@@ -359,6 +353,9 @@ export class DeliveryUpdation implements OnInit {
   protected readonly photoFile = signal<File | null>(null);
   protected readonly photo = signal<string | null>(null);
   protected readonly saving = signal(false);
+  /** Update DRS: the run's photo is uploaded on its own first (Upload Photo), as in the old software. */
+  protected readonly uploading = signal(false);
+  protected readonly drsPhotoUrl = signal<string | null>(null);
   protected readonly dialogError = signal<string | null>(null);
   protected form: UpdateForm = this.blank();
   protected drsDate = today();
@@ -488,13 +485,13 @@ export class DeliveryUpdation implements OnInit {
         : photo ? this.movement.uploadPodFile(shipmentId, photo, 'PHOTO').pipe(map((u) => u.url)) : of(null);
       return url$.pipe(switchMap((url) => this.movement.deliver({
         shipmentId, receiverName: f.receivedBy.trim(), remarks, photoUrl: url,
-        receiverRelation: f.relation.trim() || null, proofType: f.proof as DeliveryProof,
+        receiverRelation: f.relation.trim() || null, proofType: (f.proof || null) as DeliveryProof | null,
         deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null
       })));
     }
     if (f.outcome === 'UNDELIVERED') {
       const pick = UNDELIVERED.find((u) => u.value === f.proof)!;
-      const note = [pick.note, remarks].filter(Boolean).join(' · ') || null;
+      const note = [pick.note, remarks].filter(Boolean).join(' · ') || (pick.reason === 'OTHER' ? 'Not delivered' : null);
       return this.movement.markUndelivered(shipmentId, pick.reason, note);
     }
     return this.movement.returnToSender(shipmentId, remarks ? `Return to office (RTO): ${remarks}` : 'Return to office (RTO)');
@@ -505,6 +502,7 @@ export class DeliveryUpdation implements OnInit {
   protected openDrs(d: DrsSummary): void {
     this.dialogError.set(null);
     this.photoFile.set(null);
+    this.drsPhotoUrl.set(null);
     this.drsDate = today();
     this.movement.drsDetail(d.deliveryUserId, d.deliveryBranchId, d.runDate, d.coLoaderId ?? null, d.drsNumber ?? null).subscribe({
       next: (detail) => {
@@ -516,7 +514,33 @@ export class DeliveryUpdation implements OnInit {
     });
   }
 
-  protected closeDrs(): void { this.drs.set(null); this.drsLines.set([]); this.photoFile.set(null); }
+  protected closeDrs(): void { this.drs.set(null); this.drsLines.set([]); this.photoFile.set(null); this.drsPhotoUrl.set(null); }
+
+  protected doneText(outcome: string): string {
+    return outcome === 'DELIVERED' ? 'Delivered' : outcome === 'RTO' ? 'RTO' : outcome === 'UNDELIVERED' ? 'Undelivered' : 'Updated';
+  }
+
+  protected pickDrsPhoto(files: FileList | null): void {
+    const f = files?.[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { this.dialogError.set('Choose an image file.'); return; }
+    if (f.size > MAX_PHOTO) { this.dialogError.set('Image Too Large: the uploaded image is larger than 2 MB. Please upload a smaller image.'); return; }
+    this.dialogError.set(null);
+    this.photoFile.set(f);
+    this.drsPhotoUrl.set(null);
+  }
+
+  /** Upload Photo: stores the run's photo once; Update then attaches it to every delivered shipment. */
+  protected uploadDrsPhoto(): void {
+    const photo = this.photoFile();
+    const first = this.drsLines().find((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY') ?? this.drsLines()[0];
+    if (!photo || !first) return;
+    this.uploading.set(true);
+    this.movement.uploadPodFile(first.row.shipmentId, photo, 'PHOTO').subscribe({
+      next: (u) => { this.uploading.set(false); this.drsPhotoUrl.set(u.url); this.notify.success('Photo uploaded successfully!'); },
+      error: (e: HttpErrorResponse) => { this.uploading.set(false); this.dialogError.set(e.error?.message ?? 'Failed to upload photo.'); }
+    });
+  }
 
   protected drsChosen(): number {
     return this.drsLines().filter((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && !!l.outcome).length;
@@ -526,16 +550,21 @@ export class DeliveryUpdation implements OnInit {
   protected saveDrs(): void {
     const lines = this.drsLines().filter((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && !!l.outcome);
     for (const l of lines) {
-      l.deliveredOn = this.drsDate;
-      l.error = this.check(l);
+      // As in the old software a DRS row has only a status and remarks: delivered = received by the consignee,
+      // undelivered = reason "Other" with the remarks; today's date.
+      l.deliveredOn = today();
+      l.receivedBy = (l.row.receiverName ?? '').trim() || 'Consignee';
+      l.proof = l.outcome === 'UNDELIVERED' ? 'OTHER' : '';
+      l.error = null;
     }
     if (lines.some((l) => l.error)) { this.drsLines.set([...this.drsLines()]); this.dialogError.set('Fix the rows marked in red.'); return; }
     this.saving.set(true);
     this.dialogError.set(null);
     const firstDelivered = lines.find((l) => l.outcome === 'DELIVERED');
     const photo = this.photoFile();
-    const url$: Observable<string | null> = photo && firstDelivered
-      ? this.movement.uploadPodFile(firstDelivered.row.shipmentId, photo, 'PHOTO').pipe(map((u) => u.url)) : of(null);
+    // The photo uploaded with Upload Photo; one selected but not uploaded yet is uploaded now.
+    const url$: Observable<string | null> = this.drsPhotoUrl() ? of(this.drsPhotoUrl())
+      : photo && firstDelivered ? this.movement.uploadPodFile(firstDelivered.row.shipmentId, photo, 'PHOTO').pipe(map((u) => u.url)) : of(null);
     url$.pipe(
       switchMap((url) => from(lines).pipe(
         concatMap((l) => this.apply(l.row.shipmentId, l, null, url).pipe(
