@@ -102,6 +102,22 @@ describe('DomesticCashBooking', () => {
   const mode = (id: string, total: number | null, estimate: number, extra: Partial<ModeRate> = {}): ModeRate => ({
     serviceTypeId: id, label: id, total, freight: 0, oda: 0, extras: 0, gst: 0, estimate, days: null, chargeable: 5, ...extra });
 
+  it('a cash booking still shows the rate on the modes and the money in the summary', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['modes'].set([mode('svc-srf', 450, 450, { label: 'Surface', freight: 400 })]);
+    c['modeId'].set('svc-srf');
+    c['active'].set(2);
+    c['view'].set('steps');
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Rate:');
+    c['view'].set('single');
+    f.detectChanges();
+    const text = (f.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Freight');
+    expect(text).toContain('Total');
+  });
+
   it('offers only the services with charges set up, cheapest first', () => {
     const shown = pricedModes([mode('air', 300, 300), mode('none', null, 0, { error: 'No rate' }), mode('zero', 0, 0), mode('surface', 120, 120)]);
     expect(shown.map((m) => m.serviceTypeId)).toEqual(['surface', 'air']);
@@ -242,6 +258,29 @@ describe('DomesticCashBooking', () => {
       TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
       return TestBed.createComponent(DomesticCashBooking).componentInstance as unknown as Record<string, any>;
     };
+
+    it('shows no rate or amount: not on the modes, the summary or the charges (owner: credit clients are billed)', () => {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();   // picking the client resets the modes; price them after
+      c['modes'].set([{ serviceTypeId: 'svc-srf', label: 'Surface', total: 450, freight: 400, oda: 0, extras: 0, gst: 0, estimate: 450,
+        days: 3, chargeable: 5 }]);
+      c['modeId'].set('svc-srf');
+      c['active'].set(2);
+      for (const view of ['steps', 'single']) {
+        c['view'].set(view);
+        f.detectChanges();
+        const text = (f.nativeElement as HTMLElement).textContent ?? '';
+        if (view === 'steps') expect(text).toContain('Time to Deliver: 3 days');
+        else expect(text).toContain('Surface · 3 days');   // the summary names the mode, without money
+        expect(text).not.toContain('Rate:');
+        expect(text).not.toContain('Freight');
+        expect(text).not.toContain('Total');
+        expect(text).not.toMatch(/₹\s?450/);
+      }
+    });
 
     it('has no payment step and asks for the client first', () => {
       const c = makeCredit();
