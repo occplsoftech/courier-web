@@ -36,7 +36,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
 /**
  * Scan — the earlier portal's Scan screen on this app's own movement steps, one screen for the whole branch flow:
  * Booked → Pending Outscan → Outscan (loading sheet + THC dispatched in one step) → Pending Inscan at the destination →
- * Inscan → Pending Delivery → Generate DRS / Update Delivery. Every action is the same server call the Loading Sheet,
+ * Inscan → Pending Outscan / Pending Delivery → Generate DRS (or a manifest on to another branch) / Update Delivery. Every action is the same server call the Loading Sheet,
  * THC, In Scan, DRS and Delivery screens make, so tracking, reports, wallets and commissions are unchanged.
  */
 @Component({
@@ -225,7 +225,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
           <aside class="card side">
             @if (tab() === 'in') {
               <h2 class="sec">Inscan {{ selected().size }} parcel(s)</h2>
-              <p class="text-caption">Receives them at this branch. They then wait in Pending Delivery.</p>
+              <p class="text-caption">Receives them at this branch. They then wait in Pending Outscan (to send on, or a DRS) and Pending Delivery.</p>
               <label class="f"><span class="f__l">Remarks</span><input class="in" id="sc-in-remarks" [value]="remarks()" (input)="remarks.set($any($event.target).value)" placeholder="Optional" /></label>
               <div class="acts"><button type="button" class="pill" (click)="clearSelection()">Cancel</button>
                 <app-button icon="move_to_inbox" [loading]="busy()" (pressed)="inscan()">Inscan</app-button></div>
@@ -437,7 +437,7 @@ export class Scan {
   protected readonly branchOptions = signal<Opt[]>([]);
 
   protected readonly tabs: { id: ScanTab; label: string; icon: string; hint: string }[] = [
-    { id: 'out', label: 'Pending Outscan', icon: 'outbox', hint: 'Booked here, to send' },
+    { id: 'out', label: 'Pending Outscan', icon: 'outbox', hint: 'Booked or in-scanned here: DRS or manifest' },
     { id: 'in', label: 'Pending Inscan', icon: 'move_to_inbox', hint: 'Coming to this branch' },
     { id: 'del', label: 'Pending Delivery', icon: 'local_shipping', hint: 'Here, to deliver' },
     { id: 'drs', label: 'DRS', icon: 'assignment', hint: 'Last 30 days' },
@@ -555,6 +555,8 @@ export class Scan {
     const merge = (...lists: Shipment[][]) => [...new Map(lists.flat().map((s) => [s.id, s])).values()];
     forkJoin({
       out: page({ currentLocationId: me, status: ['BOOKED', 'READY_FOR_MANIFEST'], flowType: 'STANDARD' }),
+      // In-scanned here: this branch delivers it (DRS) or sends it on to another branch (Manifest) — both from Outscan.
+      outInScan: page({ currentLocationId: me, status: 'IN_SCAN' }),
       inNext: page({ nextLocationId: me, status: 'DISPATCHED' }),
       inDest: page({ deliveryBranchId: me, status: 'DISPATCHED' }),
       delDest: page({ deliveryBranchId: me, status: ['IN_SCAN', 'OUT_FOR_DELIVERY'] }),
@@ -565,14 +567,14 @@ export class Scan {
       sent: this.manifests.list({ page: 0, size: 100, bookingBranchId: me }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[]))),
       // Addressed to this branch: only once dispatched (a draft stays with the branch that made it).
       incoming: this.manifests.list({ page: 0, size: 100, deliveryBranchId: me, sent: true }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[])))
-    }).subscribe(({ out, inNext, inDest, delDest, delHere, thc, drs, sent, incoming }) => {
+    }).subscribe(({ out, outInScan, inNext, inDest, delDest, delHere, thc, drs, sent, incoming }) => {
       this.drsRuns.set(drs);
       this.sheets.set(sent);
       this.incoming.set(incoming);
       this.thcNumbers.set(new Map(thc.map((m) => [m.id, m.manifestNumber])));
       const newestFirst = (a: Shipment, b: Shipment) => (bookedAt(b) ?? '').localeCompare(bookedAt(a) ?? '');
       this.lists.set({
-        out: out.sort(newestFirst),
+        out: merge(out, outInScan.filter((s) => !s.rto)).sort(newestFirst),
         in: merge(inNext, inDest).sort(newestFirst),
         del: merge(delDest, delHere).sort(newestFirst),
         drs: [], man: []
@@ -847,7 +849,7 @@ export class Scan {
           const bad = r.results.filter((x) => !x.success).map((x) => `${x.reference}: ${x.message ?? 'failed'}`);
           this.actionError.set(`${r.failureCount} of ${r.results.length} not received — ${bad.join('; ')}`);
         }
-        if (r.successCount) this.lastDone.set({ text: `${r.successCount} parcel(s) inscanned. They are now in Pending Delivery.` });
+        if (r.successCount) this.lastDone.set({ text: `${r.successCount} parcel(s) inscanned. They are now in Pending Outscan (DRS or manifest) and Pending Delivery.` });
         this.afterAction(!r.failureCount);
       },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.actionError.set(e.error?.message ?? 'Inscan failed.'); }

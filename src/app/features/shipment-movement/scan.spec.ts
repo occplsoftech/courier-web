@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { Scan, awbOf, destinationOf } from './scan';
 
@@ -31,6 +31,27 @@ describe('Scan', () => {
     c['sheets'].set([{ id: 'm1', coLoaderId: 'c1' }, { id: 'm2', coLoaderId: null }]);
     c['manCoLoader'].set('c1');
     expect(c['manRows']().map((m: any) => m.id)).toEqual(['m1']);
+  });
+
+  it('Pending Outscan also lists what was in-scanned here (DRS or manifest on), not a return to sender', () => {
+    const c = make();
+    c['branchId'] = 'me';
+    c['reload']();
+    const http = TestBed.inject(HttpTestingController);
+    const page = (content: unknown[]) => ({ success: true, data: { content, page: 0, size: 200, totalElements: content.length, totalPages: 1 } });
+    for (const r of http.match(() => true)) {
+      const p = r.request.params;
+      if (r.request.url.endsWith('/shipments') && p.get('status') === 'IN_SCAN' && p.get('currentLocationId') === 'me') {
+        r.flush(page([s('i1', { status: 'IN_SCAN', createdDate: '2026-11-25T10:00:00Z' }), s('r1', { status: 'IN_SCAN', rto: true })]));
+      } else if (r.request.url.endsWith('/shipments') && p.getAll('status')?.includes('BOOKED')) {
+        r.flush(page([s('b1')]));
+      } else if (r.request.url.endsWith('/shipments') || r.request.url.endsWith('/manifests')) {
+        r.flush(page([]));
+      } else if (r.request.url.endsWith('/drs')) {
+        r.flush({ success: true, data: [] });
+      } // other lookups (branches, vehicles, users) are not this test's business: left unanswered
+    }
+    expect(c['lists']().out.map((x: { id: string }) => x.id)).toEqual(['i1', 'b1']); // newest booking first; r1 (return) left out
   });
 
   it('a scanned AWB or tracking number selects that row; others are explained', () => {
