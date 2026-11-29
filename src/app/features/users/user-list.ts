@@ -52,6 +52,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
           <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (can().importUsers) { <app-button variant="stroked" icon="upload_file" (pressed)="importUsers()">Import Users</app-button> }
           @if (can().create) { <app-button icon="person_add" (pressed)="create()">New User</app-button> }
         </div>
       </header>
@@ -130,7 +131,8 @@ export class UserList implements OnInit {
     update: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_UPDATE'] }),
     delete: this.perms.canAccess({ roles: ADMIN, permissions: ['USER_DELETE'] }),
     assignRole: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_ASSIGN'] }),
-    resetPassword: this.perms.canAccess({ roles: ADMIN })
+    resetPassword: this.perms.canAccess({ roles: ADMIN }),
+    importUsers: this.perms.canAccess({ roles: ADMIN })
   }));
   readonly tablePerms = computed<UserPerms>(() => ({
     update: this.can().update, delete: this.can().delete,
@@ -182,6 +184,7 @@ export class UserList implements OnInit {
   onFilter(f: UserSearchRequest) { this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false); this.load(); }
 
   create() { this.router.navigate(['/users/new']); }
+  importUsers() { this.router.navigate(['/users/import']); }
 
   onAction({ type, user }: { type: UserAction; user: AppUser }): void {
     switch (type) {

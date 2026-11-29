@@ -7,6 +7,8 @@ export interface LoginRequest {
   rememberMe?: boolean;
   deviceId?: string;
   deviceName?: string;
+  /** First sign-in on a default password only: the user's new password, set as they sign in. */
+  newPassword?: string;
 }
 
 export interface LoginResponse {
