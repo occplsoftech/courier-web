@@ -40,19 +40,21 @@ export class BulkBookingService {
 
   template(): Observable<Blob> { return this.api.getBlob(`${BASE}/template`); }
 
-  preview(file: File, branchId: string): Observable<BulkPreview> {
+  /** `customerId`: the business customer every row is billed to; null = cash, or each row's Customer Code. */
+  preview(file: File, branchId: string, customerId: string | null): Observable<BulkPreview> {
     const f = new FormData();
     f.append('file', file);
     f.append('branchId', branchId);
+    if (customerId) f.append('customerId', customerId);
     return this.api.post<BulkPreview>(`${BASE}/preview`, f);
   }
 
   /** Checks and prices one row edited on screen again. */
-  checkRow(branchId: string, row: number, fields: Record<string, string | null>): Observable<BulkRow> {
-    return this.api.post<BulkRow>(`${BASE}/row`, { branchId, row, fields });
+  checkRow(branchId: string, customerId: string | null, row: number, fields: Record<string, string | null>): Observable<BulkRow> {
+    return this.api.post<BulkRow>(`${BASE}/row`, { branchId, customerId, row, fields });
   }
 
-  book(branchId: string, rows: { row: number; fields: Record<string, string | null> }[]): Observable<BulkBooked[]> {
-    return this.api.post<BulkBooked[]>(`${BASE}/book`, { branchId, rows });
+  book(branchId: string, customerId: string | null, rows: { row: number; fields: Record<string, string | null> }[]): Observable<BulkBooked[]> {
+    return this.api.post<BulkBooked[]>(`${BASE}/book`, { branchId, customerId, rows });
   }
 }

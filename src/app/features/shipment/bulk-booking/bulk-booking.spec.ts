@@ -60,7 +60,7 @@ describe('Bulk Shipment Booking', () => {
     c.toggle(3);
     c.book();
     const req = http.expectOne((r) => r.url.endsWith('/shipments/bulk-booking/book'));
-    expect(req.request.body).toEqual({ branchId: 'b-1', rows: [{ row: 2, fields: row().fields }] });
+    expect(req.request.body).toEqual({ branchId: 'b-1', customerId: null, rows: [{ row: 2, fields: row().fields }] });
     req.flush({ success: true, data: [{ row: 2, booked: true, message: 'Booked', shipmentId: 's-1', shipmentNumber: 'BC0002-000001',
       trackingNumber: '26110000001', total: 270 }] });
     fixture.detectChanges();
@@ -80,6 +80,36 @@ describe('Bulk Shipment Booking', () => {
     expect(c.preview().okCount).toBe(3);
     expect(c.picked().has(4)).toBe(true);
     expect(c.editing()).toBeNull();
+  });
+
+  it('with a business customer picked, the check, a row re-check and the booking all carry that customer', () => {
+    const t = create();
+    t.c.customerOpts.set([{ value: 'cust-1', label: 'Schindler India (OCCPL0002)' }]);
+    t.c.customerCtl.setValue('cust-1');
+    expect(t.c.customerId()).toBe('cust-1');
+    t.c.choose([xlsx()] as unknown as FileList);
+    const req = t.http.expectOne((r) => r.url.endsWith('/shipments/bulk-booking/preview'));
+    expect((req.request.body as FormData).get('customerId')).toBe('cust-1');
+    req.flush({ success: true, data: preview() });
+    t.c.edit(preview().rows[2]);
+    t.c.recheck();
+    expect(t.http.expectOne((r) => r.url.endsWith('/row')).request.body.customerId).toBe('cust-1');
+    t.c.book();
+    expect(t.http.expectOne((r) => r.url.endsWith('/book')).request.body.customerId).toBe('cust-1');
+  });
+
+  it('no customer picked sends none (cash or the Customer Code column)', () => {
+    const t = create();
+    t.c.choose([xlsx()] as unknown as FileList);
+    const req = t.http.expectOne((r) => r.url.endsWith('/shipments/bulk-booking/preview'));
+    expect((req.request.body as FormData).get('customerId')).toBeNull();
+  });
+
+  it('changing the customer drops a sheet checked for another customer', () => {
+    const { c } = checked();
+    c.customerOpts.set([{ value: 'cust-2', label: 'Other (C2)' }]);
+    c.customerCtl.setValue('cust-2');
+    expect(c.preview()).toBeNull();
   });
 
   it('changing the branch drops a sheet checked for another branch', () => {

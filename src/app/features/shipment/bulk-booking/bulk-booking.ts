@@ -2,12 +2,16 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
+import { FormControl } from '@angular/forms';
 import { AuthService } from '@core/auth/auth.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BulkBooked, BulkBookingService, BulkPreview, BulkRow } from './bulk-booking.service';
 
@@ -23,7 +27,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
   selector: 'app-bulk-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiButton, UiCard, DecimalPipe, RouterLink],
+  imports: [UiButton, UiCard, UiAutocomplete, DecimalPipe, RouterLink],
   template: `
     <div class="page">
       <header class="page__head">
@@ -33,7 +37,13 @@ const MAX_BYTES = 5 * 1024 * 1024;
       </header>
 
       @if (!results()) {
-        <app-card title="1 · Branch and file" subtitle="One row per shipment, up to 200. Use the template as it is: do not rename or remove its columns.">
+        <app-card title="1 · Customer, branch and file" subtitle="Pick the business customer, then upload their sheet: one row per shipment, up to 200. Use the template as it is.">
+          <div class="cust">
+            <app-autocomplete [control]="customerCtl" label="Business customer" [options]="customerOpts()"
+                              placeholder="Type a name or code — leave empty for cash" />
+            <p class="cust__hint">{{ customerId() ? 'Every row is booked as Credit (To Be Billed) for ' + customerLabel() + ', at their rates.'
+              : 'No customer picked: rows are cash bookings (or use the Customer Code column for a mixed sheet).' }}</p>
+          </div>
           <div class="file">
             @if (ownBranch()) {
               <span class="branch">Booking branch: <b>{{ ownBranchLabel() }}</b></span>
@@ -50,7 +60,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
             @if (fileName(); as n) { <span class="fname">{{ n }}</span> }
           </div>
           <ul class="rules">
-            <li><b>Customer Code</b> filled: a credit (TBB) booking billed to that business customer at their rates; the sender may be left empty (the customer's details are used). Empty: a cash booking.</li>
+            <li>With a <b>business customer</b> picked, every row is billed to them; the sender may be left empty (the customer's name, mobile, address and pincode are used).</li>
             <li><b>AWB No</b>: optional. Filled = that number is used; empty = the next number is given.</li>
             <li>Freight, ODA, FOV and fuel are worked out as on a single booking. Charge columns: <b>Y</b> = as set in the Charges Master, a number = that amount. COD rows get the COD charge automatically.</li>
           </ul>
@@ -144,6 +154,8 @@ const MAX_BYTES = 5 * 1024 * 1024;
     </div>
   `,
   styles: [`
+    .cust { max-width:520px; margin-bottom:16px; }
+    .cust__hint { margin:6px 0 0; font:400 15px var(--font-sans); color:var(--content-muted); }
     .file { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
     .branch { display:flex; align-items:center; gap:10px; font:400 16px var(--font-sans); }
     .fname { font:500 16px var(--font-sans); color:var(--content-muted); overflow-wrap:anywhere; }
@@ -179,6 +191,13 @@ export class BulkBooking implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
+  private readonly customers = inject(BusinessCustomerService);
+
+  /** The business customer the whole sheet is booked for; none = cash (or each row's Customer Code). */
+  protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
+  protected readonly customerOpts = signal<SelectOption[]>([]);
+  protected readonly customerId = signal<string | null>(null);
+  protected readonly customerLabel = computed(() => this.customerOpts().find((o) => o.value === this.customerId())?.label ?? '');
 
   /** A branch user books from their own branch; a company admin (no branch) picks one. */
   protected readonly ownBranch = computed(() => this.auth.user()?.branchId ?? null);
@@ -204,10 +223,29 @@ export class BulkBooking implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'OCCPL Operation' }, { label: 'Bulk Shipment Booking' }]);
+    this.customers.businessCustomers().subscribe({
+      next: (p) => this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+      error: () => this.notify.error('Could not load the business customers.')
+    });
+    this.customerCtl.valueChanges.subscribe((v) => this.setCustomer(v && this.customerOpts().some((o) => o.value === v) ? v : null));
     this.masters.branchDirectory().subscribe((list) => this.branches.set(list
       .filter((b) => b.branchType !== 'PICKUP_DELIVERY_PARTNER')
       .map((b) => ({ id: b.id, label: `${b.branchName} (${b.branchCode})` }))
       .sort((a, b) => a.label.localeCompare(b.label))));
+  }
+
+  /** A sheet checked for another customer must be checked again. */
+  protected setCustomer(id: string | null): void {
+    if (id === this.customerId()) return;
+    this.customerId.set(id);
+    this.clearCheck();
+  }
+
+  private clearCheck(): void {
+    this.preview.set(null);
+    this.picked.set(new Set());
+    this.editing.set(null);
+    this.fileName.set('');
   }
 
   protected setBranch(id: string): void {
@@ -243,7 +281,7 @@ export class BulkBooking implements OnInit {
     this.checking.set(true);
     this.preview.set(null);
     this.editing.set(null);
-    this.service.preview(file, this.branchId()).subscribe({
+    this.service.preview(file, this.branchId(), this.customerId()).subscribe({
       next: (p) => {
         this.preview.set(p);
         this.picked.set(new Set(p.rows.filter((r) => r.ok).map((r) => r.row)));
@@ -276,7 +314,7 @@ export class BulkBooking implements OnInit {
     const row = this.editing();
     if (row === null) return;
     this.checking.set(true);
-    this.service.checkRow(this.branchId(), row, this.draft()).subscribe({
+    this.service.checkRow(this.branchId(), this.customerId(), row, this.draft()).subscribe({
       next: (fresh) => {
         const p = this.preview();
         if (p) {
@@ -300,7 +338,7 @@ export class BulkBooking implements OnInit {
     const rows = this.readyRows().filter((r) => this.picked().has(r.row)).map((r) => ({ row: r.row, fields: r.fields }));
     if (!rows.length) return;
     this.booking.set(true);
-    this.service.book(this.branchId(), rows).subscribe({
+    this.service.book(this.branchId(), this.customerId(), rows).subscribe({
       next: (rs) => {
         this.results.set(rs);
         this.booking.set(false);
