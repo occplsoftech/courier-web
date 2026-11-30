@@ -42,6 +42,7 @@ describe('Shipment Booking report', () => {
     expect(el.textContent).toContain('400001');
     (el.querySelector('[data-delivery-challan] button') as HTMLButtonElement).click();
     expect(printer.printChallan).toHaveBeenCalledWith('s1');
+    expect(el.querySelector('[data-dlc2] button')?.hasAttribute('disabled')).toBe(true);
     (el.querySelector('[data-shipment-copy] button') as HTMLButtonElement).click();
     (el.querySelector('[data-print-label] button') as HTMLButtonElement).click();
     expect(printer.printCopy).toHaveBeenCalledWith('s1');

@@ -75,6 +75,8 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
             <div class="acts">
               <app-button variant="stroked" icon="receipt" [loading]="busy() === s.id + ':challan'" data-delivery-challan
                           (pressed)="printChallan(s)">Delivery Challan</app-button>
+              <app-button variant="stroked" icon="receipt_long" [disabled]="true" data-dlc2
+                          title="DLC 2 — print format to come">DLC 2</app-button>
               <app-button variant="stroked" icon="print" [loading]="busy() === s.id + ':copy'" data-shipment-copy
                           (pressed)="printCopy(s)">Shipment Copy</app-button>
               <app-button variant="stroked" icon="label" [loading]="busy() === s.id + ':label'" data-print-label
