@@ -1,0 +1,233 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Router } from '@angular/router';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
+import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { downloadCsv } from '@shared/utils/csv-export.util';
+import { ShipmentFilter } from './components/shipment-filter';
+import { ShipmentStatusBadge } from './components/shipment-status-badge';
+import { ShipmentService } from './shipment.service';
+import { ShipmentPrintService } from './shipment-print.service';
+
+/** The forwarder numbers a row has: the courier partner's AWB (hub forward) and the co-loader's number (outscan). */
+export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardAwb' | 'forwarderNumber'>): string[] {
+  const out: string[] = [];
+  if (s.forwardAwb) out.push(s.forwardProvider ? `${s.forwardAwb} (${s.forwardProvider})` : s.forwardAwb);
+  if (s.forwarderNumber && s.forwarderNumber !== s.forwardAwb) out.push(s.forwarderNumber);
+  return out;
+}
+
+/**
+ * OCCPL Operation › Shipment Booking report: per booked shipment only the AWB, the forwarder number (if any), the
+ * booking details and the delivery details, with Delivery Invoice, Shipment Copy and Print Label on each row.
+ * A branch user sees their own branch's bookings. Delivery Invoice waits for its print format.
+ */
+@Component({
+  selector: 'app-shipment-booking-report',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, UiTable, UiPagination, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge],
+  template: `
+    <div class="page">
+      <header class="page__head">
+        <div><h1 class="text-h1">Shipment Booking Report</h1>
+          <p class="text-caption">{{ page().totalElements }} shipment(s) booked {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
+        <div class="page__actions">
+          <input class="search" type="search" placeholder="AWB, shipment no., name or phone" aria-label="Search"
+                 [value]="searchText()" (keydown.enter)="onSearch($event)" (search)="onSearch($event)" />
+          <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
+            Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
+          </app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+        </div>
+      </header>
+
+      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
+                 [startIndex]="page().page * page().size"
+                 emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
+                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+        <ng-template #row let-s>
+          <td>
+            <span class="mono awb" data-awb>{{ s.trackingNumber }}</span>
+            @if (s.shipmentNumber !== s.trackingNumber) { <span class="sub">{{ s.shipmentNumber }}</span> }
+          </td>
+          <td data-forwarder>
+            @for (f of forwarders(s); track f) { <span class="mono fw">{{ f }}</span> } @empty { <span class="muted">—</span> }
+          </td>
+          <td>
+            <div class="blk">
+              <span><b>{{ s.bookingDate | date: 'dd MMM yyyy' }}</b> · {{ branchLabel(s.bookingBranchId) }}</span>
+              <span>{{ s.senderName }} · {{ s.senderContact }}</span>
+              <span class="sub">{{ place(s.fromCity, s.pickupPincode) }}</span>
+            </div>
+          </td>
+          <td>
+            <div class="blk">
+              <span><b>{{ s.receiverName }}</b> · {{ s.receiverContact }}</span>
+              <span class="sub">{{ place(s.toCity, s.deliveryPincode) }}@if (s.deliveryBranchId) { · {{ branchLabel(s.deliveryBranchId) }} }</span>
+              <span class="st"><app-shipment-status-badge [status]="s.status" />
+                @if (s.deliveredAt) { <span class="sub">on {{ s.deliveredAt | date: 'dd MMM yyyy, h:mm a' }}</span> }</span>
+            </div>
+          </td>
+          <td (click)="$event.stopPropagation()">
+            <div class="acts">
+              <app-button variant="stroked" icon="receipt" [disabled]="true" data-delivery-invoice
+                          title="Delivery Invoice — print format to come">Delivery Invoice</app-button>
+              <app-button variant="stroked" icon="print" [loading]="busy() === s.id + ':copy'" data-shipment-copy
+                          (pressed)="printCopy(s)">Shipment Copy</app-button>
+              <app-button variant="stroked" icon="label" [loading]="busy() === s.id + ':label'" data-print-label
+                          (pressed)="printLabel(s)">Print Label</app-button>
+            </div>
+          </td>
+        </ng-template>
+      </app-table>
+
+      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+
+      <app-drawer [open]="filterOpen()" title="Advanced filters" subtitle="Narrow the shipment booking report." (closed)="filterOpen.set(false)">
+        <app-shipment-filter mode="booking" [lockBookingBranch]="!!myBranchId" (changed)="onFilter($event)" />
+      </app-drawer>
+    </div>
+  `,
+  styles: [`
+    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+    .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .search { height:40px; min-width:240px; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field);
+      background:var(--surface); color:var(--content-fg); font:400 15px var(--font-sans); }
+    .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
+      background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
+    .mono { font:600 15px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .awb { color:var(--brand-600); display:block; }
+    .fw { display:block; }
+    .sub { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
+    .muted { color:var(--content-muted); }
+    .blk { display:flex; flex-direction:column; gap:2px; font:400 15px var(--font-sans); }
+    .st { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:2px; }
+    .st .sub { display:inline; }
+    .acts { display:flex; gap:6px; flex-wrap:wrap; }
+  `]
+})
+export class ShipmentBookingReport implements OnInit {
+  private readonly service = inject(ShipmentService);
+  private readonly printer = inject(ShipmentPrintService);
+  private readonly masters = inject(MasterDataService);
+  private readonly breadcrumb = inject(BreadcrumbService);
+  private readonly notify = inject(NotificationService);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+
+  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+
+  protected readonly branchOptions = signal<SelectOption[]>([]);
+  protected readonly loading = signal(true);
+  protected readonly exporting = signal(false);
+  protected readonly filterOpen = signal(false);
+  protected readonly busy = signal<string | null>(null);
+  protected readonly searchText = signal('');
+  protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
+  protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
+
+  protected readonly columns: TableColumn<Shipment>[] = [
+    { key: 'trackingNumber', header: 'AWB No.' },
+    { key: 'forwarderNumber', header: 'Forwarder No.' },
+    { key: 'bookingDate', header: 'Booking Details', sortable: true },
+    { key: 'receiverName', header: 'Delivery Details' },
+    { key: 'id', header: 'Print', width: '360px' }
+  ];
+
+  private query: PageQuery = { page: 0, size: 20, sort: 'bookingDate,desc' };
+  private readonly filters = signal<ShipmentSearchRequest>({});
+  protected readonly activeFilters = computed(() =>
+    Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
+
+  ngOnInit(): void {
+    this.breadcrumb.set([{ label: 'OCCPL Operation' }, { label: 'Shipment Booking Report' }]);
+    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.load();
+  }
+
+  private buildQuery(size?: number): PageQuery {
+    const f = this.filters();
+    const search = this.searchText().trim();
+    return {
+      ...this.query, ...(size ? { size, page: 0 } : {}),
+      status: f.status as unknown as string | undefined,
+      bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo,
+      ...(search ? { search } : {})
+    };
+  }
+
+  private load(): void {
+    this.loading.set(true);
+    this.service.list(this.buildQuery()).subscribe({
+      next: (p) => { this.page.set(p); this.loading.set(false); },
+      error: () => { this.loading.set(false); this.notify.error('Could not load the bookings.'); }
+    });
+  }
+
+  onPage(i: number) { this.query = { ...this.query, page: i }; this.load(); }
+  onSort(s: SortState) { this.sort.set(s); this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 }; this.load(); }
+  onFilter(f: ShipmentSearchRequest) {
+    this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false); this.load();
+  }
+  onSearch(e: Event) {
+    this.searchText.set((e.target as HTMLInputElement).value);
+    this.query = { ...this.query, page: 0 };
+    this.load();
+  }
+
+  view(s: Shipment): void { this.router.navigate(['/shipments', s.id]); }
+
+  protected forwarders(s: Shipment): string[] { return forwarderNumbers(s); }
+  protected place(city: string | null | undefined, pincode: string | null | undefined): string {
+    return [city, pincode].filter((v) => !!v).join(' – ') || '—';
+  }
+  protected branchLabel(id: string | null | undefined): string {
+    return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
+  }
+
+  printCopy(s: Shipment): void {
+    this.busy.set(s.id + ':copy');
+    this.printer.printCopy(s.id).subscribe({
+      next: () => this.busy.set(null),
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the shipment copy of ${s.trackingNumber}.`); }
+    });
+  }
+
+  printLabel(s: Shipment): void {
+    this.busy.set(s.id + ':label');
+    this.printer.printLabels(s.id).subscribe({
+      next: () => this.busy.set(null),
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the label of ${s.trackingNumber}.`); }
+    });
+  }
+
+  exportCsv(): void {
+    this.exporting.set(true);
+    this.service.list(this.buildQuery(100)).subscribe({
+      next: (p) => { this.download(p.content); this.exporting.set(false); },
+      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+    });
+  }
+
+  private download(rows: Shipment[]): void {
+    const header = ['awbNo', 'shipmentNo', 'forwarderNo', 'bookingDate', 'bookingBranch', 'sender', 'senderContact',
+      'origin', 'receiver', 'receiverContact', 'destination', 'deliveryBranch', 'status', 'deliveredAt'];
+    const lines = rows.map((r) => [r.trackingNumber, r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
+      this.branchLabel(r.bookingBranchId), r.senderName, r.senderContact, this.place(r.fromCity, r.pickupPincode),
+      r.receiverName, r.receiverContact, this.place(r.toCity, r.deliveryPincode),
+      r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
+    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    this.notify.info(`Exported ${rows.length} booking(s).`);
+  }
+}

@@ -113,6 +113,11 @@ export interface Shipment {
   receiverAddress?: string | null;
   /** The co-loader's own number for this AWB, given at outscan. */
   forwarderNumber?: string | null;
+  /** Origin pincode (Shipment Booking report). */
+  pickupPincode?: string | null;
+  /** Courier partner the hub forwarded it to, and that partner's AWB; null when not forwarded. */
+  forwardProvider?: string | null;
+  forwardAwb?: string | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */
   serviceTypeId?: string | null;
   deliveryPincode?: string | null;

@@ -137,7 +137,7 @@ describe('NAVIGATION — SUPER_ADMIN excluded from company-side sections', () =>
 
   it('puts Delivery Updation under OCCPL Operation (after Scan), not Operations', () => {
     const group = (id: string) => NAVIGATION.find((n) => n.id === id)!.children!.map((c) => c.id);
-    expect(group('occpl-operation')).toEqual(['domestic-cash-booking', 'credit-booking', 'bulk-booking', 'quick-booking', 'scan', 'delivery-updation', 'import-old-shipments']);
+    expect(group('occpl-operation')).toEqual(['domestic-cash-booking', 'credit-booking', 'bulk-booking', 'quick-booking', 'scan', 'delivery-updation', 'shipment-booking-report', 'import-old-shipments']);
     expect(group('operations')).not.toContain('delivery-updation');
   });
 });

@@ -615,6 +615,11 @@ export const routes: Routes = [
       },
       // Domestic (CASH) Shipment: the earlier portal's five-step booking wizard, beside the single-page booking.
       {
+        // OCCPL Operation › Shipment Booking: AWB, forwarder no., booking and delivery details, with the prints.
+        path: 'shipments/booking-report', title: 'Shipment Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        loadComponent: () => import('@features/shipment/shipment-booking-report').then((m) => m.ShipmentBookingReport)
+      },
+      {
         path: 'shipments/domestic-cash', title: 'Domestic (CASH) Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
         loadComponent: () => import('@features/shipment/domestic-cash-booking').then((m) => m.DomesticCashBooking)
       },
