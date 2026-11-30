@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
 import { DomesticCashBooking, ModeRate, actualKg, pricedModes, volumetricKg } from './domestic-cash-booking';
 
 describe('DomesticCashBooking', () => {
@@ -280,6 +281,30 @@ describe('DomesticCashBooking', () => {
         expect(text).not.toContain('Total');
         expect(text).not.toMatch(/₹\s?450/);
       }
+    });
+
+    it('a company admin sees the credit client\'s rates; a branch user does not (owner)', () => {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const render = (roles: string[]) => {
+        const auth = TestBed.inject(AuthService) as unknown as { _user: { set: (u: unknown) => void } };
+        auth._user.set({ userId: 'u', companyId: 'c', email: 'x@y.z', displayName: 'X', roles });
+        const f = TestBed.createComponent(DomesticCashBooking);
+        const c = f.componentInstance as unknown as Record<string, any>;
+        c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+        f.detectChanges();
+        c['modes'].set([{ serviceTypeId: 'svc-srf', label: 'Surface', total: 450, freight: 400, oda: 0, extras: 0, gst: 0, estimate: 450,
+          days: 3, chargeable: 5 }]);
+        c['modeId'].set('svc-srf');
+        c['active'].set(2);
+        c['view'].set('steps');
+        f.detectChanges();
+        return (f.nativeElement as HTMLElement).textContent ?? '';
+      };
+      expect(render(['COMPANY_ADMIN'])).toContain('Rate:');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      expect(render(['BRANCH_MANAGER'])).not.toContain('Rate:');
     });
 
     it('has no payment step and asks for the client first', () => {
