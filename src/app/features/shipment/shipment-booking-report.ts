@@ -28,8 +28,8 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
 
 /**
  * OCCPL Operation › Shipment Booking report: per booked shipment only the AWB, the forwarder number (if any), the
- * booking details and the delivery details, with Delivery Invoice, Shipment Copy and Print Label on each row.
- * A branch user sees their own branch's bookings. Delivery Invoice waits for its print format.
+ * booking details and the delivery details, with Delivery Challan, Shipment Copy and Print Label on each row.
+ * A branch user sees their own branch's bookings.
  */
 @Component({
   selector: 'app-shipment-booking-report',
@@ -73,8 +73,8 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
           <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd-MM-yyyy h:mm a') : '—' }}</td>
           <td (click)="$event.stopPropagation()">
             <div class="acts">
-              <app-button variant="stroked" icon="receipt" [disabled]="true" data-delivery-invoice
-                          title="Delivery Invoice — print format to come">Delivery Invoice</app-button>
+              <app-button variant="stroked" icon="receipt" [loading]="busy() === s.id + ':challan'" data-delivery-challan
+                          (pressed)="printChallan(s)">Delivery Challan</app-button>
               <app-button variant="stroked" icon="print" [loading]="busy() === s.id + ':copy'" data-shipment-copy
                           (pressed)="printCopy(s)">Shipment Copy</app-button>
               <app-button variant="stroked" icon="label" [loading]="busy() === s.id + ':label'" data-print-label
@@ -190,6 +190,14 @@ export class ShipmentBookingReport implements OnInit {
   protected forwarders(s: Shipment): string[] { return forwarderNumbers(s); }
   protected branchLabel(id: string | null | undefined): string {
     return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
+  }
+
+  printChallan(s: Shipment): void {
+    this.busy.set(s.id + ':challan');
+    this.printer.printChallan(s.id).subscribe({
+      next: () => this.busy.set(null),
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the delivery challan of ${s.trackingNumber}.`); }
+    });
   }
 
   printCopy(s: Shipment): void {

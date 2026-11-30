@@ -16,7 +16,7 @@ describe('Shipment Booking report', () => {
   });
 
   it('shows AWB, forwarder, booking and delivery details, and prints the shipment copy and label per row', () => {
-    const printer = { printCopy: vi.fn(() => of(undefined)), printLabels: vi.fn(() => of(undefined)) };
+    const printer = { printCopy: vi.fn(() => of(undefined)), printLabels: vi.fn(() => of(undefined)), printChallan: vi.fn(() => of(undefined)) };
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
       { provide: ShipmentPrintService, useValue: printer },
       { provide: MasterDataService, useValue: { options: () => of([{ value: 'b1', label: 'HO PUNE' }]) } }] });
@@ -40,7 +40,8 @@ describe('Shipment Booking report', () => {
     expect(el.textContent).toContain('HO PUNE');
     expect(el.textContent).toContain('MUMBAI');
     expect(el.textContent).toContain('400001');
-    expect(el.querySelector('[data-delivery-invoice] button')?.hasAttribute('disabled')).toBe(true);
+    (el.querySelector('[data-delivery-challan] button') as HTMLButtonElement).click();
+    expect(printer.printChallan).toHaveBeenCalledWith('s1');
     (el.querySelector('[data-shipment-copy] button') as HTMLButtonElement).click();
     (el.querySelector('[data-print-label] button') as HTMLButtonElement).click();
     expect(printer.printCopy).toHaveBeenCalledWith('s1');

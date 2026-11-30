@@ -9,6 +9,7 @@ import { CompanyProfileService } from '@features/company/company-profile.service
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
 import { itemsText, printConsignmentNote } from './consignment-note-print.util';
 import { ShipmentLabelData } from './shipment-label-print.util';
+import { DeliveryChallanData, printDeliveryChallan } from './delivery-challan-print.util';
 import { ShipmentLabelsDialog } from './shipment-labels-dialog';
 import { ShipmentService } from './shipment.service';
 
@@ -36,6 +37,40 @@ export class ShipmentPrintService {
   printCopy(id: string): Observable<void> {
     return forkJoin({ s: this.shipments.get(id), c: this.shipments.charges(id), l: this.labels() }).pipe(
       switchMap(({ s, c, l }) => this.copyData(s, c, l)), map((data) => printConsignmentNote(data)));
+  }
+
+  /** Delivery Challan of a shipment, by id. */
+  printChallan(id: string): Observable<void> {
+    return this.shipments.get(id).pipe(switchMap((s) => this.challanData(s)), map((data) => printDeliveryChallan(data)));
+  }
+
+  /**
+   * The Delivery Challan: DC ID is the AWB; the amount is the goods' declared value (else the invoice value, else the
+   * items' declared values); quantity is the items' quantities (else the number of packages). Destination is the
+   * delivery area picked at booking, else the destination city.
+   */
+  challanData(s: ShipmentResponse): Observable<DeliveryChallanData> {
+    const geo = s.deliveryPincode
+      ? this.masters.pincodeGeo(s.deliveryPincode, s.destinationAreaId).pipe(catchError(() => of(null)))
+      : of(null);
+    return geo.pipe(map((g) => {
+      const itemsValue = s.items.reduce((t, i) => t + (i.declaredValue ?? 0), 0);
+      const itemsQty = s.items.reduce((t, i) => t + (i.quantity ?? 0), 0);
+      const destination = g?.areaName || s.toCity || null;
+      return {
+        dcId: s.trackingNumber || s.shipmentNumber,
+        date: s.bookingDate,
+        fromCity: s.fromCity || null,
+        destination,
+        consignorName: s.senderName, consignorAddress: s.senderAddress || null,
+        consignorCity: s.fromCity || null, consignorPincode: s.pickupPincode || null, consignorPhone: s.senderContact || null,
+        consigneeName: s.receiverName, consigneeAddress: s.receiverAddress || null,
+        consigneeCity: destination, consigneePincode: s.deliveryPincode || null, consigneePhone: s.receiverContact || null,
+        description: itemsText(s.items.map((i) => i.itemName)),
+        quantity: itemsQty > 0 ? itemsQty : Math.max(1, s.numberOfPackages || 1),
+        amount: s.declaredValue ?? s.invoiceValue ?? itemsValue
+      };
+    }));
   }
 
   /** The package labels dialog of a shipment, by id. */
