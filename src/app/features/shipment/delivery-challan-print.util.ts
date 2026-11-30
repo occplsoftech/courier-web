@@ -23,6 +23,8 @@ export interface DeliveryChallanData {
   quantity: number;
   /** Value of the goods (declared / invoice value). */
   amount: number;
+  /** U Code typed at booking (DLC 2). */
+  ucode?: string | null;
 }
 
 const esc = (s: string | null | undefined): string =>
@@ -117,8 +119,83 @@ export function renderDeliveryChallanHtml(d: DeliveryChallanData, autoPrint = tr
   </body></html>`;
 }
 
+/**
+ * DLC 2 (owner's marked-up format, 2026-11-30): the delivery person's copy. Consignor, DC ID and date; consignee with
+ * the U Code; description and quantity (no amount, from or destination); "Installation required? (Yes / No)"; then
+ * lines for the receiver's name and number, Incorrect address / Client denied, and stamp & signature.
+ */
+export function renderDlc2Html(d: DeliveryChallanData, autoPrint = true): string {
+  const up = (s: string | null | undefined) => esc((s ?? '').toUpperCase());
+  const lines = (name: string, address: string | null, city: string | null, pincode: string | null, phone: string | null) =>
+    [up(name), address ? up(address) : '', up(cityLine(city, pincode)), phone ? `PHONE NO: ${esc(phone)}` : '']
+      .filter((l) => !!l).map((l) => `<div>${l}</div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>DLC 2 ${esc(d.dcId)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0 1px; font-family: Arial, Helvetica, sans-serif; color: #222; }
+    h1 { text-align: center; font-size: 20px; margin: 4mm 0 8mm; letter-spacing: .3px; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #000; vertical-align: top; }
+    .party { padding: 3mm 3mm 4mm; font-size: 11px; line-height: 1.75; }
+    .party b { display: block; font-size: 11px; }
+    .party div { padding-left: 3mm; }
+    .meta { padding: 3mm; font-size: 11px; font-weight: 700; height: 13mm; }
+    .consignee { height: 44mm; }
+    .ucode { border-top: 1px solid #000; margin: 3mm -3mm 0; padding: 3mm 3mm 0; font-size: 13px; font-weight: 700; }
+    .goods th { font-size: 14px; padding: 5mm 4mm; text-align: center; }
+    .goods th.l { text-align: left; }
+    .goods td { font-size: 14px; font-weight: 700; height: 52mm; text-align: center; vertical-align: middle; }
+    .row td { font-size: 14px; font-weight: 700; padding: 5mm 4mm; height: auto; text-align: left; }
+    .fill { margin-top: 8mm; font-size: 13px; font-weight: 700; line-height: 1; }
+    .fill .ln { display: flex; align-items: flex-end; gap: 3mm; margin-top: 8mm; }
+    .fill .ln span.u { flex: 1; border-bottom: 1px solid #000; height: 5mm; }
+    .box { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1px solid #000; vertical-align: -1mm; margin: 0 6mm 0 2mm; }
+    .sign { text-align: right; margin-top: 18mm; padding-right: 8mm; page-break-inside: avoid; }
+    .sign .st { display: inline-block; width: 70mm; border-bottom: 1px solid #000; height: 16mm; }
+    .sign .lb { font-size: 13px; font-weight: 700; margin-top: 2mm; }
+    .sign .as { font-size: 18px; font-weight: 700; margin-top: 3mm; }
+  </style></head><body>
+  <h1>DELIVERY CHALLAN</h1>
+  <table>
+    <tr>
+      <td class="party" rowspan="2" style="width:67%"><b>CONSIGNOR:</b>${lines(d.consignorName, d.consignorAddress, d.consignorCity, d.consignorPincode, d.consignorPhone)}</td>
+      <td class="meta">DC ID: ${esc(d.dcId)}</td>
+    </tr>
+    <tr><td class="meta" style="height:22mm">DATE: ${esc(challanDate(d.date))}</td></tr>
+    <tr>
+      <td class="party consignee"><b>CONSIGNEE:</b>${lines(d.consigneeName, d.consigneeAddress, d.consigneeCity, d.consigneePincode, d.consigneePhone)}
+        <div class="ucode">U CODE - ${esc(d.ucode ?? '')}</div></td>
+      <td></td>
+    </tr>
+  </table>
+  <table class="goods">
+    <tr><th class="l" style="width:67%">DESCRIPTION</th><th>QUANTITY</th></tr>
+    <tr><td>${esc(d.description ?? '')}</td><td>${d.quantity}</td></tr>
+  </table>
+  <table class="goods row">
+    <tr><td style="width:67%">INSTALLATION REQUIRED? (YES / NO)</td><td></td></tr>
+  </table>
+  <div class="fill">
+    <div class="ln">RECEIVER'S NAME &amp; NUMBER: <span class="u"></span></div>
+    <div class="ln">INCORRECT ADDRESS <span class="box"></span> CLIENT DENIED <span class="box"></span></div>
+  </div>
+  <div class="sign"><span class="st"></span><div class="lb">Stamp &amp; Signature</div><div class="as">For Authorized Signatory</div></div>
+  ${autoPrint ? '<script>window.onload=function(){window.focus();window.print();}</script>' : ''}
+  </body></html>`;
+}
+
+/** Prints DLC 2. */
+export function printDlc2(d: DeliveryChallanData): void {
+  printHtml(renderDlc2Html(d));
+}
+
 /** Prints the challan through a hidden iframe (same popup-blocker-safe way as the other prints). */
 export function printDeliveryChallan(d: DeliveryChallanData): void {
+  printHtml(renderDeliveryChallanHtml(d));
+}
+
+function printHtml(html: string): void {
   const iframe = document.createElement('iframe');
   Object.assign(iframe.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });
   document.body.appendChild(iframe);
@@ -128,6 +205,6 @@ export function printDeliveryChallan(d: DeliveryChallanData): void {
   const doc = iframe.contentWindow?.document;
   if (!doc) { cleanup(); return; }
   doc.open();
-  doc.write(renderDeliveryChallanHtml(d));
+  doc.write(html);
   doc.close();
 }

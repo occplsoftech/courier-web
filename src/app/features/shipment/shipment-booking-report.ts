@@ -75,8 +75,8 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
             <div class="acts">
               <app-button variant="stroked" icon="receipt" [loading]="busy() === s.id + ':challan'" data-delivery-challan
                           (pressed)="printChallan(s)">Delivery Challan</app-button>
-              <app-button variant="stroked" icon="receipt_long" [disabled]="true" data-dlc2
-                          title="DLC 2 — print format to come">DLC 2</app-button>
+              <app-button variant="stroked" icon="receipt_long" [loading]="busy() === s.id + ':dlc2'" data-dlc2
+                          (pressed)="printDlc2(s)">DLC 2</app-button>
               <app-button variant="stroked" icon="print" [loading]="busy() === s.id + ':copy'" data-shipment-copy
                           (pressed)="printCopy(s)">Shipment Copy</app-button>
               <app-button variant="stroked" icon="label" [loading]="busy() === s.id + ':label'" data-print-label
@@ -199,6 +199,14 @@ export class ShipmentBookingReport implements OnInit {
     this.printer.printChallan(s.id).subscribe({
       next: () => this.busy.set(null),
       error: () => { this.busy.set(null); this.notify.error(`Could not print the delivery challan of ${s.trackingNumber}.`); }
+    });
+  }
+
+  printDlc2(s: Shipment): void {
+    this.busy.set(s.id + ':dlc2');
+    this.printer.printDlc2(s.id).subscribe({
+      next: () => this.busy.set(null),
+      error: () => { this.busy.set(null); this.notify.error(`Could not print DLC 2 of ${s.trackingNumber}.`); }
     });
   }
 

@@ -362,6 +362,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 <textarea class="f__i f__ta" rows="4" [value]="d()['packageDescription']" (input)="setD('packageDescription', $event)"></textarea></label>
               <label class="f f--narrow"><span class="f__l">Package Value (₹)</span>
                 <input class="f__i" inputmode="numeric" [value]="d()['packageValue']" (input)="setDigits('packageValue', $event, 9)" /></label>
+              <label class="f f--narrow"><span class="f__l">U Code <small class="muted">(optional)</small></span>
+                <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
               <label class="fov">
                 <input type="checkbox" [checked]="fovOn()" (change)="fovOn.set($any($event.target).checked)" />
                 <span>Risk cover (FOV) @if (!credit) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
@@ -511,6 +513,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 <tr><td>Mode</td><td>{{ chosen()?.label }}</td></tr>
                 <tr><td>Description</td><td>{{ d()['packageDescription'] }}</td></tr>
                 <tr><td>Package Value</td><td>₹ {{ d()['packageValue'] }}</td></tr>
+                @if ((d()['ucode'] ?? '').trim(); as u) { <tr><td>U Code</td><td>{{ u }}</td></tr> }
                 <tr><td>Payment</td><td>{{ paymentLabel() }}@if (isPaidMode()) { · {{ payMethodLabel() }} }</td></tr>
                 @if (chosen(); as m) {
                   <tr><td>Freight</td><td>₹ {{ m.freight | number: '1.2-2' }}</td></tr>
@@ -910,7 +913,7 @@ export class DomesticCashBooking implements OnInit {
 
   // Step 4
   protected readonly d = signal<Record<string, string>>({
-    packageDescription: '', packageValue: '',
+    packageDescription: '', packageValue: '', ucode: '',
     pickupName: '', pickupAddress: '', pickupContact: '', pickupAltContact: '', pickupEmail: '',
     deliveryName: '', deliveryAddress: '', deliveryContact: '', deliveryAltContact: '', deliveryEmail: ''
   });
@@ -1477,6 +1480,7 @@ export class DomesticCashBooking implements OnInit {
       insuranceApplicable: this.fovOn() || null,
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
       additionalCharges: this.additionalCharges(),
+      ucode: (d['ucode'] ?? '').trim() || null,
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
       finalAmount: this.amountEdited() ? this.editedAmount() : null,
@@ -1581,7 +1585,7 @@ export class DomesticCashBooking implements OnInit {
     this.fovOn.set(false);
     this.codAmount.set('');
     if (this.credit && this.isCod()) this.setCreditCod(false);
-    this.d.update((d) => ({ ...d, packageDescription: '', packageValue: '', deliveryName: '', deliveryAddress: '',
+    this.d.update((d) => ({ ...d, packageDescription: '', packageValue: '', ucode: '', deliveryName: '', deliveryAddress: '',
       deliveryContact: '', deliveryAltContact: '', deliveryEmail: '' }));
     this.active.set(0);
     this.focusLater();

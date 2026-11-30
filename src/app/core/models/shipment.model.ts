@@ -219,6 +219,8 @@ export interface ShipmentResponse {
   rto?: ShipmentRtoInfo | null;
   /** A return pickup booked by a portal customer: collected from their buyer, delivered to them. */
   returnPickup?: boolean;
+  /** U Code typed at booking (Delivery Challan DLC 2). */
+  ucode?: string | null;
 }
 
 /**
@@ -575,6 +577,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
   crossingCharge?: number | null;
   /** Charges Master charges the clerk ticked (COD amount calculated by the server). Omit on screens without them. */
   additionalCharges?: { code: string; amount: number | null }[];
+  /** U Code: optional, printed on the Delivery Challan DLC 2. */
+  ucode?: string | null;
 }
 
 /** Body of PUT /shipments/{id} — mirrors backend `UpdateShipmentRequest`. `bookingBranchId`

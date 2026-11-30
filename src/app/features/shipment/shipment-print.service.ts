@@ -9,7 +9,7 @@ import { CompanyProfileService } from '@features/company/company-profile.service
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
 import { itemsText, printConsignmentNote } from './consignment-note-print.util';
 import { ShipmentLabelData } from './shipment-label-print.util';
-import { DeliveryChallanData, printDeliveryChallan } from './delivery-challan-print.util';
+import { DeliveryChallanData, printDeliveryChallan, printDlc2 } from './delivery-challan-print.util';
 import { ShipmentLabelsDialog } from './shipment-labels-dialog';
 import { ShipmentService } from './shipment.service';
 
@@ -44,6 +44,11 @@ export class ShipmentPrintService {
     return this.shipments.get(id).pipe(switchMap((s) => this.challanData(s)), map((data) => printDeliveryChallan(data)));
   }
 
+  /** DLC 2 (the delivery person's challan with the U Code) of a shipment, by id. */
+  printDlc2(id: string): Observable<void> {
+    return this.shipments.get(id).pipe(switchMap((s) => this.challanData(s)), map((data) => printDlc2(data)));
+  }
+
   /**
    * The Delivery Challan: DC ID is the AWB; the amount is the goods' declared value (else the invoice value, else the
    * items' declared values); quantity is the items' quantities (else the number of packages). Destination is the
@@ -68,7 +73,8 @@ export class ShipmentPrintService {
         consigneeCity: destination, consigneePincode: s.deliveryPincode || null, consigneePhone: s.receiverContact || null,
         description: itemsText(s.items.map((i) => i.itemName)),
         quantity: itemsQty > 0 ? itemsQty : Math.max(1, s.numberOfPackages || 1),
-        amount: s.declaredValue ?? s.invoiceValue ?? itemsValue
+        amount: s.declaredValue ?? s.invoiceValue ?? itemsValue,
+        ucode: s.ucode ?? null
       };
     }));
   }

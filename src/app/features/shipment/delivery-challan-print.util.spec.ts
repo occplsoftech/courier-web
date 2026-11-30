@@ -1,4 +1,4 @@
-import { challanAmount, challanAmountWords, challanDate, renderDeliveryChallanHtml } from './delivery-challan-print.util';
+import { challanAmount, challanAmountWords, challanDate, renderDeliveryChallanHtml, renderDlc2Html } from './delivery-challan-print.util';
 
 describe('Delivery Challan print', () => {
   const data = {
@@ -28,5 +28,16 @@ describe('Delivery Challan print', () => {
 
   it('escapes what people typed', () => {
     expect(renderDeliveryChallanHtml({ ...data, description: '<b>x</b>' }, false)).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+
+  it('DLC 2: U Code and installation / receiver lines; no amount, from or destination', () => {
+    const html = renderDlc2Html({ ...data, ucode: '1234567890' }, false);
+    for (const t of ['DELIVERY CHALLAN', 'CONSIGNOR:', 'CS CREATION', 'DC ID: 26110000040', 'DATE: 30/11/2026',
+      'CONSIGNEE:', 'AMIT MISHRA', 'CHAKERI - 208008', 'U CODE - 1234567890', 'DESCRIPTION', 'QUANTITY', 'cloths',
+      'INSTALLATION REQUIRED? (YES / NO)', "RECEIVER'S NAME", 'INCORRECT ADDRESS', 'CLIENT DENIED',
+      'Stamp &amp; Signature', 'For Authorized Signatory']) {
+      expect(html).toContain(t);
+    }
+    for (const t of ['FROM -', 'DESTINATION -', 'AMOUNT', 'NOT FOR SALE']) expect(html).not.toContain(t);
   });
 });
