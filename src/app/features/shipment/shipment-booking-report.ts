@@ -56,28 +56,21 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
-          <td>
-            <span class="mono awb" data-awb>{{ s.trackingNumber }}</span>
-            @if (s.shipmentNumber !== s.trackingNumber) { <span class="sub">{{ s.shipmentNumber }}</span> }
-          </td>
-          <td data-forwarder>
-            @for (f of forwarders(s); track f) { <span class="mono fw">{{ f }}</span> } @empty { <span class="muted">—</span> }
-          </td>
-          <td>
-            <div class="blk">
-              <span><b>{{ s.bookingDate | date: 'dd MMM yyyy' }}</b> · {{ branchLabel(s.bookingBranchId) }}</span>
-              <span>{{ s.senderName }} · {{ s.senderContact }}</span>
-              <span class="sub">{{ place(s.fromCity, s.pickupPincode) }}</span>
-            </div>
-          </td>
-          <td>
-            <div class="blk">
-              <span><b>{{ s.receiverName }}</b> · {{ s.receiverContact }}</span>
-              <span class="sub">{{ place(s.toCity, s.deliveryPincode) }}@if (s.deliveryBranchId) { · {{ branchLabel(s.deliveryBranchId) }} }</span>
-              <span class="st"><app-shipment-status-badge [status]="s.status" />
-                @if (s.deliveredAt) { <span class="sub">on {{ s.deliveredAt | date: 'dd MMM yyyy, h:mm a' }}</span> }</span>
-            </div>
-          </td>
+          <td><span class="mono awb" data-awb>{{ s.trackingNumber }}</span></td>
+          <td data-forwarder>{{ forwarders(s).join(' / ') || '—' }}</td>
+          <td>{{ s.bookingDate | date: 'dd-MM-yyyy' }}</td>
+          <td>{{ branchLabel(s.bookingBranchId) }}</td>
+          <td>{{ s.senderName }}</td>
+          <td>{{ s.senderContact }}</td>
+          <td>{{ s.fromCity || '—' }}</td>
+          <td>{{ s.pickupPincode || '—' }}</td>
+          <td>{{ s.receiverName }}</td>
+          <td>{{ s.receiverContact }}</td>
+          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.deliveryPincode || '—' }}</td>
+          <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
+          <td><app-shipment-status-badge [status]="s.status" /></td>
+          <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd-MM-yyyy h:mm a') : '—' }}</td>
           <td (click)="$event.stopPropagation()">
             <div class="acts">
               <app-button variant="stroked" icon="receipt" [disabled]="true" data-delivery-invoice
@@ -105,15 +98,10 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
       background:var(--surface); color:var(--content-fg); font:400 15px var(--font-sans); }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
-    .mono { font:600 15px var(--font-mono, ui-monospace); color:var(--content-fg); }
-    .awb { color:var(--brand-600); display:block; }
-    .fw { display:block; }
-    .sub { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
-    .muted { color:var(--content-muted); }
-    .blk { display:flex; flex-direction:column; gap:2px; font:400 15px var(--font-sans); }
-    .st { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:2px; }
-    .st .sub { display:inline; }
-    .acts { display:flex; gap:6px; flex-wrap:wrap; }
+    .mono { font:600 15px var(--font-mono, ui-monospace); }
+    .awb { color:var(--brand-600); }
+    td { white-space:nowrap; }
+    .acts { display:flex; gap:6px; flex-wrap:nowrap; }
   `]
 })
 export class ShipmentBookingReport implements OnInit {
@@ -139,9 +127,20 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'trackingNumber', header: 'AWB No.' },
     { key: 'forwarderNumber', header: 'Forwarder No.' },
-    { key: 'bookingDate', header: 'Booking Details', sortable: true },
-    { key: 'receiverName', header: 'Delivery Details' },
-    { key: 'id', header: 'Print', width: '360px' }
+    { key: 'bookingDate', header: 'Booking Date', sortable: true },
+    { key: 'bookingBranchId', header: 'Booking Branch' },
+    { key: 'senderName', header: 'Sender' },
+    { key: 'senderContact', header: 'Sender Mobile' },
+    { key: 'fromCity', header: 'Origin' },
+    { key: 'pickupPincode', header: 'Origin Pincode' },
+    { key: 'receiverName', header: 'Receiver' },
+    { key: 'receiverContact', header: 'Receiver Mobile' },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryPincode', header: 'Dest. Pincode' },
+    { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'status', header: 'Status' },
+    { key: 'deliveredAt', header: 'Delivered On' },
+    { key: 'id', header: 'Print' }
   ];
 
   private query: PageQuery = { page: 0, size: 20, sort: 'bookingDate,desc' };
@@ -189,9 +188,6 @@ export class ShipmentBookingReport implements OnInit {
   view(s: Shipment): void { this.router.navigate(['/shipments', s.id]); }
 
   protected forwarders(s: Shipment): string[] { return forwarderNumbers(s); }
-  protected place(city: string | null | undefined, pincode: string | null | undefined): string {
-    return [city, pincode].filter((v) => !!v).join(' – ') || '—';
-  }
   protected branchLabel(id: string | null | undefined): string {
     return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
   }
@@ -221,11 +217,11 @@ export class ShipmentBookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['awbNo', 'shipmentNo', 'forwarderNo', 'bookingDate', 'bookingBranch', 'sender', 'senderContact',
-      'origin', 'receiver', 'receiverContact', 'destination', 'deliveryBranch', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.trackingNumber, r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
-      this.branchLabel(r.bookingBranchId), r.senderName, r.senderContact, this.place(r.fromCity, r.pickupPincode),
-      r.receiverName, r.receiverContact, this.place(r.toCity, r.deliveryPincode),
+    const header = ['AWB No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Sender', 'Sender Mobile', 'Origin',
+      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
+    const lines = rows.map((r) => [r.trackingNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
+      this.branchLabel(r.bookingBranchId), r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
+      r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
     this.notify.info(`Exported ${rows.length} booking(s).`);

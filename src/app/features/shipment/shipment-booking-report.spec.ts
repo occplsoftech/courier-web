@@ -35,9 +35,11 @@ describe('Shipment Booking report', () => {
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('[data-awb]')?.textContent).toContain('BC0001-000009');
     expect(el.querySelector('[data-forwarder]')?.textContent).toContain('1490811 (DELHIVERY)');
-    expect(el.textContent).toContain('PUNE – 411030');
+    expect(el.querySelectorAll('thead th').length).toBeGreaterThanOrEqual(16);
+    expect(el.textContent).toContain('411030');
     expect(el.textContent).toContain('HO PUNE');
-    expect(el.textContent).toContain('MUMBAI – 400001');
+    expect(el.textContent).toContain('MUMBAI');
+    expect(el.textContent).toContain('400001');
     expect(el.querySelector('[data-delivery-invoice] button')?.hasAttribute('disabled')).toBe(true);
     (el.querySelector('[data-shipment-copy] button') as HTMLButtonElement).click();
     (el.querySelector('[data-print-label] button') as HTMLButtonElement).click();
