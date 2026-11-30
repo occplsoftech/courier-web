@@ -430,13 +430,15 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               @if (!credit && chosen()) {
                 <div class="amt">
                   <label class="f f--narrow"><span class="f__l">Final Amount (₹)</span>
-                    <input class="f__i amt__i" type="number" min="0" step="1" inputmode="decimal" data-final-amount
-                           [value]="editedAmount() ?? systemAmount()" (input)="setEditedAmount($event)" /></label>
+                    <input class="f__i amt__i" type="text" inputmode="decimal" autocomplete="off" data-final-amount
+                           [class.f__i--bad]="!!amountError() && !amountError()!.startsWith('Enter the reason')"
+                           [value]="amountText() ?? systemAmount()" (input)="setEditedAmount($event)" /></label>
                   <p class="amt__hint">System amount ₹{{ systemAmount() | number: '1.0-0' }} · allowed ₹{{ amountMin() | number: '1.0-2' }} – ₹{{ amountMax() | number: '1.0-2' }}
                     @if (amountEdited()) { · <button type="button" class="amt__reset" (click)="resetAmount()">Use system amount</button> }</p>
                   @if (amountEdited()) {
                     <label class="f"><span class="f__l">Reason for changing the amount</span>
-                      <input class="f__i" maxlength="255" data-amount-reason [value]="amountReason()" (input)="amountReason.set(val($event))" /></label>
+                      <input class="f__i" maxlength="255" data-amount-reason [class.f__i--bad]="amountError()?.startsWith('Enter the reason')"
+                             [value]="amountReason()" (input)="amountReason.set(val($event))" /></label>
                   }
                   @if (amountError(); as ae) { <span class="f__err">{{ ae }}</span> }
                 </div>
@@ -534,7 +536,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
             <div class="nav">
               <app-button data-nav-skip variant="text" [disabled]="busy()" (pressed)="previewOpen.set(false)">Close</app-button>
               <span class="nav__sp"></span>
-              <app-button data-autofocus icon="check" [loading]="busy()" (pressed)="confirm()">Confirm</app-button>
+              <app-button data-autofocus icon="check" [loading]="busy()" [disabled]="!!amountError()" (pressed)="confirm()">Confirm</app-button>
             </div>
           </div>
         </div>
@@ -602,6 +604,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .f__place { font: 500 15px var(--font-sans); color: var(--brand-700); }
     .amt { display: grid; gap: 8px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface); }
     .amt__i { font: 600 20px var(--font-sans); }
+    .f__i--bad { border-color: var(--danger, #b3123a) !important; box-shadow: 0 0 0 2px var(--danger-bg, #fdecee); }
     .amt__hint { margin: 0; font: 400 15px var(--font-sans); color: var(--content-muted); }
     .amt__reset { border: 0; background: none; padding: 0; color: var(--brand-700); font: 600 15px var(--font-sans); cursor: pointer; text-decoration: underline; }
     .sum__was { text-decoration: line-through; color: var(--content-muted); }
@@ -928,26 +931,48 @@ export class DomesticCashBooking implements OnInit {
   protected readonly systemAmount = computed(() => { const m = this.chosen(); return m ? this.totalOf(m) : 0; });
   /** Domestic (CASH) only: the final amount the operator typed instead, and why; null = the system's. */
   protected readonly editedAmount = signal<number | null>(null);
+  /** What is typed in the Final Amount box, as typed (null: untouched, the box shows the system amount). Kept apart
+   *  from the number so clearing the box leaves it empty instead of snapping back to the system amount. */
+  protected readonly amountText = signal<string | null>(null);
   protected readonly amountReason = signal('');
   /** How far the final amount may go below / above the system's (Settings → Finance, the server's same limits). */
   protected readonly amountMaxDown = signal(10);
   protected readonly amountMaxUp = signal(50);
-  protected readonly amountEdited = computed(() => !this.credit && this.editedAmount() !== null
-    && Math.abs((this.editedAmount() ?? 0) - this.systemAmount()) >= 0.005);
+  protected readonly amountEdited = computed(() => {
+    const v = this.editedAmount();
+    return !this.credit && v !== null && (Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
+  });
   protected readonly amountMin = computed(() => Math.ceil(this.systemAmount() * (100 - this.amountMaxDown())) / 100);
   protected readonly amountMax = computed(() => Math.floor(this.systemAmount() * (100 + this.amountMaxUp())) / 100);
   /** What the customer pays: the edited final amount, else the system's. */
-  protected readonly finalAmount = computed(() => this.amountEdited() ? (this.editedAmount() ?? 0) : this.systemAmount());
-  protected setEditedAmount(e: Event): void {
-    const v = (e.target as HTMLInputElement).value.trim();
-    this.editedAmount.set(v === '' ? null : Number(v));
+  protected readonly finalAmount = computed(() => {
+    const v = this.editedAmount();
+    return this.amountEdited() && v !== null && Number.isFinite(v) ? v : this.systemAmount();
+  });
+
+  /** Puts the cursor in the box that is wrong: the reason when only it is missing, else the amount. */
+  private focusAmountProblem(): void {
+    const e = this.amountError();
+    if (!e) return;
+    this.focusLater(e.startsWith('Enter the reason') ? '[data-amount-reason]' : '[data-final-amount]');
   }
-  protected resetAmount(): void { this.editedAmount.set(null); this.amountReason.set(''); }
+  protected setEditedAmount(e: Event): void {
+    const raw = (e.target as HTMLInputElement).value;
+    const v = raw.trim().replace(/,/g, '');
+    this.amountText.set(raw);
+    // Empty or not a number: still "edited" (as 0 / NaN) so the box shows what was typed and saving is refused.
+    this.editedAmount.set(v === '' ? 0 : /^\d*\.?\d*$/.test(v) ? Number(v) : NaN);
+  }
+  protected resetAmount(): void { this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); }
   /** Why the typed final amount cannot be booked, or null. */
   protected amountError(): string | null {
     if (!this.amountEdited()) return null;
     const v = this.editedAmount() ?? 0;
+    const typed = (this.amountText() ?? String(v)).trim();
+    if (typed === '') return 'Enter the final amount, or press "Use system amount".';
+    if (Number.isNaN(v)) return 'The final amount must be a number, e.g. 850 or 850.50.';
     if (!(v > 0)) return 'Enter a final amount above 0.';
+    if (/\.\d{3,}$/.test(typed)) return 'The final amount can have at most 2 decimals.';
     if (v < this.amountMin()) return `The final amount can be at most ${this.amountMaxDown()}% below ₹${this.systemAmount()}: at least ₹${this.amountMin()}.`;
     if (v > this.amountMax()) return `The final amount can be at most ${this.amountMaxUp()}% above ₹${this.systemAmount()}: at most ₹${this.amountMax()}.`;
     if (!this.amountReason().trim()) return 'Enter the reason for changing the final amount.';
@@ -975,7 +1000,7 @@ export class DomesticCashBooking implements OnInit {
     let lastSystem = 0;
     effect(() => {
       const sys = this.systemAmount();
-      if (sys !== lastSystem) { lastSystem = sys; if (this.editedAmount() !== null) { this.editedAmount.set(null); this.amountReason.set(''); } }
+      if (sys !== lastSystem) { lastSystem = sys; if (this.editedAmount() !== null) { this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); } }
     });
     // Single page: re-price every mode whenever what prices it changes (debounced).
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1292,7 +1317,7 @@ export class DomesticCashBooking implements OnInit {
 
   protected next(): void {
     const error = this.stepError(this.active());
-    if (error) { this.notify.error(error); return; }
+    if (error) { this.notify.error(error); if (error === this.amountError()) this.focusAmountProblem(); return; }
     switch (this.active()) {
       case 0: {
         const awb = this.awbNumber().trim();
@@ -1464,7 +1489,7 @@ export class DomesticCashBooking implements OnInit {
     const names = ['Serviceability', 'Packages', 'Mode of Dispatch', 'Pickup & Delivery', this.credit ? 'Billing' : 'Payment'];
     for (let i = 0; i < names.length; i++) {
       const error = this.stepError(i);
-      if (error) { this.notify.error(`${names[i]}: ${error}`); return; }
+      if (error) { this.notify.error(`${names[i]}: ${error}`); if (error === this.amountError()) this.focusAmountProblem(); return; }
     }
     if (this.ratesLoading()) { this.notify.error('Rates are still updating — try again in a moment.'); return; }
     const awb = this.awbNumber().trim();
@@ -1580,6 +1605,16 @@ export class DomesticCashBooking implements OnInit {
   }
 
   protected confirm(): void {
+    // The last gate before booking: every step again, the final amount included (it may have been changed since).
+    for (let i = 0; i < this.steps.length; i++) {
+      const error = this.stepError(i);
+      if (error) {
+        this.notify.error(error);
+        this.previewOpen.set(false);
+        if (error === this.amountError()) this.focusAmountProblem();
+        return;
+      }
+    }
     this.busy.set(true);
     this.shipments.create(this.buildRequest()).subscribe({
       next: (s) => {
