@@ -619,6 +619,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/domestic-cash-booking').then((m) => m.DomesticCashBooking)
       },
       // Credit Shipment: the same page for a business customer picked first, billed to them (To Be Billed).
+      // Bulk Shipment Booking (OCCPL Operation): many credit / cash bookings from one Excel sheet.
+      {
+        path: 'shipments/bulk-booking', title: 'Bulk Shipment Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/shipment/bulk-booking/bulk-booking').then((m) => m.BulkBooking)
+      },
       {
         path: 'shipments/quick-booking', title: 'Quick Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
