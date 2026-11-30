@@ -262,6 +262,8 @@ export const NAVIGATION: NavNode[] = [
     children: [
       { id: 'domestic-cash-booking', title: 'Domestic (CASH) Shipment', icon: 'receipt_long', route: '/shipments/domestic-cash', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'credit-booking', title: 'Credit Shipment', icon: 'credit_card', route: '/shipments/credit', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
+      // Many credit / cash bookings from one Excel sheet, checked and priced before booking (like the e-commerce portal's).
+      { id: 'bulk-booking', title: 'Bulk Shipment Booking', icon: 'upload_file', route: '/shipments/bulk-booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'quick-booking', title: 'Quick Booking', icon: 'bolt', route: '/shipments/quick-booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'scan', title: 'Scan', icon: 'qr_code_scanner', route: '/movement/scan', permission: 'TRACKING_CREATE', roles: OPS_BOOKING },
       // As in the previous software: pending for delivery, update a whole DRS, delivered.
