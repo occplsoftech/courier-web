@@ -119,6 +119,8 @@ export interface FreightCalculationRequest {
   numberOfPackages?: number | null;
   /** Picks the tariff rate card valid on that date; today when empty. */
   bookingDate?: string | null;
+  /** Consignor (sender) pincode: a Business Customer's rates are priced from it, not the booking branch's. */
+  originPincode?: string | null;
 }
 
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
