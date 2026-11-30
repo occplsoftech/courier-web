@@ -353,6 +353,67 @@ describe('DomesticCashBooking', () => {
     expect(c['toInfo']()).toMatchObject({ state: 'ok', areaId: 'a-erandwane', areaName: 'Erandwane', zone: 'PUNE' });
   });
 
+  it('final amount box: clearing it stays empty (no snap back to the system amount) and saving is refused', () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: {} } } });
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 90, freight: 90, oda: 0, extras: 0, gst: 0, days: 1, estimate: 90, chargeable: 1 }]);
+    c['modeId'].set('svc-air');
+    c['view'].set('steps');
+    c['active'].set(4);
+    f.detectChanges();
+    const box = (f.nativeElement as HTMLElement).querySelector('input[data-final-amount]') as HTMLInputElement;
+    expect(box.value).toBe('90');
+    const type = (v: string) => { box.value = v; box.dispatchEvent(new Event('input')); f.detectChanges(); };
+
+    type('9');                                    // backspace once
+    type('');                                     // backspace again: the box stays empty
+    expect(box.value).toBe('');
+    expect(c['amountError']()).toContain('Enter the final amount');
+    expect(c['stepError'](4)).toContain('Enter the final amount');
+    type('88');                                   // typing now gives 88, not 9088
+    expect(box.value).toBe('88');
+    expect(c['finalAmount']()).toBe(88);
+    // 88 is within the limit (at least 81): only the reason is missing, so the reason box is the one outlined.
+    expect(box.classList).not.toContain('f__i--bad');
+    const reason = (f.nativeElement as HTMLElement).querySelector('input[data-amount-reason]') as HTMLInputElement;
+    expect(reason.classList).toContain('f__i--bad');
+    type('50');                                   // too low: the amount box is outlined
+    expect(box.classList).toContain('f__i--bad');
+    expect(c['amountError']()).toContain('at least ₹81');
+  });
+
+  it('final amount: not a number, more than 2 decimals and a missing reason are each refused; the summary never shows NaN', () => {
+    const c = make();
+    c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 500, oda: 0, extras: 0, gst: 0, days: 1, estimate: 500, chargeable: 1 }]);
+    c['modeId'].set('svc-air');
+    const type = (v: string) => c['setEditedAmount']({ target: { value: v } });
+    type('4x0');
+    expect(c['amountError']()).toContain('must be a number');
+    expect(c['finalAmount']()).toBe(500);
+    type('460.555');
+    expect(c['amountError']()).toContain('at most 2 decimals');
+    type('460.50');
+    expect(c['amountError']()).toBe('Enter the reason for changing the final amount.');
+    c['amountReason'].set('Regular customer');
+    expect(c['amountError']()).toBeNull();
+    expect(c['finalAmount']()).toBe(460.5);
+    c['resetAmount']();
+    expect(c['amountText']()).toBeNull();
+    expect(c['finalAmount']()).toBe(500);
+  });
+
+  it('Confirm in the preview checks again and refuses a wrong final amount without booking', () => {
+    const c = make();
+    c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 500, oda: 0, extras: 0, gst: 0, days: 1, estimate: 500, chargeable: 1 }]);
+    c['modeId'].set('svc-air');
+    c['previewOpen'].set(true);
+    c['setEditedAmount']({ target: { value: '100' } });   // far below the 10% limit
+    c['confirm']();
+    expect(c['previewOpen']()).toBe(false);
+    TestBed.inject(HttpTestingController).expectNone((r) => r.url.endsWith('/shipments'));
+  });
+
   it('lets the final amount be typed within the company limits, with a reason, and books it', () => {
     const c = make();
     c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 400, oda: 0, extras: 23.73, gst: 76.27, days: 1, estimate: 500, chargeable: 0.5 }]);
