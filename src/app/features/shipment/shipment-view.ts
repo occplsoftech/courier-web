@@ -17,19 +17,16 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { CompanyProfileService } from '@features/company/company-profile.service';
 import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
-import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
-import { itemsText, printConsignmentNote } from './consignment-note-print.util';
-import { ShipmentLabelsDialog } from './shipment-labels-dialog';
+import { printConsignmentNote } from './consignment-note-print.util';
+import { PrintLabels, ShipmentPrintService } from './shipment-print.service';
 import { ShipmentForwardDialog } from './shipment-forward-dialog';
 import { ShipmentResolveForwardDialog } from './shipment-resolve-forward-dialog';
-import { ShipmentLabelData } from './shipment-label-print.util';
 import { emptyPage } from '@core/models/page.model';
 import { TicketService } from '@core/services/ticket.service';
 import { Ticket } from '@core/models/ticket.model';
@@ -570,12 +567,12 @@ export class ShipmentView implements OnInit {
   private readonly movementService = inject(ShipmentMovementService);
   private readonly auth = inject(AuthService);
   private readonly masters = inject(MasterDataService);
-  private readonly companyProfile = inject(CompanyProfileService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly confirmDialog = inject(DialogService);
   private readonly matDialog = inject(MatDialog);
+  private readonly printer = inject(ShipmentPrintService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -865,90 +862,20 @@ export class ShipmentView implements OnInit {
   edit(): void { this.router.navigate(['/shipments', this.id, 'edit']); }
 
   private buildPrintData(c: ShipmentCharge) {
-    const s = this.shipment()!;
-    return forkJoin({
-      company: this.companyProfile.get().pipe(catchError(() => of(null))),
-      bookingGeo: s.pickupPincode
-        ? this.masters.pincodeGeo(s.pickupPincode).pipe(catchError(() => of(null)))
-        : of(null),
-      deliveryGeo: s.deliveryPincode
-        ? this.masters.pincodeGeo(s.deliveryPincode, s.destinationAreaId).pipe(catchError(() => of(null)))
-        : of(null)
-    }).pipe(map(({ company, bookingGeo, deliveryGeo }): ConsignmentPrintData => ({
-      companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
-      companyLogo: company?.logo ?? this.auth.companyLogo(),
-      companyAddress: companyAddressLine(company),
-      companyGst: company?.gstNumber ?? null,
-      companyContact: company?.mobile ?? null,
-      companyWebsite: company?.website ?? null,
-      companyEmail: company?.email ?? null,
-      originLabel: s.fromCity || null,
-      destinationLabel: s.toCity || null,
-      contents: itemsText(s.items.map((i) => i.itemName)),
-      shipmentNumber: s.shipmentNumber, trackingNumber: s.trackingNumber, bookingDate: s.bookingDate,
-      expectedDeliveryDate: s.expectedDeliveryDate ?? null,
-      bookingBranchLabel: this.branchLabel(s.bookingBranchId),
-      deliveryBranchLabel: s.deliveryBranchId
-        ? this.branchLabel(s.deliveryBranchId)
-        : s.toCity || '—',
-      bookingPincode: s.pickupPincode || null,
-      bookingDistrict: bookingGeo?.districtName ?? null,
-      bookingArea: bookingGeo?.areaName ?? null,
-      deliveryPincode: s.deliveryPincode || null,
-      deliveryDistrict: deliveryGeo?.districtName ?? null,
-      deliveryArea: deliveryGeo?.areaName ?? null,
-      senderName: s.senderName, senderAddress: s.senderAddress, senderContact: s.senderContact,
-      receiverName: s.receiverName, receiverAddress: s.receiverAddress, receiverContact: s.receiverContact,
-      serviceTypeLabel: this.serviceTypeLabel(s.serviceTypeId), packageTypeLabel: this.packageTypeLabel(s.packageTypeId),
-      paymentModeLabel: this.paymentModeLabel(s.paymentModeId),
-      deliveryType: s.deliveryType,
-      numberOfPackages: s.numberOfPackages, chargeableWeight: s.chargeableWeight,
-      declaredValue: s.declaredValue ?? null,
-      charges: {
-        freight: c.freight, fuelCharge: c.fuelCharge, handlingCharge: c.handlingCharge, odaCharge: c.odaCharge,
-        insuranceCharge: c.insuranceCharge, applicableCharges: c.applicableCharges,
-        applicableChargeLines: c.applicableChargeLines, gstAmount: c.gstAmount,
-        discount: c.discountAmount, roundOff: c.roundOff,
-        // The saved netAmount already includes Other, Appointment, Door-delivery and To-Pay
-        // charges, and the print totals add each back on top (same shape as the booking-time
-        // print) — take them out here so they are counted once.
-        netAmount: c.netAmount - (c.otherCharges ?? 0) - (c.appointmentDeliveryCharge ?? 0)
-          - (c.doorDeliveryCharge ?? 0) - (c.toPayCharge ?? 0) - (c.codCharge ?? 0)
-      },
-      otherCharges: c.otherCharges,
-      appointmentDeliveryCharge: c.appointmentDeliveryCharge,
-      doorDeliveryCharge: c.doorDeliveryCharge,
-      toPayCharge: c.toPayCharge,
-      codCharge: c.codCharge ?? 0,
-      remarks: s.remarks ?? null,
-      createdByName: s.createdByName ?? null,
-      invoiceValue: s.invoiceValue ?? null,
-      items: s.items.map((i) => ({ weight: i.weight, lengthCm: i.lengthCm, widthCm: i.widthCm, heightCm: i.heightCm }))
-    })));
+    return this.printer.copyData(this.shipment()!, c, this.printLabelNames());
+  }
+
+  /** The masters this page already loaded, for the prints. */
+  private printLabelNames(): PrintLabels {
+    return {
+      branch: (id) => this.branchLabel(id), serviceType: (id) => this.serviceTypeLabel(id),
+      packageType: (id) => this.packageTypeLabel(id), paymentMode: (id) => this.paymentModeLabel(id)
+    };
   }
 
   /** One label per package (`numberOfPackages`), all under this shipment's single AWB. */
   printLabels(): void {
-    const s = this.shipment()!;
-    this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((company) => {
-      const data: ShipmentLabelData = {
-        companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
-        companyLogo: company?.logo ?? this.auth.companyLogo(),
-        trackingNumber: s.trackingNumber,
-        bookingDate: s.bookingDate,
-        bookingBranchLabel: this.branchLabel(s.bookingBranchId),
-        destinationLabel: s.toCity || (s.deliveryBranchId ? this.branchLabel(s.deliveryBranchId) : '—'),
-        destinationPincode: s.deliveryPincode || null,
-        senderName: s.senderName,
-        receiverName: s.receiverName, receiverContact: s.receiverContact, receiverAddress: s.receiverAddress,
-        weight: s.chargeableWeight,
-        paymentModeLabel: this.paymentModeLabel(s.paymentModeId),
-        serviceTypeLabel: this.serviceTypeLabel(s.serviceTypeId),
-        routing: s.fromCity && s.toCity ? `${s.fromCity} → ${s.toCity}` : null,
-        numberOfPackages: Math.max(1, s.numberOfPackages || 1)
-      };
-      this.matDialog.open(ShipmentLabelsDialog, { data, width: '560px', maxWidth: '95vw', autoFocus: false, panelClass: 'app-dialog' });
-    });
+    this.printer.labelData(this.shipment()!, this.printLabelNames()).subscribe((data) => this.printer.openLabels(data));
   }
 
   print3(c: ShipmentCharge): void {

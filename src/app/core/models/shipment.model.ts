@@ -113,6 +113,11 @@ export interface Shipment {
   receiverAddress?: string | null;
   /** The co-loader's own number for this AWB, given at outscan. */
   forwarderNumber?: string | null;
+  /** Origin pincode (Shipment Booking report). */
+  pickupPincode?: string | null;
+  /** Courier partner the hub forwarded it to, and that partner's AWB; null when not forwarded. */
+  forwardProvider?: string | null;
+  forwardAwb?: string | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */
   serviceTypeId?: string | null;
   deliveryPincode?: string | null;
@@ -214,6 +219,8 @@ export interface ShipmentResponse {
   rto?: ShipmentRtoInfo | null;
   /** A return pickup booked by a portal customer: collected from their buyer, delivered to them. */
   returnPickup?: boolean;
+  /** U Code typed at booking (Delivery Challan DLC 2). */
+  ucode?: string | null;
 }
 
 /**
@@ -570,6 +577,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
   crossingCharge?: number | null;
   /** Charges Master charges the clerk ticked (COD amount calculated by the server). Omit on screens without them. */
   additionalCharges?: { code: string; amount: number | null }[];
+  /** U Code: optional, printed on the Delivery Challan DLC 2. */
+  ucode?: string | null;
 }
 
 /** Body of PUT /shipments/{id} — mirrors backend `UpdateShipmentRequest`. `bookingBranchId`

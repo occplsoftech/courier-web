@@ -74,6 +74,24 @@ describe('DomesticCashBooking', () => {
     expect(body.items.map((i: any) => [i.quantity, i.weight])).toEqual([[2, 1.6], [1, 0.5]]);
   });
 
+  it('sends the U Code typed with the package (DLC 2), trimmed; none when blank', () => {
+    const c = make();
+    c['itemType'].set('PARCEL');
+    c['fromPincode'].set('411001');
+    c['toPincode'].set('400001');
+    c['numPieces'].set(1);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 500, pieces: 1 }]);
+    c['modeId'].set('svc-air');
+    c['paymentModeId'].set('pm-paid');
+    const d = { packageDescription: 'Fire Extinguisher Ball', packageValue: '900', ucode: ' 1234567890 ', pickupName: 'Priya', pickupAddress: 'Pune',
+      pickupContact: '9822268680', pickupAltContact: '', pickupEmail: '', deliveryName: 'Client', deliveryAddress: 'Full Address',
+      deliveryContact: '9527369211', deliveryAltContact: '', deliveryEmail: '' };
+    c['d'].set(d);
+    expect(c['buildRequest']().ucode).toBe('1234567890');
+    c['d'].set({ ...d, ucode: '  ' });
+    expect(c['buildRequest']().ucode).toBeNull();
+  });
+
   it('charges GST at the company rate from Settings (0% here), not the branch\'s', () => {
     const f = TestBed.createComponent(DomesticCashBooking);
     f.detectChanges();
