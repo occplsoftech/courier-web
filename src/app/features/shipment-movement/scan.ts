@@ -315,7 +315,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
       }
       @if (assignOpen()) {
         <app-outscan-assign-dialog [pending]="lists().out" [preselected]="selectedIds()" [defaultBranchId]="outDestination()" [branches]="branchOptions()"
-          [hubIds]="hubIds()" [coLoaders]="coLoaderOpts()" [vehicles]="vehicles()" [users]="users()" [myBranchId]="branchId!"
+          [hubIds]="hubIds()" [coLoaders]="coLoaderOpts()" [vehicles]="vehicles()" [users]="users()" [myBranchId]="branchId!" [notAddedBefore]="notAdded()"
           (done)="onAssigned($event)" (closed)="assignOpen.set(false)" />
       }
       @if (lastDone(); as d) {

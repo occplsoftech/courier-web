@@ -92,4 +92,17 @@ describe('Assign Outscan Item', () => {
     expect(c['addAwb']('tb2')).toBe(true);                       // a good scan is not listed
     expect(c['notAdded']()).toHaveLength(2);
   });
+
+  it('opening it after ASSIGN shows the AWBs already refused in the Scan box, with their reasons', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(OutscanAssignDialog);
+    f.componentRef.setInput('pending', [ship('a1', 1, 1)]);
+    f.componentRef.setInput('myBranchId', 'me');
+    f.componentRef.setInput('notAddedBefore', [{ awb: 'P900', reason: 'Not in-scanned yet: it is on its way to this branch.', at: 1 }]);
+    f.detectChanges();
+    const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
+    expect(box.textContent).toContain('Not added (1)');
+    expect(box.textContent).toContain('P900');
+    expect(box.textContent).toContain('Not in-scanned yet');
+  });
 });

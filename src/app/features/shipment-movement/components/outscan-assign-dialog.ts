@@ -204,6 +204,8 @@ export class OutscanAssignDialog implements OnInit {
   readonly vehicles = input<Opt[]>([]);
   readonly users = input<Opt[]>([]);
   readonly myBranchId = input.required<string>();
+  /** AWBs already refused in the Scan page's box before ASSIGN was pressed: shown here from the start. */
+  readonly notAddedBefore = input<NotAdded[]>([]);
   readonly done = output<string>();
   readonly closed = output<void>();
 
@@ -251,6 +253,7 @@ export class OutscanAssignDialog implements OnInit {
     this.pickedIds.set(this.preselected().filter((id) => this.pending().some((s) => s.id === id)));
     if (this.branchId0()) this.branchId.set(this.branchId0()!);
     this.destroyRef.onDestroy(() => this.closeCamera());
+    this.notAdded.set([...this.notAddedBefore()]);
     setTimeout(() => document.getElementById('as-awb')?.focus());
   }
 
