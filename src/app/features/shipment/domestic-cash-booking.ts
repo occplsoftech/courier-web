@@ -1024,7 +1024,7 @@ export class DomesticCashBooking implements OnInit {
   private ratesKeyNow(ready = true): string {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
-    return [ready, this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
+    return [ready, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
       this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir].join('|');
   }
   private ratesSeq = 0;
@@ -1422,7 +1422,9 @@ export class DomesticCashBooking implements OnInit {
         chargeableWeight: chargeable, businessCustomerId: this.client()?.id ?? null,
         declaredValue: Number(this.d()['packageValue']) || null,
         serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(),
-        numberOfPackages: this.numPieces() || 1, bookingDate: null
+        numberOfPackages: this.numPieces() || 1, bookingDate: null,
+        // A credit client's card prices from the sender's pincode, wherever the booking is made.
+        originPincode: /^\d{6}$/.test(this.fromPincode()) ? this.fromPincode() : null
       }, { silent: true }).pipe(
         map((r): ModeRate => {
           const freight = Number(r.baseFreight ?? 0);
