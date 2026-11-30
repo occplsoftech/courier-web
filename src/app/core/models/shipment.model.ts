@@ -531,6 +531,16 @@ export interface ShipmentPayment {
   createdAt?: string | null;
 }
 
+/** A Razorpay order to pay a Paid booking through Razorpay Checkout. Null orderId: already paid. */
+export interface ShipmentCheckout {
+  orderId: string | null;
+  amountMinor: number;
+  currency: string;
+  publicKey: string | null;
+  shipmentNumber: string;
+  payment: ShipmentPayment;
+}
+
 export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
   /** Paid bookings only: how the customer pays (default CASH). */
