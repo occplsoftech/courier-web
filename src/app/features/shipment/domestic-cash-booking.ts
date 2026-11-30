@@ -115,6 +115,14 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
         </button>
       </div>
 
+      @if (!ownBranchId && bookingBranches().length) {
+        <label class="f f--narrow bbranch"><span class="f__l">Booking branch</span>
+          <select class="f__i" aria-label="Booking branch" [value]="pickedBranchId() ?? ''" (change)="pickBookingBranch(val($event))">
+            @for (b of bookingBranches(); track b.id) { <option [value]="b.id">{{ b.label }}</option> }
+          </select>
+        </label>
+      }
+
       @if (credit) {
         <section class="card client" [class.client--set]="!!client()">
           <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>Credit Client
@@ -590,6 +598,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
     .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .f--narrow { max-width: 280px; }
+    .bbranch { margin: 0 0 16px; }
     .f__l { font: 500 15px var(--font-sans); color: var(--content-muted); }
     .f__wrap { position: relative; display: flex; }
     .f__i { width: 100%; box-sizing: border-box; border: 1px solid var(--surface-border); border-radius: var(--r-field, 8px); padding: 10px 12px;
@@ -722,7 +731,13 @@ export class DomesticCashBooking implements OnInit {
     { key: 'delivery', title: 'Delivery Details' }
   ];
 
-  private readonly branchId = this.auth.user()?.branchId ?? null;
+  /** The signed-in user's own branch; null for a company admin, who picks the booking branch here. */
+  protected readonly ownBranchId = this.auth.user()?.branchId ?? null;
+  /** Branches a user without one of their own can book from (A to Z by code), and the one picked. */
+  protected readonly bookingBranches = signal<{ id: string; label: string; postalCode: string }[]>([]);
+  protected readonly pickedBranchId = signal<string | null>(null);
+  /** The branch the shipment is booked from and priced at: the user's own, else the one picked on this page. */
+  private get branchId(): string | null { return this.ownBranchId ?? this.pickedBranchId(); }
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -1024,7 +1039,7 @@ export class DomesticCashBooking implements OnInit {
   private ratesKeyNow(ready = true): string {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
-    return [ready, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
+    return [ready, this.branchId, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
       this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir].join('|');
   }
   private ratesSeq = 0;
@@ -1073,9 +1088,26 @@ export class DomesticCashBooking implements OnInit {
       error: () => { /* keep the default; the server's figure is what books */ }
     });
     this.masters.branchDirectory().subscribe((list) => {
+      if (!this.ownBranchId) {
+        const active = list.filter((b) => b.status === 'ACTIVE')
+          .sort((a, b) => a.branchCode.localeCompare(b.branchCode, undefined, { numeric: true }));
+        this.bookingBranches.set(active.map((b) => ({ id: b.id, label: `${b.branchCode} · ${b.branchName}`, postalCode: b.postalCode })));
+        if (!this.pickedBranchId() && active.length) this.pickedBranchId.set(active[0].id);
+      }
       const mine = list.find((b) => b.id === this.branchId);
       if (mine?.postalCode && !this.fromPincode()) this.lookup('from', mine.postalCode);
     });
+  }
+
+  /** A company admin changes the booking branch: rates re-price from it (step by step: when the modes step opens). */
+  protected pickBookingBranch(id: string): void {
+    if (!id || id === this.pickedBranchId()) return;
+    const before = this.bookingBranches().find((b) => b.id === this.pickedBranchId());
+    this.pickedBranchId.set(id);
+    // The sender pincode followed the old branch: move it to the new one's.
+    const now = this.bookingBranches().find((b) => b.id === id);
+    if (now?.postalCode && (!this.fromPincode() || this.fromPincode() === before?.postalCode)) this.lookup('from', now.postalCode);
+    if (this.view() === 'steps' && this.active() >= 2) this.loadRates();
   }
 
   // ---------- helpers for the template ----------
@@ -1360,7 +1392,7 @@ export class DomesticCashBooking implements OnInit {
         if (this.fromInfo().state === 'loading' || this.toInfo().state === 'loading') return 'Still checking the pincodes — try again in a moment.';
         if (this.fromInfo().state === 'error') return this.fromInfo().message ?? 'Pickup pincode is not serviceable.';
         if (this.toInfo().state !== 'ok') return this.toInfo().message ?? 'Pincode is not serviceable.';
-        if (!this.branchId) return 'Your user has no branch, so it cannot book shipments.';
+        if (!this.branchId) return 'Pick the booking branch at the top of the page.';
         return null;
       case 1: {
         const pieces = this.numPieces();
