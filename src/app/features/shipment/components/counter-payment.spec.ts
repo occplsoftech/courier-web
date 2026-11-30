@@ -4,7 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { vi } from 'vitest';
 import { CounterPayment, upiLink } from './counter-payment';
-import { POLL_MS, RazorpayQrDialog } from './razorpay-qr-dialog';
+import { RazorpayQrDialog } from './razorpay-qr-dialog';
+import { RazorpayService } from '@core/services/razorpay.service';
 
 describe('Paid booking: how the customer pays', () => {
   it('draws the company UPI QR for the exact amount', () => {
@@ -34,30 +35,51 @@ describe('Paid booking: how the customer pays', () => {
     expect((f.nativeElement as HTMLElement).textContent).toContain('No company UPI ID yet');
   });
 
-  it('Razorpay QR: waits for the payment and closes by itself with PAID once Razorpay has it', () => {
+  it('Razorpay: opens Checkout (the wallet recharge popup), confirms the payment and closes with PAID', async () => {
     vi.useFakeTimers();
     const close = vi.fn();
+    const pay = vi.fn().mockResolvedValue({ razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_123', razorpay_signature: 'sig' });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+      { provide: RazorpayService, useValue: { pay } },
       { provide: MAT_DIALOG_DATA, useValue: { shipmentId: 's1', shipmentNumber: 'TEST_BR-000009' } },
       { provide: MatDialogRef, useValue: { close } }] });
     const f = TestBed.createComponent(RazorpayQrDialog);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    const base = { id: 'p1', shipmentId: 's1', shipmentNumber: 'TEST_BR-000009', bookingBranchId: 'b', method: 'RAZORPAY', amount: 780 };
-    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/shipments/s1/payment/qr'))
-      .flush({ data: { ...base, status: 'PENDING', qrOpen: true, qrImageUrl: 'https://rzp.io/i/qr1', qrCloseBy: '2026-11-24T10:30:00Z' } });
+    const base = { id: 'p1', shipmentId: 's1', shipmentNumber: 'TEST_BR-000009', bookingBranchId: 'b', method: 'RAZORPAY', amount: 780, qrOpen: false };
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/shipments/s1/payment/order'))
+      .flush({ data: { orderId: 'order_1', amountMinor: 78000, currency: 'INR', publicKey: 'rzp_test_x',
+        shipmentNumber: 'TEST_BR-000009', payment: { ...base, status: 'PENDING' } } });
+    await Promise.resolve(); await Promise.resolve();
+    expect(pay).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'order_1', amountMinor: 78000, publicKey: 'rzp_test_x' }),
+      expect.any(String));
+    await vi.waitFor(() => http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/shipments/s1/payment/confirm'))
+      .flush({ data: { ...base, status: 'PAID', reference: 'pay_123', paidAmount: 780 } }));
     f.detectChanges();
-    const el = f.nativeElement as HTMLElement;
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://rzp.io/i/qr1');
-    expect(el.textContent).toContain('Waiting for payment');
-
-    vi.advanceTimersByTime(POLL_MS);
-    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/shipments/s1/payment'))
-      .flush({ data: { ...base, status: 'PAID', qrOpen: false, reference: 'pay_123', paidAmount: 780 } });
-    f.detectChanges();
-    expect(el.textContent).toContain('Payment received');
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Payment received');
     vi.advanceTimersByTime(1500);
     expect(close).toHaveBeenCalledWith('PAID');
     vi.useRealTimers();
+  });
+
+  it('Razorpay: Checkout closed without paying offers to pay again or collect later', async () => {
+    const close = vi.fn();
+    const pay = vi.fn().mockRejectedValue(new Error('DISMISSED'));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+      { provide: RazorpayService, useValue: { pay } },
+      { provide: MAT_DIALOG_DATA, useValue: { shipmentId: 's1', shipmentNumber: 'TEST_BR-000009' } },
+      { provide: MatDialogRef, useValue: { close } }] });
+    const f = TestBed.createComponent(RazorpayQrDialog);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const base = { id: 'p1', shipmentId: 's1', shipmentNumber: 'TEST_BR-000009', bookingBranchId: 'b', method: 'RAZORPAY', amount: 780, qrOpen: false, status: 'PENDING' };
+    http.expectOne((r) => r.url.endsWith('/shipments/s1/payment/order'))
+      .flush({ data: { orderId: 'order_1', amountMinor: 78000, currency: 'INR', publicKey: 'k', shipmentNumber: 'TEST_BR-000009', payment: base } });
+    await vi.waitFor(() => http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/shipments/s1/payment')).flush({ data: base }));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Pay with Razorpay');
+    expect(el.textContent).toContain('Close — collect later');
+    expect(close).not.toHaveBeenCalled();
   });
 });

@@ -2234,7 +2234,7 @@ export class ShipmentCreate implements OnInit {
               this.notify.success(`Payment received. Shipment ${s.shipmentNumber} is paid.`);
               printBill();
             } else {
-              this.notify.info(`Shipment ${s.shipmentNumber} booked; the Razorpay payment is pending. Show the QR again from the shipment.`);
+              this.notify.info(`Shipment ${s.shipmentNumber} booked; the Razorpay payment is pending. Take it later from the shipment (Pay with Razorpay).`);
             }
             this.router.navigate(['/shipments', s.id]);
           });

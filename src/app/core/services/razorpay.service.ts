@@ -8,6 +8,15 @@ export interface RazorpaySuccess {
   razorpay_signature: string;
 }
 
+/** A backend-issued Razorpay order, as Checkout needs it. */
+export interface CheckoutOrder {
+  publicKey: string;
+  amountMinor: number;
+  currency: string;
+  orderId: string;
+  description: string;
+}
+
 interface RazorpayOptions {
   key: string;
   amount: number;
@@ -40,8 +49,14 @@ export class RazorpayService {
   /** Whether checkout.js has already been injected and is ready. */
   get ready(): boolean { return typeof (window as unknown as { Razorpay?: unknown }).Razorpay === 'function'; }
 
-  /** Open Razorpay Checkout for a backend-issued order. Resolves with the success payload. */
+  /** Open Razorpay Checkout for a backend-issued wallet recharge order. Resolves with the success payload. */
   checkout(order: RechargeOrderResponse, appName: string): Promise<RazorpaySuccess> {
+    return this.pay({ publicKey: order.publicKey, amountMinor: order.amountMinor, currency: order.currency,
+      orderId: order.orderId, description: `Wallet recharge — ${order.walletNumber}` }, appName);
+  }
+
+  /** Open Razorpay Checkout (UPI QR, UPI apps, cards, netbanking) for any backend-issued order. */
+  pay(order: CheckoutOrder, appName: string): Promise<RazorpaySuccess> {
     return this.load().then(() => new Promise<RazorpaySuccess>((resolve, reject) => {
       const Ctor = (window as unknown as { Razorpay?: RazorpayCtor }).Razorpay;
       if (!Ctor) { reject(new Error('Razorpay SDK unavailable.')); return; }
@@ -50,7 +65,7 @@ export class RazorpayService {
         amount: order.amountMinor,
         currency: order.currency,
         name: appName,
-        description: `Wallet recharge — ${order.walletNumber}`,
+        description: order.description,
         order_id: order.orderId,
         theme: { color: '#4f46e5' },
         handler: (r) => resolve(r),

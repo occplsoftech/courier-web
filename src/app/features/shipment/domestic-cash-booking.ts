@@ -923,7 +923,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly isPaidMode = computed(() => !this.credit && /\(PAID\)$/i.test(this.paymentLabel()));
   protected readonly payMethod = signal<CounterPaymentMethod>('CASH');
   protected readonly payRef = signal('');
-  protected readonly payMethodLabel = computed(() => ({ RAZORPAY: 'Razorpay QR', CASH: 'Cash', UPI_QR: 'UPI QR' })[this.payMethod()]);
+  protected readonly payMethodLabel = computed(() => ({ RAZORPAY: 'Razorpay', CASH: 'Cash', UPI_QR: 'UPI QR' })[this.payMethod()]);
   /** The company's UPI ID (Settings → Finance) for the QR option. */
   protected readonly upiId = signal<string | null>(null);
   protected readonly upiPayee = signal<string | null>(null);
@@ -1599,7 +1599,7 @@ export class DomesticCashBooking implements OnInit {
       { data: { shipmentId: id, shipmentNumber }, disableClose: true, autoFocus: false })
       .afterClosed().subscribe((result) => {
         if (result === 'PAID') this.notify.success(`Payment received. Shipment ${shipmentNumber} is paid.`);
-        else this.notify.info(`Shipment ${shipmentNumber} booked; the Razorpay payment is pending. Show the QR again from the shipment.`);
+        else this.notify.info(`Shipment ${shipmentNumber} booked; the Razorpay payment is pending. Take it later from the shipment (Pay with Razorpay).`);
         this.router.navigate(['/shipments', id]);
       });
   }

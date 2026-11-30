@@ -8,7 +8,7 @@ import {
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
   BranchCommissionSummary, BranchPerformanceSummary, VendorAuditRow, BulkTrackResponse, PaymentModeChange,
   ForwardOptions, ForwardResult, ResolveForwardResult, ServiceabilityCheck, BulkForwardOptionsRow, BulkForwardResultRow,
-  ShipmentPayment
+  ShipmentCheckout, ShipmentPayment
 } from '@core/models/shipment.model';
 
 /**
@@ -67,6 +67,12 @@ export class ShipmentService {
   payment(id: string) { return this.api.get<ShipmentPayment | null>(`${API.shipments}/${id}/payment`); }
   /** The Razorpay QR for the shipment's final amount (the open one, or a new one once it expired). */
   openPaymentQr(id: string) { return this.api.post<ShipmentPayment>(`${API.shipments}/${id}/payment/qr`, {}); }
+  /** The Razorpay order for Razorpay Checkout (the wallet recharge popup) for the shipment's final amount. */
+  openPaymentCheckout(id: string) { return this.api.post<ShipmentCheckout>(`${API.shipments}/${id}/payment/order`, {}); }
+  /** What Razorpay Checkout handed back; PAID once Razorpay reports the payment captured. */
+  confirmPaymentCheckout(id: string, body: { gatewayOrderId: string; paymentReference: string; signature: string }) {
+    return this.api.post<ShipmentPayment>(`${API.shipments}/${id}/payment/confirm`, body);
+  }
   update(id: string, body: UpdateShipmentRequest) {
     return this.api.put<ShipmentResponse>(`${API.shipments}/${id}`, body);
   }

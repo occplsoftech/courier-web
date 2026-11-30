@@ -371,12 +371,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               @if (counterPayment(); as cp) {
                 <dt>Paid By</dt>
                 <dd class="cpay">
-                  {{ cp.method === 'RAZORPAY' ? 'Razorpay QR' : cp.method === 'UPI_QR' ? 'UPI QR' : 'Cash' }}
+                  {{ cp.method === 'RAZORPAY' ? 'Razorpay' : cp.method === 'UPI_QR' ? 'UPI QR' : 'Cash' }}
                   · ₹{{ cp.amount | number: '1.2-2' }}
                   <span class="cpay__st" [class.cpay__st--due]="cp.status === 'PENDING'">{{ cp.status === 'PAID' ? 'Paid' : 'Payment pending' }}</span>
                   @if (cp.reference) { <span class="cpay__ref">Ref {{ cp.reference }}</span> }
                   @if (cp.status === 'PENDING' && cp.method === 'RAZORPAY' && shipment()!.status !== 'CANCELLED') {
-                    <app-button variant="stroked" icon="qr_code_2" (pressed)="showPaymentQr()">Show payment QR</app-button>
+                    <app-button variant="stroked" icon="qr_code_2" (pressed)="showPaymentQr()">Pay with Razorpay</app-button>
                   }
                 </dd>
               }
@@ -728,7 +728,7 @@ export class ShipmentView implements OnInit {
     this.service.payment(this.id).pipe(catchError(() => of(null))).subscribe((p) => this.counterPayment.set(p));
   }
 
-  /** Razorpay payment still due: show the QR again (a new one once it expired); it turns Paid by itself. */
+  /** Razorpay payment still due: take it through Razorpay Checkout (the wallet recharge popup); it turns Paid by itself. */
   protected showPaymentQr(): void {
     const s = this.shipment();
     if (!s) return;

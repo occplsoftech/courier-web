@@ -31,7 +31,7 @@ export function upiLink(upiId: string, payee: string | null, amount: number, not
       </div>
       @switch (method()) {
         @case ('RAZORPAY') {
-          <p class="cp__hint">Book the shipment, then the customer scans the Razorpay QR for <strong>₹{{ amount() | number: '1.2-2' }}</strong>.
+          <p class="cp__hint">Book the shipment, then the customer pays through Razorpay (UPI QR, UPI app, card) for <strong>₹{{ amount() | number: '1.2-2' }}</strong>.
             It turns Paid by itself once Razorpay confirms. The branch wallet is not charged.</p>
         }
         @case ('UPI_QR') {
