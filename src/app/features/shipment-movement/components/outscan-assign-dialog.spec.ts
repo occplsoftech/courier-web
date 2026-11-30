@@ -74,4 +74,22 @@ describe('Assign Outscan Item', () => {
     const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
     expect(ofd.request.body).toMatchObject({ shipmentIds: ['a1'], deliveryUserId: null, coLoaderId: 'cl1', vehicleId: 'v1' });
   });
+
+  it('keeps a Not added list: each rejected scan with the reason looked up (not in-scanned yet, already added…)', () => {
+    const { f, c, http } = setup();
+    expect(c['addAwb']('P900')).toBe(false);
+    expect(c['notAdded']()[0]).toMatchObject({ awb: 'P900', reason: 'Checking…' });
+    http.expectOne((r) => r.url.endsWith('/shipments') && r.params.get('search') === 'P900').flush({ success: true, data: {
+      content: [{ id: 'p', shipmentNumber: 'P900', trackingNumber: 'P900', bookingBranchId: 'kot', status: 'DISPATCHED', nextLocationId: 'me' }],
+      page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    expect(c['notAdded']()[0].reason).toContain('Not in-scanned yet');
+    expect(c['addAwb']('A1')).toBe(false);                       // preselected: scanned twice
+    expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['A1', 'P900']);
+    f.detectChanges();
+    const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
+    expect(box.textContent).toContain('Not added (2)');
+    expect(box.textContent).toContain('In-scan it first');
+    expect(c['addAwb']('tb2')).toBe(true);                       // a good scan is not listed
+    expect(c['notAdded']()).toHaveLength(2);
+  });
 });

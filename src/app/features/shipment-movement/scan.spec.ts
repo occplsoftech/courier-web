@@ -54,6 +54,23 @@ describe('Scan', () => {
     expect(c['lists']().out.map((x: { id: string }) => x.id)).toEqual(['i1', 'b1']); // newest booking first; r1 (return) left out
   });
 
+  it('Pending Outscan: a scanned AWB that is not pending stays in a Not added list with why (e.g. not in-scanned yet)', () => {
+    const c = make();
+    c['branchId'] = 'me';
+    c['lists'].set({ out: [s('a')], in: [], del: [], drs: [], man: [] });
+    c['setTab']('out');
+    const http = TestBed.inject(HttpTestingController);
+    c['scanText'].set('P900'); c['scanOne']();
+    for (const r of http.match((r) => r.url.endsWith('/shipments') && r.params.get('search') === 'P900')) {
+      r.flush({ success: true, data: { content: [{ id: 'p', shipmentNumber: 'P900', trackingNumber: 'P900', bookingBranchId: 'kot',
+        status: 'DISPATCHED', nextLocationId: 'me' }], page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    }
+    expect(c['notAdded']()).toHaveLength(1);
+    expect(c['notAdded']()[0].reason).toContain('Not in-scanned yet');
+    c['scanText'].set('ta'); c['scanOne']();                 // a pending one is selected, not listed
+    expect(c['notAdded']()).toHaveLength(1);
+  });
+
   it('a scanned AWB or tracking number selects that row; others are explained', () => {
     const c = make();
     c['lists'].set({ out: [s('a')], in: [], del: [], drs: [], man: [] });
@@ -82,4 +99,5 @@ describe('awbOf (DRS / manifest print AWB column)', () => {
   it('falls back to the shipment number when a row has no tracking number', () => {
     expect(awbOf({ trackingNumber: null, shipmentNumber: 'TEST_BR-000014' })).toBe('TEST_BR-000014');
   });
+
 });

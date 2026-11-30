@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { NotAdded, explainNotPending, noteNotAdded } from './not-added.util';
+import { ShipmentService } from '@features/shipment/shipment.service';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -49,6 +51,14 @@ export interface Opt { value: string; label: string; }
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>SCAN</button>
           </div>
           @if (awbError()) { <p class="err" role="alert">{{ awbError() }}</p> }
+          @if (notAdded().length) {
+            <div class="na" role="region" aria-label="Scanned but not added">
+              <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not put on this manifest, and why.</span>
+                <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
+              <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+                <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
+            </div>
+          }
           <div class="tw"><table class="t">
             <thead><tr><th>#</th><th>AWB</th><th>Receiver</th><th>To</th><th class="n">Qty</th><th class="n">Actual wt</th>
               @if (withFwd()) { <th>Forwarder No. <b class="req">*</b></th> }<th></th></tr></thead>
@@ -111,6 +121,13 @@ export interface Opt { value: string; label: string; }
     .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface-border); }
     .opt--on { background: var(--brand-50); border-color: var(--brand-600); color: var(--brand-700); } .opt--on .dot { border-color: var(--brand-600); box-shadow: inset 0 0 0 4px var(--brand-50); background: var(--brand-600); }
     .scan { display: flex; gap: 10px; min-width: 0; }
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
+    .na__h span { color: var(--content-muted); font-size: 13px; }
+    .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
+    .na__t { width: 100%; border-collapse: collapse; margin-top: 6px; font: 400 14px var(--font-sans); }
+    .na__t th, .na__t td { text-align: left; padding: 5px 6px; border-top: 1px solid rgba(179, 18, 58, .2); vertical-align: top; }
+    .na__awb { font-weight: 700; white-space: nowrap; }
     .scan__box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 46px; border: 2px solid var(--brand-600); border-radius: var(--r-field); }
     .scan__box mat-icon { color: var(--brand-600); } .scan__box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--font-sans); color: var(--content-fg); }
     .scanbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--content-fg); color: #fff; font: 600 14px var(--font-sans); cursor: pointer; }
@@ -154,6 +171,9 @@ export class ManifestEditDialog implements OnInit {
   readonly closed = output<void>();
 
   private readonly manifests = inject(ManifestService);
+  private readonly shipmentsApi = inject(ShipmentService);
+  /** Every scanned AWB that could not go on the manifest, newest first, with why (kept while the dialog is open). */
+  protected readonly notAdded = signal<NotAdded[]>([]);
   private readonly movement = inject(ShipmentMovementService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -218,15 +238,31 @@ export class ManifestEditDialog implements OnInit {
     const v = raw.trim().toUpperCase();
     if (!v) return;
     if (this.rows().some((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v)) {
-      this.awbError.set(`AWB ${v} is already on this manifest.`); return;
+      this.awbError.set(`AWB ${v} is already on this manifest.`);
+      this.notAdded.update((l) => noteNotAdded(l, v, 'Already on this manifest (scanned twice).'));
+      return;
     }
     const hit = this.pending().find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
-    if (!hit) { this.awbError.set(`AWB ${v} is not pending outscan at this branch.`); return; }
+    if (!hit) {
+      this.awbError.set(`AWB ${v} is not pending outscan at this branch.`);
+      this.notAdded.update((l) => noteNotAdded(l, v, 'Checking…'));
+      explainNotPending(this.shipmentsApi, v, this.manifest().bookingBranchId, this.branches()).subscribe((why) => {
+        this.notAdded.update((l) => l.map((n) => n.awb === v ? { ...n, reason: why } : n));
+        this.awbError.set(`AWB ${v}: ${why}`);
+      });
+      return;
+    }
+    this.notAdded.update((l) => l.filter((n) => n.awb !== v));
     this.awbError.set(null);
     this.busy.set(true);
     this.manifests.addShipments(this.manifest().id, [hit.id]).subscribe({
       next: () => { this.busy.set(false); this.load(); this.changed.emit(null); },
-      error: (e: HttpErrorResponse) => { this.busy.set(false); this.awbError.set(e.error?.message ?? `Could not add ${v}.`); }
+      error: (e: HttpErrorResponse) => {
+        this.busy.set(false);
+        const why = e.error?.message ?? `Could not add ${v}.`;
+        this.awbError.set(why);
+        this.notAdded.update((l) => noteNotAdded(l, v, why));
+      }
     });
   }
   protected addTyped(): void {

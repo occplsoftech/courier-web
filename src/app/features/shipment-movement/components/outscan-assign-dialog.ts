@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { NotAdded, explainNotPending, noteNotAdded } from './not-added.util';
+import { ShipmentService } from '@features/shipment/shipment.service';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
@@ -79,7 +81,14 @@ export type AssignCreate = 'manifest' | 'drs';
                      (paste)="onPaste($event)" placeholder="Scan or type AWB, Enter to add" autocomplete="off" /></div>
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>SCAN</button>
           </div></div>
-        @if (awbError()) { <p class="err" role="alert">{{ awbError() }}</p> }
+        @if (notAdded().length) {
+          <div class="na" role="region" aria-label="Scanned but not added">
+            <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not put on this manifest, and why.</span>
+              <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
+            <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+              <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
+          </div>
+        }
 
         <div class="tw">
           <table class="t">
@@ -147,6 +156,13 @@ export type AssignCreate = 'manifest' | 'drs';
     .opt--on { background: var(--brand-50); border-color: var(--brand-600); color: var(--brand-700); }
     .opt--on .dot { border-color: var(--brand-600); box-shadow: inset 0 0 0 4px var(--brand-50); background: var(--brand-600); }
     .scan { display: flex; gap: 10px; min-width: 0; }
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
+    .na__h span { color: var(--content-muted); font-size: 13px; }
+    .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
+    .na__t { width: 100%; border-collapse: collapse; margin-top: 6px; font: 400 14px var(--font-sans); }
+    .na__t th, .na__t td { text-align: left; padding: 5px 6px; border-top: 1px solid rgba(179, 18, 58, .2); vertical-align: top; }
+    .na__awb { font-weight: 700; white-space: nowrap; }
     .scan__box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 48px; border: 2px solid var(--brand-600); border-radius: var(--r-field); }
     .scan__box mat-icon { color: var(--brand-600); }
     .scan__box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--font-sans); color: var(--content-fg); }
@@ -205,6 +221,9 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly bags = signal('');
   protected readonly awbText = signal('');
   protected readonly awbError = signal<string | null>(null);
+  /** Every scanned AWB that could not go on the manifest, newest first, with why (kept while the dialog is open). */
+  protected readonly notAdded = signal<NotAdded[]>([]);
+  private readonly shipmentsApi = inject(ShipmentService);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   private readonly pickedIds = signal<string[]>([]);
@@ -250,9 +269,22 @@ export class OutscanAssignDialog implements OnInit {
     const v = raw.trim().toUpperCase();
     if (!v) return false;
     const hit = this.pending().find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
-    if (!hit) { this.awbError.set(`AWB ${v} is not pending outscan at this branch.`); return false; }
-    if (this.pickedIds().includes(hit.id)) { this.awbError.set(`AWB ${v} is already added.`); return false; }
+    if (!hit) {
+      this.awbError.set(`AWB ${v} is not pending outscan at this branch.`);
+      this.notAdded.update((l) => noteNotAdded(l, v, 'Checking…'));
+      explainNotPending(this.shipmentsApi, v, this.myBranchId(), this.branches()).subscribe((why) => {
+        this.notAdded.update((l) => l.map((n) => n.awb === v ? { ...n, reason: why } : n));
+        this.awbError.set(`AWB ${v}: ${why}`);
+      });
+      return false;
+    }
+    if (this.pickedIds().includes(hit.id)) {
+      this.awbError.set(`AWB ${v} is already added.`);
+      this.notAdded.update((l) => noteNotAdded(l, v, 'Already added to this manifest (scanned twice).'));
+      return false;
+    }
     this.pickedIds.update((l) => [...l, hit.id]);
+    this.notAdded.update((l) => l.filter((n) => n.awb !== v));
     this.awbError.set(null);
     return true;
   }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NotAdded, explainNotPending, noteNotAdded } from './components/not-added.util';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -176,6 +177,14 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
           @if (scanError()) { <p class="err" role="alert">{{ scanError() }}</p> }
+          @if (tab() === 'out' && notAdded().length) {
+            <div class="na" role="region" aria-label="Scanned but not pending outscan">
+              <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not pending outscan here, and why.</span>
+                <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
+              <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+                <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
+            </div>
+          }
           @if (actionError() && !selected().size) { <p class="err" role="alert">{{ actionError() }}</p> }
 
           @if (selected().size) {
@@ -317,6 +326,13 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     </div>
   `,
   styles: [`
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
+    .na__h span { color: var(--content-muted); font-size: 13px; }
+    .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
+    .na__t { width: 100%; border-collapse: collapse; margin-top: 6px; font: 400 14px var(--font-sans); }
+    .na__t th, .na__t td { text-align: left; padding: 5px 6px; border-top: 1px solid rgba(179, 18, 58, .2); vertical-align: top; }
+    .na__awb { font-weight: 700; white-space: nowrap; }
     :host { display: block; }
     .f--inline { display: flex; flex-direction: row; align-items: center; gap: 8px; } .f--inline .in { min-width: 240px; }
     .sc { display: flex; flex-direction: column; gap: 14px; }
@@ -435,6 +451,9 @@ export class Scan {
   protected readonly branchId = inject(AuthService).user()?.branchId ?? null;
   private readonly branchTypes = signal<Map<string, string>>(new Map());
   protected readonly branchOptions = signal<Opt[]>([]);
+  /** Pending Outscan: every scanned AWB that is not pending outscan here, newest first, with why. */
+  protected readonly notAdded = signal<NotAdded[]>([]);
+  private readonly shipmentsApi = inject(ShipmentService);
 
   protected readonly tabs: { id: ScanTab; label: string; icon: string; hint: string }[] = [
     { id: 'out', label: 'Pending Outscan', icon: 'outbox', hint: 'Booked or in-scanned here: DRS or manifest' },
@@ -601,9 +620,18 @@ export class Scan {
     const hit = this.lists()[this.tab()].find((s) => s.shipmentNumber?.toUpperCase() === raw || s.trackingNumber?.toUpperCase() === raw);
     if (!hit) {
       this.scanError.set(`AWB ${raw} is not in ${this.tabs.find((t) => t.id === this.tab())!.label}.`);
+      if (this.tab() === 'out') {
+        // Outscan: keep every rejected scan with why (not in-scanned yet, on a manifest, delivered…).
+        this.notAdded.update((l) => noteNotAdded(l, raw, 'Checking…'));
+        explainNotPending(this.shipmentsApi, raw, this.branchId ?? null, this.branchOptions()).subscribe((why) => {
+          this.notAdded.update((l) => l.map((n) => n.awb === raw ? { ...n, reason: why } : n));
+          this.scanError.set(`AWB ${raw}: ${why}`);
+        });
+      }
       return;
     }
     if (this.selected().has(hit.id)) { this.scanError.set(`AWB ${raw} is already selected.`); return; }
+    this.notAdded.update((l) => l.filter((n) => n.awb !== raw));
     this.scanError.set(null);
     this.toggle(hit.id);
   }
