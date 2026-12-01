@@ -192,6 +192,7 @@ export interface ShipmentResponse {
   deliveryType: DeliveryType;
   deliveredAt?: string | null;
   podPhotoUrl?: string | null;
+  podOverride?: PodOverride | null;
   podSignatureUrl?: string | null;
   shipmentImageUrl?: string | null;
   /** Drives whether an E-Way Bill is mandatory — see `ShipmentEwayBillInfo`/`ewayBillRequired`. */
@@ -1030,6 +1031,24 @@ export interface DeliverRequest {
   receiverRelation?: string | null;
   proofType?: DeliveryProof | null;
   deliveredOn?: string | null;
+  /** Office "Deliver without POD": only sent when no photo/usable verification exists. OTHER needs a note (max 255). */
+  overrideReason?: PodOverrideReason | null;
+  overrideNote?: string | null;
+}
+
+export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'OTHER';
+export const POD_OVERRIDE_REASONS: { value: PodOverrideReason; label: string }[] = [
+  { value: 'PHONE_BROKEN', label: 'Phone broken' },
+  { value: 'UPLOAD_FAILED', label: 'Upload failed' },
+  { value: 'OTHER', label: 'Other' }
+];
+/** Recorded when office staff delivered a shipment without an app POD. */
+export interface PodOverride {
+  reason: PodOverrideReason;
+  note: string | null;
+  byUserId: string;
+  byName: string;
+  at: string;
 }
 
 /** Body of POST /shipment-movement/{shipmentId}/override-status. Only the fields the

@@ -8,7 +8,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { Page } from '@core/models/page.model';
 import {
-  DeliveryProof, DeliveryUpdationRow, DrsDetail, DrsShipmentRow, DrsSummary, UndeliveredReason
+  DeliveryProof, DeliveryUpdationRow, DrsDetail, DrsShipmentRow, DrsSummary, POD_OVERRIDE_REASONS, PodOverrideReason, UndeliveredReason
 } from '@core/models/shipment.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -50,6 +50,9 @@ interface UpdateForm {
   receivedBy: string;
   relation: string;
   remarks: string;
+  /** Single-shipment dialog only: office delivers without a photo (see Delivery's override). */
+  overrideReason?: PodOverrideReason | '';
+  overrideNote?: string;
 }
 
 /** One shipment of an open DRS, with its pending outcome. */
@@ -214,6 +217,19 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
                 <app-button variant="stroked" icon="photo_camera" (pressed)="ph.click()">{{ photoFile() ? 'Change photo' : 'Upload photo' }}</app-button>
                 @if (photoFile(); as p) { <span class="muted">{{ p.name }}</span> }
               </div>
+              @if (!photoFile()) {
+                <div class="grid">
+                  <label class="f">No photo? Deliver without POD
+                    <select [(ngModel)]="form.overrideReason">
+                      <option value="">Select a reason (office override)</option>
+                      @for (o of overrideReasons; track o.value) { <option [value]="o.value">{{ o.label }}</option> }
+                    </select></label>
+                  @if (form.overrideReason) {
+                    <label class="f">Note {{ form.overrideReason === 'OTHER' ? '(required)' : '(optional)' }}
+                      <input [(ngModel)]="form.overrideNote" maxlength="255" /></label>
+                  }
+                </div>
+              }
             }
             @if (dialogError()) { <p class="err" role="alert">{{ dialogError() }}</p> }
           </div>
@@ -338,6 +354,7 @@ export class DeliveryUpdation implements OnInit {
 
   protected readonly proofs = PROOFS;
   protected readonly undelivered = UNDELIVERED;
+  protected readonly overrideReasons = POD_OVERRIDE_REASONS;
   protected readonly maxDate = today();
 
   protected readonly tab = signal<Tab>('pending');
@@ -427,7 +444,7 @@ export class DeliveryUpdation implements OnInit {
   // ------------------------------------------------------------------ one shipment
 
   private blank(): UpdateForm {
-    return { outcome: '', deliveredOn: today(), proof: '', receivedBy: '', relation: '', remarks: '' };
+    return { outcome: '', deliveredOn: today(), proof: '', receivedBy: '', relation: '', remarks: '', overrideReason: '', overrideNote: '' };
   }
 
   protected open(r: DeliveryUpdationRow): void {
@@ -473,6 +490,7 @@ export class DeliveryUpdation implements OnInit {
       if (!f.receivedBy.trim()) return 'Enter who received it.';
       if (f.deliveredOn && f.deliveredOn > today()) return 'The delivered date cannot be in the future.';
     }
+    if (f.outcome === 'DELIVERED' && f.overrideReason === 'OTHER' && !f.overrideNote?.trim()) return 'Add a note for the Other reason.';
     if (f.outcome === 'UNDELIVERED' && !f.proof) return 'Choose why it was not delivered.';
     return null;
   }
@@ -486,7 +504,8 @@ export class DeliveryUpdation implements OnInit {
       return url$.pipe(switchMap((url) => this.movement.deliver({
         shipmentId, receiverName: f.receivedBy.trim(), remarks, photoUrl: url,
         receiverRelation: f.relation.trim() || null, proofType: (f.proof || null) as DeliveryProof | null,
-        deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null
+        deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null,
+        ...(!url && f.overrideReason ? { overrideReason: f.overrideReason, overrideNote: f.overrideNote?.trim() || null } : {})
       })));
     }
     if (f.outcome === 'UNDELIVERED') {

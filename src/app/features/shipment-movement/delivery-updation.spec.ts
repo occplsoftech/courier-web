@@ -106,3 +106,36 @@ describe('Delivery Updation → Update DRS (as in the old software)', () => {
     expect(el.querySelectorAll('[role="dialog"] select')).toHaveLength(3);
   });
 });
+
+describe('Delivery Updation → one shipment delivered without a photo (office override)', () => {
+  const ROW = { shipmentId: 's-1', trackingNumber: '708001', shipmentNumber: 'SH-1', receiverName: 'HDFC', status: 'OUT_FOR_DELIVERY' };
+  function delivered(extra: Record<string, unknown> = {}) {
+    const ctx = create();
+    ctx.c.open(ROW);
+    Object.assign(ctx.c.form, { outcome: 'DELIVERED', proof: 'DROP', receivedBy: 'Rahul', ...extra });
+    ctx.fixture.detectChanges();
+    return ctx;
+  }
+
+  it('sends the override reason when there is no photo', () => {
+    const { c, movement } = delivered({ overrideReason: 'PHONE_BROKEN' });
+    c.saveOne();
+    const body = (movement.deliver.mock.calls[0] as any[])[0];
+    expect(body.overrideReason).toBe('PHONE_BROKEN');
+    expect(body.photoUrl).toBeNull();
+  });
+
+  it('Other needs a note', () => {
+    const { c, movement } = delivered({ overrideReason: 'OTHER', overrideNote: ' ' });
+    c.saveOne();
+    expect(movement.deliver).not.toHaveBeenCalled();
+    expect(c.dialogError()).toContain('note');
+  });
+
+  it('sends no override fields without a reason', () => {
+    const { c, movement } = delivered();
+    c.saveOne();
+    const body = (movement.deliver.mock.calls[0] as any[])[0];
+    expect('overrideReason' in body).toBe(false);
+  });
+});
