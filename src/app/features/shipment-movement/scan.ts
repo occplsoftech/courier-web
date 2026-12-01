@@ -326,7 +326,8 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     </div>
   `,
   styles: [`
-    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px;
+      max-height: 140px; overflow-y: auto; }   /* a few rows; scrolls inside so the list below stays in view */
     .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
     .na__h span { color: var(--content-muted); font-size: 13px; }
     .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
