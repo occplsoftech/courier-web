@@ -78,13 +78,29 @@ describe('Assign Outscan Item', () => {
   it('DRS by a co-loader with a vehicle creates the delivery run', () => {
     const { c, http } = setup();
     c['setCreate']('drs');
-    expect(c['showFwd']()).toBe(false);
+    expect(c['showFwd']()).toBe(false);   // Without Forwarder No. is the default
     c['assign']();
     expect(c['error']()).toContain('delivery boy');
     c['deliveryBy'].set('c:cl1'); c['vehicleId'].set('v1');
     c['assign']();
     const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
-    expect(ofd.request.body).toMatchObject({ shipmentIds: ['a1'], deliveryUserId: null, coLoaderId: 'cl1', vehicleId: 'v1' });
+    expect(ofd.request.body).toMatchObject({ shipmentIds: ['a1'], deliveryUserId: null, coLoaderId: 'cl1', vehicleId: 'v1', forwarderNumbers: null });
+  });
+
+  it('DRS With Forwarder No.: same choice as a manifest; every AWB needs its number, sent with the DRS', () => {
+    const { f, c, http } = setup();
+    c['setCreate']('drs');
+    c['withFwd'].set(true);
+    f.detectChanges();
+    expect(c['showFwd']()).toBe(true);
+    expect((f.nativeElement as HTMLElement).querySelector('#as-fwd-yes')).not.toBeNull();   // the choice shows for DRS too
+    c['deliveryBy'].set('c:cl1');
+    c['assign']();
+    expect(c['error']()).toContain('forwarder number');
+    c['setFwd']('a1', 'CL-55');
+    c['assign']();
+    const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
+    expect(ofd.request.body).toMatchObject({ coLoaderId: 'cl1', forwarderNumbers: { a1: 'CL-55' } });
   });
 
   it('keeps a Not added list: each rejected scan with the reason looked up (not in-scanned yet, already added…)', () => {
