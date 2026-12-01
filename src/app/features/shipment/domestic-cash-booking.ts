@@ -1094,7 +1094,7 @@ export class DomesticCashBooking implements OnInit {
       if (!this.ownBranchId) {
         const active = list.filter((b) => b.status === 'ACTIVE')
           .sort((a, b) => a.branchCode.localeCompare(b.branchCode, undefined, { numeric: true }));
-        this.bookingBranches.set(active.map((b) => ({ id: b.id, label: `${b.branchCode} · ${b.branchName}`, postalCode: b.postalCode })));
+        this.bookingBranches.set(active.map((b) => ({ id: b.id, label: `${b.branchName} (${b.branchCode})`, postalCode: b.postalCode })));
         if (!this.pickedBranchId() && active.length) this.pickedBranchId.set(active[0].id);
       }
       const mine = list.find((b) => b.id === this.branchId);

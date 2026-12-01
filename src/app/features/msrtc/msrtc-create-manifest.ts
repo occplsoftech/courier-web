@@ -155,7 +155,7 @@ export class MsrtcCreateManifest implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'MSRTC' }, { label: 'Create Manifest' }]);
     this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, b.branchName] as [string, string]))));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`] as [string, string]))));
     this.fromBranchControl.valueChanges.subscribe((id) => {
       this.fromBranchValue.set(id);
       this.toBranchControl.setValue(null);

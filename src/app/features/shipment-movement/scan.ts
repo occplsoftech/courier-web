@@ -134,7 +134,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                       <button type="button" class="pill pill--rm" (click)="deleteManifest(m)" [attr.aria-label]="'Delete ' + m.manifestNumber" title="Delete"><mat-icon>delete</mat-icon></button>
                     }</div>
                   <div class="rc__facts"><div><span>{{ m.dispatchedAt ? 'Dispatched' : 'Created' }}</span>{{ (m.dispatchedAt || m.createdAt) | date: 'd MMM y' }}</div>
-                    <div><span>From → To</span>{{ branchCode(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchCode(m.deliveryBranchId) : 'Direct' }}</div>
+                    <div><span>From → To</span>{{ branchName(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchName(m.deliveryBranchId) : 'Direct' }}</div>
                     <div><span>Co-Loader</span>{{ coLoaderName(m.coLoaderId) }}</div>
                     <div><span>Vehicle / Driver</span>{{ [vehicleLabel(m.vehicleId), userLabel(m.driverUserId)].filter(isSet).join(' · ') || '—' }}</div></div>
                   <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> shipments</span><span><b>{{ m.totalPackages }}</b> pcs</span>
@@ -716,7 +716,6 @@ export class Scan {
   protected drsKey(d: DrsSummary): string { return `${d.drsNumber}|${d.runDate}|${d.deliveryUserId ?? d.coLoaderId}`; }
   protected vehicleLabel(id: string | null | undefined): string { return id ? (this.vehicles().find((v) => v.value === id)?.label ?? '') : ''; }
   protected userLabel(id: string | null | undefined): string { return id ? (this.users().find((u) => u.value === id)?.label ?? '') : ''; }
-  protected branchCode(id: string): string { const n = this.branchName(id); return n.match(/\(([^)]+)\)\s*$/)?.[1] ?? n; }
   protected fwdCount(rows: Shipment[]): number { return rows.filter((r) => !!r.forwarderNumber).length; }
   protected payLabel(r: Shipment): string {
     const pm = this.payModes();
