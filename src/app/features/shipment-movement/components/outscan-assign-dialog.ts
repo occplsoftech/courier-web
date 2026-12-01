@@ -112,7 +112,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <th></th></tr></thead>
             <tbody>
               @for (s of picked(); track s.id; let i = $index) {
-                <tr>
+                <tr [attr.data-row]="s.id" [class.just]="s.id === lastAdded()">
                   <td class="muted">{{ i + 1 }}</td><td class="mono">{{ s.shipmentNumber }}</td><td>{{ s.receiverName }}</td>
                   @if (create() === 'drs') { <td class="addr">{{ s.receiverAddress || '—' }}</td> } @else { <td>{{ s.toCity || '—' }}</td> }
                   <td class="n">{{ s.numberOfPackages ?? 1 }}</td><td class="n">{{ s.actualWeight ?? s.chargeableWeight | number: '1.0-2' }} kg</td>
@@ -169,7 +169,9 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
     .opt--on { background: var(--brand-50); border-color: var(--brand-600); color: var(--brand-700); }
     .opt--on .dot { border-color: var(--brand-600); box-shadow: inset 0 0 0 4px var(--brand-50); background: var(--brand-600); }
     .scan { display: flex; gap: 10px; min-width: 0; }
-    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px;
+      /* A few rows, newest on top; it scrolls inside itself so the shipments below stay in view. */
+      max-height: 140px; overflow-y: auto; }
     .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
     .na__h span { color: var(--content-muted); font-size: 13px; }
     .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
@@ -180,7 +182,13 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
     .scan__box mat-icon { color: var(--brand-600); }
     .scan__box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--font-sans); color: var(--content-fg); }
     .scanbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--content-fg); color: #fff; font: 600 14px var(--font-sans); cursor: pointer; }
-    .tw { overflow-x: auto; border: 1px solid var(--surface-border); border-radius: 12px; }
+    .tw { overflow: auto; border: 1px solid var(--surface-border); border-radius: 12px;
+      /* The shipment list scrolls inside itself (header fixed); the scan box above never moves. */
+      max-height: min(44vh, 440px); }
+    .tw .t thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted, #f6f6f8); }
+    .tw .t tfoot td { position: sticky; bottom: 0; background: var(--surface); }
+    tr.just td { animation: just 1.6s ease-out; }
+    @keyframes just { from { background: var(--brand-50, #fdecef); } to { background: transparent; } }
     .t { width: 100%; border-collapse: collapse; font: 400 14px var(--font-sans); }
     .t th { text-align: left; padding: 9px 10px; background: var(--surface-muted); color: var(--content-muted); font-weight: 600; white-space: nowrap; }
     .t td { padding: 8px 10px; border-top: 1px solid var(--surface-border); vertical-align: middle; }
@@ -242,6 +250,12 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   private readonly pickedIds = signal<string[]>([]);
+  /** The shipment just scanned in: highlighted, and scrolled into view in the list. */
+  protected readonly lastAdded = signal<string | null>(null);
+  private showRow(id: string): void {
+    this.lastAdded.set(id);
+    setTimeout(() => document.querySelector(`app-outscan-assign-dialog tr[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
   /** shipment id → the co-loader's number for it ("With Forwarder No."). */
   private readonly fwd = signal<Record<string, string>>({});
 
@@ -302,6 +316,7 @@ export class OutscanAssignDialog implements OnInit {
     this.pickedIds.update((l) => [...l, hit.id]);
     this.notAdded.update((l) => l.filter((n) => n.awb !== v));
     this.awbError.set(null);
+    this.showRow(hit.id);
     return true;
   }
   protected addTyped(): void {

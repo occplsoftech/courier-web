@@ -64,7 +64,7 @@ export interface Opt { value: string; label: string; }
               @if (withFwd()) { <th>Forwarder No. <b class="req">*</b></th> }<th></th></tr></thead>
             <tbody>
               @for (s of rows(); track s.id; let i = $index) {
-                <tr><td class="muted">{{ i + 1 }}</td><td class="mono">{{ s.shipmentNumber }}</td><td>{{ s.receiverName }}</td><td>{{ s.toCity || '—' }}</td>
+                <tr [attr.data-row]="s.id" [class.just]="s.id === lastAdded()"><td class="muted">{{ i + 1 }}</td><td class="mono">{{ s.shipmentNumber }}</td><td>{{ s.receiverName }}</td><td>{{ s.toCity || '—' }}</td>
                   <td class="n">{{ s.numberOfPackages ?? 1 }}</td><td class="n">{{ s.actualWeight ?? s.chargeableWeight | number: '1.0-2' }} kg</td>
                   @if (withFwd()) {
                     <td><div class="fwd" [class.fwd--miss]="!fwdOf(s.id)">
@@ -121,7 +121,9 @@ export interface Opt { value: string; label: string; }
     .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface-border); }
     .opt--on { background: var(--brand-50); border-color: var(--brand-600); color: var(--brand-700); } .opt--on .dot { border-color: var(--brand-600); box-shadow: inset 0 0 0 4px var(--brand-50); background: var(--brand-600); }
     .scan { display: flex; gap: 10px; min-width: 0; }
-    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px; }
+    .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px;
+      /* A few rows, newest on top; it scrolls inside itself so the shipments below stay in view. */
+      max-height: 140px; overflow-y: auto; }
     .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
     .na__h span { color: var(--content-muted); font-size: 13px; }
     .na__clr { margin-left: auto; border: 0; background: transparent; color: var(--danger, #b3123a); font-weight: 600; cursor: pointer; }
@@ -131,7 +133,13 @@ export interface Opt { value: string; label: string; }
     .scan__box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 46px; border: 2px solid var(--brand-600); border-radius: var(--r-field); }
     .scan__box mat-icon { color: var(--brand-600); } .scan__box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--font-sans); color: var(--content-fg); }
     .scanbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--content-fg); color: #fff; font: 600 14px var(--font-sans); cursor: pointer; }
-    .tw { overflow-x: auto; border: 1px solid var(--surface-border); border-radius: 12px; }
+    .tw { overflow: auto; border: 1px solid var(--surface-border); border-radius: 12px;
+      /* The shipment list scrolls inside itself (header fixed); the scan box above never moves. */
+      max-height: min(44vh, 440px); }
+    .tw .t thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted, #f6f6f8); }
+    .tw .t tfoot td { position: sticky; bottom: 0; background: var(--surface); }
+    tr.just td { animation: just 1.6s ease-out; }
+    @keyframes just { from { background: var(--brand-50, #fdecef); } to { background: transparent; } }
     .t { width: 100%; border-collapse: collapse; font: 400 14px var(--font-sans); }
     .t th { text-align: left; padding: 9px 10px; background: var(--surface-muted); color: var(--content-muted); font-weight: 600; white-space: nowrap; }
     .t td { padding: 7px 10px; border-top: 1px solid var(--surface-border); vertical-align: middle; } .t tfoot td { background: var(--surface-muted); }
@@ -216,6 +224,8 @@ export class ManifestEditDialog implements OnInit {
     this.manifests.shipments(this.manifest().id).subscribe({
       next: (rows) => {
         this.rows.set(rows);
+        const id = this.lastAdded();
+        if (id) setTimeout(() => document.querySelector(`app-manifest-edit-dialog tr[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
         // Keep what was typed here; fill the rest from what is saved.
         this.fwd.update((cur) => Object.fromEntries(rows.map((s) => [s.id, cur[s.id] ?? s.forwarderNumber ?? ''])));
         if (first) {
@@ -232,6 +242,9 @@ export class ManifestEditDialog implements OnInit {
   protected fwdOf(id: string): string { return (this.fwd()[id] ?? '').trim(); }
   protected setFwd(id: string, v: string): void { this.fwd.update((m) => ({ ...m, [id]: v.slice(0, 60) })); }
   protected close(): void { this.closeCamera(); this.closed.emit(); }
+
+  /** The shipment just scanned onto the manifest: highlighted, and scrolled into view once the list reloads. */
+  protected readonly lastAdded = signal<string | null>(null);
 
   /** Adds Pending Outscan AWBs onto the manifest right away. */
   addAwb(raw: string): void {
@@ -256,7 +269,7 @@ export class ManifestEditDialog implements OnInit {
     this.awbError.set(null);
     this.busy.set(true);
     this.manifests.addShipments(this.manifest().id, [hit.id]).subscribe({
-      next: () => { this.busy.set(false); this.load(); this.changed.emit(null); },
+      next: () => { this.busy.set(false); this.lastAdded.set(hit.id); this.load(); this.changed.emit(null); },
       error: (e: HttpErrorResponse) => {
         this.busy.set(false);
         const why = e.error?.message ?? `Could not add ${v}.`;
