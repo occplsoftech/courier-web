@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { Observable, forkJoin, map, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { ApiService } from '@core/services/api.service';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { Page } from '@core/models/page.model';
 import { Branch } from '@core/models/branch.model';
@@ -29,7 +30,8 @@ export class DashboardService {
   private readonly api = inject(ApiService);
 
   /** {@code branchId}: a company admin viewing one branch's dashboard (13.4). */
-  load(profile: DashboardProfile, branchId?: string): Observable<DashboardSummary> {
+  /** {@code userId}: the signed-in user, whose own outstanding cash a branch dashboard shows. */
+  load(profile: DashboardProfile, branchId?: string, userId?: string | null): Observable<DashboardSummary> {
     const summary$ = this.api
       .get<RawSummary>(API.dashboard, branchId ? { branchId } : undefined)
       .pipe(catchError(() => of({} as RawSummary)));
@@ -51,9 +53,21 @@ export class DashboardService {
             .pipe(map((p) => p.totalElements), catchError(() => of(0)))
         : of(0);
 
-    return forkJoin({ summary: summary$, branches: branches$, activeBranches: activeBranches$, companies: companies$ }).pipe(
-      map(({ summary, branches, activeBranches, companies }) =>
-        this.assemble(summary, branches, activeBranches, companies))
+    // The signed-in user's cash not yet handed over: their own row of the User Performance Report for today (its
+    // closing outstanding counts every collection since tracking began, less approved handovers).
+    const myOutstanding$ = (profile === 'BRANCH_MANAGER' || profile === 'BRANCH_OPERATOR') && userId
+      ? this.api.get<{ rows?: { userId: string | null; closingOutstanding: number }[] }>(
+          `${API.branchWallet}/user-performance`, { from: todayIst(), to: todayIst() }, new HttpContext().set(SILENT_ERRORS, true)).pipe(
+          map((r) => r?.rows?.find((x) => x.userId === userId)?.closingOutstanding ?? 0),
+          catchError(() => of(null)))
+      : of(null);
+
+    return forkJoin({ summary: summary$, branches: branches$, activeBranches: activeBranches$, companies: companies$,
+      myOutstanding: myOutstanding$ }).pipe(
+      map(({ summary, branches, activeBranches, companies, myOutstanding }) => {
+        const d = this.assemble(summary, branches, activeBranches, companies);
+        return { ...d, statistics: { ...d.statistics, myOutstanding } };
+      })
     );
   }
 
@@ -103,3 +117,9 @@ const emptyPage = <T>(): Page<T> => ({
   content: [], page: 0, size: 0, totalElements: 0, totalPages: 0,
   first: true, last: true, hasNext: false
 });
+
+/** Today in India (the day the User Performance Report counts in), as YYYY-MM-DD. */
+function todayIst(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date());
+}

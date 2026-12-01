@@ -68,6 +68,7 @@ const T = {
   wallet:         { key: 'walletBalance', label: 'Wallet Balance', icon: 'account_balance_wallet', tone: 'brand', prefix: '₹' },
   todayBookings:  { key: 'todayBookings', label: "This Month's Bookings", icon: 'add_box', tone: 'info' },
   todayCollection:{ key: 'todayCollection', label: "This Month's Collection", icon: 'savings', tone: 'success', prefix: '₹' },
+  myOutstanding:  { key: 'myOutstanding', label: 'My Outstanding Cash', icon: 'account_balance', tone: 'danger', prefix: '₹' },
   pendingDelivery:{ key: 'pendingDelivery', label: 'Pending Delivery', icon: 'local_shipping', tone: 'warning' },
   toReceive:      { key: 'toReceive', label: 'To Receive', icon: 'call_received', tone: 'brand' },
   toDispatch:     { key: 'toDispatch', label: 'Dispatch Queue', icon: 'send', tone: 'info' },
@@ -119,7 +120,7 @@ export const DASHBOARD_LAYOUTS: Record<DashboardProfile, DashboardLayout> = {
   },
   BRANCH_MANAGER: {
     // No collection (revenue) tile for a branch (owner, 2026-12-01).
-    stats: [T.wallet, T.todayBookings, T.pendingDelivery],
+    stats: [T.wallet, T.myOutstanding, T.todayBookings, T.pendingDelivery],
     quickActions: [QA.book, QA.search, QA.track, QA.loadingSheet, QA.print],
     sections: {
       ...allSectionsOff, shipmentTrend: true, deliveryPerformance: true,
@@ -127,7 +128,7 @@ export const DASHBOARD_LAYOUTS: Record<DashboardProfile, DashboardLayout> = {
     }
   },
   BRANCH_OPERATOR: {
-    stats: [T.todayBookings, T.todayShipments, { ...T.wallet, tone: 'success' }, T.pending],
+    stats: [T.myOutstanding, T.todayBookings, T.todayShipments, { ...T.wallet, tone: 'success' }, T.pending],
     quickActions: [QA.book, QA.search, QA.track, QA.loadingSheet, QA.print],
     sections: { ...allSectionsOff, recentActivity: true, recentShipments: true, branchOverview: true }
   },
