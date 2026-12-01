@@ -43,6 +43,8 @@ export class UserService {
   deactivate(id: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/deactivate`, {}); }
   lock(id: string, reason: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/lock`, { reason }); }
   unlock(id: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/unlock`, {}); }
+  /** Unlocks every locked user of the company (admin lock or the automatic one after wrong passwords). */
+  unlockAllLocked() { return this.api.patch<{ unlocked: number }>(`${API.users}/unlock-locked`, {}); }
 
   // ---- passwords ------------------------------------------------------------
   resetPassword(id: string, newPassword: string, mustChangeOnNextLogin: boolean) {
