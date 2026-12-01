@@ -157,7 +157,7 @@ export class UserPermissions implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Access Control' }, { label: 'User Permissions' }]);
 
-    this.userService.list({ size: 200 }).subscribe({
+    this.userService.listAll().subscribe({
       next: (page) => {
         this.users.set(page.content);
         this.loadingUsers.set(false);

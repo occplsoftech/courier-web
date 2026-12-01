@@ -1,7 +1,7 @@
 import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { of } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, forkJoin, of } from 'rxjs';
+import { map, switchMap } from 'rxjs/operators';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
@@ -26,6 +26,22 @@ export class UserService {
 
   // ---- reads ----------------------------------------------------------------
   list(query: PageQuery) { return this.api.page<AppUser>(API.users, query); }
+
+  /**
+   * Every user matching the query, for pickers (DRS delivery boy, assignees, filters): the server returns at most 100
+   * a page, so this reads page by page and joins them. `size`/`page` in the query are ignored.
+   */
+  listAll(query: PageQuery = {}): Observable<Page<AppUser>> {
+    const pageOf = (page: number) => this.list({ ...query, page, size: 100 });
+    return pageOf(0).pipe(switchMap((first) => {
+      if (!(first.totalPages > 1)) return of(first);
+      const rest = Array.from({ length: first.totalPages - 1 }, (_, i) => pageOf(i + 1));
+      return forkJoin(rest).pipe(map((pages) => {
+        const content = [first, ...pages].flatMap((p) => p.content);
+        return { ...first, content, size: content.length, totalPages: 1 };
+      }));
+    }));
+  }
   /** `silent: true` for a best-effort lookup where a miss (e.g. a platform-tier actor,
    *  not a company user) is expected and handled by the caller — no error toast. */
   get(id: string, opts?: { silent?: boolean }) {

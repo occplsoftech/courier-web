@@ -21,7 +21,8 @@ export type AssignCreate = 'manifest' | 'drs';
  * "Assign Outscan Item" (Scan → Pending Outscan → ASSIGN). Create one of:
  *  - Manifest (default): Branch, Co-Loader, Bags, optional own vehicle/driver; "With / Without Forwarder No." —
  *    with, every AWB needs the co-loader's own number (typed or scanned), saved on the shipment and printed.
- *  - DRS: Delivery Boy (staff or co-loader), optional vehicle — a local delivery run.
+ *  - DRS: Delivery Boy (staff or co-loader), optional vehicle — a local delivery run; the same "With / Without
+ *    Forwarder No." choice as a manifest.
  * AWBs are scanned (barcode gun, typing or the camera) into a table with Qty and Actual wt.
  */
 /** What the dialog saved: the message, and the manifest or DRS to print in the window opened at the click. */
@@ -73,10 +74,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <label class="f"><span class="f__l">Driver</span><select class="in" [value]="driverId()" (change)="driverId.set($any($event.target).value)">
                 <option value="">None</option>@for (o of users(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
             </div></details>
-          <div class="seg seg--sm" role="radiogroup" aria-label="Forwarder number">
-            <button type="button" role="radio" class="opt" id="as-fwd-no" [class.opt--on]="!withFwd()" [attr.aria-checked]="!withFwd()" (click)="withFwd.set(false)"><span class="dot"></span><b>Without Forwarder No.</b></button>
-            <button type="button" role="radio" class="opt" id="as-fwd-yes" [class.opt--on]="withFwd()" [attr.aria-checked]="withFwd()" (click)="withFwd.set(true)"><span class="dot"></span><b>With Forwarder No.</b></button>
-          </div>
+
         } @else {
           <div class="g2">
             <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy *" [options]="boyOptions()" placeholder="Type a delivery boy or co-loader" /></div>
@@ -84,6 +82,12 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <option value="">None</option>@for (o of vehicles(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
           </div>
         }
+
+        <!-- Manifest and DRS alike: with, every AWB needs the co-loader's own number (typed or scanned). -->
+        <div class="seg seg--sm" role="radiogroup" aria-label="Forwarder number">
+            <button type="button" role="radio" class="opt" id="as-fwd-no" [class.opt--on]="!withFwd()" [attr.aria-checked]="!withFwd()" (click)="withFwd.set(false)"><span class="dot"></span><b>Without Forwarder No.</b></button>
+            <button type="button" role="radio" class="opt" id="as-fwd-yes" [class.opt--on]="withFwd()" [attr.aria-checked]="withFwd()" (click)="withFwd.set(true)"><span class="dot"></span><b>With Forwarder No.</b></button>
+          </div>
 
         <div class="f"><span class="f__l">Shipment No <b class="req">*</b></span>
           <div class="scan">
@@ -273,7 +277,7 @@ export class OutscanAssignDialog implements OnInit {
     const byId = new Map(this.pending().map((s) => [s.id, s]));
     return this.pickedIds().map((id) => byId.get(id)).filter((s): s is Shipment => !!s);
   });
-  protected readonly showFwd = computed(() => this.create() === 'manifest' && this.withFwd());
+  protected readonly showFwd = computed(() => this.withFwd());
   protected readonly totalQty = computed(() => this.picked().reduce((a, s) => a + (s.numberOfPackages ?? 1), 0));
   protected readonly totalWt = computed(() => this.picked().reduce((a, s) => a + Number(s.actualWeight ?? s.chargeableWeight ?? 0), 0));
   protected readonly fwdDone = computed(() => this.picked().filter((s) => this.fwdOf(s.id)).length);
@@ -427,10 +431,17 @@ export class OutscanAssignDialog implements OnInit {
     }
     const who = this.deliveryBy();
     if (!who) { this.error.set('Select the delivery boy or co-loader.'); return; }
+    let drsForwarderNumbers: Record<string, string> | null = null;
+    if (this.withFwd()) {
+      const missing = rows.filter((s) => !this.fwdOf(s.id));
+      if (missing.length) { this.error.set(`Enter the forwarder number for ${missing.map((s) => s.shipmentNumber).join(', ')}.`); return; }
+      drsForwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.fwdOf(s.id)]));
+    }
     const printWindow = openPrintWindow();   // at the click; filled once the DRS exists
     this.busy.set(true);
     this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId: who.startsWith('u:') ? who.slice(2) : null,
-      coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null }).subscribe({
+      coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null,
+      forwarderNumbers: drsForwarderNumbers }).subscribe({
       next: (r) => {
         this.busy.set(false);
         const bad = r.results.filter((x) => !x.success);

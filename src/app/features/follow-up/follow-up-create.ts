@@ -110,7 +110,7 @@ export class FollowUpCreate implements OnInit {
       this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
       if (branchId) this.branchControl.setValue(branchId);
     });
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) =>
+    this.users.listAll({ sort: 'displayName,asc' }).subscribe((p) =>
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName }))));
   }
 

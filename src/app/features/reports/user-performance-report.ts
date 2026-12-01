@@ -73,6 +73,7 @@ export function todayIst(now: Date = new Date()): string {
           }
           @if (report()) {
             <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
+            <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
           }
           <app-button variant="stroked" icon="download" [disabled]="!report()" (pressed)="exportCsv()">Export</app-button>
         </div>
@@ -83,7 +84,7 @@ export function todayIst(now: Date = new Date()): string {
           <button role="tab" [class.on]="tab() === 'performance'" [attr.aria-selected]="tab() === 'performance'"
                   (click)="tab.set('performance')">Performance</button>
           <button role="tab" [class.on]="tab() === 'handovers'" [attr.aria-selected]="tab() === 'handovers'"
-                  (click)="openHandovers()">Cash handovers
+                  (click)="openHandovers()">Handovers &amp; expenses
             @if (pending().length) { <span class="count" aria-label="pending handovers">{{ pending().length }}</span> }</button>
         </nav>
       }
@@ -98,6 +99,7 @@ export function todayIst(now: Date = new Date()): string {
               @if (total()?.successRate != null) { <small>{{ total()!.successRate }}%</small> }</span></div>
           <div class="stat"><span class="stat__l">Cash collected</span><span class="stat__v">{{ money(total()?.cashCollected) }}</span></div>
           <div class="stat"><span class="stat__l">Handed over</span><span class="stat__v">{{ money(total()?.handedOver) }}</span></div>
+          <div class="stat"><span class="stat__l">Expenses</span><span class="stat__v">{{ money(total()?.expenses ?? 0) }}</span></div>
           <div class="stat stat--warn"><span class="stat__l">Outstanding</span><span class="stat__v">{{ money(total()?.closingOutstanding) }}</span></div>
           <div class="stat"><span class="stat__l">Wallet debit</span><span class="stat__v">{{ money(total()?.walletDebit) }}</span></div>
         </div>
@@ -111,14 +113,14 @@ export function todayIst(now: Date = new Date()): string {
                 <th colspan="2">Counter</th>
                 <th colspan="4">Delivery</th>
                 <th colspan="3">Branch wallet</th>
-                <th colspan="5">Cash in hand</th>
+                <th colspan="6">Cash in hand</th>
               </tr>
               <tr>
                 <th>Booked</th><th>Cancelled</th><th>Value</th><th>Paid / To-Pay / COD / Credit</th>
                 <th>Cash</th><th>UPI / online</th>
                 <th>Delivered</th><th>Pending</th><th>Success</th><th>Collected</th>
                 <th>Debit</th><th>Refund</th><th>Net</th>
-                <th>Collected</th><th>Opening</th><th>Handed over</th><th>Awaiting approval</th><th>Outstanding</th>
+                <th>Collected</th><th>Opening</th><th>Handed over</th><th>Expenses</th><th>Awaiting approval</th><th>Outstanding</th>
               </tr>
             </thead>
             <tbody>
@@ -148,6 +150,7 @@ export function todayIst(now: Date = new Date()): string {
                   <td class="num strong">{{ money(r.cashCollected) }}</td>
                   <td class="num">{{ money(r.openingOutstanding) }}</td>
                   <td class="num"><button class="lnk" [disabled]="!r.handedOver && r.system" (click)="drill(r, 'HANDOVERS')">{{ money(r.handedOver) }}</button></td>
+                  <td class="num"><button class="lnk" [disabled]="!r.expenses" (click)="drill(r, 'HANDOVERS')">{{ money(r.expenses ?? 0) }}</button></td>
                   <td class="num" [class.wait]="r.awaitingApproval > 0">{{ money(r.awaitingApproval) }}</td>
                   <td class="num strong" [class.due]="r.closingOutstanding > 0">{{ money(r.closingOutstanding) }}</td>
                 </tr>
@@ -167,7 +170,8 @@ export function todayIst(now: Date = new Date()): string {
                   <td class="num">{{ money(total()!.walletDebit) }}</td><td class="num">{{ money(total()!.walletRefund) }}</td>
                   <td class="num">{{ money(total()!.walletNet) }}</td>
                   <td class="num">{{ money(total()!.cashCollected) }}</td><td class="num">{{ money(total()!.openingOutstanding) }}</td>
-                  <td class="num">{{ money(total()!.handedOver) }}</td><td class="num">{{ money(total()!.awaitingApproval) }}</td>
+                  <td class="num">{{ money(total()!.handedOver) }}</td><td class="num">{{ money(total()!.expenses ?? 0) }}</td>
+                  <td class="num">{{ money(total()!.awaitingApproval) }}</td>
                   <td class="num">{{ money(total()!.closingOutstanding) }}</td>
                 </tr>
               </tfoot>
@@ -194,22 +198,26 @@ export function todayIst(now: Date = new Date()): string {
         <section class="sec" aria-label="Waiting for approval">
           <h2 class="text-h3">Waiting for approval</h2>
           <p class="text-caption">{{ report()?.canApproveHandover
-            ? 'Check the proof and that the money reached you, then approve. Approved cash is taken off what that user still holds.'
-            : 'Your handovers the branch manager or accounts desk has not checked yet.' }}</p>
+            ? 'Check the proof and that the money reached you (or, for an expense, that it was spent for the branch), then approve. Approved amounts come off what that user still holds.'
+            : 'Your handovers and expenses not checked yet.' }}</p>
           @if (!pending().length) { <p class="muted">Nothing is waiting.</p> }
           <div class="cards">
             @for (h of pending(); track h.id) {
-              <article class="card" [attr.aria-label]="'Handover from ' + h.userName">
-                <button class="card__proof" (click)="viewProof(h)" [attr.aria-label]="'View proof from ' + h.userName">
-                  <img [src]="h.proofImageUrl" alt="Proof" loading="lazy" />
-                </button>
+              <article class="card" [attr.aria-label]="(isExpense(h) ? 'Expense from ' : 'Handover from ') + h.userName">
+                @if (h.proofImageUrl) {
+                  <button class="card__proof" (click)="viewProof(h)" [attr.aria-label]="'View proof from ' + h.userName">
+                    <img [src]="h.proofImageUrl" alt="Proof" loading="lazy" />
+                  </button>
+                } @else {
+                  <div class="card__proof card__proof--none">No bill</div>
+                }
                 <div class="card__body">
                   <strong class="card__amt">{{ money(h.amount) }}</strong>
-                  <span>{{ h.userName }} · {{ modeLabel(h.mode) }}</span>
+                  <span>{{ h.userName }} · {{ kindLabel(h) }}</span>
                   <span class="muted">{{ h.handoverDate | date: 'd MMM y' }}@if (h.reference) { · Ref {{ h.reference }} }</span>
                   @if (h.remarks) { <span class="muted">{{ h.remarks }}</span> }
                   <span class="muted">Sent {{ h.submittedAt | date: 'd MMM, h:mm a' }}</span>
-                  @if (report()?.canApproveHandover && h.userId !== selfId) {
+                  @if (canDecide(h)) {
                     <div class="card__acts">
                       <button class="act" (click)="approve(h)" [attr.aria-label]="'Approve handover from ' + h.userName">Approve</button>
                       <button class="act act--danger" (click)="reject(h)" [attr.aria-label]="'Reject handover from ' + h.userName">Reject</button>
@@ -221,21 +229,21 @@ export function todayIst(now: Date = new Date()): string {
           </div>
         </section>
 
-        <h2 class="text-h3 sec__h">Handovers on these days</h2>
+        <h2 class="text-h3 sec__h">Handovers and expenses on these days</h2>
         <div class="tbl app-scroll">
           <table aria-label="Cash handovers">
-            <thead><tr><th>Date</th><th>User</th><th>Amount</th><th>Mode</th><th>Reference</th><th>Proof</th><th>Status</th><th>Checked by</th><th></th></tr></thead>
+            <thead><tr><th>Date</th><th>User</th><th>Amount</th><th>Type</th><th>Reference</th><th>Proof</th><th>Status</th><th>Checked by</th><th></th></tr></thead>
             <tbody>
               @if (handoversLoading()) { <tr><td colspan="9" class="muted center">Loading…</td></tr> }
-              @else if (!handovers().length) { <tr><td colspan="9" class="muted center">No cash handed over on these days.</td></tr> }
+              @else if (!handovers().length) { <tr><td colspan="9" class="muted center">No cash handed over or spent on these days.</td></tr> }
               @for (h of handovers(); track h.id) {
                 <tr [class.void]="h.status === 'VOIDED' || h.status === 'REJECTED'">
                   <td>{{ h.handoverDate | date: 'd MMM y' }}</td>
                   <td>{{ h.userName }}</td>
                   <td class="num strong">{{ money(h.amount) }}</td>
-                  <td>{{ modeLabel(h.mode) }}</td>
-                  <td>{{ h.reference || '—' }}@if (h.remarks) { <span class="muted"> · {{ h.remarks }}</span> }</td>
-                  <td><button class="lnk" (click)="viewProof(h)">View</button></td>
+                  <td>{{ kindLabel(h) }}</td>
+                  <td>@if (h.reference) { {{ h.reference }} }@if (h.remarks) { <span class="muted">{{ h.reference ? ' · ' : '' }}{{ h.remarks }}</span> }@if (!h.reference && !h.remarks) { — }</td>
+                  <td>@if (h.proofImageUrl) { <button class="lnk" (click)="viewProof(h)">View</button> } @else { <span class="muted">No bill</span> }</td>
                   <td><span [class]="'badge badge--' + h.status.toLowerCase()"
                             [title]="h.voidReason ?? h.decisionRemarks ?? ''">{{ statusLabel(h.status) }}</span>
                     @if (h.status === 'REJECTED' && h.decisionRemarks) { <span class="pend">{{ h.decisionRemarks }}</span> }</td>
@@ -309,6 +317,7 @@ export function todayIst(now: Date = new Date()): string {
     .card { display:flex; gap:12px; padding:12px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .card__proof { flex:0 0 96px; height:96px; padding:0; border:1px solid var(--surface-border); border-radius:8px; overflow:hidden;
       background:var(--surface-sunken, var(--surface)); cursor:zoom-in; }
+    .card__proof--none { display:flex; align-items:center; justify-content:center; font:500 13px var(--font-sans); color:var(--content-muted); background:var(--surface-muted); }
     .card__proof img { width:100%; height:100%; object-fit:cover; }
     .card__body { display:flex; flex-direction:column; gap:3px; font:400 15px var(--font-sans); min-width:0; }
     .card__amt { font:700 20px var(--font-sans); }
@@ -371,7 +380,7 @@ export class UserPerformanceReport implements OnInit {
   protected readonly rows = computed(() => this.report()?.rows ?? []);
   protected readonly total = computed(() => this.report()?.total ?? null);
   protected readonly teamView = computed(() => this.report()?.teamView ?? false);
-  protected readonly colspan = signal(19);
+  protected readonly colspan = signal(20);
   protected readonly reconciles = computed(() => {
     const rc = this.report()?.reconciliation;
     if (!rc) return null;
@@ -449,30 +458,39 @@ export class UserPerformanceReport implements OnInit {
     });
   }
 
+  /** The signed-in user records money spent from their cash in hand for the branch (V206), for approval. */
+  addExpense(): void { this.openCashDialog('EXPENSE'); }
+
   /** The signed-in user hands over their own cash, with proof, for approval. */
-  handOver(): void {
+  handOver(): void { this.openCashDialog('HANDOVER'); }
+
+  private openCashDialog(kind: 'HANDOVER' | 'EXPENSE'): void {
     const own = this.rows().find((r) => r.userId === this.selfId);
     const data: CashHandoverDialogData = {
       branchId: this.companyWide ? this.branchId() : null,
       outstanding: own ? Math.max(0, own.closingOutstanding - own.awaitingApproval) : 0,
-      today: todayIst()
+      today: todayIst(),
+      kind
     };
     this.dialog.open(CashHandoverDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
       .afterClosed().subscribe((saved) => { if (saved) this.load(); });
   }
 
   viewProof(h: CashHandover): void {
-    this.dialogs.previewImage(h.proofImageUrl, `${h.userName} · ${this.money(h.amount)} · ${this.modeLabel(h.mode)}`);
+    if (!h.proofImageUrl) return;
+    this.dialogs.previewImage(h.proofImageUrl, `${h.userName} · ${this.money(h.amount)} · ${this.kindLabel(h)}`);
   }
 
   approve(h: CashHandover): void {
     this.dialogs.confirm({
-      title: 'Approve handover', confirmLabel: 'Approve',
-      message: `Approve ${this.money(h.amount)} from ${h.userName}? Confirm you have checked the proof and received the money.`
+      title: this.isExpense(h) ? 'Approve expense' : 'Approve handover', confirmLabel: 'Approve',
+      message: this.isExpense(h)
+        ? `Approve the ${this.money(h.amount)} ${this.kindLabel(h)} of ${h.userName}? It comes off the cash they hold.`
+        : `Approve ${this.money(h.amount)} from ${h.userName}? Confirm you have checked the proof and received the money.`
     }).subscribe((ok) => {
       if (!ok) return;
       this.service.approveHandover(h.id).subscribe({
-        next: () => { this.notify.success('Handover approved.'); this.refreshHandovers(); },
+        next: () => { this.notify.success(this.isExpense(h) ? 'Expense approved.' : 'Handover approved.'); this.refreshHandovers(); },
         error: (e) => this.notify.error(e?.error?.message ?? 'Could not approve the handover.')
       });
     });
@@ -480,25 +498,38 @@ export class UserPerformanceReport implements OnInit {
 
   reject(h: CashHandover): void {
     this.dialogs.prompt({
-      title: 'Reject handover', danger: true, confirmLabel: 'Reject', maxLength: 500, label: 'Reason',
+      title: this.isExpense(h) ? 'Reject expense' : 'Reject handover', danger: true, confirmLabel: 'Reject', maxLength: 500, label: 'Reason',
       message: `Reject ${this.money(h.amount)} from ${h.userName}? They will see your reason and can send it again.`
     }).subscribe((reason) => {
       if (!reason) return;
       this.service.rejectHandover(h.id, reason).subscribe({
-        next: () => { this.notify.success('Handover rejected.'); this.refreshHandovers(); },
+        next: () => { this.notify.success(this.isExpense(h) ? 'Expense rejected.' : 'Handover rejected.'); this.refreshHandovers(); },
         error: (e) => this.notify.error(e?.error?.message ?? 'Could not reject the handover.')
       });
     });
   }
 
+  protected isExpense(h: CashHandover): boolean { return h.kind === 'EXPENSE'; }
+
+  /** "Petrol / Fuel expense" for an expense, the mode for a handover. */
+  protected kindLabel(h: CashHandover): string {
+    return this.isExpense(h) ? `${h.categoryLabel ?? 'Other'} expense` : this.modeLabel(h.mode);
+  }
+
+  /** Approve / reject: never your own; an expense only by a company admin, finance or the accounts desk. */
+  protected canDecide(h: CashHandover): boolean {
+    if (h.userId === this.selfId) return false;
+    return this.isExpense(h) ? !!this.report()?.canApproveExpense : !!this.report()?.canApproveHandover;
+  }
+
   protected canVoid(h: CashHandover): boolean {
-    return !!this.report()?.canApproveHandover
+    return !!(this.isExpense(h) ? this.report()?.canApproveExpense : this.report()?.canApproveHandover)
       && (h.decidedBy === this.selfId || this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]));
   }
 
   voidHandover(h: CashHandover): void {
     this.dialogs.prompt({
-      title: 'Void handover', danger: true, confirmLabel: 'Void', maxLength: 500, label: 'Reason',
+      title: this.isExpense(h) ? 'Void expense' : 'Void handover', danger: true, confirmLabel: 'Void', maxLength: 500, label: 'Reason',
       message: `Void ${this.money(h.amount)} from ${h.userName}? It counts as outstanding again.`
     }).subscribe((reason) => {
       if (!reason) return;
@@ -516,13 +547,13 @@ export class UserPerformanceReport implements OnInit {
     const header = ['user', 'booked', 'cancelled', 'bookingValue', 'paid', 'toPay', 'cod', 'credit', 'counterCash',
       'counterOnline', 'counterPending', 'delivered', 'deliveryPending', 'failedAttempts', 'successRate', 'deliveryCash',
       'walletDebit', 'walletRefund', 'walletNet', 'commission', 'cashCollected', 'openingOutstanding', 'handedOver',
-      'awaitingApproval', 'closingOutstanding'];
+      'expenses', 'awaitingApproval', 'closingOutstanding'];
     const lines = this.rows().map((r) => [r.userName, r.booked, r.cancelled, r.bookingValue, r.paidCount, r.toPayCount,
       r.codCount, r.creditCount, r.counterCash, r.counterOnline, r.counterPending, r.delivered, r.deliveryPending,
       r.failedAttempts, r.successRate ?? '', r.deliveryCash, r.walletDebit, r.walletRefund, r.walletNet, r.commission,
-      r.cashCollected, r.openingOutstanding, r.handedOver, r.awaitingApproval, r.closingOutstanding]);
+      r.cashCollected, r.openingOutstanding, r.handedOver, r.expenses ?? 0, r.awaitingApproval, r.closingOutstanding]);
     downloadCsv(`user-performance-${this.from()}-to-${this.to()}.csv`, header, lines,
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
     this.notify.info(`Exported ${lines.length} user row(s).`);
   }
 

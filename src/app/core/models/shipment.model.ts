@@ -1015,6 +1015,8 @@ export interface OutForDeliveryRequest {
   vehicleId?: string | null;
   fuelCost?: number | null;
   deliveryCharge?: number | null;
+  /** "With Forwarder No.": shipment id → the co-loader's own number, saved on the shipment and printed. */
+  forwarderNumbers?: Record<string, string> | null;
 }
 
 /** Body of POST /shipment-movement/deliver. */
@@ -1123,6 +1125,8 @@ export interface DrsShipmentRow {
   fromCity?: string | null;
   /** The destination pincode/area's resolved city. */
   toCity?: string | null;
+  /** The co-loader's own number ("With Forwarder No."), null when none. */
+  forwarderNumber?: string | null;
 }
 
 /** Body of GET /shipment-movement/drs/detail — mirrors `DrsDetailResponse`. */

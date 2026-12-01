@@ -263,6 +263,22 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                       <option value="" [selected]="!drsVehicleId()">Optional</option>
                       @for (o of vehicles(); track o.value) { <option [value]="o.value" [selected]="o.value === drsVehicleId()">{{ o.label }}</option> }
                     </select></label>
+                  <!-- Same choice as a manifest: with, every AWB needs the co-loader's own number. -->
+                  <div class="seg" role="radiogroup" aria-label="Forwarder number">
+                    <button type="button" role="radio" class="pill" id="sc-fwd-no" [class.pill--on]="!drsWithFwd()" [attr.aria-checked]="!drsWithFwd()" (click)="drsWithFwd.set(false)">Without Forwarder No.</button>
+                    <button type="button" role="radio" class="pill" id="sc-fwd-yes" [class.pill--on]="drsWithFwd()" [attr.aria-checked]="drsWithFwd()" (click)="drsWithFwd.set(true)">With Forwarder No.</button>
+                  </div>
+                  @if (drsWithFwd()) {
+                    <div class="fwdlist" role="group" aria-label="Forwarder numbers">
+                      @for (r of selectedInscanned(); track r.id; let i = $index) {
+                        <label class="fwdrow" [class.fwdrow--miss]="!drsFwdOf(r.id)"><span class="mono">{{ r.trackingNumber || r.shipmentNumber }}</span>
+                          <input class="in" [id]="'sc-fwd-' + i" maxlength="60" [value]="drsFwdOf(r.id)" placeholder="Forwarder No. *"
+                                 (input)="setDrsFwd(r.id, $any($event.target).value)" (keydown.enter)="nextDrsFwd(i); $event.preventDefault()"
+                                 [attr.aria-label]="'Forwarder number for ' + (r.trackingNumber || r.shipmentNumber)" /></label>
+                      }
+                      <p class="hint">{{ drsFwdDone() }} of {{ selectedInscanned().length }} entered</p>
+                    </div>
+                  }
                   <div class="acts"><app-button icon="directions_run" [loading]="busy()" (pressed)="generateDrs()">Create DRS</app-button></div>
                 }
               } @else {
@@ -377,6 +393,10 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     .pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--surface-border); background: var(--surface); font: 500 15px var(--font-sans); color: var(--content-fg); white-space: nowrap; }
     .pill mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .fwdlist { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+    .fwdrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 8px; }
+    .fwdrow .mono { font: 600 14px var(--font-mono, ui-monospace); overflow: hidden; text-overflow: ellipsis; }
+    .fwdrow--miss .in { border-color: var(--danger); }
     .pill--on { border-color: var(--brand-600); background: var(--brand-50); color: var(--brand-700); }
     .ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--surface-border); background: var(--surface); cursor: pointer; color: var(--content-muted); }
     .ico--sm { width: 30px; height: 30px; border: 0; }
@@ -829,9 +849,12 @@ export class Scan {
           [{ label: 'Delivery Person', value: this.deliveryByLabel(d), big: true }, { label: 'Date', value: shortDate(d.runDate) }],
           [{ label: 'Parcels', value: String(det.shipments.length), big: true },
             { label: 'Vehicle', value: this.vehicles().find((v) => v.value === det.vehicleId)?.label ?? '—' }]],
-        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'Shipment No', nowrap: true }, { label: 'Consignee' },
+        // "With Forwarder No." runs: the co-loader's number next to each AWB, as on the manifest.
+        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'Shipment No', nowrap: true },
+          ...(det.shipments.some((s) => !!s.forwarderNumber) ? [{ label: 'FWD No', nowrap: true }] : []), { label: 'Consignee' },
           { label: 'To Pay', width: '70px', right: true }, { label: 'COD', width: '70px', right: true }, { label: 'Remark / Stamp', width: '34%' }],
         rows: det.shipments.map((s, i) => [String(i + 1), awbOf(s),
+          ...(det.shipments.some((x) => !!x.forwarderNumber) ? [s.forwarderNumber ?? ''] : []),
           [s.receiverName, s.receiverAddress, s.deliveryPincode && !(s.receiverAddress ?? '').includes(s.deliveryPincode) ? s.deliveryPincode : null,
             s.receiverContact].filter(Boolean).join(', '),
           refs.toPay.has(s.paymentModeId) ? money(s.netAmount) : '', money(s.codAmount), ''])
@@ -900,17 +923,33 @@ export class Scan {
     });
   }
 
+  /** DRS "With Forwarder No.": shipment id → the co-loader's own number for it. */
+  protected readonly drsWithFwd = signal(false);
+  private readonly drsFwd = signal<Record<string, string>>({});
+  protected drsFwdOf(id: string): string { return (this.drsFwd()[id] ?? '').trim(); }
+  protected setDrsFwd(id: string, v: string): void { this.drsFwd.update((m) => ({ ...m, [id]: v })); }
+  protected readonly drsFwdDone = computed(() => this.selectedInscanned().filter((s) => this.drsFwdOf(s.id)).length);
+  /** Enter (or a barcode gun's Enter) moves to the next AWB's box. */
+  protected nextDrsFwd(i: number): void { (document.getElementById('sc-fwd-' + (i + 1)) as HTMLInputElement | null)?.focus(); }
+
   /** Generate DRS: the selected inscanned parcels go out with the delivery boy. */
   protected generateDrs(): void {
     const rows = this.selectedInscanned();
     if (!this.deliveryUserId() && !this.drsCoLoaderId()) { this.actionError.set('Select the delivery boy or the co-loader.'); return; }
+    let forwarderNumbers: Record<string, string> | null = null;
+    if (this.drsWithFwd()) {
+      const missing = rows.filter((s) => !this.drsFwdOf(s.id));
+      if (missing.length) { this.actionError.set(`Enter the forwarder number for ${missing.map((s) => s.trackingNumber || s.shipmentNumber).join(', ')}.`); return; }
+      forwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.drsFwdOf(s.id)]));
+    }
     const printWindow = openPrintWindow();   // at the click, so the browser lets it open; filled once the DRS exists
     this.busy.set(true);
     this.actionError.set(null);
     this.movement.outForDelivery({ shipmentIds: rows.map((s) => s.id), deliveryUserId: this.deliveryUserId() || null,
-      coLoaderId: this.drsCoLoaderId() || null, vehicleId: this.drsVehicleId() || null }).subscribe({
+      coLoaderId: this.drsCoLoaderId() || null, vehicleId: this.drsVehicleId() || null, forwarderNumbers }).subscribe({
       next: (r) => {
         this.busy.set(false);
+        if (r.successCount) this.drsFwd.set({});
         if (r.failureCount) this.actionError.set(`${r.failureCount} of ${r.results.length} not added to the DRS — ${r.results.filter((x) => !x.success).map((x) => x.message).join('; ')}`);
         if (r.successCount) this.lastDone.set({ text: `DRS ${r.drsNumber ?? ''} created for ${r.successCount} parcel(s).`.replace("DRS  ", "DRS "), link: '/reports/drs', linkLabel: 'Open DRS to print' });
         this.afterAction(!r.failureCount);

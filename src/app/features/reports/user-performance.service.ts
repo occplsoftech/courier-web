@@ -7,6 +7,20 @@ export type PerformanceMetric = 'BOOKINGS' | 'COUNTER' | 'DELIVERIES' | 'WALLET'
 export type CashHandoverMode = 'CASH' | 'BANK_DEPOSIT' | 'UPI';
 export type CashHandoverStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'VOIDED';
 
+export type CashHandoverKind = 'HANDOVER' | 'EXPENSE';
+export type ExpenseCategory = 'PETROL' | 'REFRESHMENTS' | 'STATIONERY' | 'LOCAL_CONVEYANCE' | 'REPAIRS' | 'UTILITIES' | 'OTHER';
+
+/** What cash in hand may be spent on (V206), in the order shown. */
+export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string }[] = [
+  { value: 'PETROL', label: 'Petrol / Fuel' },
+  { value: 'REFRESHMENTS', label: 'Tea & Refreshments' },
+  { value: 'STATIONERY', label: 'Stationery' },
+  { value: 'LOCAL_CONVEYANCE', label: 'Local Conveyance' },
+  { value: 'REPAIRS', label: 'Repairs & Maintenance' },
+  { value: 'UTILITIES', label: 'Electricity / Phone' },
+  { value: 'OTHER', label: 'Other' }
+];
+
 export const HANDOVER_MODES: { value: CashHandoverMode; label: string }[] = [
   { value: 'CASH', label: 'Cash' },
   { value: 'BANK_DEPOSIT', label: 'Bank deposit' },
@@ -28,6 +42,8 @@ export interface UserPerformanceRow {
   cashCollected: number; openingOutstanding: number; handedOver: number; closingOutstanding: number;
   /** Submitted with proof, not yet approved or rejected — still part of the outstanding amount. */
   awaitingApproval: number;
+  /** Approved expenses dated in the window: cash spent for the branch (V206). Part of what settles outstanding. */
+  expenses?: number;
 }
 
 export interface UserPerformanceReconciliation {
@@ -42,6 +58,8 @@ export interface UserPerformanceResult {
   teamView: boolean;
   /** Approves / rejects other users' handovers (anyone hands over their own). */
   canApproveHandover: boolean;
+  /** Approves / rejects expenses: company admin, finance or accounts (not a branch manager). */
+  canApproveExpense?: boolean;
   rows: UserPerformanceRow[];
   total: UserPerformanceRow;
   reconciliation: UserPerformanceReconciliation | null;
@@ -54,14 +72,17 @@ export interface PerformanceDetailRow {
 export interface CashHandover {
   id: string; branchId: string; userId: string; userName: string | null;
   amount: number; mode: CashHandoverMode; reference: string | null; remarks: string | null; handoverDate: string;
-  proofImageUrl: string; submittedAt: string; status: CashHandoverStatus;
+  proofImageUrl: string | null; submittedAt: string; status: CashHandoverStatus;
+  /** HANDOVER, or EXPENSE: cash spent for the branch (V206). Older servers omit it: a handover. */
+  kind?: CashHandoverKind; category?: ExpenseCategory | null; categoryLabel?: string | null;
   decidedBy: string | null; decidedByName: string | null; decidedAt: string | null; decisionRemarks: string | null;
   voidedBy: string | null; voidedByName: string | null; voidedAt: string | null; voidReason: string | null;
 }
 
 export interface SubmitCashHandoverRequest {
-  branchId?: string | null; amount: number; mode: CashHandoverMode;
-  reference?: string | null; remarks?: string | null; handoverDate?: string | null; proofImageUrl: string;
+  branchId?: string | null; amount: number; mode?: CashHandoverMode | null;
+  reference?: string | null; remarks?: string | null; handoverDate?: string | null; proofImageUrl?: string | null;
+  kind?: CashHandoverKind; category?: ExpenseCategory | null;
 }
 
 export interface PerformanceQuery {
