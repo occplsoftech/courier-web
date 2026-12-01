@@ -52,6 +52,26 @@ describe('Scan', () => {
     expect(req[0].request.body.coLoaderId).toBe('cl1');
   });
 
+  it('DRS and Manifest lists show FWD No only when a forwarder number was added', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const run = { deliveryUserId: null, coLoaderId: 'c1', deliveryBranchId: 'b', runDate: '2026-12-01', drsNumber: 'D9', shipmentCount: 2, deliveredCount: 0, pendingCount: 2 };
+    const row = (n: string, fwd: string | null) => ({ shipmentId: n, shipmentNumber: n.toUpperCase(), trackingNumber: n, receiverName: 'R', receiverAddress: 'A',
+      receiverContact: '9', paymentModeId: 'p', netAmount: 0, status: 'OUT_FOR_DELIVERY', forwarderNumber: fwd });
+    c['drsRuns'].set([run]);
+    c['tab'].set('drs');
+    c['drsOpen'].set({ [c['drsKey'](run)]: { shipments: [row('a', null), row('b', null)] } });
+    f.detectChanges();
+    let el = f.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('FWD No');                     // none added: no column
+    c['drsOpen'].set({ [c['drsKey'](run)]: { shipments: [row('a', 'DTDC-1'), row('b', null)] } });
+    f.detectChanges();
+    el = f.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('th')).some((th) => th.textContent?.trim() === 'FWD No')).toBe(true);
+    expect(Array.from(el.querySelectorAll('[data-fwd]')).map((td) => td.textContent?.trim())).toEqual(['DTDC-1', '—']);
+    expect(el.querySelector('[data-drs-fwd-count]')?.textContent).toContain('1/2');
+  });
+
   it('Pending Outscan opens the Assign dialog; DRS and Manifest tabs count their runs and sheets', () => {
     const c = make();
     c['openAssign']();

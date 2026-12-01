@@ -92,11 +92,12 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                     <div><span>Vehicle</span>{{ drsOpen()[drsKey(d)] ? (vehicleLabel(drsOpen()[drsKey(d)]!.vehicleId) || '—') : '…' }}</div></div>
                   <div class="rc__tot"><span><b>{{ d.shipmentCount }}</b> shipments</span><span class="ok"><b>{{ d.deliveredCount }}</b> delivered</span>
                     <span class="run"><b>{{ d.pendingCount }}</b> pending</span>
-                    @if (drsOpen()[drsKey(d)]; as det) { <span>{{ drsMoney(det) }}</span> }</div>
+                    @if (drsOpen()[drsKey(d)]; as det) { <span>{{ drsMoney(det) }}</span>
+                      @if (fwdCount(det.shipments); as n) { <span data-drs-fwd-count>Forwarder No. {{ n }}/{{ det.shipments.length }}</span> } }</div>
                   @if (drsOpen()[drsKey(d)]; as det) {
-                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th><th>Receiver</th><th>Address</th><th class="n">Qty</th><th class="n">Wt</th><th>Status</th></tr></thead>
+                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th>@if (fwdCount(det.shipments)) { <th>FWD No</th> }<th>Receiver</th><th>Address</th><th class="n">Qty</th><th class="n">Wt</th><th>Status</th></tr></thead>
                       <tbody>@for (r of det.shipments; track r.shipmentId) {
-                        <tr><td class="mono">{{ r.shipmentNumber }}</td><td>{{ r.receiverName }}</td><td class="wrap">{{ r.receiverAddress }}</td>
+                        <tr><td class="mono">{{ r.shipmentNumber }}</td>@if (fwdCount(det.shipments)) { <td class="mono" data-fwd>{{ r.forwarderNumber || '—' }}</td> }<td>{{ r.receiverName }}</td><td class="wrap">{{ r.receiverAddress }}</td>
                           <td class="n">{{ r.numberOfPackages ?? 1 }}</td><td class="n">{{ r.actualWeight ?? '—' }}</td>
                           <td><span [class.ok]="r.status === 'DELIVERED'">{{ r.status === 'DELIVERED' ? 'Delivered' : r.status === 'OUT_FOR_DELIVERY' ? 'Out for delivery' : r.status }}</span></td></tr>
                       }</tbody></table></div>
@@ -144,9 +145,9 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                     <span><b>{{ m.totalWeight | number: '1.0-2' }} kg</b></span><span><b>{{ m.bagsCount ?? 0 }}</b> bags</span>
                     @if (manOpen()[m.id]; as rows) { @if (fwdCount(rows); as n) { <span>Forwarder No. {{ n }}/{{ rows.length }}</span> } }</div>
                   @if (manOpen()[m.id]; as rows) {
-                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th><th>FWD No</th><th>Receiver</th><th>Destination</th><th class="n">Qty</th><th class="n">Wt</th><th>Paymode</th></tr></thead>
+                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th>@if (fwdCount(rows)) { <th>FWD No</th> }<th>Receiver</th><th>Destination</th><th class="n">Qty</th><th class="n">Wt</th><th>Paymode</th></tr></thead>
                       <tbody>@for (r of rows; track r.id) {
-                        <tr><td class="mono">{{ r.shipmentNumber }}</td><td>{{ r.forwarderNumber || '—' }}</td><td>{{ r.receiverName }}</td><td class="wrap">{{ r.toCity || '—' }}</td>
+                        <tr><td class="mono">{{ r.shipmentNumber }}</td>@if (fwdCount(rows)) { <td class="mono" data-fwd>{{ r.forwarderNumber || '—' }}</td> }<td>{{ r.receiverName }}</td><td class="wrap">{{ r.toCity || '—' }}</td>
                           <td class="n">{{ r.numberOfPackages ?? 1 }}</td><td class="n">{{ r.actualWeight ?? r.chargeableWeight }}</td><td>{{ payLabel(r) }}</td></tr>
                       }</tbody></table></div>
                   }
@@ -748,7 +749,8 @@ export class Scan {
   protected drsKey(d: DrsSummary): string { return `${d.drsNumber}|${d.runDate}|${d.deliveryUserId ?? d.coLoaderId}`; }
   protected vehicleLabel(id: string | null | undefined): string { return id ? (this.vehicles().find((v) => v.value === id)?.label ?? '') : ''; }
   protected userLabel(id: string | null | undefined): string { return id ? (this.users().find((u) => u.value === id)?.label ?? '') : ''; }
-  protected fwdCount(rows: Shipment[]): number { return rows.filter((r) => !!r.forwarderNumber).length; }
+  /** How many rows carry a forwarder number: the FWD No column shows only when one was added. */
+  protected fwdCount(rows: { forwarderNumber?: string | null }[]): number { return rows.filter((r) => !!r.forwarderNumber).length; }
   protected payLabel(r: Shipment): string {
     const pm = this.payModes();
     const name = pm.names.get(r.paymentModeId) ?? '';
