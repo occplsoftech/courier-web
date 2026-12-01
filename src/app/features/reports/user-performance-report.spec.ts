@@ -171,6 +171,40 @@ describe('UserPerformanceReport', () => {
     expect(el.querySelector('table[aria-label="Cash handovers"]')).not.toBeNull();
   });
 
+  it('an expense (no bill) shows its category; a branch manager cannot approve it, the accounts desk can', () => {
+    const expense = handover({ id: 'e1', amount: 100, mode: 'CASH', reference: null, proofImageUrl: null,
+      kind: 'EXPENSE', category: 'PETROL', categoryLabel: 'Petrol / Fuel' });
+    const m = create([AppRole.BRANCH_MANAGER]);
+    flushReport(m.http, report({ canApproveExpense: false, rows: [row({ expenses: 150 })] }), [expense, handover()]);
+    m.fixture.detectChanges();
+    Array.from(m.el.querySelectorAll<HTMLButtonElement>('[role="tab"]'))[1].click();
+    m.http.expectOne((r) => r.url.endsWith('/cash-handovers') && r.method === 'GET').flush({ success: true, data: [] });
+    m.fixture.detectChanges();
+    const card = m.el.querySelector('[aria-label="Expense from Suresh"]')!;
+    expect(card.textContent).toContain('Petrol / Fuel expense');
+    expect(card.textContent).toContain('No bill');
+    expect(card.querySelector('[aria-label="Approve handover from Suresh"]')).toBeNull();
+    expect(m.el.querySelector('[aria-label="Handover from Suresh"] [aria-label="Approve handover from Suresh"]')).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const a = create([AppRole.ACCOUNTS]);
+    flushReport(a.http, report({ canApproveExpense: true }), [expense]);
+    a.fixture.detectChanges();
+    Array.from(a.el.querySelectorAll<HTMLButtonElement>('[role="tab"]'))[1].click();
+    a.http.expectOne((r) => r.url.endsWith('/cash-handovers') && r.method === 'GET').flush({ success: true, data: [] });
+    a.fixture.detectChanges();
+    expect(a.el.querySelector('[aria-label="Expense from Suresh"] [aria-label="Approve handover from Suresh"]')).not.toBeNull();
+  });
+
+  it('the Expenses column and the Add expense button are there', () => {
+    const { fixture, http, el } = create([AppRole.BRANCH_MANAGER]);
+    flushReport(http, report({ rows: [row({ expenses: 150 })], total: row({ userId: null, userName: 'Branch total', expenses: 150 }) }));
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Expenses');
+    expect(el.textContent).toContain('₹150.00');
+    expect(el.textContent).toContain('Add expense');
+  });
+
   it('rejecting asks for a reason and sends it', () => {
     const { fixture, http, el } = create([AppRole.ACCOUNTS]);
     flushReport(http, report(), [handover()]);
@@ -188,7 +222,7 @@ describe('UserPerformanceReport', () => {
     flushReport(http, report(), [handover()]);
     http.expectOne((r) => r.url.endsWith('/cash-handovers') && r.method === 'GET').flush({ success: true, data: [] });
     fixture.detectChanges();
-    expect(el.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toContain('Cash handovers');
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toContain('Handovers & expenses');
     expect(el.querySelector('[aria-label="Approve handover from Suresh"]')).not.toBeNull();
   });
 
