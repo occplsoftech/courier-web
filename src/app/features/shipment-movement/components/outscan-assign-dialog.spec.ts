@@ -17,6 +17,18 @@ describe('Assign Outscan Item', () => {
     return { f, c: f.componentInstance as unknown as Record<string, any>, http: TestBed.inject(HttpTestingController) };
   };
 
+  it('DRS Delivery Boy search lists staff and co-loaders; only a picked entry counts', () => {
+    const { f, c } = setup();
+    f.componentRef.setInput('users', [{ value: 'u1', label: 'Ramesh Patil' }]);
+    f.componentRef.setInput('coLoaders', [{ value: 'cl1', label: 'Fast Movers' }]);
+    f.detectChanges();
+    expect(c['boyOptions']()).toEqual([{ value: 'u:u1', label: 'Ramesh Patil' }, { value: 'c:cl1', label: 'Fast Movers (co-loader)' }]);
+    c['boyCtl'].setValue('Ram');
+    expect(c['deliveryBy']()).toBe('');
+    c['boyCtl'].setValue('c:cl1');
+    expect(c['deliveryBy']()).toBe('c:cl1');
+  });
+
   it('opens on Create = Manifest, Without Forwarder No.; AWBs are checked against Pending Outscan and totalled', () => {
     const { c } = setup();
     expect(c['create']()).toBe('manifest');

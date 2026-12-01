@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { NotAdded, explainNotPending, noteNotAdded } from './components/not-added.util';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -44,7 +47,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
   selector: 'app-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
+  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
   template: `
     <div class="sc">
       <header class="page__head sc__head">
@@ -248,11 +251,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                 @if (!selectedInscanned().length) { <p class="err">Select inscanned parcels to put on a DRS.</p> }
                 @else {
                   <!-- As on the earlier portal: a staff delivery boy OR a co-loader delivers the run (one of the two), plus the vehicle. -->
-                  <label class="f"><span class="f__l">Delivery Boy</span>
-                    <select class="in" id="sc-boy" (change)="pickBoy($any($event.target).value)">
-                      <option value="" [selected]="!deliveryUserId()">Select delivery boy</option>
-                      @for (o of users(); track o.value) { <option [value]="o.value" [selected]="o.value === deliveryUserId()">{{ o.label }}</option> }
-                    </select></label>
+                  <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
                   <label class="f"><span class="f__l">Co-Loader</span>
                     <select class="in" id="sc-drs-cl" (change)="pickCoLoader($any($event.target).value)">
                       <option value="" [selected]="!drsCoLoaderId()">Select co-loader</option>
@@ -498,6 +497,19 @@ export class Scan {
   protected readonly drsCoLoaderId = signal('');
   /** One or the other delivers the run: choosing a delivery boy clears the co-loader, and back. */
   protected pickBoy(v: string): void { this.deliveryUserId.set(v); if (v) this.drsCoLoaderId.set(''); }
+  /** Delivery Boy search box: only a name picked from the list sets the delivery boy. */
+  protected readonly boyCtl = new FormControl<string | null>(null);
+  private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
+    if (v && this.users().some((o) => o.value === v)) this.pickBoy(v);
+    else if (this.deliveryUserId()) this.deliveryUserId.set('');
+  });
+  /** Keeps the box in step when the delivery boy is set or cleared elsewhere (a co-loader picked, the run reset). */
+  private readonly boySync = effect(() => {
+    const id = this.deliveryUserId();
+    const shown = untracked(() => this.boyCtl.value);
+    if (id && shown !== id) this.boyCtl.setValue(id, { emitEvent: false });
+    else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
+  });
   protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) this.deliveryUserId.set(''); }
   protected readonly delivered = signal(true);
   protected readonly receivedBy = signal('');

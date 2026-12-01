@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { NotAdded, explainNotPending, noteNotAdded } from './not-added.util';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { DecimalPipe } from '@angular/common';
@@ -37,7 +40,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
   selector: 'app-outscan-assign-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MatIconModule, UiButton],
+  imports: [DecimalPipe, MatIconModule, UiButton, UiAutocomplete],
   template: `
     <div class="ovl" (keydown.escape)="cancel()">
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="as-title">
@@ -76,12 +79,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
           </div>
         } @else {
           <div class="g2">
-            <label class="f"><span class="f__l">Delivery Boy <b class="req">*</b></span>
-              <select class="in" id="as-boy" [value]="deliveryBy()" (change)="deliveryBy.set($any($event.target).value)">
-                <option value="">Select delivery boy or co-loader</option>
-                <optgroup label="Staff">@for (o of users(); track o.value) { <option [value]="'u:' + o.value">{{ o.label }}</option> }</optgroup>
-                @if (coLoaders().length) { <optgroup label="Co-Loaders">@for (o of coLoaders(); track o.value) { <option [value]="'c:' + o.value">{{ o.label }}</option> }</optgroup> }
-              </select></label>
+            <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy *" [options]="boyOptions()" placeholder="Type a delivery boy or co-loader" /></div>
             <label class="f"><span class="f__l">Vehicle</span><select class="in" id="as-drs-veh" [value]="vehicleId()" (change)="vehicleId.set($any($event.target).value)">
               <option value="">None</option>@for (o of vehicles(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
           </div>
@@ -241,6 +239,18 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly vehicleId = signal('');
   protected readonly driverId = signal('');
   protected readonly deliveryBy = signal('');
+  /** Delivery Boy search: staff ("u:") and co-loaders ("c:") in one list; only a picked entry counts. */
+  protected readonly boyOptions = computed<Opt[]>(() => [
+    ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
+    ...this.coLoaders().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' }))
+  ]);
+  protected readonly boyCtl = new FormControl<string | null>(null);
+  private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) =>
+    this.deliveryBy.set(v && this.boyOptions().some((o) => o.value === v) ? v : ''));
+  private readonly boySync = effect(() => {
+    const v = this.deliveryBy();
+    if (v && untracked(() => this.boyCtl.value) !== v) this.boyCtl.setValue(v, { emitEvent: false });
+  });
   protected readonly bags = signal('');
   protected readonly awbText = signal('');
   protected readonly awbError = signal<string | null>(null);
