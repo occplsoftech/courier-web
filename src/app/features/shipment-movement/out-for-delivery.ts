@@ -16,6 +16,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
@@ -49,7 +50,7 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
   selector: 'app-out-for-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, RouteIllustration],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, UiAutocomplete, RouteIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="out-for-delivery-head">
@@ -115,14 +116,14 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
           <app-card title="Assign Delivery User & Vehicle">
             <form [formGroup]="form" (ngSubmit)="assign()" class="df">
               <div class="grid2">
-                <app-select [control]="c('deliveryUserId')" label="Delivery User" [options]="userOptions()" placeholder="Select delivery user" />
+                <app-autocomplete [control]="c('deliveryUserId')" label="Delivery User" [options]="userOptions()" placeholder="Type a delivery user's name" data-boy />
                 <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle (optional)" [allowEmpty]="true" emptyLabel="None" />
               </div>
 
               <div class="otp">
                 @if (!otpVerified()) {
                   <app-button type="button" variant="stroked" icon="sms" [loading]="sendingOtp()"
-                    [disabled]="!c('deliveryUserId').value || resendCooldown() > 0" (pressed)="requestOtp()">
+                    [disabled]="!boyPicked() || resendCooldown() > 0" (pressed)="requestOtp()">
                     {{ otpRequested() ? (resendCooldown() > 0 ? 'Resend OTP (' + resendCooldown() + 's)' : 'Resend OTP') : 'Send Delivery User OTP (optional)' }}
                   </app-button>
                   @if (otpRequested()) {
@@ -251,8 +252,16 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly resendCooldown = signal(0);
   private resendTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** A delivery user picked from the list (not just typed). */
+  protected boyPicked(): boolean {
+    const v = this.c('deliveryUserId').value;
+    return !!v && this.userOptions().some((o) => o.value === v);
+  }
+
   readonly form: FormGroup = this.fb.group({
-    deliveryUserId: [null as string | null, Validators.required],
+    // Typed text is not a pick: only a delivery user from the list counts.
+    deliveryUserId: [null as string | null, [Validators.required,
+      (ctl: import('@angular/forms').AbstractControl) => !ctl.value || this.userOptions().some((o) => o.value === ctl.value) ? null : { pick: true }]],
     vehicleId: [null as string | null],
     fuelCost: [null as number | null, Validators.min(0)],
     deliveryCharge: [null as number | null, Validators.min(0)]

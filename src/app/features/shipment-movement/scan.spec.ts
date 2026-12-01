@@ -16,6 +16,22 @@ describe('Scan', () => {
     expect(destinationOf({ nextLocationId: null, deliveryBranchId: null })).toBeNull();
   });
 
+  it('DRS Delivery Boy is a search box: only a name picked from the list sets the delivery boy', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['users'].set([{ value: 'u1', label: 'Ramesh Patil' }, { value: 'u2', label: 'Suresh More' }]);
+    c['drsCoLoaderId'].set('cl1');
+    c['boyCtl'].setValue('Sur');            // typed, not picked
+    expect(c['deliveryUserId']()).toBe('');
+    c['boyCtl'].setValue('u2');             // picked from the list
+    expect(c['deliveryUserId']()).toBe('u2');
+    expect(c['drsCoLoaderId']()).toBe('');  // a delivery boy OR a co-loader
+    c['pickCoLoader']('cl1');
+    f.detectChanges();
+    expect(c['deliveryUserId']()).toBe('');
+    expect(c['boyCtl'].value).toBeNull();   // the box empties when a co-loader takes the run
+  });
+
   it('Pending Outscan opens the Assign dialog; DRS and Manifest tabs count their runs and sheets', () => {
     const c = make();
     c['openAssign']();
