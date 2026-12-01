@@ -79,4 +79,51 @@ describe('QuickBooking', () => {
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);
   });
+
+  it('the credit client is picked by typing part of the name or code, then arrows and Enter', () => {
+    const { f, c } = make();
+    c['clients'].set([{ value: 'cust-1', label: 'Sai Pharma (OCCPL0001)' }, { value: 'cust-2', label: 'Schindler India (OCCPL0002)' },
+      { value: 'cust-3', label: 'City Care (OCCPL0003)' }]);
+    c['pickClient'] = (id: string) => c['set']('clientId', id);
+    const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#qi-clientId')!;
+    expect(input.tagName).toBe('INPUT');
+    input.value = 'occpl000';
+    input.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(c['clientMatches']().length).toBe(3);
+    input.value = 'sch';
+    input.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(c['clientMatches']().map((o: { value: string }) => o.value)).toEqual(['cust-2']);
+    expect((f.nativeElement as HTMLElement).querySelectorAll('.cb__opt').length).toBe(1);
+    c['onClientKey'](new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(c['v']().clientId).toBe('cust-2');
+    expect(c['clientQuery']()).toBe('Schindler India (OCCPL0002)');
+  });
+
+  it('typing over the picked client un-picks it; Enter with no match stays on the box', () => {
+    const { c } = make();
+    c['clients'].set([{ value: 'cust-1', label: 'Sai Pharma (OCCPL0001)' }]);
+    c['pickClient'] = (id: string) => c['set']('clientId', id);
+    c['chooseClient']({ value: 'cust-1', label: 'Sai Pharma (OCCPL0001)' });
+    c['onClientQuery']({ target: { value: 'zzz' } });
+    expect(c['v']().clientId).toBe('');
+    const e = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    c['onClientKey'](e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('the address is a text box: Enter moves on, Shift+Enter keeps a new line', () => {
+    const { f, c } = make();
+    const ta = (f.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>('#qi-consigneeAddress')!;
+    expect(ta.tagName).toBe('TEXTAREA');
+    const shift = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true });
+    Object.defineProperty(shift, 'target', { value: ta });
+    c['onKey'](shift);
+    expect(shift.defaultPrevented).toBe(false);
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    Object.defineProperty(enter, 'target', { value: ta });
+    c['onKey'](enter);
+    expect(enter.defaultPrevented).toBe(true);
+  });
 });
