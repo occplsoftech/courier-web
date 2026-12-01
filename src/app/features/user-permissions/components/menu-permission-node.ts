@@ -40,6 +40,9 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
         }
 
         <span class="node__title">{{ node().title }}</span>
+        @if (isGroup() && !hasChildren()) {
+          <span class="node__byrole" title="This page has no permission of its own: who sees it is set by the role.">Shown by role</span>
+        }
 
         @if (!isGroup()) {
           <div class="node__actions">
@@ -90,6 +93,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
     .node__action--na { min-width:70px; text-align:left; color:var(--surface-border); font:600 14px var(--font-sans); padding-left:26px; }
     .node__custom-dot { width:6px; height:6px; border-radius:50%; background:var(--brand-500); margin-left:2px; }
     .node__children { list-style:none; margin:0; padding:0; }
+    .node__byrole { flex:0 0 auto; font:500 13px var(--font-sans); color:var(--content-muted); }
   `]
 })
 export class MenuPermissionNodeComponent {
