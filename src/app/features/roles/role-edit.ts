@@ -85,7 +85,10 @@ export class RoleEdit implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This role changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode !== 'CONCURRENT_MODIFICATION') {
+          // A duplicate (e.g. a mobile number already on another record): say so, keep what was typed.
+          this.notify.error(err.error?.message ?? 'This conflicts with an existing record.');
+        } else if (err.status === 409) { this.notify.error('This role changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
         else this.notify.error('Could not update the role.');
       }

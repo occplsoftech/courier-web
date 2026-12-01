@@ -69,7 +69,10 @@ export class BranchEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Branch updated.'); this.router.navigate(['/branches', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This branch changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode !== 'CONCURRENT_MODIFICATION') {
+          // A duplicate (e.g. a mobile number already on another record): say so, keep what was typed.
+          this.notify.error(err.error?.message ?? 'This conflicts with an existing record.');
+        } else if (err.status === 409) { this.notify.error('This branch changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
         else this.notify.error('Could not update the branch.');
       }
