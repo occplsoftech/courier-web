@@ -122,7 +122,7 @@ export class UserActivity implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Settings' }, { label: 'User Activity' }]);
 
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    this.users.listAll({ sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
     });
 
