@@ -27,7 +27,7 @@ import { FollowUpWidget } from './components/follow-up-widget';
 // import { HubSummary } from './components/hub-summary'; // hub module not built yet
 
 const MONEY_KEYS: ReadonlySet<keyof DashboardStatistics> =
-  new Set(['totalRevenue', 'walletBalance', 'todayCollection']);
+  new Set(['totalRevenue', 'walletBalance', 'todayCollection', 'myOutstanding']);
 const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActualWeight']);
 
 /**
@@ -291,7 +291,7 @@ export class Dashboard implements OnInit {
   reload(): void {
     this.loading.set(true);
     this.error.set(false);
-    this.dashboard.load(this.profile(), this.viewBranchId() || undefined).subscribe({
+    this.dashboard.load(this.profile(), this.viewBranchId() || undefined, this.auth.user()?.userId ?? null).subscribe({
       next: (d) => { this.data.set(d); this.loading.set(false); },
       error: () => { this.error.set(true); this.loading.set(false); }
     });

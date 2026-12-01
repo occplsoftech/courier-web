@@ -24,6 +24,8 @@ export interface DashboardStatistics {
   todayBookings: number;
   todayCollection: number;
   pendingDelivery: number;
+  /** The signed-in user's cash not yet handed over (approved), as on the User Performance Report; null = not loaded. */
+  myOutstanding: number | null;
 
   // hub focused
   toReceive: number;
@@ -39,7 +41,7 @@ export interface DashboardStatistics {
 export const emptyStatistics = (): DashboardStatistics => ({
   todayShipments: 0, delivered: 0, inTransit: 0, pending: 0, totalRevenue: 0, totalActualWeight: 0,
   activeBranches: 0, totalBranches: 0, activeHubs: 0, walletBalance: null,
-  todayBookings: 0, todayCollection: 0, pendingDelivery: 0,
+  todayBookings: 0, todayCollection: 0, pendingDelivery: 0, myOutstanding: null,
   toReceive: 0, toDispatch: 0, inSorting: 0,
   totalCompanies: 0, activeCompanies: 0, totalShipments: 0
 });
