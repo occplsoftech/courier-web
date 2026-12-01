@@ -77,7 +77,7 @@ export class UserService {
     return this.api
       .page<Branch>(API.branches, { page: 0, size: 100, sort: 'branchName,asc' })
       .pipe(map((p): Lookup[] => p.content.map((b) =>
-        ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
+        ({ id: b.id, label: `${b.branchName} (${b.branchCode})`, branchType: b.branchType }))));
   }
   /** No Hub module exists yet (`GET /hubs` 404s — see app.routes.ts's commented-out hubs
    *  route) — calling it anyway meant every `/users` page load, for every role, toasted a

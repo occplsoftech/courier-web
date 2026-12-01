@@ -112,7 +112,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
               @for (r of data()!.topRoutes; track r.branchId ?? r.branchName; let i = $index) {
                 <tr>
                   <td><span class="co-rank" [attr.data-rank]="i + 1">{{ i + 1 }}</span></td>
-                  <td class="co-table__name">{{ r.branchName }}</td>
+                  <td class="co-table__name">{{ r.branchName }}{{ r.branchCode ? ' (' + r.branchCode + ')' : '' }}</td>
                   <td>{{ r.shipmentCount }}</td>
                   <td class="co-table__money">₹{{ money(r.revenue) }}</td>
                 </tr>
