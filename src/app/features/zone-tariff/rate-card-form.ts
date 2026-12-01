@@ -159,11 +159,11 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
 
               <div class="scroll">
                 <table class="tbl">
-                  <thead><tr><th>To zone</th><th>Service</th><th>Package</th><th>Weight (kg)</th><th>Type</th><th class="num">Rate ₹</th><th></th></tr></thead>
+                  <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Package</th><th>Weight (kg)</th><th>Type</th><th class="num">Rate ₹</th><th></th></tr></thead>
                   <tbody>
                     @for (r of rows(); track r.key) {
                       <tr [class.chg]="isChanged(r)">
-                        <td>{{ r.lane.toZoneCode }}</td><td>{{ r.lane.serviceTypeCode }}</td><td>{{ r.lane.packageTypeCode }}</td>
+                        <td data-from-zone>{{ card()?.fromZoneCode }}</td><td>{{ r.lane.toZoneCode }}</td><td>{{ r.lane.serviceTypeCode }}</td><td>{{ r.lane.packageTypeCode }}</td>
                         <td>{{ weightLabel(r.slab) }}</td>
                         <td>{{ r.slab.rateType === 'FIXED' ? 'Fixed' : r.slab.rateType === 'PER_BOX' ? 'Per box' : '+ per ' + (r.slab.stepKg && Number(r.slab.stepKg) !== 1 ? r.slab.stepKg + ' kg' : 'kg') }}</td>
                         <td class="num">
@@ -191,11 +191,11 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
 
               <h3 class="text-h3 lanes__h">Lanes</h3>
               <table class="tbl">
-                <thead><tr><th>To zone</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
+                <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
                 <tbody>
                   @for (l of c.lanes; track laneKey(l)) {
                     <tr [class.sel]="editingLane() === laneKey(l)">
-                      <td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                      <td data-from-zone>{{ c.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                       <td class="slabs">{{ slabSummary(l) }}</td>
                       <td class="act">
                         <button type="button" class="ico" aria-label="Edit lane" (click)="editLane(l)"><mat-icon>edit</mat-icon></button>
@@ -259,10 +259,10 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
                   </table>
                 }
                 <table class="tbl">
-                  <thead><tr><th>To zone</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
+                  <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
                   <tbody>
                     @for (l of p.lanes; track l.toZoneId + l.serviceTypeId + l.packageTypeId) {
-                      <tr><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td><td class="slabs">{{ l.summary }}</td>
+                      <tr><td data-from-zone>{{ p.fromZoneCode || card()?.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td><td class="slabs">{{ l.summary }}</td>
                         <td>{{ l.replaces ? 'Replaces' : 'New' }}</td></tr>
                     }
                   </tbody>
