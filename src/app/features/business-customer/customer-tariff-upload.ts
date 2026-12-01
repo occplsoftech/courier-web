@@ -71,10 +71,10 @@ import {
           }
           <div class="scroll lanes">
             <table>
-              <thead><tr><th>To zone</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
+              <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
               <tbody>
                 @for (l of p.sheet.lanes; track $index) {
-                  <tr><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                  <tr><td data-from-zone>{{ p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                     <td class="wrap">{{ l.summary }}</td><td class="muted">{{ l.replaces ? 'replaces' : 'new' }}</td></tr>
                 }
               </tbody>
