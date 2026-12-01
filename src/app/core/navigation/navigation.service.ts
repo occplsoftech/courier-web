@@ -6,6 +6,7 @@ import { PermissionService } from '../auth/permission.service';
 import { PartnerContextService } from '../auth/partner-context.service';
 import { storage } from '../utils/storage.util';
 import { NAVIGATION } from './navigation.config';
+import { ApiService } from '../services/api.service';
 import { NavNode } from './navigation.model';
 
 const COLLAPSE_KEY = 'cs.sidebar.collapsed';
@@ -29,6 +30,20 @@ export class NavigationService {
   private readonly perm = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly partner = inject(PartnerContextService);
+  private readonly api = inject(ApiService);
+  /** Menus hidden from the signed-in user's roles (Assign Permissions → Show), by menu code and by route. */
+  private readonly hiddenMenus = signal<{ codes: Set<string>; routes: Set<string> }>({ codes: new Set(), routes: new Set() });
+
+  /** Loads which menus the signed-in user's roles hide; none (everything shown) when it cannot be read. */
+  loadHiddenMenus(): void {
+    this.api.get<{ code: string; route: string | null }[]>('/menu-visibility/me').subscribe({
+      next: (rows) => this.hiddenMenus.set({
+        codes: new Set((rows ?? []).map((r) => r.code)),
+        routes: new Set((rows ?? []).map((r) => r.route).filter((r): r is string => !!r))
+      }),
+      error: () => this.hiddenMenus.set({ codes: new Set(), routes: new Set() })
+    });
+  }
 
   /** Desktop rail collapsed to icons — remembered across sessions. */
   readonly collapsed = signal<boolean>(storage.get(COLLAPSE_KEY) === '1');
@@ -86,7 +101,9 @@ export class NavigationService {
   // ── filtering ─────────────────────────────────────────────────────────────
   private filter(nodes: NavNode[], parentId?: string): NavNode[] {
     const partner = this.partner.isPartner();
+    const hidden = this.hiddenMenus();
     return [...nodes]
+      .filter((n) => !hidden.codes.has(n.id) && !(n.route && hidden.routes.has(n.route)))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)
         : parentId !== 'operations' || PARTNER_OPERATIONS.has(n.id)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))

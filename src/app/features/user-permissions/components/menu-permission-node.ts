@@ -9,6 +9,8 @@ import {
 export interface PermissionToggle { menuItemId: string; action: CrudAction; checked: boolean; }
 /** Bubbled up by a "select all" checkbox — every available action of every leaf under it. */
 export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean; }
+/** Show or hide menus (by code) for the role: this menu and its sub-menus only. */
+export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
 
 /**
  * One node of the menu tree, recursive — unlimited depth, same component renders every
@@ -26,9 +28,16 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
   template: `
     <li class="node" [style.--depth]="depth()">
       <div class="node__row" [class.node__row--group]="isGroup()">
-        <mat-checkbox class="node__all" [checked]="allChecked()" [indeterminate]="someChecked()"
-                      (change)="toggleMany.emit({ menuItemIds: leafIds(), checked: $event.checked })"
-                      [attr.aria-label]="'Select all under ' + node().title" />
+        @if (hidden(); as h) {
+          <!-- Show this menu (and its sub-menus) for the role: independent of the shared permissions on the right. -->
+          <mat-checkbox class="node__all" [checked]="shown()" [indeterminate]="partlyShown()"
+                        (change)="visibility.emit({ codes: subtreeCodes(), visible: $event.checked })"
+                        [attr.aria-label]="'Show ' + node().title" title="Show this menu" />
+        } @else {
+          <mat-checkbox class="node__all" [checked]="allChecked()" [indeterminate]="someChecked()"
+                        (change)="toggleMany.emit({ menuItemIds: leafIds(), checked: $event.checked })"
+                        [attr.aria-label]="'Select all under ' + node().title" />
+        }
 
         @if (hasChildren()) {
           <button type="button" class="node__chevron" (click)="expandToggle.emit(node().id)"
@@ -39,7 +48,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
           <span class="node__chevron node__chevron--spacer"></span>
         }
 
-        <span class="node__title">{{ node().title }}</span>
+        <span class="node__title" [class.node__title--off]="hidden() && !shown() && !partlyShown()">{{ node().title }}</span>
         @if (isGroup() && !hasChildren()) {
           <span class="node__byrole" title="This page has no permission of its own: who sees it is set by the role.">Shown by role</span>
         }
@@ -65,7 +74,8 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
       @if (hasChildren() && isExpanded()) {
         <ul class="node__children">
           @for (child of node().children; track child.id) {
-            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()"
+            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()"
+                                       (visibility)="visibility.emit($event)"
                                        [depth]="depth() + 1" (toggle)="toggle.emit($event)"
                                        (toggleMany)="toggleMany.emit($event)" (expandToggle)="expandToggle.emit($event)" />
           }
@@ -93,6 +103,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
     .node__action--na { min-width:70px; text-align:left; color:var(--surface-border); font:600 14px var(--font-sans); padding-left:26px; }
     .node__custom-dot { width:6px; height:6px; border-radius:50%; background:var(--brand-500); margin-left:2px; }
     .node__children { list-style:none; margin:0; padding:0; }
+    .node__title--off { color:var(--content-muted); text-decoration:line-through; }
     .node__byrole { flex:0 0 auto; font:500 13px var(--font-sans); color:var(--content-muted); }
   `]
 })
@@ -104,6 +115,23 @@ export class MenuPermissionNodeComponent {
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();
+  /** Menus hidden from the role (codes); null on screens without per-menu visibility (User Permissions). */
+  readonly hidden = input<ReadonlySet<string> | null>(null);
+  readonly visibility = output<MenuVisibilityToggle>();
+
+  /** This menu's code and every sub-menu's. */
+  readonly subtreeCodes = computed(() => {
+    const out: string[] = [];
+    const walk = (n: MenuPermissionNode) => { if (n.code) out.push(n.code); n.children.forEach(walk); };
+    walk(this.node());
+    return out;
+  });
+  readonly shown = computed(() => { const h = this.hidden(); return !h || this.subtreeCodes().every((c) => !h.has(c)); });
+  readonly partlyShown = computed(() => {
+    const h = this.hidden(); if (!h) return false;
+    const off = this.subtreeCodes().filter((c) => h.has(c)).length;
+    return off > 0 && off < this.subtreeCodes().length;
+  });
   readonly expandToggle = output<string>();
 
   readonly actions = CRUD_ACTIONS;

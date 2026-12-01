@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ActionState, MenuPermissionNode, flattenLeaves } from '@core/models/menu-permission.model';
 import {
-  MenuPermissionNodeComponent, PermissionToggle, PermissionToggleMany
+  MenuPermissionNodeComponent, MenuVisibilityToggle, PermissionToggle, PermissionToggleMany
 } from './menu-permission-node';
 
 /**
@@ -32,7 +32,8 @@ import {
       @if (nodes().length) {
         <ul class="tree__list">
           @for (node of nodes(); track node.id) {
-            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()"
+            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [hidden]="hidden()"
+                                       (visibility)="visibility.emit($event)"
                                        (toggle)="toggle.emit($event)" (toggleMany)="toggleMany.emit($event)"
                                        (expandToggle)="toggleOpen($event)" />
           }
@@ -57,6 +58,9 @@ export class MenuPermissionTree {
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();
+  /** Menus hidden from the role (Assign Permissions); null keeps the permission "select all" box. */
+  readonly hidden = input<ReadonlySet<string> | null>(null);
+  readonly visibility = output<MenuVisibilityToggle>();
 
   protected readonly open = signal<Set<string>>(new Set());
 

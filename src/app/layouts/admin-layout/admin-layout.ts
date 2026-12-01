@@ -71,6 +71,7 @@ export class AdminLayout {
 
   constructor() {
     this.idleTimeout.start();
+    this.nav.loadHiddenMenus();   // menus the signed-in user's roles hide (Assign Permissions → Show)
     this.destroyRef.onDestroy(() => this.idleTimeout.stop());
 
     // Sidebar/header DOM must be painted before driver.js can measure tour-step anchors.
