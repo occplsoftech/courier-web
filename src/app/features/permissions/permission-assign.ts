@@ -21,8 +21,9 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { MenuPermissionTree } from '@features/user-permissions/components/menu-permission-tree';
 import {
-  PermissionToggle as MenuToggle, PermissionToggleMany as MenuToggleMany
+  MenuVisibilityToggle, PermissionToggle as MenuToggle, PermissionToggleMany as MenuToggleMany
 } from '@features/user-permissions/components/menu-permission-node';
+import { Observable, of, switchMap } from 'rxjs';
 import { PermissionMatrix } from './components/permission-matrix';
 import { PermissionToggle } from './components/module-permission-card';
 import { PermissionService } from './permission.service';
@@ -86,7 +87,12 @@ type ViewMode = 'tree' | 'matrix';
           @if (loadingGrants() || loadingMenuTree()) {
             <app-loader [minHeight]="200" caption="Loading role permissions…" />
           } @else if (view() === 'tree') {
+            @if (menusEditable()) {
+              <p class="asg__hint"><b>First tick = show the menu</b> for this role (only that menu and its sub-menus).
+                Create / Read / Update / Delete are what the pages may do; one permission is shared by every page of its kind.</p>
+            }
             <app-menu-permission-tree [nodes]="permissionNodes()" [pending]="pending()"
+                                       [hidden]="menusEditable() ? hidden() : null" (visibility)="onVisibility($event)"
                                        (toggle)="onMenuToggle($event)" (toggleMany)="onMenuToggleMany($event)" />
           } @else {
             <div class="asg__matrix-bar">
@@ -115,6 +121,7 @@ type ViewMode = 'tree' | 'matrix';
     .asg__pick { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
     .asg__pick-f { flex:1; min-width:280px; max-width:460px; }
     .asg__pick-meta { display:flex; gap:6px; padding-bottom:8px; }
+    .asg__hint { margin:0 0 10px; font:400 14px var(--font-sans); color:var(--content-muted); }
     .asg__toolbar { display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
     .asg__spacer { flex:1; }
     .asg__seg { display:inline-flex; border:1px solid var(--surface-border); border-radius:9px; overflow:hidden; }
@@ -187,13 +194,20 @@ export class PermissionAssign implements OnInit {
       .filter((g) => g.permissions.length);
   });
 
-  readonly dirty = computed(() => !sameSet(this.selected(), this.original()));
+  /** Menus hidden from the role (codes), and as last saved. */
+  readonly hidden = signal<Set<string>>(new Set());
+  private readonly originalHidden = signal<Set<string>>(new Set());
+  /** A company admin always sees every menu. */
+  readonly menusEditable = computed(() => { const r = this.currentRole(); return !!r && r.roleCode !== 'COMPANY_ADMIN'; });
+  private readonly menusDirty = computed(() => !sameSet(this.hidden(), this.originalHidden()));
+  readonly dirty = computed(() => !sameSet(this.selected(), this.original()) || this.menusDirty());
 
   readonly delta = computed(() => {
     const [sel, orig] = [this.selected(), this.original()];
     const added = [...sel].filter((c) => !orig.has(c)).length;
     const removed = [...orig].filter((c) => !sel.has(c)).length;
-    return `${added} to add, ${removed} to remove`;
+    const menus = this.menusDirty() ? ' · menus changed' : '';
+    return `${added} to add, ${removed} to remove${menus}`;
   });
 
   // ── Tree view — reuses User Permissions' own checkbox tree over a role instead of a
@@ -255,6 +269,14 @@ export class PermissionAssign implements OnInit {
 
   private loadGrants(roleId: string): void {
     this.loadingGrants.set(true);
+    const role = this.roles().find((r) => r.id === roleId);
+    this.hidden.set(new Set()); this.originalHidden.set(new Set());
+    if (role && role.roleCode !== 'COMPANY_ADMIN') {
+      this.service.hiddenMenus(role.roleCode).subscribe({
+        next: (codes) => { this.hidden.set(new Set(codes)); this.originalHidden.set(new Set(codes)); },
+        error: () => this.notify.error('Could not load which menus this role sees.')
+      });
+    }
     this.service.rolePermissions(roleId).subscribe({
       next: (perms) => {
         const codes = new Set((perms as Permission[]).map((p) => p.permissionCode));
@@ -291,6 +313,13 @@ export class PermissionAssign implements OnInit {
     this.onToggle({ codes, checked });
   }
 
+  /** Show / hide a menu and its sub-menus for the role: nothing else changes. */
+  onVisibility({ codes, visible }: MenuVisibilityToggle): void {
+    const next = new Set(this.hidden());
+    for (const c of codes) visible ? next.delete(c) : next.add(c);
+    this.hidden.set(next);
+  }
+
   onToggle({ codes, checked }: PermissionToggle): void {
     const next = new Set(this.selected());
     for (const c of codes) checked ? next.add(c) : next.delete(c);
@@ -310,18 +339,29 @@ export class PermissionAssign implements OnInit {
     this.selected.set(next);
   }
 
-  reset(): void { this.selected.set(new Set(this.original())); this.notify.info('Reverted to the saved set.'); }
+  reset(): void {
+    this.selected.set(new Set(this.original())); this.hidden.set(new Set(this.originalHidden()));
+    this.notify.info('Reverted to the saved set.');
+  }
 
   save(): void {
     const role = this.currentRole();
     if (!role || this.saving()) return;
     const codes = [...this.selected()];
-    if (!codes.length) { this.notify.error('Select at least one permission, or the request is rejected.'); return; }
+    const permsChanged = !sameSet(this.selected(), this.original());
+    if (permsChanged && !codes.length) { this.notify.error('Select at least one permission, or the request is rejected.'); return; }
 
     this.saving.set(true);
-    this.service.assign(role.id, { permissionCodes: codes, replaceExisting: true }).subscribe({
-      next: (res) => { this.saving.set(false); this.applyResult(res); },
-      error: (e) => { this.saving.set(false); this.notify.error(e?.error?.message ?? 'Could not save permissions.'); }
+    const menus$: Observable<string[] | null> = this.menusDirty()
+      ? this.service.setHiddenMenus(role.roleCode, [...this.hidden()]) : of(null);
+    const perms$: Observable<RolePermissionResult | null> = permsChanged
+      ? this.service.assign(role.id, { permissionCodes: codes, replaceExisting: true }) : of(null);
+    menus$.pipe(switchMap((saved: string[] | null) => {
+      if (saved) { this.hidden.set(new Set(saved)); this.originalHidden.set(new Set(saved)); }
+      return perms$;
+    })).subscribe({
+      next: (res: RolePermissionResult | null) => { this.saving.set(false); if (res) this.applyResult(res); else this.notify.success('Menus saved.'); },
+      error: (e: { error?: { message?: string } }) => { this.saving.set(false); this.notify.error(e?.error?.message ?? 'Could not save.'); }
     });
   }
 

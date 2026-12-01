@@ -48,4 +48,10 @@ export class PermissionService {
   revoke(roleId: string, permissionId: string) {
     return this.api.delete<void>(`${API.roles}/${roleId}/permissions/${permissionId}`);
   }
+
+  /** Menus hidden from a role (codes), independent of its permissions. */
+  hiddenMenus(roleCode: string) { return this.api.get<string[]>(`/menu-visibility/roles/${encodeURIComponent(roleCode)}`); }
+  setHiddenMenus(roleCode: string, hiddenMenuCodes: string[]) {
+    return this.api.put<string[]>(`/menu-visibility/roles/${encodeURIComponent(roleCode)}`, { hiddenMenuCodes });
+  }
 }
