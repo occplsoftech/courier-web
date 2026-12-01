@@ -118,7 +118,8 @@ export const DASHBOARD_LAYOUTS: Record<DashboardProfile, DashboardLayout> = {
     }
   },
   BRANCH_MANAGER: {
-    stats: [T.wallet, T.todayBookings, T.pendingDelivery, T.todayCollection],
+    // No collection (revenue) tile for a branch (owner, 2026-12-01).
+    stats: [T.wallet, T.todayBookings, T.pendingDelivery],
     quickActions: [QA.book, QA.search, QA.track, QA.loadingSheet, QA.print],
     sections: {
       ...allSectionsOff, shipmentTrend: true, deliveryPerformance: true,
