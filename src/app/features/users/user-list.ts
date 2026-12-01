@@ -52,6 +52,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
           <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (can().unlockAll) { <app-button variant="stroked" icon="lock_open" [loading]="unlocking()" (pressed)="unlockAllLocked()">Unlock Locked Users</app-button> }
           @if (can().importUsers) { <app-button variant="stroked" icon="upload_file" (pressed)="importUsers()">Import Users</app-button> }
           @if (can().create) { <app-button icon="person_add" (pressed)="create()">New User</app-button> }
         </div>
@@ -132,7 +133,8 @@ export class UserList implements OnInit {
     delete: this.perms.canAccess({ roles: ADMIN, permissions: ['USER_DELETE'] }),
     assignRole: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_ASSIGN'] }),
     resetPassword: this.perms.canAccess({ roles: ADMIN }),
-    importUsers: this.perms.canAccess({ roles: ADMIN })
+    importUsers: this.perms.canAccess({ roles: ADMIN }),
+    unlockAll: this.perms.canAccess({ roles: ADMIN })
   }));
   readonly tablePerms = computed<UserPerms>(() => ({
     update: this.can().update, delete: this.can().delete,
@@ -214,6 +216,23 @@ export class UserList implements OnInit {
   private guardedLifecycle(user: AppUser, op: 'deactivate', title: string, message: string): void {
     if (this.isSelf(user)) { this.notify.error('You cannot deactivate your own account.'); return; }
     this.confirm.confirm({ title, message, confirmLabel: 'Deactivate', danger: true }).subscribe((ok) => { if (ok) this.lifecycle(user, op); });
+  }
+
+  readonly unlocking = signal(false);
+
+  /** Unlocks every locked user (admin lock or too many wrong passwords) after a confirmation. */
+  unlockAllLocked(): void {
+    this.confirm.confirm({ title: 'Unlock locked users',
+      message: 'Every locked user — locked by an admin or after too many wrong passwords — can sign in again. Their wrong-password count starts from zero.',
+      confirmLabel: 'Unlock all' }).subscribe((ok) => {
+      if (!ok) return;
+      this.unlocking.set(true);
+      this.service.unlockAllLocked().subscribe({
+        next: (r) => { this.unlocking.set(false); const n = r?.unlocked ?? 0;
+          this.notify.success(n ? `${n} user${n === 1 ? '' : 's'} unlocked.` : 'No user was locked.'); this.load(); },
+        error: () => { this.unlocking.set(false); this.notify.error('Could not unlock the users.'); }
+      });
+    });
   }
 
   private lockUser(user: AppUser): void {
