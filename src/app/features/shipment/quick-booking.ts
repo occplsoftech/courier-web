@@ -103,12 +103,23 @@ function readDone(): BookingRow[] {
           <div class="f">
             <label class="f__l" for="qi-clientId">Credit Client <b class="req">*</b></label>
             <div class="row">
-              <select class="f__i" id="qi-clientId" data-qi (change)="pickClient($any($event.target).value)">
-                <option value="" [selected]="!v().clientId">Select the credit client</option>
-                @for (c of clients(); track c.value) { <option [value]="c.value" [selected]="c.value === v().clientId">{{ c.label }}</option> }
-              </select>
+              <div class="cb">
+                <input class="f__i" id="qi-clientId" data-qi role="combobox" aria-autocomplete="list" aria-controls="qi-client-list"
+                       [attr.aria-expanded]="clientListOpen()" placeholder="Type the client's name or code…" autocomplete="off"
+                       [value]="clientQuery()" (input)="onClientQuery($event)" (focus)="openClientList($event)" (blur)="closeClientList()"
+                       (keydown)="onClientKey($event)" />
+                @if (clientListOpen() && clientMatches().length) {
+                  <ul class="cb__list" id="qi-client-list" role="listbox">
+                    @for (o of clientMatches(); track o.value; let i = $index) {
+                      <li role="option" class="cb__opt" [class.cb__opt--hi]="i === clientHi()" [attr.aria-selected]="i === clientHi()"
+                          (mousedown)="$event.preventDefault(); chooseClient(o)">{{ o.label }}</li>
+                    }
+                  </ul>
+                }
+              </div>
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'clientId' }" />
             </div>
+            @if (clientListOpen() && clientQuery() && !clientMatches().length) { <span class="f__err">No credit client matches “{{ clientQuery() }}”.</span> }
           </div>
           <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consignorName', label: 'Consignor Name', req: true }" />
           <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'fromPincode', label: 'Sender Pincode', req: true, pin: from() }" />
@@ -148,7 +159,7 @@ function readDone(): BookingRow[] {
                 </select>
               </div>
             }
-            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeAddress', label: 'Address', req: true }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeAddress', label: 'Address', req: true, hint: 'Shift+Enter for a new line' }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
           </div>
@@ -194,8 +205,13 @@ function readDone(): BookingRow[] {
         <label class="f__l" [attr.for]="'qi-' + k">{{ label }} @if (req) { <b class="req">*</b> }</label>
         <div class="row">
           <div class="f__wrap">
-            <input class="f__i" [class.f__i--big]="big" [id]="'qi-' + k" data-qi [value]="val(k)" autocomplete="off"
-                   [attr.inputmode]="isDigits(k) ? 'numeric' : null" [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)" />
+            @if (k === 'consigneeAddress') {
+              <textarea class="f__i f__ta" [id]="'qi-' + k" data-qi rows="2" [value]="val(k)" autocomplete="off"
+                        [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)"></textarea>
+            } @else {
+              <input class="f__i" [class.f__i--big]="big" [id]="'qi-' + k" data-qi [value]="val(k)" autocomplete="off"
+                     [attr.inputmode]="isDigits(k) ? 'numeric' : null" [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)" />
+            }
             @if (pin?.state === 'loading') { <span class="f__adorn f__adorn--muted">…</span> }
             @else if (pin?.city) { <span class="f__adorn">{{ pin.city }}</span> }
             @if (suffix) { <span class="f__adorn f__adorn--muted">{{ suffix }}</span> }
@@ -241,6 +257,13 @@ function readDone(): BookingRow[] {
     .f__i { width: 100%; box-sizing: border-box; border: 1px solid var(--surface-border); border-radius: var(--r-field, 8px); padding: 10px 12px;
       font: 400 17px var(--font-sans); color: var(--content-fg); background: var(--surface); outline: 0; flex: 1; min-width: 0; }
     .f__i--big { font-size: 22px; padding: 8px 12px; }
+    .f__ta { resize: vertical; min-height: 64px; line-height: 1.4; font-family: var(--font-sans); }
+    .cb { position: relative; flex: 1; min-width: 0; display: flex; }
+    .cb__list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+      background: var(--surface); border: 1px solid var(--surface-border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
+      max-height: 320px; overflow-y: auto; }
+    .cb__opt { padding: 9px 12px; border-radius: 8px; cursor: pointer; font: 400 16px var(--font-sans); color: var(--content-fg); }
+    .cb__opt--hi { background: var(--brand-50); color: var(--brand-700); }
     .f__i:focus { border-color: var(--brand-600); box-shadow: 0 0 0 3px var(--brand-50); }
     .f__adorn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font: 600 16px var(--font-sans); color: var(--brand-700);
       max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
@@ -301,6 +324,17 @@ export class QuickBooking {
   protected readonly v = signal<QuickBookingFields>({ ...EMPTY, ...this.saved.values });
   protected readonly locks = signal<Locks>(this.saved.locks);
   protected readonly clients = signal<SelectOption[]>([]);
+  /** The client box: what is typed, the open list, and the highlighted match. */
+  protected readonly clientQuery = signal('');
+  protected readonly clientListOpen = signal(false);
+  protected readonly clientHi = signal(0);
+  protected readonly clientMatches = computed(() => {
+    const q = this.clientQuery().trim().toLowerCase();
+    const all = this.clients();
+    const picked = all.find((o) => o.value === this.v().clientId);
+    // The box shows the picked client's name: list every client then, not just that one.
+    return (q && q !== picked?.label.toLowerCase() ? all.filter((o) => o.label.toLowerCase().includes(q)) : all).slice(0, 8);
+  });
   private readonly client = signal<CustomerResponse | null>(null);
   protected readonly from = signal<PinInfo>({ state: 'idle' });
   protected readonly to = signal<PinInfo>({ state: 'idle' });
@@ -327,7 +361,10 @@ export class QuickBooking {
     effect(() => writeLocked(this.locks(), this.v()));
     effect(() => { try { sessionStorage.setItem(DONE_KEY, JSON.stringify(this.done())); } catch { /* this visit only */ } });
     this.business.businessCustomers().subscribe({
-      next: (p) => this.clients.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+      next: (p) => {
+        this.clients.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` })));
+        this.clientQuery.set(this.clientLabel(this.v().clientId));
+      },
       error: () => this.error.set('Could not load the credit clients.')
     });
     this.masters.options('service-types').subscribe((o) => (this.services = o));
@@ -358,6 +395,52 @@ export class QuickBooking {
     this.set(k, el.value);
     if (k === 'fromPincode' || k === 'toPincode') this.lookup(k === 'fromPincode' ? 'from' : 'to', el.value);
     if (k === 'awbNumber') this.checkAwb(el.value.trim());
+  }
+
+  private clientLabel(id: string): string { return this.clients().find((o) => o.value === id)?.label ?? ''; }
+
+  protected onClientQuery(e: Event): void {
+    const q = (e.target as HTMLInputElement).value;
+    this.clientQuery.set(q);
+    this.clientHi.set(0);
+    this.clientListOpen.set(true);
+    // Typing over the picked client un-picks it until a match is chosen.
+    if (this.v().clientId && q !== this.clientLabel(this.v().clientId)) this.pickClient('');
+  }
+
+  protected openClientList(e: Event): void {
+    (e.target as HTMLInputElement).select();
+    this.clientListOpen.set(true);
+  }
+
+  protected closeClientList(): void {
+    setTimeout(() => {
+      this.clientListOpen.set(false);
+      // Leaving the box without choosing puts back the picked client's name (or clears what was typed).
+      this.clientQuery.set(this.clientLabel(this.v().clientId));
+    }, 120);
+  }
+
+  protected chooseClient(o: SelectOption): void {
+    this.clientQuery.set(o.label);
+    this.clientListOpen.set(false);
+    if (o.value !== this.v().clientId) this.pickClient(String(o.value));
+  }
+
+  /** Arrows move through the matches; Enter picks the highlighted one, then the page's Enter moves on. */
+  protected onClientKey(e: KeyboardEvent): void {
+    const n = this.clientMatches().length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      this.clientListOpen.set(true);
+      if (n) this.clientHi.set((this.clientHi() + (e.key === 'ArrowDown' ? 1 : -1) + n) % n);
+    } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+      const o = this.clientMatches()[this.clientHi()];
+      if (this.clientListOpen() && o) this.chooseClient(o);
+      else if (!this.v().clientId) { e.preventDefault(); e.stopPropagation(); }
+    } else if (e.key === 'Escape') {
+      this.clientListOpen.set(false);
+    }
   }
 
   /** A client fills the consignor name and sender pincode from its record, as on the earlier portal. */
@@ -565,6 +648,7 @@ export class QuickBooking {
     if (e.key !== 'Enter' || this.success()) return;
     const t = e.target as HTMLElement;
     if (t.tagName === 'BUTTON' && !t.hasAttribute('data-qi')) return;
+    if (t.tagName === 'TEXTAREA' && e.shiftKey) return; // a new line in the address
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) { this.generate(); return; }
     const stops = this.stops();
