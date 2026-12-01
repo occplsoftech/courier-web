@@ -20,7 +20,7 @@ import { ShipmentStatusBadge } from '@features/shipment/components/shipment-stat
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { scanCandidates } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
-import { Shipment, ShipmentStatus, UNDELIVERED_REASONS } from '@core/models/shipment.model';
+import { DeliverRequest, POD_OVERRIDE_REASONS, PodOverrideReason, Shipment, ShipmentStatus, UNDELIVERED_REASONS } from '@core/models/shipment.model';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
@@ -207,9 +207,29 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                   <video #qrVideo playsinline muted class="qr-video" [class.qr-video--active]="scanningQr()"></video>
                 </div>
               </div>
+              @if (!photo()) {
+                <div class="ov">
+                  <label class="ov__toggle">
+                    <input type="checkbox" [checked]="withoutPod()" (change)="withoutPod.set($any($event.target).checked)" />
+                    <span>Deliver without POD</span>
+                  </label>
+                  @if (withoutPod()) {
+                    <div class="nd">
+                      <label class="nd__field"><span>Reason</span>
+                        <select [value]="overrideReason()" (change)="overrideReason.set($any($event.target).value)">
+                          <option value="">Choose a reason…</option>
+                          @for (r of overrideReasons; track r.value) { <option [value]="r.value">{{ r.label }}</option> }
+                        </select></label>
+                      <label class="nd__field nd__field--wide"><span>Note {{ overrideReason() === 'OTHER' ? '(required)' : '(optional)' }}</span>
+                        <input type="text" maxlength="255" [value]="overrideNote()" (input)="overrideNote.set($any($event.target).value)" placeholder="e.g. rider's phone fell" /></label>
+                    </div>
+                    <p class="text-caption">The override and your name are recorded on the shipment.</p>
+                  }
+                </div>
+              }
               <div class="df__bar">
-                <app-button variant="stroked" icon="task_alt" [loading]="delivering()" [disabled]="!photo()" (pressed)="deliver()">
-                  Mark as Delivered
+                <app-button variant="stroked" icon="task_alt" [loading]="delivering()" [disabled]="!photo() && !overrideReady()" (pressed)="deliver()">
+                  {{ photo() || !withoutPod() ? 'Mark as Delivered' : 'Deliver without POD' }}
                 </app-button>
                 <app-button icon="smart_toy" [loading]="verifying()" [disabled]="!photo()" (pressed)="runVerification()">
                   Run AI Verification
@@ -279,6 +299,8 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
     .filters app-input { flex:1; min-width:220px; }
     .filters app-select { min-width:200px; }
     .df { display:flex; flex-direction:column; gap:16px; }
+    .ov { display:flex; flex-direction:column; gap:10px; }
+    .ov__toggle { display:inline-flex; align-items:center; gap:8px; font:500 16px var(--font-sans); cursor:pointer; }
     .df__bar { display:flex; justify-content:flex-end; align-items:center; gap:10px; }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px 20px; }
     .pod-row { display:flex; gap:20px; flex-wrap:wrap; }
@@ -359,6 +381,13 @@ export class Delivery implements OnInit {
   readonly checkingReview = signal(false);
   readonly verification = signal<PodVerification | null>(null);
   readonly photo = signal<File | null>(null);
+  /** Office "Deliver without POD": a recorded reason instead of a photo. */
+  protected readonly overrideReasons = POD_OVERRIDE_REASONS;
+  readonly withoutPod = signal(false);
+  readonly overrideReason = signal<PodOverrideReason | ''>('');
+  readonly overrideNote = signal('');
+  protected readonly overrideReady = computed(() => this.withoutPod() && !!this.overrideReason()
+    && (this.overrideReason() !== 'OTHER' || !!this.overrideNote().trim()));
   readonly signature = signal<File | null>(null);
   readonly qrScanValue = signal<string | null>(null);
   readonly scanningQr = signal(false);
@@ -502,6 +531,7 @@ export class Delivery implements OnInit {
     this.paymentMode.set(null);
     this.verification.set(null);
     this.photo.set(null);
+    this.clearOverride();
     this.signature.set(null);
     this.stopQrScan();
     this.qrScanValue.set(null);
@@ -524,6 +554,7 @@ export class Delivery implements OnInit {
     this.paymentMode.set(null);
     this.verification.set(null);
     this.photo.set(null);
+    this.clearOverride();
     this.signature.set(null);
     this.stopQrScan();
     this.qrScanValue.set(null);
@@ -536,6 +567,12 @@ export class Delivery implements OnInit {
     const file = input.files?.[0] ?? null;
     input.value = '';
     if (kind === 'photo') this.photo.set(file); else this.signature.set(file);
+  }
+
+  private clearOverride(): void {
+    this.withoutPod.set(false);
+    this.overrideReason.set('');
+    this.overrideNote.set('');
   }
 
   uploadNewPod(): void {
@@ -642,15 +679,20 @@ export class Delivery implements OnInit {
   deliver(): void {
     const shipment = this.shipment();
     if (!shipment || this.form.invalid) { this.form.markAllAsTouched(); return; }
-    if (!this.photo()) { this.notify.error('A delivery photo is required.'); return; }
+    const photo = this.photo();
+    if (!photo) {
+      if (!this.withoutPod() || !this.overrideReason()) { this.notify.error('A delivery photo is required, or choose Deliver without POD and give a reason.'); return; }
+      if (!this.overrideReady()) { this.notify.error('A note is required when the reason is Other.'); return; }
+    }
     const v = this.form.getRawValue();
     this.delivering.set(true);
     this.movementService.deliver({
       shipmentId: shipment.id, receiverName: v.receiverName.trim(),
       remarks: v.remarks?.trim() || null, otp: v.otp?.trim() || null,
       // POD was already captured and stored by PodService.verify — nothing left to attach.
-      signatureUrl: null, photoUrl: null
-    }).subscribe({
+      signatureUrl: null, photoUrl: null,
+      ...(photo ? {} : { overrideReason: this.overrideReason() as PodOverrideReason, overrideNote: this.overrideNote().trim() || null })
+    } satisfies DeliverRequest).subscribe({
       next: () => {
         this.delivering.set(false);
         this.notify.success(`Shipment ${shipment.shipmentNumber} delivered.`);

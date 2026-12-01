@@ -42,6 +42,13 @@ export interface PodVerification {
   reviewedBy: string | null;
   reviewedAt: string | null;
   reviewRemarks: string | null;
+  /** App capture details (Release 1) — absent on older/company-uploaded PODs. */
+  capturedAt?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyM?: number | null;
+  locationAvailable?: boolean | null;
+  clockMismatch?: boolean | null;
 }
 
 /** Body of POST /shipments/{id}/pod/review. */

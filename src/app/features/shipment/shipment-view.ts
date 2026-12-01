@@ -20,6 +20,9 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
+import { ShipmentPodCard } from './components/shipment-pod-card';
+import { PodService } from '@core/services/pod.service';
+import { PodVerification } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
@@ -63,7 +66,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard,
-    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard],
+    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -468,11 +471,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             </app-card>
           }
 
-          @if (shipment()!.podPhotoUrl) {
-            <app-card title="Proof of Delivery" [subtitle]="shipment()!.deliveredAt ? ('Delivered ' + (shipment()!.deliveredAt | date: 'medium')) : ''">
-              <img class="sv__pod" [src]="shipment()!.podPhotoUrl" alt="Proof of delivery photo" />
-            </app-card>
-          }
+          <app-shipment-pod-card [photoUrl]="shipment()!.podPhotoUrl ?? null" [deliveredAt]="shipment()!.deliveredAt ?? null"
+                                 [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" />
 
           <app-shipment-communication-card [shipmentId]="shipment()!.id" />
         </div>
@@ -565,6 +565,7 @@ export class ShipmentView implements OnInit {
   private readonly manifestService = inject(ManifestService);
   private readonly vehicleService = inject(VehicleService);
   private readonly movementService = inject(ShipmentMovementService);
+  private readonly podService = inject(PodService);
   private readonly auth = inject(AuthService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -578,6 +579,8 @@ export class ShipmentView implements OnInit {
 
   readonly loading = signal(true);
   readonly shipment = signal<ShipmentResponse | null>(null);
+  /** Latest POD verification (app capture time/location) — only looked up for delivered shipments. */
+  readonly podVerification = signal<PodVerification | null>(null);
   readonly loadingDetails = signal(true);
   readonly steps = signal<TimelineStep[]>([]);
   readonly charge = signal<ShipmentCharge | null>(null);
@@ -758,6 +761,8 @@ export class ShipmentView implements OnInit {
         this.loadCounterPayment();
         this.loadRelated();
         this.loadMovement(s.manifestId ?? null);
+        this.podVerification.set(null);
+        if (s.status === 'DELIVERED') this.podService.getLatest(s.id).subscribe({ next: (v) => this.podVerification.set(v), error: () => undefined });
       },
       error: () => { this.shipment.set(null); this.loading.set(false); }
     });
