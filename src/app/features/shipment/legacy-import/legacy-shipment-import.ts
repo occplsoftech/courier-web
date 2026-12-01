@@ -33,7 +33,7 @@ type Filter = 'ALL' | LegacyAction;
         </div>
         <ul class="rules">
           <li>Status: pending for inscan → <b>Booked</b>, pending for outscan → <b>In-scanned</b> (ready for DRS), delivery → <b>Out for delivery</b>, delivered → <b>Delivered</b>.</li>
-          <li>The old <b>Order ID</b> becomes the AWB. Weight is read in grams. Credit → To Be Billed; cash / UPI → Paid.</li>
+          <li>The old <b>Order ID</b> becomes the Shipment No. Weight is read in grams. Credit → To Be Billed; cash / UPI → Paid.</li>
           <li>No wallet, payment, commission or invoice for these shipments; the old rate is kept for reference.</li>
           <li>Upload again later: shipments already imported move on to their new status; nothing is added twice.</li>
         </ul>

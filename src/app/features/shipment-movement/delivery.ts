@@ -235,7 +235,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                 </div>
                 <dl class="ai-result__grid">
                   <div><dt>Receiver</dt><dd>{{ v.detectedReceiverName || '—' }}</dd></div>
-                  <div><dt>AWB</dt><dd>{{ v.detectedAwb || '—' }}</dd></div>
+                  <div><dt>Number read</dt><dd>{{ v.detectedAwb || '—' }}</dd></div>
                   <div><dt>Date</dt><dd>{{ v.detectedDate || '—' }}</dd></div>
                   <div><dt>Signature</dt><dd>{{ v.signatureDetected ? 'Detected' : 'Not detected' }}</dd></div>
                   <div><dt>Image Quality</dt><dd>{{ v.imageQuality || '—' }}</dd></div>

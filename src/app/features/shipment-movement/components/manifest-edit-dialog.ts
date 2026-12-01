@@ -47,7 +47,7 @@ export interface Opt { value: string; label: string; }
           <div class="scan">
             <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
               <input id="me-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
-                     placeholder="Scan or type AWB to add to this manifest" autocomplete="off" /></div>
+                     placeholder="Scan or type shipment no to add to this manifest" autocomplete="off" /></div>
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>SCAN</button>
           </div>
           @if (awbError()) { <p class="err" role="alert">{{ awbError() }}</p> }
@@ -55,12 +55,12 @@ export interface Opt { value: string; label: string; }
             <div class="na" role="region" aria-label="Scanned but not added">
               <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not put on this manifest, and why.</span>
                 <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
-              <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+              <table class="na__t"><thead><tr><th>Shipment No</th><th>Reason</th></tr></thead>
                 <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
             </div>
           }
           <div class="tw"><table class="t">
-            <thead><tr><th>#</th><th>AWB</th><th>Receiver</th><th>To</th><th class="n">Qty</th><th class="n">Actual wt</th>
+            <thead><tr><th>#</th><th>Shipment No</th><th>Receiver</th><th>To</th><th class="n">Qty</th><th class="n">Actual wt</th>
               @if (withFwd()) { <th>Forwarder No. <b class="req">*</b></th> }<th></th></tr></thead>
             <tbody>
               @for (s of rows(); track s.id; let i = $index) {
@@ -74,10 +74,10 @@ export interface Opt { value: string; label: string; }
                   }
                   <td class="acts-c"><button type="button" class="pill" (click)="editLoad(s)" [disabled]="busy()"><mat-icon>edit</mat-icon>Qty / Wt</button>
                     <button type="button" class="pill pill--rm" (click)="remove(s)" [disabled]="busy()"><mat-icon>close</mat-icon>Remove</button></td></tr>
-              } @empty { <tr><td [attr.colspan]="withFwd() ? 8 : 7" class="empty">No AWB on this manifest — scan one above, or delete the manifest.</td></tr> }
+              } @empty { <tr><td [attr.colspan]="withFwd() ? 8 : 7" class="empty">No shipment on this manifest — scan one above, or delete the manifest.</td></tr> }
             </tbody>
             @if (rows().length) {
-              <tfoot><tr><td></td><td colspan="3"><b>Total {{ rows().length }} AWB</b></td><td class="n"><b>{{ totalQty() }}</b></td>
+              <tfoot><tr><td></td><td colspan="3"><b>Total {{ rows().length }} shipment(s)</b></td><td class="n"><b>{{ totalQty() }}</b></td>
                 <td class="n"><b>{{ totalWt() | number: '1.0-2' }} kg</b></td>@if (withFwd()) { <td class="muted">{{ fwdDone() }} of {{ rows().length }} entered</td> }<td></td></tr></tfoot>
             }
           </table></div>
@@ -89,8 +89,8 @@ export interface Opt { value: string; label: string; }
           <h2 id="me-title" class="dlg__t">Dispatch {{ manifest().manifestNumber }}?</h2>
           <p class="sum">To <b>{{ toLabel() }}</b> · Co-loader <b>{{ label(coLoaders(), coLoaderId()) || 'None' }}</b>
             @if (vehicleId() || driverId()) { · {{ label(vehicles(), vehicleId()) || '—' }} / {{ label(users(), driverId()) || '—' }} }
-            · {{ rows().length }} AWB · {{ totalQty() }} pcs · {{ totalWt() | number: '1.0-2' }} kg · {{ bags() || 0 }} bag(s)</p>
-          <p class="muted">The AWBs move to Outscan and show in the branch's Pending Inscan. The manifest is locked after this.</p>
+            · {{ rows().length }} shipment(s) · {{ totalQty() }} pcs · {{ totalWt() | number: '1.0-2' }} kg · {{ bags() || 0 }} bag(s)</p>
+          <p class="muted">The shipments move to Outscan and show in the branch's Pending Inscan. The manifest is locked after this.</p>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="acts"><button type="button" class="txt" (click)="confirming.set(false)">CANCEL</button>
             <app-button icon="local_shipping" [loading]="busy()" (pressed)="dispatch()">DISPATCH</app-button></div>
@@ -98,7 +98,7 @@ export interface Opt { value: string; label: string; }
       </div>
       @if (camera()) {
         <div class="cam" role="dialog" aria-modal="true" aria-label="Scan">
-          <div class="cam__box"><div class="cam__top"><b>{{ camFor() ? 'Scan Forwarder No.' : 'Scan AWB' }}</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
+          <div class="cam__box"><div class="cam__top"><b>{{ camFor() ? 'Scan Forwarder No.' : 'Scan Shipment No' }}</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
             <div class="cam__view"><video id="me-video" playsinline muted></video><div class="cam__frame"></div></div>
             <p class="cam__msg">{{ cameraMsg() }}</p></div>
         </div>
@@ -238,17 +238,17 @@ export class ManifestEditDialog implements OnInit {
     const v = raw.trim().toUpperCase();
     if (!v) return;
     if (this.rows().some((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v)) {
-      this.awbError.set(`AWB ${v} is already on this manifest.`);
+      this.awbError.set(`Shipment ${v} is already on this manifest.`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Already on this manifest (scanned twice).'));
       return;
     }
     const hit = this.pending().find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
     if (!hit) {
-      this.awbError.set(`AWB ${v} is not pending outscan at this branch.`);
+      this.awbError.set(`Shipment ${v} is not pending outscan at this branch.`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Checking…'));
       explainNotPending(this.shipmentsApi, v, this.manifest().bookingBranchId, this.branches()).subscribe((why) => {
         this.notAdded.update((l) => l.map((n) => n.awb === v ? { ...n, reason: why } : n));
-        this.awbError.set(`AWB ${v}: ${why}`);
+        this.awbError.set(`Shipment ${v}: ${why}`);
       });
       return;
     }
@@ -306,8 +306,8 @@ export class ManifestEditDialog implements OnInit {
   }
 
   protected askDispatch(): void {
-    if (!this.rows().length) { this.error.set('Add at least one AWB before dispatching.'); return; }
-    if (this.withFwd() && this.fwdDone() !== this.rows().length) { this.error.set('Enter the forwarder number for every AWB first.'); return; }
+    if (!this.rows().length) { this.error.set('Add at least one shipment before dispatching.'); return; }
+    if (this.withFwd() && this.fwdDone() !== this.rows().length) { this.error.set('Enter the forwarder number for every shipment first.'); return; }
     if (!!this.vehicleId() !== !!this.driverId()) { this.error.set('Give both the vehicle and the driver, or neither.'); return; }
     this.error.set(null);
     this.confirming.set(true);
@@ -319,7 +319,7 @@ export class ManifestEditDialog implements OnInit {
     this.save$().pipe(switchMap(() => this.movement.dispatch({ manifestId: m.id, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null,
       coLoaderId: this.coLoaderId() || null, forwardingNumber: m.forwardingNumber ?? null, bagsCount: this.bags() ? Number(this.bags()) : null,
       departureTime: null, fuelCost: null, driverAdvance: null, tollAmount: null, otherAmount: null }))).subscribe({
-      next: (r) => { this.busy.set(false); this.changed.emit(`Manifest ${r.manifestNumber} dispatched to ${this.toLabel()} — ${this.rows().length} AWB(s) outscanned.`); this.closed.emit(); },
+      next: (r) => { this.busy.set(false); this.changed.emit(`Manifest ${r.manifestNumber} dispatched to ${this.toLabel()} — ${this.rows().length} shipment(s) outscanned.`); this.closed.emit(); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.error.set(e.error?.message ?? 'Could not dispatch.'); }
     });
   }

@@ -32,23 +32,23 @@ function create() {
 }
 
 describe('Delivery Updation → Update DRS (as in the old software)', () => {
-  it('lists DRS with DRS ID, DRS Date, Selected Person and View AWBs', () => {
+  it('lists DRS with DRS ID, DRS Date, Selected Person and View Shipments', () => {
     const { el } = create();
     const heads = Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent!.trim());
     expect(heads).toEqual(['DRS ID', 'DRS Date', 'Selected Person', 'Actions']);
     expect(el.textContent).toContain('DRS-0042');
     expect(el.textContent).toContain('Manas Bhalerao');
-    expect(el.textContent).toContain('View AWBs');
+    expect(el.textContent).toContain('View Shipments');
   });
 
-  it('the dialog has only AWB Number, Status and Remarks, with the old status choices', () => {
+  it('the dialog has only Shipment No, Status and Remarks, with the old status choices', () => {
     const { fixture, c, el } = create();
     c.openDrs(DRS);
     fixture.detectChanges();
     const dlg = el.querySelector('[role="dialog"]')!;
-    expect(dlg.textContent).toContain('Update AWB Statuses for DRS DRS-0042');
+    expect(dlg.textContent).toContain('Update Shipment Statuses for DRS DRS-0042');
     const heads = Array.from(dlg.querySelectorAll('thead th')).map((t) => t.textContent!.trim());
-    expect(heads).toEqual(['AWB Number', 'Status', 'Remarks']);
+    expect(heads).toEqual(['Shipment No', 'Status', 'Remarks']);
     const options = Array.from(dlg.querySelector('select')!.querySelectorAll('option')).map((o) => o.textContent!.trim());
     expect(options).toEqual(['Select Status', 'Delivered', 'RTO', 'Undelivered']);
     expect(dlg.querySelector('input[placeholder="Enter remarks"]')).toBeTruthy();

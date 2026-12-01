@@ -105,7 +105,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
     <!-- ROUTE BAR -->
     <div class="row routebar">
       <div class="route">${esc(d.bookingBranchLabel)} To ${esc(d.deliveryBranchLabel)}</div>
-      <div class="track">${esc(d.trackingNumber)} (${esc(statusTag)})</div>
+      <div class="track">${esc(d.shipmentNumber)} (${esc(statusTag)})</div>
     </div>
 
     <!-- FROM / TO / KM / DATE -->

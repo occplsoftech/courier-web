@@ -21,12 +21,12 @@ import { ShipmentMovementService } from '../shipment-movement.service';
         <div class="scan">
           <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
             <input id="de-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
-                   placeholder="Scan or type AWB from Pending Delivery to add to this run" autocomplete="off" /></div>
+                   placeholder="Scan or type shipment no from Pending Delivery to add to this run" autocomplete="off" /></div>
           <button type="button" class="scanbtn" (click)="openCamera()"><mat-icon>photo_camera</mat-icon>SCAN</button>
         </div>
         @if (msg()) { <p class="err" role="alert">{{ msg() }}</p> }
         <div class="tw"><table class="t">
-          <thead><tr><th>#</th><th>AWB</th><th>Receiver</th><th>Address</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Shipment No</th><th>Receiver</th><th>Address</th><th>Status</th><th></th></tr></thead>
           <tbody>
             @for (s of rows(); track s.shipmentId; let i = $index) {
               <tr><td class="muted">{{ i + 1 }}</td><td class="mono">{{ s.shipmentNumber }}</td><td>{{ s.receiverName }}</td><td class="addr">{{ s.receiverAddress }}</td>
@@ -39,8 +39,8 @@ import { ShipmentMovementService } from '../shipment-movement.service';
         <div class="acts"><button type="button" class="done" (click)="close()">DONE</button></div>
       </div>
       @if (camera()) {
-        <div class="cam" role="dialog" aria-modal="true" aria-label="Scan AWB">
-          <div class="cam__box"><div class="cam__top"><b>Scan AWB</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
+        <div class="cam" role="dialog" aria-modal="true" aria-label="Scan shipment no">
+          <div class="cam__box"><div class="cam__top"><b>Scan Shipment No</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
             <div class="cam__view"><video id="de-video" playsinline muted></video></div><p class="cam__msg">{{ cameraMsg() }}</p></div>
         </div>
       }
@@ -109,9 +109,9 @@ export class DrsEditDialog implements OnInit {
     const v = raw.trim().toUpperCase();
     if (!v) return;
     if (!this.rows().length) { this.msg.set('This DRS has no parcels left. Create a new DRS from Pending Delivery.'); return; }
-    if (this.rows().some((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v)) { this.msg.set(`AWB ${v} is already on this DRS.`); return; }
+    if (this.rows().some((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v)) { this.msg.set(`Shipment ${v} is already on this DRS.`); return; }
     const hit = this.pending().find((s) => s.status === 'IN_SCAN' && (s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v));
-    if (!hit) { this.msg.set(`AWB ${v} is not in Pending Delivery at this branch.`); return; }
+    if (!hit) { this.msg.set(`Shipment ${v} is not in Pending Delivery at this branch.`); return; }
     this.busy.set(true);
     this.msg.set(null);
     this.movement.addToDrs(this.drs().drsNumber!, [hit.id]).subscribe({

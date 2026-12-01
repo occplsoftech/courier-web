@@ -42,7 +42,7 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
         <div><h1 class="text-h1">Shipment Booking Report</h1>
           <p class="text-caption">{{ page().totalElements }} shipment(s) booked {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
         <div class="page__actions">
-          <input class="search" type="search" placeholder="AWB, shipment no., name or phone" aria-label="Search"
+          <input class="search" type="search" placeholder="Shipment no., name or phone" aria-label="Search"
                  [value]="searchText()" (keydown.enter)="onSearch($event)" (search)="onSearch($event)" />
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
@@ -56,7 +56,7 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
-          <td><span class="mono awb" data-awb>{{ s.trackingNumber }}</span></td>
+          <td><span class="mono awb" data-awb>{{ s.shipmentNumber }}</span></td>
           <td data-forwarder>{{ forwarders(s).join(' / ') || '—' }}</td>
           <td>{{ s.bookingDate | date: 'dd-MM-yyyy' }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
@@ -127,7 +127,7 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
 
   protected readonly columns: TableColumn<Shipment>[] = [
-    { key: 'trackingNumber', header: 'AWB No.' },
+    { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'forwarderNumber', header: 'Forwarder No.' },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
@@ -198,7 +198,7 @@ export class ShipmentBookingReport implements OnInit {
     this.busy.set(s.id + ':challan');
     this.printer.printChallan(s.id).subscribe({
       next: () => this.busy.set(null),
-      error: () => { this.busy.set(null); this.notify.error(`Could not print the delivery challan of ${s.trackingNumber}.`); }
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the delivery challan of ${s.shipmentNumber}.`); }
     });
   }
 
@@ -206,7 +206,7 @@ export class ShipmentBookingReport implements OnInit {
     this.busy.set(s.id + ':dlc2');
     this.printer.printDlc2(s.id).subscribe({
       next: () => this.busy.set(null),
-      error: () => { this.busy.set(null); this.notify.error(`Could not print DLC 2 of ${s.trackingNumber}.`); }
+      error: () => { this.busy.set(null); this.notify.error(`Could not print DLC 2 of ${s.shipmentNumber}.`); }
     });
   }
 
@@ -214,7 +214,7 @@ export class ShipmentBookingReport implements OnInit {
     this.busy.set(s.id + ':copy');
     this.printer.printCopy(s.id).subscribe({
       next: () => this.busy.set(null),
-      error: () => { this.busy.set(null); this.notify.error(`Could not print the shipment copy of ${s.trackingNumber}.`); }
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the shipment copy of ${s.shipmentNumber}.`); }
     });
   }
 
@@ -222,7 +222,7 @@ export class ShipmentBookingReport implements OnInit {
     this.busy.set(s.id + ':label');
     this.printer.printLabels(s.id).subscribe({
       next: () => this.busy.set(null),
-      error: () => { this.busy.set(null); this.notify.error(`Could not print the label of ${s.trackingNumber}.`); }
+      error: () => { this.busy.set(null); this.notify.error(`Could not print the label of ${s.shipmentNumber}.`); }
     });
   }
 
@@ -235,9 +235,9 @@ export class ShipmentBookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['AWB No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Sender', 'Sender Mobile', 'Origin',
+    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Sender', 'Sender Mobile', 'Origin',
       'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
-    const lines = rows.map((r) => [r.trackingNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
+    const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
       this.branchLabel(r.bookingBranchId), r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
       r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);

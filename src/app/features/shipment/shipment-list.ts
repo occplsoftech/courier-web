@@ -40,7 +40,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
         <div><h1 class="text-h1">Shipments</h1>
           <p class="text-caption">{{ page().totalElements }} booked {{ myBranchId ? 'at your branch' : 'in all' }}.</p></div>
         <div class="page__actions">
-          <app-search placeholder="Search shipment no. or AWB…" (changed)="onSearch($event)" />
+          <app-search placeholder="Search shipment no…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
@@ -166,11 +166,11 @@ export class ShipmentList implements OnInit {
 
   private download(rows: Shipment[]): void {
     const withCompany = !this.myBranchId;
-    const header = ['shipmentNumber', 'trackingNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       ...(withCompany ? ['companyCommissionOnBasicFreight'] : []), 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.trackingNumber, r.bookingDate,
+    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
       r.senderName, r.senderContact, r.receiverName, r.receiverContact,
       r.chargeableWeight, r.netAmount ?? '',

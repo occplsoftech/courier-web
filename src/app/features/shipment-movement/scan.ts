@@ -87,18 +87,18 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                   <div class="rc__facts"><div><span>Date</span>{{ d.runDate | date: 'd MMM y' }}</div><div><span>Branch</span>{{ branchName(d.deliveryBranchId) }}</div>
                     <div><span>Delivery by</span>{{ deliveryByLabel(d) }}</div>
                     <div><span>Vehicle</span>{{ drsOpen()[drsKey(d)] ? (vehicleLabel(drsOpen()[drsKey(d)]!.vehicleId) || '—') : '…' }}</div></div>
-                  <div class="rc__tot"><span><b>{{ d.shipmentCount }}</b> AWB</span><span class="ok"><b>{{ d.deliveredCount }}</b> delivered</span>
+                  <div class="rc__tot"><span><b>{{ d.shipmentCount }}</b> shipments</span><span class="ok"><b>{{ d.deliveredCount }}</b> delivered</span>
                     <span class="run"><b>{{ d.pendingCount }}</b> pending</span>
                     @if (drsOpen()[drsKey(d)]; as det) { <span>{{ drsMoney(det) }}</span> }</div>
                   @if (drsOpen()[drsKey(d)]; as det) {
-                    <div class="tw"><table class="t t--in"><thead><tr><th>AWB</th><th>Receiver</th><th>Address</th><th class="n">Qty</th><th class="n">Wt</th><th>Status</th></tr></thead>
+                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th><th>Receiver</th><th>Address</th><th class="n">Qty</th><th class="n">Wt</th><th>Status</th></tr></thead>
                       <tbody>@for (r of det.shipments; track r.shipmentId) {
                         <tr><td class="mono">{{ r.shipmentNumber }}</td><td>{{ r.receiverName }}</td><td class="wrap">{{ r.receiverAddress }}</td>
                           <td class="n">{{ r.numberOfPackages ?? 1 }}</td><td class="n">{{ r.actualWeight ?? '—' }}</td>
                           <td><span [class.ok]="r.status === 'DELIVERED'">{{ r.status === 'DELIVERED' ? 'Delivered' : r.status === 'OUT_FOR_DELIVERY' ? 'Out for delivery' : r.status }}</span></td></tr>
                       }</tbody></table></div>
                   }
-                  <button type="button" class="rc__tog" (click)="toggleDrs(d)">{{ drsOpen()[drsKey(d)] ? '▴ Hide AWBs' : '▾ Show ' + d.shipmentCount + ' AWB' }}</button>
+                  <button type="button" class="rc__tog" (click)="toggleDrs(d)">{{ drsOpen()[drsKey(d)] ? '▴ Hide shipments' : '▾ Show ' + d.shipmentCount + ' shipment(s)' }}</button>
                 </article>
               }
             </div>
@@ -137,17 +137,17 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                     <div><span>From → To</span>{{ branchCode(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchCode(m.deliveryBranchId) : 'Direct' }}</div>
                     <div><span>Co-Loader</span>{{ coLoaderName(m.coLoaderId) }}</div>
                     <div><span>Vehicle / Driver</span>{{ [vehicleLabel(m.vehicleId), userLabel(m.driverUserId)].filter(isSet).join(' · ') || '—' }}</div></div>
-                  <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> AWB</span><span><b>{{ m.totalPackages }}</b> pcs</span>
+                  <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> shipments</span><span><b>{{ m.totalPackages }}</b> pcs</span>
                     <span><b>{{ m.totalWeight | number: '1.0-2' }} kg</b></span><span><b>{{ m.bagsCount ?? 0 }}</b> bags</span>
                     @if (manOpen()[m.id]; as rows) { @if (fwdCount(rows); as n) { <span>Forwarder No. {{ n }}/{{ rows.length }}</span> } }</div>
                   @if (manOpen()[m.id]; as rows) {
-                    <div class="tw"><table class="t t--in"><thead><tr><th>AWB</th><th>FWD No</th><th>Receiver</th><th>Destination</th><th class="n">Qty</th><th class="n">Wt</th><th>Paymode</th></tr></thead>
+                    <div class="tw"><table class="t t--in"><thead><tr><th>Shipment No</th><th>FWD No</th><th>Receiver</th><th>Destination</th><th class="n">Qty</th><th class="n">Wt</th><th>Paymode</th></tr></thead>
                       <tbody>@for (r of rows; track r.id) {
                         <tr><td class="mono">{{ r.shipmentNumber }}</td><td>{{ r.forwarderNumber || '—' }}</td><td>{{ r.receiverName }}</td><td class="wrap">{{ r.toCity || '—' }}</td>
                           <td class="n">{{ r.numberOfPackages ?? 1 }}</td><td class="n">{{ r.actualWeight ?? r.chargeableWeight }}</td><td>{{ payLabel(r) }}</td></tr>
                       }</tbody></table></div>
                   }
-                  <button type="button" class="rc__tog" (click)="toggleMan(m)">{{ manOpen()[m.id] ? '▴ Hide AWBs' : '▾ Show ' + m.shipmentCount + ' AWB' }}</button>
+                  <button type="button" class="rc__tog" (click)="toggleMan(m)">{{ manOpen()[m.id] ? '▴ Hide shipments' : '▾ Show ' + m.shipmentCount + ' shipment(s)' }}</button>
                 </article>
               }
             </div>
@@ -160,7 +160,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
             <div class="scanbox">
               <mat-icon>qr_code_scanner</mat-icon>
               <input id="sc-scan" [value]="scanText()" (input)="scanText.set($any($event.target).value)" (keydown.enter)="scanOne()"
-                     [placeholder]="tab() === 'in' ? 'Scan AWB to receive…' : 'Scan or type AWB, Enter to select…'" autocomplete="off" />
+                     [placeholder]="tab() === 'in' ? 'Scan shipment no to receive…' : 'Scan or type shipment no, Enter to select…'" autocomplete="off" />
             </div>
             @if (tab() === 'out') {
               <app-button icon="outbox" (pressed)="openAssign()">ASSIGN</app-button>
@@ -172,7 +172,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
             </div>
             <input class="in in--date" type="date" [value]="from()" (change)="from.set($any($event.target).value); today.set(false)" aria-label="From date" />
             <input class="in in--date" type="date" [value]="to()" (change)="to.set($any($event.target).value); today.set(false)" aria-label="To date" />
-            <input class="in" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search AWB, consignee, city…" aria-label="Search shipments" />
+            <input class="in" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search shipment no, consignee, city…" aria-label="Search shipments" />
             <button type="button" class="pill" (click)="exportList()"><mat-icon>download</mat-icon>Export Excel</button>
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
@@ -181,7 +181,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
             <div class="na" role="region" aria-label="Scanned but not pending outscan">
               <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not pending outscan here, and why.</span>
                 <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
-              <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+              <table class="na__t"><thead><tr><th>Shipment No</th><th>Reason</th></tr></thead>
                 <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
             </div>
           }
@@ -202,7 +202,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
             <div class="tw"><table class="t">
               <thead><tr>
                 <th class="cbc"><input type="checkbox" [checked]="allSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
-                <th>AWB</th>
+                <th>Shipment No</th>
                 @if (tab() === 'out') { <th>Booked</th><th>Consignee</th><th>To</th> }
                 @if (tab() === 'in') { <th>From</th><th>THC</th><th>Consignee</th> }
                 @if (tab() === 'del') { <th>Consignee</th><th>To</th><th>Status</th> }
@@ -295,7 +295,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
       @if (rtoOpen()) {
         <div class="rto" (keydown.escape)="rtoOpen.set(false)">
           <div class="rto__dlg" role="dialog" aria-modal="true" aria-labelledby="rto-t">
-            <h2 id="rto-t" class="sec">Return to Origin — {{ selected().size }} AWB</h2>
+            <h2 id="rto-t" class="sec">Return to Origin — {{ selected().size }} shipment(s)</h2>
             <p class="text-caption">{{ selectedNumbers() }}</p>
             <label class="f"><span class="f__l">Reason <b class="req">*</b></span>
               <input class="in" id="sc-rto-why" maxlength="300" [value]="rtoWhy()" (input)="rtoWhy.set($any($event.target).value)" placeholder="Why it goes back to the sender" /></label>
@@ -619,18 +619,18 @@ export class Scan {
     if (!raw) return;
     const hit = this.lists()[this.tab()].find((s) => s.shipmentNumber?.toUpperCase() === raw || s.trackingNumber?.toUpperCase() === raw);
     if (!hit) {
-      this.scanError.set(`AWB ${raw} is not in ${this.tabs.find((t) => t.id === this.tab())!.label}.`);
+      this.scanError.set(`Shipment ${raw} is not in ${this.tabs.find((t) => t.id === this.tab())!.label}.`);
       if (this.tab() === 'out') {
         // Outscan: keep every rejected scan with why (not in-scanned yet, on a manifest, delivered…).
         this.notAdded.update((l) => noteNotAdded(l, raw, 'Checking…'));
         explainNotPending(this.shipmentsApi, raw, this.branchId ?? null, this.branchOptions()).subscribe((why) => {
           this.notAdded.update((l) => l.map((n) => n.awb === raw ? { ...n, reason: why } : n));
-          this.scanError.set(`AWB ${raw}: ${why}`);
+          this.scanError.set(`Shipment ${raw}: ${why}`);
         });
       }
       return;
     }
-    if (this.selected().has(hit.id)) { this.scanError.set(`AWB ${raw} is already selected.`); return; }
+    if (this.selected().has(hit.id)) { this.scanError.set(`Shipment ${raw} is already selected.`); return; }
     this.notAdded.update((l) => l.filter((n) => n.awb !== raw));
     this.scanError.set(null);
     this.toggle(hit.id);
@@ -658,7 +658,7 @@ export class Scan {
   protected readonly rtoError = signal<string | null>(null);
   protected selectedNumbers(): string { return this.selectedRows().map((s) => s.shipmentNumber).join(', '); }
   protected openRto(): void {
-    if (!this.selected().size) { this.actionError.set('Tick the AWBs to return to the sender first.'); return; }
+    if (!this.selected().size) { this.actionError.set('Tick the shipments to return to the sender first.'); return; }
     this.actionError.set(null); this.rtoError.set(null); this.rtoWhy.set('');
     this.rtoOpen.set(true);
   }
@@ -675,7 +675,7 @@ export class Scan {
         if (bad.length) { this.rtoError.set(`${bad.length} not returned — ${bad.join('; ')}`); }
         else this.rtoOpen.set(false);
         const ok = rows.length - bad.length;
-        if (ok) this.lastDone.set({ text: `${ok} AWB(s) returned to the sender.` });
+        if (ok) this.lastDone.set({ text: `${ok} shipment(s) returned to the sender.` });
         this.afterAction(!bad.length);
       });
   }
@@ -762,9 +762,9 @@ export class Scan {
     this.reload();
   }
   protected deleteManifest(m: Manifest): void {
-    if (!window.confirm(`Delete draft manifest ${m.manifestNumber}? Its ${m.shipmentCount} AWB(s) go back to Pending Outscan.`)) return;
+    if (!window.confirm(`Delete draft manifest ${m.manifestNumber}? Its ${m.shipmentCount} shipment(s) go back to Pending Outscan.`)) return;
     this.manifests.deleteDraft(m.id).subscribe({
-      next: () => { this.lastDone.set({ text: `Manifest ${m.manifestNumber} deleted; its AWBs are back in Pending Outscan.` }); this.reload(); },
+      next: () => { this.lastDone.set({ text: `Manifest ${m.manifestNumber} deleted; its shipments are back in Pending Outscan.` }); this.reload(); },
       error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'Could not delete the manifest.')
     });
   }
@@ -813,7 +813,7 @@ export class Scan {
           [{ label: 'Delivery Person', value: this.deliveryByLabel(d), big: true }, { label: 'Date', value: shortDate(d.runDate) }],
           [{ label: 'Parcels', value: String(det.shipments.length), big: true },
             { label: 'Vehicle', value: this.vehicles().find((v) => v.value === det.vehicleId)?.label ?? '—' }]],
-        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'AWB Number', nowrap: true }, { label: 'Consignee' },
+        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'Shipment No', nowrap: true }, { label: 'Consignee' },
           { label: 'To Pay', width: '70px', right: true }, { label: 'COD', width: '70px', right: true }, { label: 'Remark / Stamp', width: '34%' }],
         rows: det.shipments.map((s, i) => [String(i + 1), awbOf(s),
           [s.receiverName, s.receiverAddress, s.deliveryPincode && !(s.receiverAddress ?? '').includes(s.deliveryPincode) ? s.deliveryPincode : null,
@@ -849,7 +849,7 @@ export class Scan {
             [{ label: 'Date', value: shortDate(m.dispatchedAt || m.createdAt), big: true },
               { label: m.forwardingNumber ? 'Bags · Forwarding No.' : 'Bags',
                 value: [m.bagsCount != null ? String(m.bagsCount) : '—', m.forwardingNumber].filter(Boolean).join(' · ') }]],
-          columns: [{ label: 'Sr No', width: '44px' }, { label: 'AWB No', nowrap: true }, ...(withFwd ? [{ label: 'FWD No', nowrap: true }] : []),
+          columns: [{ label: 'Sr No', width: '44px' }, { label: 'Shipment No', nowrap: true }, ...(withFwd ? [{ label: 'FWD No', nowrap: true }] : []),
             { label: 'Delivery Branch / Vendor' }, { label: 'Destination' },
             { label: 'Qty', width: '44px', right: true }, { label: 'Actual Wt (kg)', width: '70px', right: true },
             { label: 'Mode / Service Type' }, { label: 'Paymode' }],
@@ -941,8 +941,8 @@ export class Scan {
     const t = this.tab();
     const label = this.tabs.find((x) => x.id === t)!.label;
     downloadCsv(`${label.replace(/\s+/g, '_')}.csv`,
-      ['AWB Number', 'Tracking Number', 'Booked', 'Consignee', 'From', 'To', 'Next Branch', 'Status', 'Pieces', 'Weight (kg)'],
-      this.rows().map((s) => [s.shipmentNumber, s.trackingNumber, bookedAt(s)?.slice(0, 16).replace('T', ' ') ?? '', s.receiverName,
+      ['Shipment No', 'Booked', 'Consignee', 'From', 'To', 'Next Branch', 'Status', 'Pieces', 'Weight (kg)'],
+      this.rows().map((s) => [s.shipmentNumber, bookedAt(s)?.slice(0, 16).replace('T', ' ') ?? '', s.receiverName,
         s.fromCity ?? '', s.toCity ?? '', this.branchName(destinationOf(s)), s.status, s.numberOfPackages ?? 1, s.chargeableWeight]), [8, 9]);
   }
 }
@@ -953,5 +953,5 @@ function localIso(d: Date): string {
 
 /** The AWB printed on the DRS and manifest: the tracking number, else the shipment number for an old row without one. */
 export function awbOf(s: { trackingNumber?: string | null; shipmentNumber?: string | null }): string {
-  return s.trackingNumber || s.shipmentNumber || '';
+  return s.shipmentNumber || s.trackingNumber || '';
 }

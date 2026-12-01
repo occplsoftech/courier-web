@@ -63,7 +63,7 @@ export class ShipmentPrintService {
       const itemsQty = s.items.reduce((t, i) => t + (i.quantity ?? 0), 0);
       const destination = g?.areaName || s.toCity || null;
       return {
-        dcId: s.trackingNumber || s.shipmentNumber,
+        dcId: s.shipmentNumber || s.trackingNumber,
         date: s.bookingDate,
         fromCity: s.fromCity || null,
         destination,
@@ -168,13 +168,14 @@ export class ShipmentPrintService {
     })));
   }
 
-  /** One label per package (`numberOfPackages`), all under the shipment's single AWB. */
+  /** One label per package (`numberOfPackages`), all under the shipment's number. */
   labelData(s: ShipmentResponse, l: PrintLabels): Observable<ShipmentLabelData> {
     return this.companyProfile.get().pipe(catchError(() => of(null)), map((company) => {
       const data: ShipmentLabelData = {
         companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
         companyLogo: company?.logo ?? this.auth.companyLogo(),
         trackingNumber: s.trackingNumber,
+        shipmentNumber: s.shipmentNumber,
         bookingDate: s.bookingDate,
         bookingBranchLabel: l.branch(s.bookingBranchId),
         destinationLabel: s.toCity || (s.deliveryBranchId ? l.branch(s.deliveryBranchId) : '—'),

@@ -31,7 +31,7 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
         </div>
         <ul class="rules">
           <li>Each old branch is matched to a branch here (same code, else same name), or you pick one, or it is created new with its branch login.</li>
-          <li>The <b>old code</b> becomes the branch code, also on a matched branch (new AWB numbers use it; old ones keep theirs). A matched branch keeps its name; only its empty fields are filled.</li>
+          <li>The <b>old code</b> becomes the branch code, also on a matched branch (new shipment numbers use it; old ones keep theirs). A matched branch keeps its name; only its empty fields are filled.</li>
           <li>City, district and state come from the <b>pincode master</b> (the old sheet's city is often wrong). PAN from the GST.</li>
           <li>The last column (<b>Contact Person</b>) is the branch user: a new branch's login is made in that name, with the branch's contact number.</li>
         </ul>

@@ -115,9 +115,9 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
           }
         </app-card>
       } @else {
-        <app-card title="Scan" subtitle="Manifest No., Shipment No., or AWB (Tracking) No.">
+        <app-card title="Scan" subtitle="Manifest No. or Shipment No.">
           <div class="row">
-            <app-input [control]="scanControl" label="Manifest / Shipment / AWB No." placeholder="MFT-… / SHP-… / AWB…" (keydown.enter)="scanOne()" />
+            <app-input [control]="scanControl" label="Manifest / Shipment No." placeholder="MFT-… / Shipment No." (keydown.enter)="scanOne()" />
             <app-button icon="qr_code_scanner" [loading]="scanning()" (pressed)="scanOne()">Scan</app-button>
           </div>
           <div class="row row--sub">

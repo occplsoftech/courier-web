@@ -74,25 +74,25 @@ export type AssignCreate = 'manifest' | 'drs';
           </div>
         }
 
-        <div class="f"><span class="f__l">AWB Number <b class="req">*</b></span>
+        <div class="f"><span class="f__l">Shipment No <b class="req">*</b></span>
           <div class="scan">
             <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
               <input id="as-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
-                     (paste)="onPaste($event)" placeholder="Scan or type AWB, Enter to add" autocomplete="off" /></div>
+                     (paste)="onPaste($event)" placeholder="Scan or type shipment no, Enter to add" autocomplete="off" /></div>
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>SCAN</button>
           </div></div>
         @if (notAdded().length) {
           <div class="na" role="region" aria-label="Scanned but not added">
             <div class="na__h"><b>Not added ({{ notAdded().length }})</b><span>Scanned but not put on this manifest, and why.</span>
               <button type="button" class="na__clr" (click)="notAdded.set([])">Clear</button></div>
-            <table class="na__t"><thead><tr><th>AWB</th><th>Reason</th></tr></thead>
+            <table class="na__t"><thead><tr><th>Shipment No</th><th>Reason</th></tr></thead>
               <tbody>@for (n of notAdded(); track n.awb) { <tr><td class="na__awb">{{ n.awb }}</td><td>{{ n.reason }}</td></tr> }</tbody></table>
           </div>
         }
 
         <div class="tw">
           <table class="t">
-            <thead><tr><th>#</th><th>AWB</th><th>Receiver</th>
+            <thead><tr><th>#</th><th>Shipment No</th><th>Receiver</th>
               @if (create() === 'drs') { <th>Address</th> } @else { <th>To</th> }
               <th class="n">Qty</th><th class="n">Actual wt</th>
               @if (showFwd()) { <th>Forwarder No. <b class="req">*</b></th> }
@@ -113,11 +113,11 @@ export type AssignCreate = 'manifest' | 'drs';
                   <td><button type="button" class="rm" (click)="remove(s.id)" [attr.aria-label]="'Remove ' + s.shipmentNumber"><mat-icon>close</mat-icon></button></td>
                 </tr>
               } @empty {
-                <tr><td [attr.colspan]="showFwd() ? 8 : 7" class="empty">No AWB added yet — scan or type one above.</td></tr>
+                <tr><td [attr.colspan]="showFwd() ? 8 : 7" class="empty">No shipment added yet — scan or type one above.</td></tr>
               }
             </tbody>
             @if (picked().length) {
-              <tfoot><tr><td></td><td colspan="3"><b>Total {{ picked().length }} AWB</b></td>
+              <tfoot><tr><td></td><td colspan="3"><b>Total {{ picked().length }} shipment(s)</b></td>
                 <td class="n"><b>{{ totalQty() }}</b></td><td class="n"><b>{{ totalWt() | number: '1.0-2' }} kg</b></td>
                 @if (showFwd()) { <td class="muted">{{ fwdDone() }} of {{ picked().length }} entered</td> }<td></td></tr></tfoot>
             }
@@ -130,8 +130,8 @@ export type AssignCreate = 'manifest' | 'drs';
       </div>
 
       @if (camera()) {
-        <div class="cam" role="dialog" aria-modal="true" [attr.aria-label]="camFor() ? 'Scan forwarder number' : 'Scan AWB'">
-          <div class="cam__box"><div class="cam__top"><b>{{ camFor() ? 'Scan Forwarder No.' : 'Scan AWB' }}</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
+        <div class="cam" role="dialog" aria-modal="true" [attr.aria-label]="camFor() ? 'Scan forwarder number' : 'Scan shipment no'">
+          <div class="cam__box"><div class="cam__top"><b>{{ camFor() ? 'Scan Forwarder No.' : 'Scan Shipment No' }}</b><button type="button" class="x" (click)="closeCamera()" aria-label="Close">✕</button></div>
             <div class="cam__view"><video id="as-video" playsinline muted></video><div class="cam__frame"></div></div>
             <p class="cam__msg">{{ cameraMsg() }}</p></div>
         </div>
@@ -273,16 +273,16 @@ export class OutscanAssignDialog implements OnInit {
     if (!v) return false;
     const hit = this.pending().find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
     if (!hit) {
-      this.awbError.set(`AWB ${v} is not pending outscan at this branch.`);
+      this.awbError.set(`Shipment ${v} is not pending outscan at this branch.`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Checking…'));
       explainNotPending(this.shipmentsApi, v, this.myBranchId(), this.branches()).subscribe((why) => {
         this.notAdded.update((l) => l.map((n) => n.awb === v ? { ...n, reason: why } : n));
-        this.awbError.set(`AWB ${v}: ${why}`);
+        this.awbError.set(`Shipment ${v}: ${why}`);
       });
       return false;
     }
     if (this.pickedIds().includes(hit.id)) {
-      this.awbError.set(`AWB ${v} is already added.`);
+      this.awbError.set(`Shipment ${v} is already added.`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Already added to this manifest (scanned twice).'));
       return false;
     }
@@ -320,7 +320,7 @@ export class OutscanAssignDialog implements OnInit {
       video.srcObject = s;
       return video.play().then(() => {
         const det = new Detector({ formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'codabar', 'itf', 'data_matrix'] });
-        this.cameraMsg.set(forRow ? 'Point the camera at the forwarder barcode or QR.' : 'Point the camera at the AWB barcode. Each one read is added.');
+        this.cameraMsg.set(forRow ? 'Point the camera at the forwarder barcode or QR.' : 'Point the camera at the shipment barcode. Each one read is added.');
         let last = '';
         const loop = () => {
           if (this.stopScan) return;
@@ -350,7 +350,7 @@ export class OutscanAssignDialog implements OnInit {
   protected assign(): void {
     this.addTyped();
     const rows = this.picked();
-    if (!rows.length) { this.error.set('Add at least one AWB.'); return; }
+    if (!rows.length) { this.error.set('Add at least one shipment.'); return; }
     this.error.set(null);
     const ids = rows.map((s) => s.id);
     if (this.create() === 'manifest') {
@@ -374,7 +374,7 @@ export class OutscanAssignDialog implements OnInit {
         switchMap((m) => forwarderNumbers ? this.manifests.setForwarderNumbers(m.id, forwarderNumbers).pipe(map(() => m)) : of(m))
       ).subscribe({
         next: (m) => { this.busy.set(false);
-          this.done.emit(`Manifest ${m.manifestNumber} saved with ${rows.length} AWB(s) to ${this.label(this.branches(), dest)}. Dispatch it from the Manifest tab.`); },
+          this.done.emit(`Manifest ${m.manifestNumber} saved with ${rows.length} shipment(s) to ${this.label(this.branches(), dest)}. Dispatch it from the Manifest tab.`); },
         error: (e: HttpErrorResponse) => {
           this.busy.set(false);
           const made = sheet as Manifest | null;
@@ -393,7 +393,7 @@ export class OutscanAssignDialog implements OnInit {
         this.busy.set(false);
         const bad = r.results.filter((x) => !x.success);
         if (bad.length) this.error.set(`${bad.length} not assigned — ${bad.map((x) => `${x.reference}: ${x.message ?? 'failed'}`).join('; ')}`);
-        if (r.successCount) this.done.emit(`${r.successCount} AWB(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`);
+        if (r.successCount) this.done.emit(`${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`);
       },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.error.set(e.error?.message ?? 'Could not create the DRS.'); }
     });

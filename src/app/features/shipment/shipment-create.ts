@@ -2129,7 +2129,7 @@ export class ShipmentCreate implements OnInit {
             error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the E-Way Bill document could not be uploaded.`)
           });
         }
-        this.notify.success(`Shipment ${s.shipmentNumber} booked — AWB ${s.trackingNumber}.`);
+        this.notify.success(`Shipment ${s.shipmentNumber} booked.`);
         const razorpay = this.isPaidMode() && this.payMethod() === 'RAZORPAY';
         const crossing = this.isMsrtc ? this.busCrossing() : null;
         if (crossing) {

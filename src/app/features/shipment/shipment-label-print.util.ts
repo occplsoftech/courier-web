@@ -6,6 +6,8 @@ export interface ShipmentLabelData {
   companyName: string;
   companyLogo: string | null;
   trackingNumber: string;
+  /** The number printed and barcoded: what every screen shows. Falls back to the tracking number. */
+  shipmentNumber?: string | null;
   bookingDate: string;
   bookingBranchLabel: string;
   /** Destination city/branch label. */
@@ -53,7 +55,8 @@ export function matchesScan(s: { trackingNumber: string; shipmentNumber: string 
 }
 
 function label(d: ShipmentLabelData, n: number): string {
-  const pkgId = packageId(d.trackingNumber, n);
+  const no = d.shipmentNumber || d.trackingNumber;
+  const pkgId = packageId(no, n);
   const weight = d.weight % 1 === 0 ? d.weight.toFixed(0) : d.weight.toFixed(3);
   return `
   <section class="label">
@@ -64,8 +67,8 @@ function label(d: ShipmentLabelData, n: number): string {
       <div class="svc">${esc(d.serviceTypeLabel)}</div>
     </div>
     <div class="awb">
-      <div class="k">AWB</div>
-      <div class="awb-no">${esc(d.trackingNumber)}</div>
+      <div class="k">Shipment No</div>
+      <div class="awb-no">${esc(no)}</div>
     </div>
     <div class="codes">
       <div class="bar">${barcodeSvg(pkgId)}<div class="pid">${esc(pkgId)}</div></div>
@@ -125,7 +128,7 @@ const LABEL_CSS = `
  *  string so it can be previewed in an iframe or printed without touching the app DOM. */
 export function renderLabelsHtml(d: ShipmentLabelData, packages?: number[], autoPrint = false): string {
   const nums = packages?.length ? packages : Array.from({ length: Math.max(1, d.numberOfPackages) }, (_, i) => i + 1);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.trackingNumber)} labels</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.shipmentNumber || d.trackingNumber)} labels</title>
 <style>
 ${LABEL_CSS}
   @media screen{body{background:#e9e9e9;padding:8px}.label{background:#fff;margin:0 auto 10px}}

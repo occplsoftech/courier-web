@@ -67,7 +67,7 @@ const AI_LANGS: AiLangOption[] = [
             <p class="aib__feedback">{{ f }}</p>
           }
 
-          <p class="aib__hint">Try: "track &lt;AWB/LR&gt;", "check rate", "inscan order", "dispatch", "wallet balance", "book shipment"…</p>
+          <p class="aib__hint">Try: "track &lt;Shipment No&gt;", "check rate", "inscan order", "dispatch", "wallet balance", "book shipment"…</p>
         </div>
       }
     </div>

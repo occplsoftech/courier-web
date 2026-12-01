@@ -23,7 +23,6 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
                (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
       <ng-template #row let-s>
         <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-        <td><span class="mono awb">{{ s.trackingNumber }}</span></td>
         <td>{{ s.bookingDate }}</td>
         <td>{{ branchLabel(s.bookingBranchId) }}</td>
         <td>{{ branchLabel(s.deliveryBranchId) }}</td>
@@ -91,7 +90,6 @@ export class ShipmentTable {
 
   readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB', sortable: true },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },

@@ -51,7 +51,7 @@ const STATUS_OPTIONS: SelectOption[] = [
       </header>
 
       <div class="filters">
-        <app-search placeholder="AWB / tracking number…" (changed)="onSearch($event)" />
+        <app-search placeholder="Shipment no…" (changed)="onSearch($event)" />
         <app-select [control]="statusControl" label="Status" [options]="statusOptions" placeholder="Any status…" [allowEmpty]="true" emptyLabel="Any status" />
         <label class="dfld">Date <input type="date" [value]="date()" (change)="onDate($event)" /></label>
       </div>
@@ -61,9 +61,9 @@ const STATUS_OPTIONS: SelectOption[] = [
                  emptyTitle="Nothing here" emptyHint="No shipment matches these filters." (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-s>
           <td>@if (pickable(s)) {
-              <input type="checkbox" [checked]="picked().has(s.id)" (change)="toggle(s)" [attr.aria-label]="'Select ' + s.trackingNumber" />
+              <input type="checkbox" [checked]="picked().has(s.id)" (change)="toggle(s)" [attr.aria-label]="'Select ' + s.shipmentNumber" />
             }</td>
-          <td><div class="cs">{{ s.trackingNumber }}</div><div class="text-caption">{{ s.shipmentNumber }}</div></td>
+          <td><div class="cs">{{ s.shipmentNumber }}</div></td>
           <td>{{ branchNames().get(s.bookingBranchId) || '—' }}</td>
           <td>{{ s.fromCity || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
@@ -114,7 +114,7 @@ export class ShipmentsAtHub implements OnInit {
 
   readonly columns: TableColumn<Shipment>[] = [
     { key: 'pick', header: '', width: '40px' },
-    { key: 'trackingNumber', header: 'AWB' },
+    { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'fromCity', header: 'Origin' },
     { key: 'toCity', header: 'Destination' },
@@ -155,7 +155,7 @@ export class ShipmentsAtHub implements OnInit {
   }
   protected toggle(s: Shipment): void {
     const m = new Map(this.picked());
-    if (m.has(s.id)) m.delete(s.id); else if (m.size < this.maxPick) m.set(s.id, s.trackingNumber ?? s.shipmentNumber ?? s.id);
+    if (m.has(s.id)) m.delete(s.id); else if (m.size < this.maxPick) m.set(s.id, s.shipmentNumber ?? s.trackingNumber ?? s.id);
     this.picked.set(m);
   }
   protected forwardSelected(): void {

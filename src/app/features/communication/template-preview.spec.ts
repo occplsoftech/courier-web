@@ -7,7 +7,7 @@ import {
 describe('template preview helpers', () => {
   it('fills known variables and leaves unknown ones verbatim', () => {
     const out = fillVariables('Hi {{customerName}}, {{ trackingNumber }} {{nope}}', sampleValues());
-    expect(out).toBe('Hi Rahul Sharma, AWB123456789 {{nope}}');
+    expect(out).toBe('Hi Rahul Sharma, SHP-000123 {{nope}}');   // messages show the shipment number
   });
 
   it('uses the real company name when given, a sample otherwise', () => {

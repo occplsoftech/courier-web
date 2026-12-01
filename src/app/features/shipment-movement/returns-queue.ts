@@ -51,7 +51,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
               <tbody>
                 @for (c of shown(); track c.id) {
                   <tr [class.row--back]="c.backAtOrigin">
-                    <td><strong>{{ c.shipmentNumber }}</strong><br><span class="muted">{{ c.trackingNumber || '' }}</span></td>
+                    <td><strong>{{ c.shipmentNumber }}</strong></td>
                     <td>{{ c.senderName }}<br><span class="muted">{{ c.senderContact }}</span></td>
                     <td>{{ c.receiverName }}<br><span class="muted">{{ c.toCity || '' }}</span></td>
                     <td>

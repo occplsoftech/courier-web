@@ -78,7 +78,7 @@ interface Row {
                 @if (r.result; as x) {
                   <span class="res" [class.ok]="x.outcome === 'FORWARDED'" [class.bad]="x.outcome === 'REFUSED' || x.outcome === 'ERROR'" [class.warn2]="x.outcome === 'UNCONFIRMED'">
                     {{ label(x.outcome) }}</span>
-                  @if (x.awb) { <div class="mono">AWB {{ x.awb }}</div> }
+                  @if (x.awb) { <div class="mono">Courier AWB {{ x.awb }}</div> }
                   @if (x.outcome !== 'FORWARDED') { <div class="text-caption">{{ x.message }}</div> }
                   @if (x.labelUrl) { <a [href]="x.labelUrl" target="_blank" rel="noopener">Label</a> }
                 } @else if (busy() && !r.blocked) { <span class="text-caption">Waiting…</span> }

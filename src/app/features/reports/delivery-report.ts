@@ -67,7 +67,6 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-          <td><span class="mono awb">{{ s.trackingNumber }}</span></td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
           <td>{{ s.receiverName }}</td>
           <td class="mono">{{ s.receiverContact }}</td>
@@ -130,7 +129,6 @@ export class DeliveryReport implements OnInit {
 
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'receiverContact', header: 'Receiver Contact' },
@@ -206,10 +204,10 @@ export class DeliveryReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'trackingNumber', 'deliveryBranch', 'receiver', 'receiverContact',
+    const header = ['shipmentNumber', 'deliveryBranch', 'receiver', 'receiverContact',
       'paymentMode', 'netAmount', 'totalCommission', 'commissionOnBasicFreight',
       'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.trackingNumber, this.branchLabel(r.deliveryBranchId),
+    const lines = rows.map((r) => [r.shipmentNumber, this.branchLabel(r.deliveryBranchId),
       r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.netAmount ?? '', r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
       r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',

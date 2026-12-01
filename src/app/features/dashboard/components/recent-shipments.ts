@@ -28,7 +28,7 @@ import { RecentShipment } from '../models/dashboard.model';
         <div class="rs__scroll">
           <table class="rs">
             <thead>
-              <tr><th>#</th><th>AWB</th><th>Consignee</th><th>Destination</th><th>Status</th><th class="r">Amount</th><th class="r">Booked</th></tr>
+              <tr><th>#</th><th>Shipment No</th><th>Consignee</th><th>Destination</th><th>Status</th><th class="r">Amount</th><th class="r">Booked</th></tr>
             </thead>
             <tbody>
               @for (s of rows(); track s.id; let i = $index) {

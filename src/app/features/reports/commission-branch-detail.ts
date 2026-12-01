@@ -48,7 +48,6 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-x>
           <td><span class="mono">{{ x.shipmentNumber }}</span></td>
-          <td><span class="mono awb">{{ x.trackingNumber }}</span></td>
           <td>{{ x.bookingDate }}</td>
           <td class="num">{{ x.netAmount != null ? ('₹' + (x.netAmount | number: '1.2-2')) : '—' }}</td>
           <td class="num">{{ x.commissionOnBasicFreight != null ? ('₹' + (x.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
@@ -98,7 +97,6 @@ export class CommissionBranchDetail implements OnInit {
 
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'netAmount', header: 'Amount', align: 'right' },
     { key: 'commissionOnBasicFreight', header: 'Commission on Basic Freight', align: 'right' },
