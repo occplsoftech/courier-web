@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -44,7 +44,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <table class="tbl">
               <thead>
                 <tr>
-                  <th>#</th><th>Shipment No.</th><th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
+                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
                   <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
                 </tr>
               </thead>
@@ -53,6 +53,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                   <tr>
                     <td>{{ i + 1 }}</td>
                     <td class="mono">{{ s.shipmentNumber }}</td>
+                    @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
                     <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
                     <td>{{ s.receiverName }}</td>
                     <td class="tbl--address">{{ s.receiverAddress || '—' }}</td>
@@ -98,6 +99,8 @@ export class DrsDetailPage implements OnInit {
 
   protected readonly loading = signal(true);
   protected readonly detail = signal<DrsDetail | null>(null);
+  /** The Forwarder No. column shows only when a number was added ("With Forwarder No." runs). */
+  protected readonly hasFwd = computed(() => (this.detail()?.shipments ?? []).some((s) => !!s.forwarderNumber));
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
 
   private readonly branches = signal<Map<string, string>>(new Map());
