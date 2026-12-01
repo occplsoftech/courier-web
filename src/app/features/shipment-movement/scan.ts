@@ -16,11 +16,11 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { ShipmentMovementService } from './shipment-movement.service';
-import { OutscanAssignDialog } from './components/outscan-assign-dialog';
+import { AssignDone, OutscanAssignDialog, newDrs } from './components/outscan-assign-dialog';
 import { ManifestEditDialog } from './components/manifest-edit-dialog';
 import { DrsEditDialog } from './components/drs-edit-dialog';
 import { CoLoaderService } from '@features/manifest/co-loader.service';
-import { money, printLetterhead, shortDate } from '@shared/utils/letterhead-print.util';
+import { money, openPrintWindow, printLetterhead, shortDate } from '@shared/utils/letterhead-print.util';
 import { CompanyLetterhead, CompanyProfileService } from '@features/company/company-profile.service';
 
 export type ScanTab = 'out' | 'in' | 'del' | 'drs' | 'man';
@@ -679,10 +679,14 @@ export class Scan {
         this.afterAction(!bad.length);
       });
   }
-  protected onAssigned(text: string): void {
+  protected onAssigned(e: AssignDone): void {
     this.assignOpen.set(false);
-    this.lastDone.set({ text });
+    this.lastDone.set({ text: e.text });
     this.afterAction();
+    // The new manifest / DRS prints straight away, in the window opened at the click.
+    if (e.manifest) this.printManifest(e.manifest, e.printWindow);
+    else if (e.drs) this.printDrs(e.drs, e.printWindow);
+    else e.printWindow?.close();
   }
 
   // ---- DRS and Manifest tabs
@@ -801,7 +805,7 @@ export class Scan {
   private printBlocked(ok: boolean): void { if (!ok) this.notify.error('Pop-up blocked — allow pop-ups to print.'); }
 
   /** Delivery Run Sheet, as the company's sample: DRS ID, Delivery Person, Date; Sr No, AWB, Consignee, To Pay, COD, Remark. */
-  protected printDrs(d: DrsSummary): void {
+  protected printDrs(d: DrsSummary, target?: Window | null): void {
     forkJoin({ det: this.movement.drsDetail(d.deliveryUserId, d.deliveryBranchId, d.runDate, d.coLoaderId ?? null, d.drsNumber ?? null),
       refs: this.printRefs() }).subscribe({
       next: ({ det, refs }) => this.printBlocked(printLetterhead({
@@ -819,12 +823,12 @@ export class Scan {
           [s.receiverName, s.receiverAddress, s.deliveryPincode && !(s.receiverAddress ?? '').includes(s.deliveryPincode) ? s.deliveryPincode : null,
             s.receiverContact].filter(Boolean).join(', '),
           refs.toPay.has(s.paymentModeId) ? money(s.netAmount) : '', money(s.codAmount), ''])
-      })),
-      error: () => this.notify.error('Could not load this DRS.')
+      }, target)),
+      error: () => { target?.close(); this.notify.error('Could not load this DRS.'); }
     });
   }
   /** Manifest: Manifest No, From, Delivery Boy, To, Date, Bags; Sr No, AWB No, (FWD No), Delivery Branch / Vendor, Destination, Qty, Actual Wt, Mode / Service Type, Paymode. */
-  protected printManifest(m: Manifest): void {
+  protected printManifest(m: Manifest, target?: Window | null): void {
     this.manifests.shipments(m.id).pipe(
       switchMap((rows) => forkJoin({ rows: of(rows), refs: this.printRefs(), dest: this.destinations(rows) }))
     ).subscribe({
@@ -858,9 +862,9 @@ export class Scan {
             dest.get(`${s.deliveryPincode}|${s.destinationAreaId ?? ''}`) || s.toCity || '',
             String(s.numberOfPackages ?? 1), String(s.actualWeight ?? s.chargeableWeight ?? ''),
             (s.serviceTypeId ? refs.services.get(s.serviceTypeId) : '') ?? '', payMode(s)])
-        }));
+        }, target));
       },
-      error: () => this.notify.error('Could not load this manifest.')
+      error: () => { target?.close(); this.notify.error('Could not load this manifest.'); }
     });
   }
 
@@ -888,6 +892,7 @@ export class Scan {
   protected generateDrs(): void {
     const rows = this.selectedInscanned();
     if (!this.deliveryUserId() && !this.drsCoLoaderId()) { this.actionError.set('Select the delivery boy or the co-loader.'); return; }
+    const printWindow = openPrintWindow();   // at the click, so the browser lets it open; filled once the DRS exists
     this.busy.set(true);
     this.actionError.set(null);
     this.movement.outForDelivery({ shipmentIds: rows.map((s) => s.id), deliveryUserId: this.deliveryUserId() || null,
@@ -897,8 +902,13 @@ export class Scan {
         if (r.failureCount) this.actionError.set(`${r.failureCount} of ${r.results.length} not added to the DRS — ${r.results.filter((x) => !x.success).map((x) => x.message).join('; ')}`);
         if (r.successCount) this.lastDone.set({ text: `DRS ${r.drsNumber ?? ''} created for ${r.successCount} parcel(s).`.replace("DRS  ", "DRS "), link: '/reports/drs', linkLabel: 'Open DRS to print' });
         this.afterAction(!r.failureCount);
+        if (r.successCount && r.drsNumber) {
+          this.printDrs(newDrs(r.drsNumber, this.deliveryUserId() || null, this.drsCoLoaderId() || null, this.branchId!, r.successCount), printWindow);
+        } else {
+          printWindow?.close();
+        }
       },
-      error: (e: HttpErrorResponse) => { this.busy.set(false); this.actionError.set(e.error?.message ?? 'Could not create the DRS.'); }
+      error: (e: HttpErrorResponse) => { this.busy.set(false); printWindow?.close(); this.actionError.set(e.error?.message ?? 'Could not create the DRS.'); }
     });
   }
 

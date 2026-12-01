@@ -131,9 +131,10 @@ function readDone(): BookingRow[] {
         <section class="card" aria-label="This parcel">
           <h2 class="sec">This parcel</h2>
           <div class="grid3">
+            <!-- Shipment No first: the number on the parcel is the first thing keyed in. -->
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
-            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
           </div>
           <div class="grid2">
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeName', label: 'Consignee Name', req: true }" />
@@ -470,9 +471,9 @@ export class QuickBooking {
     if (!s.clientId) return 'Select the credit client.';
     if (!s.consignorName.trim()) return 'Consignor Name is required.';
     if (this.from().state !== 'ok') return this.from().message ?? 'Enter a valid Sender Pincode.';
+    if (this.awbTaken()) return 'Shipment No already exists. Please use a different Shipment No.';
     if (!(Number(s.pieces) > 0)) return 'No of Pieces is required.';
     if (!(Number(s.weightGrams) > 0)) return 'Actual Weight is required.';
-    if (this.awbTaken()) return 'Shipment No already exists. Please use a different Shipment No.';
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
@@ -579,7 +580,7 @@ export class QuickBooking {
 
   /** The cursor starts on the first field that is not locked (or empty). */
   private focusFirstOpen(): void {
-    const order: Field[] = ['clientId', 'consignorName', 'fromPincode', 'parcelType', 'pieces', 'weightGrams', 'awbNumber',
+    const order: Field[] = ['clientId', 'consignorName', 'fromPincode', 'parcelType', 'awbNumber', 'pieces', 'weightGrams',
       'consigneeName', 'toPincode', 'consigneeAddress', 'consigneePhone', 'declaredValue'];
     const k = order.find((f) => !this.locks()[f] || !this.v()[f]) ?? 'pieces';
     const el = this.host.nativeElement.querySelector<HTMLElement>(k === 'parcelType' ? '.seg__opt--on' : `#qi-${k}`);

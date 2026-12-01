@@ -23,6 +23,13 @@ describe('QuickBooking', () => {
     expect(c['isLocked']('pieces')).toBe(false);
   });
 
+  it('"This parcel" starts with the Shipment No, then Pieces and Weight', () => {
+    const f = TestBed.createComponent(QuickBooking);
+    f.detectChanges();
+    const ids = Array.from((f.nativeElement as HTMLElement).querySelectorAll('section[aria-label="This parcel"] input[data-qi]')).map((e) => e.id);
+    expect(ids.slice(0, 3)).toEqual(['qi-awbNumber', 'qi-pieces', 'qi-weightGrams']);
+  });
+
   it('keeps only locked fields in this tab\'s session storage, and brings them back on the next visit', () => {
     const { f, c } = make();
     c['set']('consignorName', 'Sai Pharma');
