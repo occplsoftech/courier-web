@@ -32,6 +32,26 @@ describe('Scan', () => {
     expect(c['boyCtl'].value).toBeNull();   // the box empties when a co-loader takes the run
   });
 
+  it('Scan → DRS With Forwarder No.: every AWB needs its number, sent with the DRS', () => {
+    const c = make();
+    const http = TestBed.inject(HttpTestingController);
+    c['lists'].set({ out: [], in: [], del: [s('a', { status: 'IN_SCAN' }), s('b', { status: 'IN_SCAN' })], drs: [], man: [] });
+    c['tab'].set('del');
+    c['selected'].set(new Set(['a', 'b']));
+    c['drsCoLoaderId'].set('cl1');
+    c['drsWithFwd'].set(true);
+    c['setDrsFwd']('a', ' FW-1 ');
+    c['generateDrs']();
+    expect(c['actionError']()).toContain('Tb');            // b has no number yet: nothing is sent
+    http.match(() => true).forEach((r) => expect(r.request.url).not.toContain('out-for-delivery'));
+    c['setDrsFwd']('b', 'FW-2');
+    c['generateDrs']();
+    const req = http.match((r) => r.url.includes('out-for-delivery'));
+    expect(req.length).toBe(1);
+    expect(req[0].request.body.forwarderNumbers).toEqual({ a: 'FW-1', b: 'FW-2' });
+    expect(req[0].request.body.coLoaderId).toBe('cl1');
+  });
+
   it('Pending Outscan opens the Assign dialog; DRS and Manifest tabs count their runs and sheets', () => {
     const c = make();
     c['openAssign']();
