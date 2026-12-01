@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { switchMap } from 'rxjs';
+import { Observable, of, switchMap } from 'rxjs';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import {
-  CashHandover, CashHandoverMode, HANDOVER_MODES, SubmitCashHandoverRequest, UserPerformanceService
+  CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
+  SubmitCashHandoverRequest, UserPerformanceService
 } from './user-performance.service';
 
 export interface CashHandoverDialogData {
@@ -15,6 +16,8 @@ export interface CashHandoverDialogData {
   /** The signed-in user's cash not yet handed over (approved) nor already sent for approval. */
   outstanding: number;
   today: string;
+  /** EXPENSE: money spent from the cash in hand for the branch (petrol, tea ...). Default HANDOVER. */
+  kind?: CashHandoverKind;
 }
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -23,6 +26,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
  * The signed-in user hands over their collected cash: amount (prefilled with what they still hold), how, when, and a
  * proof image — deposit slip, UPI screenshot or a photo of the counted cash. Uploads the image, then submits; the
  * branch manager / accounts desk approves it after viewing the proof. Closes with the submitted handover.
+ * With {@code kind: 'EXPENSE'} (V206) it records money spent from that cash for the branch instead: what on (category),
+ * amount, date, an optional bill photo and a note (required for Other); the accounts desk or a company admin approves.
  */
 @Component({
   selector: 'app-cash-handover-dialog',
@@ -31,9 +36,15 @@ const MAX_BYTES = 10 * 1024 * 1024;
   imports: [ReactiveFormsModule, MatDialogModule, DecimalPipe, UiInput, UiButton],
   template: `
     <div class="md">
-      <h2 class="text-h2">Hand over cash</h2>
-      <p class="text-caption">You hold ₹{{ data.outstanding | number: '1.2-2' }} not yet handed over. Attach proof — your
-        branch manager or the accounts desk approves it after checking.</p>
+      @if (expense) {
+        <h2 class="text-h2">Add expense</h2>
+        <p class="text-caption">Money you spent from the ₹{{ data.outstanding | number: '1.2-2' }} cash you hold, for the branch.
+          The accounts desk or a company admin approves it; then it comes off your outstanding cash.</p>
+      } @else {
+        <h2 class="text-h2">Hand over cash</h2>
+        <p class="text-caption">You hold ₹{{ data.outstanding | number: '1.2-2' }} not yet handed over. Attach proof — your
+          branch manager or the accounts desk approves it after checking.</p>
+      }
       <form [formGroup]="form" (ngSubmit)="save()" class="md__form">
         <label class="amt">
           <span class="fld__l">Amount<i>*</i></span>
@@ -48,25 +59,38 @@ const MAX_BYTES = 10 * 1024 * 1024;
           }
         </label>
         <div class="row2">
-          <label class="fld">
-            <span class="fld__l">Mode<i>*</i></span>
-            <select formControlName="mode" aria-label="Mode">
-              @for (m of modes; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
-            </select>
-          </label>
+          @if (expense) {
+            <label class="fld">
+              <span class="fld__l">Spent on<i>*</i></span>
+              <select formControlName="category" aria-label="Spent on">
+                <option value="">Choose</option>
+                @for (k of categories; track k.value) { <option [value]="k.value">{{ k.label }}</option> }
+              </select>
+              @if (invalid('category')) { <span class="fld__err">Choose what the money was spent on.</span> }
+            </label>
+          } @else {
+            <label class="fld">
+              <span class="fld__l">Mode<i>*</i></span>
+              <select formControlName="mode" aria-label="Mode">
+                @for (m of modes; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
+              </select>
+            </label>
+          }
           <label class="fld">
             <span class="fld__l">Date<i>*</i></span>
-            <input type="date" formControlName="handoverDate" [max]="data.today" aria-label="Handover date" />
+            <input type="date" formControlName="handoverDate" [max]="data.today" [attr.aria-label]="expense ? 'Expense date' : 'Handover date'" />
           </label>
         </div>
-        <app-input [control]="c('reference')" label="Reference" [maxLength]="100"
-                   [placeholder]="form.value.mode === 'CASH' ? 'Optional' : 'Deposit slip no. / UPI UTR'" />
+        @if (!expense) {
+          <app-input [control]="c('reference')" label="Reference" [maxLength]="100"
+                     [placeholder]="form.value.mode === 'CASH' ? 'Optional' : 'Deposit slip no. / UPI UTR'" />
+        }
 
         <div class="proof">
-          <span class="fld__l">Proof image<i>*</i></span>
+          <span class="fld__l">{{ expense ? 'Bill photo' : 'Proof image' }}@if (!expense) {<i>*</i>}</span>
           <span class="text-caption">{{ proofHint() }}</span>
           <label class="proof__pick" [class.proof__pick--err]="proofError()">
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Proof image"
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" [attr.aria-label]="expense ? 'Bill photo' : 'Proof image'"
                    (change)="onProof($event)" />
             @if (preview()) {
               <img [src]="preview()" alt="Selected proof" class="proof__img" />
@@ -78,7 +102,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
           @if (proofError()) { <span class="fld__err">{{ proofError() }}</span> }
         </div>
 
-        <app-input [control]="c('remarks')" label="Remarks" placeholder="Optional note" [maxLength]="500" />
+        <app-input [control]="c('remarks')" [label]="expense ? 'Note' : 'Remarks'" [maxLength]="500"
+                   [placeholder]="expense ? (otherChosen() ? 'What was it for? (required for Other)' : 'Optional, e.g. bike MH12 AB 1234') : 'Optional note'" />
+        @if (expense && otherChosen() && invalid('remarks')) { <span class="fld__err">Write what the money was spent on.</span> }
         <div class="md__actions">
           <app-button variant="stroked" (pressed)="ref.close(null)">Cancel</app-button>
           <app-button type="submit" icon="send" [loading]="busy()">Send for approval</app-button>
@@ -125,10 +151,15 @@ export class CashHandoverDialog implements OnDestroy {
   readonly preview = signal<string | null>(null);
   readonly proofError = signal<string | null>(null);
   protected readonly modes = HANDOVER_MODES;
+  protected readonly categories = EXPENSE_CATEGORIES;
+  /** Recording money spent from cash in hand, rather than handing cash over. */
+  protected readonly expense = this.data.kind === 'EXPENSE';
 
   protected readonly form: FormGroup = this.fb.group({
-    amount: [this.data.outstanding > 0 ? Math.round(this.data.outstanding * 100) / 100 : null,
+    // A handover starts with everything held; an expense with nothing.
+    amount: [!this.expense && this.data.outstanding > 0 ? Math.round(this.data.outstanding * 100) / 100 : null,
       [Validators.required, Validators.min(0.01)]],
+    category: ['' as ExpenseCategory | '', this.expense ? Validators.required : []],
     mode: ['CASH' as CashHandoverMode, Validators.required],
     handoverDate: [this.data.today, Validators.required],
     reference: ['', Validators.maxLength(100)],
@@ -140,7 +171,9 @@ export class CashHandoverDialog implements OnDestroy {
     const amount = Number(this.values().amount);
     return amount > 0 && amount > this.data.outstanding + 0.005;
   });
+  protected readonly otherChosen = computed(() => this.values().category === 'OTHER');
   protected readonly proofHint = computed(() => {
+    if (this.expense) return 'Optional: a photo of the bill or receipt, when there is one.';
     const mode = this.values().mode as CashHandoverMode;
     return mode === 'BANK_DEPOSIT' ? 'Photo of the stamped deposit slip.'
       : mode === 'UPI' ? 'Screenshot of the UPI payment showing the UTR.'
@@ -149,6 +182,11 @@ export class CashHandoverDialog implements OnDestroy {
 
   constructor() {
     this.form.valueChanges.subscribe(() => this.values.set(this.form.getRawValue()));
+    // "Other" needs a note saying what the money went on.
+    this.c('category').valueChanges.subscribe((v) => {
+      this.c('remarks').setValidators(this.expense && v === 'OTHER' ? [Validators.required, Validators.maxLength(500)] : Validators.maxLength(500));
+      this.c('remarks').updateValueAndValidity({ emitEvent: false });
+    });
   }
 
   ngOnDestroy(): void { this.revokePreview(); }
@@ -183,26 +221,39 @@ export class CashHandoverDialog implements OnDestroy {
   save(): void {
     if (this.busy()) return;
     const proof = this.file();
-    if (!proof && !this.proofError()) this.proofError.set('Attach a proof image before sending.');
-    if (this.form.invalid || !proof) { this.form.markAllAsTouched(); return; }
+    if (!this.expense && !proof && !this.proofError()) this.proofError.set('Attach a proof image before sending.');
+    if (this.form.invalid || (!this.expense && !proof)) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     this.busy.set(true);
-    this.service.uploadHandoverProof(proof).pipe(
+    // The bill photo is optional for an expense: upload only when one was chosen.
+    const uploaded$: Observable<{ url: string } | null> = proof ? this.service.uploadHandoverProof(proof) : of(null);
+    uploaded$.pipe(
       switchMap((uploaded) => {
-        const body: SubmitCashHandoverRequest = {
+        const body: SubmitCashHandoverRequest = this.expense ? {
+          branchId: this.data.branchId,
+          amount: Number(v.amount),
+          kind: 'EXPENSE',
+          category: v.category as ExpenseCategory,
+          handoverDate: v.handoverDate || null,
+          remarks: v.remarks?.trim() || null,
+          proofImageUrl: uploaded?.url ?? null
+        } : {
           branchId: this.data.branchId,
           amount: Number(v.amount),
           mode: v.mode,
           handoverDate: v.handoverDate || null,
           reference: v.reference?.trim() || null,
           remarks: v.remarks?.trim() || null,
-          proofImageUrl: uploaded.url
+          proofImageUrl: uploaded!.url
         };
         return this.service.submitHandover(body);
       })
     ).subscribe({
       next: (h: CashHandover) => { this.busy.set(false); this.notify.success('Sent for approval.'); this.ref.close(h); },
-      error: (e) => { this.busy.set(false); this.notify.error(e?.error?.message ?? 'Could not send the handover.'); }
+      error: (e) => {
+        this.busy.set(false);
+        this.notify.error(e?.error?.message ?? (this.expense ? 'Could not send the expense.' : 'Could not send the handover.'));
+      }
     });
   }
 }

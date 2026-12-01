@@ -65,4 +65,39 @@ describe('CashHandoverDialog', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('More than the ₹400.00 you hold');
   });
+
+  it('Add expense: what on, no bill needed, nothing prefilled; sent as an EXPENSE without uploading anything', () => {
+    const { fixture, close, http, el } = create({ kind: 'EXPENSE' });
+    expect(el.textContent).toContain('Add expense');
+    expect(el.querySelector('select[aria-label="Mode"]')).toBeNull();
+    const amount = el.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!;
+    expect(amount.value).toBe('');
+    amount.value = '100'; amount.dispatchEvent(new Event('input'));
+    const cat = el.querySelector<HTMLSelectElement>('select[aria-label="Spent on"]')!;
+    cat.value = 'PETROL'; cat.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+
+    http.expectNone((r) => r.url.endsWith('/upload-proof'));
+    const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
+    expect(submit.request.body).toEqual({ branchId: null, amount: 100, kind: 'EXPENSE', category: 'PETROL',
+      handoverDate: '2026-11-28', remarks: null, proofImageUrl: null });
+    submit.flush({ success: true, data: { id: 'e1', status: 'PENDING', kind: 'EXPENSE' } });
+    expect(close).toHaveBeenCalledWith({ id: 'e1', status: 'PENDING', kind: 'EXPENSE' });
+  });
+
+  it('Add expense: a category is required, and Other needs a note', () => {
+    const { fixture, http, el } = create({ kind: 'EXPENSE' });
+    const amount = el.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!;
+    amount.value = '50'; amount.dispatchEvent(new Event('input'));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Choose what the money was spent on');
+    const cat = el.querySelector<HTMLSelectElement>('select[aria-label="Spent on"]')!;
+    cat.value = 'OTHER'; cat.dispatchEvent(new Event('change'));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Write what the money was spent on');
+    http.expectNone(() => true);
+  });
 });
