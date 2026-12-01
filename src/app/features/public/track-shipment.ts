@@ -89,10 +89,10 @@ interface PublicTrackPod {
 
       <main class="pub__main app-card">
         <h1 class="text-display">Track Shipment</h1>
-        <p class="pub__intro text-body">Enter your AWB (Tracking No.) or Shipment No. to see its current status.</p>
+        <p class="pub__intro text-body">Enter your Shipment No. to see its current status.</p>
 
         <div class="track__row">
-          <app-input [control]="searchControl" label="AWB / Shipment No." placeholder="AWB… / SHP-…"
+          <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No."
                      (keydown.enter)="track()" />
           <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
         </div>
@@ -105,14 +105,15 @@ interface PublicTrackPod {
           <section class="track__result">
             <div class="track__result-head">
               <div>
-                <p class="text-caption">AWB / Tracking No.</p>
-                <p class="track__number">{{ r.trackingNumber }}</p>
+                <!-- Our shipments show the shipment number; one a partner courier tracks shows its number. -->
+                <p class="text-caption">{{ r.carrier ? 'Tracking No.' : 'Shipment No.' }}</p>
+                <p class="track__number">{{ r.carrier ? r.trackingNumber : (r.shipmentNumber || r.trackingNumber) }}</p>
               </div>
               <app-status-badge [value]="r.status" [label]="label(r.status)" />
             </div>
             <div class="track__grid">
-              <div><p class="text-caption">{{ r.carrier ? 'Reference' : 'Shipment No.' }}</p><p>{{ r.shipmentNumber || '—' }}</p></div>
               @if (r.carrier) {
+                <div><p class="text-caption">Reference</p><p>{{ r.shipmentNumber || '—' }}</p></div>
                 <div><p class="text-caption">Delivered by</p><p>{{ r.carrier }}</p></div>
               }
               <div><p class="text-caption">From</p><p>{{ r.fromCity || '—' }}</p></div>

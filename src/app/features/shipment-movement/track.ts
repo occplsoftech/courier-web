@@ -19,7 +19,7 @@ import { TrackBox } from './components/track-box';
     <div class="page">
       <header class="page__head" data-tour="track-head">
         <div><h1 class="text-h1">Track Shipment</h1>
-          <p class="text-caption">Enter an AWB (Tracking No.) or Shipment No. to open its full details.</p></div>
+          <p class="text-caption">Enter a Shipment No. to open its full details.</p></div>
       </header>
 
       <app-card title="Track">

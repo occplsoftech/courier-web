@@ -195,7 +195,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
           <div class="nav">
             <app-button data-nav-skip variant="text" icon="arrow_back" [disabled]="active() === 0 || busy()" (pressed)="back()">Back</app-button>
             <span class="nav__sp"></span>
-            <app-button [loading]="busy()" (pressed)="next()">{{ active() === steps.length - 1 ? (credit ? 'Generate AWB' : 'Finish and Preview') : 'Next' }}</app-button>
+            <app-button [loading]="busy()" (pressed)="next()">{{ active() === steps.length - 1 ? (credit ? 'Book Shipment' : 'Finish and Preview') : 'Next' }}</app-button>
           </div>
         </section>
       </div>
@@ -264,7 +264,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <ng-container [ngTemplateOutlet]="tPay" />
             </section>
           }
-          <app-button icon="check" [loading]="busy()" (pressed)="previewAll()">{{ credit ? 'Generate AWB' : 'Preview &amp; Book' }}</app-button>
+          <app-button icon="check" [loading]="busy()" (pressed)="previewAll()">{{ credit ? 'Book Shipment' : 'Preview &amp; Book' }}</app-button>
         </aside>
       </div>
       }
@@ -279,7 +279,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 }
               </div>
               <div class="grid2">
-                <label class="f"><span class="f__l">AWB Number (Optional)</span>
+                <label class="f"><span class="f__l">Shipment No (Optional)</span>
                   <input class="f__i" [value]="awbNumber()" (input)="awbNumber.set(val($event))" placeholder="Auto-generated if left blank" /></label>
                 <label class="f"><span class="f__l">Reference ID</span>
                   <input class="f__i" [value]="referenceId()" (input)="referenceId.set(val($event))" /></label>
@@ -492,7 +492,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
         <div class="ovl">
           <div class="inv inv--sm" role="alertdialog" aria-modal="true" aria-labelledby="awb-title">
             <h2 id="awb-title" class="inv__title">Air Way Bill Generated</h2>
-            <p class="wt__msg">AWB Number: <strong class="awb">{{ b.number }}</strong></p>
+            <p class="wt__msg">Shipment No: <strong class="awb">{{ b.number }}</strong></p>
             <p class="client__meta">Booked for {{ client()?.displayName }}.</p>
             <div class="nav">
               <app-button data-nav-skip variant="text" (pressed)="finishInscan()">Finish Inscan</app-button>
@@ -514,7 +514,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
             <table class="inv__t">
               <tbody>
                 <tr><td>Type</td><td>{{ itemType() === 'DOCUMENT' ? 'Document' : 'Non-Document (Parcel)' }}</td></tr>
-                @if (awbNumber()) { <tr><td>AWB Number</td><td>{{ awbNumber() }}</td></tr> }
+                @if (awbNumber()) { <tr><td>Shipment No</td><td>{{ awbNumber() }}</td></tr> }
                 @if (referenceId()) { <tr><td>Reference ID</td><td>{{ referenceId() }}</td></tr> }
                 <tr><td>Pieces</td><td>{{ numPieces() }}</td></tr>
                 <tr><td>Chargeable Weight</td><td>{{ weights().chargeable | number: '1.3-3' }} kg</td></tr>
@@ -1365,7 +1365,7 @@ export class DomesticCashBooking implements OnInit {
         this.shipments.list({ page: 0, size: 5, search: awb }).pipe(catchError(() => of(null))).subscribe((page) => {
           this.busy.set(false);
           if (page?.content.some((s) => s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
-            this.notify.error('AWB number already exists. Please use a different AWB number.');
+            this.notify.error('Shipment No already exists. Please use a different Shipment No.');
             return;
           }
           this.goTo(1);
@@ -1540,14 +1540,14 @@ export class DomesticCashBooking implements OnInit {
     this.shipments.list({ page: 0, size: 5, search: awb }).pipe(catchError(() => of(null))).subscribe((page) => {
       this.busy.set(false);
       if (page?.content.some((s) => s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
-        this.notify.error('AWB number already exists. Please use a different AWB number.');
+        this.notify.error('Shipment No already exists. Please use a different Shipment No.');
         return;
       }
       this.finish();
     });
   }
 
-  /** Cash: the invoice preview, then Confirm. Credit: book straight away, as the earlier portal's Generate AWB did. */
+  /** Cash: the invoice preview, then Confirm. Credit: book straight away, as the earlier portal's Book Shipment did. */
   private finish(): void {
     if (this.credit) {
       const error = this.stepError(4);
@@ -1671,7 +1671,7 @@ export class DomesticCashBooking implements OnInit {
           this.collectByRazorpay(s.id, s.shipmentNumber);
           return;
         }
-        this.notify.success(`Shipment booked. AWB: ${s.shipmentNumber}`);
+        this.notify.success(`Shipment booked. Shipment No: ${s.shipmentNumber}`);
         this.router.navigate(['/shipments', s.id]);
       },
       error: (err: HttpErrorResponse) => {

@@ -34,7 +34,7 @@ const MAX_NUMBERS = 200;
       </header>
 
       <div class="input-card app-card">
-        <textarea rows="4" placeholder="e.g. AWB1234567, SHP-000123, AWB1234568"
+        <textarea rows="4" placeholder="e.g. 115451, 222416301"
                   [(ngModel)]="rawInput" (keydown.control.enter)="track()"></textarea>
         <div class="input-actions">
           <span class="text-caption">{{ parsedCount() }} number(s) entered @if (parsedCount() > MAX_NUMBERS) { <span class="over">— max {{ MAX_NUMBERS }}</span> }</span>
@@ -62,7 +62,6 @@ const MAX_NUMBERS = 200;
             <td><span class="mono">{{ r.number }}</span></td>
             @if (r.found) {
               <td><span class="mono">{{ r.shipment.shipmentNumber }}</span></td>
-              <td><span class="mono awb">{{ r.shipment.trackingNumber }}</span></td>
               <td>{{ r.shipment.bookingDate }}</td>
               <td>{{ branchLabel(r.shipment.bookingBranchId) }}</td>
               <td>{{ branchLabel(r.shipment.deliveryBranchId) }}</td>
@@ -118,7 +117,6 @@ export class BulkTrackingReport implements OnInit {
   protected readonly columns: TableColumn<BulkTrackRow>[] = [
     { key: 'number', header: 'Entered Number' },
     { key: 'shipmentNumber', header: 'Shipment No.' },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'bookingDate', header: 'Booking Date' },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
@@ -169,12 +167,12 @@ export class BulkTrackingReport implements OnInit {
 
   exportCsv(): void {
     const rows = this.results() ?? [];
-    const header = ['enteredNumber', 'found', 'shipmentNumber', 'trackingNumber', 'bookingDate',
+    const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
       'bookingBranch', 'deliveryBranch', 'currentLocation', 'sender', 'receiver', 'chargeableWeight',
       'netAmount', 'receivedDate', 'deliveryDate', 'status'];
     const lines = rows.map((r) => [
       r.number, r.found ? 'Yes' : 'No',
-      r.shipment?.shipmentNumber ?? '', r.shipment?.trackingNumber ?? '', r.shipment?.bookingDate ?? '',
+      r.shipment?.shipmentNumber ?? '', r.shipment?.bookingDate ?? '',
       r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '',
       r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
       r.shipment && r.shipment.status !== 'DELIVERED' ? 'Stock at ' + this.branchLabel(r.shipment.currentLocationId ?? '') : '',

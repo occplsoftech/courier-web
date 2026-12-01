@@ -59,7 +59,6 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-          <td><span class="mono awb">{{ s.trackingNumber }}</span></td>
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
@@ -124,7 +123,6 @@ export class BookingReport implements OnInit {
 
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
@@ -206,11 +204,11 @@ export class BookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'trackingNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'paymentMode', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       'companyCommissionOnBasicFreight', 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.trackingNumber, r.bookingDate,
+    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
       r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.chargeableWeight, r.netAmount ?? '',

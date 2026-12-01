@@ -19,7 +19,7 @@ import { matchesScan } from '@features/shipment/shipment-label-print.util';
   imports: [ReactiveFormsModule, UiButton, UiInput],
   template: `
     <div class="row">
-      <app-input [control]="searchControl" label="AWB / Shipment No." placeholder="AWB… / SHP-…" (keydown.enter)="track()" />
+      <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No." (keydown.enter)="track()" />
       <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
     </div>
     @if (notFound()) {

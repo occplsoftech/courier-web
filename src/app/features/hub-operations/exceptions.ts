@@ -38,7 +38,7 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
 
       <app-card title="Raise Exception">
         <form class="row" [formGroup]="raiseForm" (ngSubmit)="raise()">
-          <app-input [control]="c('trackingNumber')" label="AWB / Tracking Number" placeholder="Scan or type…" />
+          <app-input [control]="c('trackingNumber')" label="Shipment No" placeholder="Scan or type…" />
           <app-select [control]="c('exceptionType')" label="Type" [options]="typeOptions" placeholder="Select type…" />
           <app-input [control]="c('remarks')" label="Remarks" placeholder="Optional" />
           <app-button type="submit" icon="report_problem" [loading]="raising()">Raise</app-button>

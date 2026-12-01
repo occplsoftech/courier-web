@@ -17,7 +17,7 @@ function words(code: string): string { return code.replace(/_/g, ' ').toLowerCas
  */
 export function whyNotPendingOutscan(s: Shipment | null, myBranchId: string | null, branches: BranchOpt[]): string {
   // Branch users only see shipments booked at, bound for, or at their branch: say so rather than "does not exist".
-  if (!s) return 'No shipment with this AWB for this branch: check the number (it may belong to another branch).';
+  if (!s) return 'No shipment with this number for this branch: check the number (it may belong to another branch).';
   const name = (id: string | null | undefined) => (id && branches.find((b) => b.value === id)?.label) || 'another branch';
   const here = (id: string | null | undefined) => !!id && !!myBranchId && id === myBranchId;
   const status = String(s.status);

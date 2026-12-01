@@ -52,7 +52,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
               <tbody>
                 @for (c of shown(); track c.shipmentId) {
                   <tr [class.row--due]="c.returnFlagged">
-                    <td><strong>{{ c.shipmentNumber }}</strong><br><span class="muted">{{ c.trackingNumber || '' }}</span></td>
+                    <td><strong>{{ c.shipmentNumber }}</strong></td>
                     <td>{{ c.receiverName }}<br><span class="muted">{{ c.receiverContact }}{{ c.toCity ? ' · ' + c.toCity : '' }}</span></td>
                     <td>{{ c.reasonLabel || '—' }}@if (c.note) { <br><span class="muted">{{ c.note }}</span> }
                       @if (c.failedAt) { <br><span class="muted">{{ c.failedAt | date: 'd MMM, h:mm a' }}</span> }</td>

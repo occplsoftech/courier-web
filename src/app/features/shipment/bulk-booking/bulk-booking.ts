@@ -61,7 +61,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
           </div>
           <ul class="rules">
             <li>With a <b>business customer</b> picked, every row is billed to them; the sender may be left empty (the customer's name, mobile, address and pincode are used).</li>
-            <li><b>AWB No</b>: optional. Filled = that number is used; empty = the next number is given.</li>
+            <li><b>Shipment No</b>: optional. Filled = that number is used; empty = the next number is given.</li>
             <li>Freight, ODA, FOV and fuel are worked out as on a single booking. Charge columns: <b>Y</b> = as set in the Charges Master, a number = that amount. COD rows get the COD charge automatically.</li>
           </ul>
         </app-card>
@@ -79,7 +79,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
               <table>
                 <thead><tr>
                   <th><input type="checkbox" aria-label="Select all ready rows" [checked]="allPicked()" (change)="toggleAll()" /></th>
-                  <th>Row</th><th>Customer</th><th>AWB</th><th>Receiver</th><th>Pincode</th><th class="num">Weight</th><th>Service</th><th>Payment</th><th class="num">Total</th><th></th>
+                  <th>Row</th><th>Customer</th><th>Shipment No</th><th>Receiver</th><th>Pincode</th><th class="num">Weight</th><th>Service</th><th>Payment</th><th class="num">Total</th><th></th>
                 </tr></thead>
                 <tbody>
                   @for (r of p.rows; track r.row) {
@@ -131,14 +131,13 @@ const MAX_BYTES = 5 * 1024 * 1024;
           <p class="okmsg"><b>{{ bookedCount() }}</b> booked · <span [class.bad]="rs.length - bookedCount() > 0"><b>{{ rs.length - bookedCount() }}</b> not booked</span></p>
           <div class="scroll">
             <table class="small">
-              <thead><tr><th>Row</th><th>Result</th><th>AWB</th><th>Tracking number</th><th class="num">Total</th></tr></thead>
+              <thead><tr><th>Row</th><th>Result</th><th>Shipment No</th><th class="num">Total</th></tr></thead>
               <tbody>
                 @for (r of rs; track r.row) {
                   <tr [class.err]="!r.booked">
                     <td>{{ r.row }}</td>
                     <td class="wrap" [class.msg]="!r.booked">{{ r.booked ? 'Booked' : r.message }}</td>
                     <td>@if (r.shipmentId) { <a [routerLink]="['/shipments', r.shipmentId]">{{ r.shipmentNumber }}</a> } @else { — }</td>
-                    <td>{{ r.trackingNumber || '—' }}</td>
                     <td class="num">{{ r.total != null ? '₹' + (r.total | number: '1.2-2') : '—' }}</td>
                   </tr>
                 }
@@ -355,9 +354,9 @@ export class BulkBooking implements OnInit {
 
   protected downloadResults(): void {
     const names = new Map((this.preview()?.rows ?? []).map((r) => [r.row, r.receiverName] as const));
-    downloadCsv('bulk-booking-results.csv', ['Row', 'Receiver', 'Result', 'AWB', 'Tracking number', 'Total'],
+    downloadCsv('bulk-booking-results.csv', ['Row', 'Receiver', 'Result', 'Shipment No', 'Total'],
       (this.results() ?? []).map((r) => [r.row, names.get(r.row) ?? '', r.booked ? 'Booked' : r.message,
-        r.shipmentNumber ?? '', r.trackingNumber ?? '', r.total ?? '']));
+        r.shipmentNumber ?? '', r.total ?? '']));
   }
 
   protected reset(): void {

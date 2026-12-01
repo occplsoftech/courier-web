@@ -50,7 +50,7 @@ const BRANCH_MANAGER_STEPS: TourStep[] = [
   {
     data: { route: '/track' },
     element: '[data-tour="track-head"]',
-    popover: { title: 'Track Shipment', description: 'Look up a single AWB or shipment number and see its full status.', side: 'bottom' }
+    popover: { title: 'Track Shipment', description: 'Look up a shipment number and see its full status.', side: 'bottom' }
   },
   {
     data: { route: '/movement/loading-sheet' },

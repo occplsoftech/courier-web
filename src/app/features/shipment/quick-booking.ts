@@ -76,7 +76,7 @@ function readDone(): BookingRow[] {
 /**
  * Quick Booking — the earlier portal's one-screen credit-client booking ("Quick Inscan" there), laid out as a Batch (client, consignor, sender
  * pincode, parcel type: locked for every parcel) and This parcel (pieces, weight, AWB, value, consignee). Every field has a
- * lock; locked fields keep their value for the next parcel. Generate AWB books it To Be Billed for the client on the
+ * lock; locked fields keep their value for the next parcel. Book Shipment books it To Be Billed for the client on the
  * cheapest service that has charges for the destination, then clears the unlocked fields.
  */
 @Component({
@@ -133,7 +133,7 @@ function readDone(): BookingRow[] {
           <div class="grid3">
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
-            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'AWB Number', hint: 'Auto if empty', err: awbTaken() ? 'AWB number already exists. Please use a different AWB number.' : null }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
           </div>
           <div class="grid2">
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeName', label: 'Consignee Name', req: true }" />
@@ -155,7 +155,7 @@ function readDone(): BookingRow[] {
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="actions">
             <span class="text-caption">Enter → next field · Ctrl+Enter → Generate</span>
-            <app-button icon="bolt" [loading]="busy()" (pressed)="generate()">Generate AWB</app-button>
+            <app-button icon="bolt" [loading]="busy()" (pressed)="generate()">Book Shipment</app-button>
           </div>
         </section>
       </div>
@@ -163,10 +163,10 @@ function readDone(): BookingRow[] {
       <section class="card">
         <h2 class="sec">Booked this session</h2>
         @if (!done().length) {
-          <p class="muted">Each AWB you generate is listed here.</p>
+          <p class="muted">Each shipment you book is listed here.</p>
         } @else {
           <div class="tw"><table class="t">
-            <thead><tr><th>AWB</th><th>Consignee</th><th>To</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
+            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
             <tbody>
               @for (d of done(); track d.id) {
                 <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td>
@@ -183,7 +183,7 @@ function readDone(): BookingRow[] {
         <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="qi-ok" (click)="$event.stopPropagation()">
           <mat-icon class="dlg__ic">check_circle</mat-icon>
           <h2 id="qi-ok" class="dlg__t">Booking Successful</h2>
-          <p>Booking completed successfully. AWB Number: <strong class="mono">{{ s }}</strong></p>
+          <p>Booking completed successfully. Shipment No: <strong class="mono">{{ s }}</strong></p>
           <app-button data-qi-close (pressed)="closeSuccess()">Next parcel</app-button>
         </div>
       </div>
@@ -472,7 +472,7 @@ export class QuickBooking {
     if (this.from().state !== 'ok') return this.from().message ?? 'Enter a valid Sender Pincode.';
     if (!(Number(s.pieces) > 0)) return 'No of Pieces is required.';
     if (!(Number(s.weightGrams) > 0)) return 'Actual Weight is required.';
-    if (this.awbTaken()) return 'AWB number already exists. Please use a different AWB number.';
+    if (this.awbTaken()) return 'Shipment No already exists. Please use a different Shipment No.';
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';

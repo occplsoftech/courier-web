@@ -93,11 +93,11 @@ describe('Scan', () => {
 });
 
 describe('awbOf (DRS / manifest print AWB column)', () => {
-  it('prints the tracking number, not the shipment number', () => {
-    expect(awbOf({ trackingNumber: '26110000029', shipmentNumber: 'TEST_BR-000014' })).toBe('26110000029');
+  it('prints the shipment number, not the tracking number', () => {
+    expect(awbOf({ trackingNumber: '26110000029', shipmentNumber: 'TEST_BR-000014' })).toBe('TEST_BR-000014');
   });
-  it('falls back to the shipment number when a row has no tracking number', () => {
-    expect(awbOf({ trackingNumber: null, shipmentNumber: 'TEST_BR-000014' })).toBe('TEST_BR-000014');
+  it('falls back to the tracking number when a row has no shipment number', () => {
+    expect(awbOf({ trackingNumber: '26110000029', shipmentNumber: null })).toBe('26110000029');
   });
 
 });

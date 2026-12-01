@@ -120,7 +120,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               <p class="sv__name">Forwarded to {{ courierName(f.provider) }} · {{ f.service }}</p>
               <p class="sv__sub">Courier AWB <strong>{{ f.awb || '—' }}</strong>@if (f.cost !== null) { · our cost ₹{{ f.cost | number: '1.2-2' }} }
                 @if (f.forwardedAt) { · {{ f.forwardedAt | date: 'dd MMM yyyy, h:mm a' }} }</p>
-              <p class="sv__sub">The customer keeps the OCCPL tracking number {{ shipment()!.trackingNumber }}; the courier delivers.</p>
+              <p class="sv__sub">The customer keeps the OCCPL shipment number {{ shipment()!.shipmentNumber }}; the courier delivers.</p>
               @if (f.labelUrl) { <p class="sv__sub"><a class="sv__link" [href]="f.labelUrl" target="_blank" rel="noopener"><mat-icon>label</mat-icon> Open the courier's label</a></p> }
             } @else if (f.state === 'UNKNOWN') {
               <p class="sv__name">Forward to {{ courierName(f.provider) }} not confirmed</p>

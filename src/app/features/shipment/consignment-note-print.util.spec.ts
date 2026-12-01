@@ -22,11 +22,12 @@ function data(over: Partial<ConsignmentPrintData> = {}): ConsignmentPrintData {
 }
 
 describe('Consignment note print (owner MASTER_COPY layout)', () => {
-  it('three labelled copies on one page, each with the AWB, its QR code, origin, destination and both parties', () => {
+  it('three labelled copies on one page, each with the shipment number, its QR code, origin, destination and both parties', () => {
     const html = renderConsignmentNoteHtml(data(), false);
     for (const label of COPY_LABELS) expect(html).toContain(label);
     expect(html.match(/OCCPL CONSIGNMENT NOTE/g)).toHaveLength(3);
-    expect(html.match(/P78849209/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(html.match(/PUN-000123/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(html).not.toContain('P78849209');          // the tracking number is not shown
     expect(html.match(/<svg/g)!.length).toBe(3);      // one QR per copy
     expect(html.match(/class="qr"/g)).toHaveLength(3);
     expect(html).not.toContain('class="bc"');          // no barcode any more

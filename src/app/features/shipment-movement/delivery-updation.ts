@@ -88,7 +88,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
         <div class="bar">
           <div class="search">
             <mat-icon>search</mat-icon>
-            <input type="search" [placeholder]="tab() === 'drs' ? 'Search DRS' : 'Search AWB, shipment, consignee or DRS…'"
+            <input type="search" [placeholder]="tab() === 'drs' ? 'Search DRS' : 'Search shipment no, consignee or DRS…'"
                    [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search deliveries" />
           </div>
         </div>
@@ -101,13 +101,13 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
           } @else {
             <div class="scroll">
               <table class="t">
-                <thead><tr><th>Booking date</th><th>AWB</th><th>Package</th><th>Branch</th><th>To</th><th>Status</th>
+                <thead><tr><th>Booking date</th><th>Shipment No</th><th>Package</th><th>Branch</th><th>To</th><th>Status</th>
                   <th>Delivery person</th><th>DRS</th><th>Forwarding no.</th><th>Out for delivery</th><th>Assigned by</th></tr></thead>
                 <tbody>
                   @for (r of pending()!.content; track r.shipmentId) {
                     <tr (click)="open(r)" tabindex="0" (keydown.enter)="open(r)">
                       <td>{{ r.bookingDate | date: 'dd-MM-yyyy' }}</td>
-                      <td class="awb">{{ r.trackingNumber }}</td>
+                      <td class="awb">{{ r.shipmentNumber || r.trackingNumber }}</td>
                       <td>{{ r.packageType || '—' }}</td>
                       <td>{{ r.bookingBranch || '—' }}</td>
                       <td>{{ r.destination || '—' }}</td>
@@ -137,7 +137,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
                       <td class="awb">{{ d.drsNumber || '—' }}</td>
                       <td>{{ d.runDate | date: 'dd-MM-yyyy' }}</td>
                       <td>{{ personName(d.deliveryUserId) }}</td>
-                      <td><app-button variant="stroked" (pressed)="openDrs(d)" (click)="$event.stopPropagation()">View AWBs</app-button></td>
+                      <td><app-button variant="stroked" (pressed)="openDrs(d)" (click)="$event.stopPropagation()">View Shipments</app-button></td>
                     </tr>
                   }
                 </tbody>
@@ -150,13 +150,13 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
           } @else {
             <div class="scroll">
               <table class="t">
-                <thead><tr><th>Booking date</th><th>AWB</th><th>Package</th><th>Branch</th><th>Delivered</th><th>Proof</th>
+                <thead><tr><th>Booking date</th><th>Shipment No</th><th>Package</th><th>Branch</th><th>Delivered</th><th>Proof</th>
                   <th>Received by</th><th>Relation</th><th>Remarks</th><th>Delivered by</th><th>Updated by</th><th>Photo</th></tr></thead>
                 <tbody>
                   @for (r of delivered()!.content; track r.shipmentId) {
                     <tr class="ro">
                       <td>{{ r.bookingDate | date: 'dd-MM-yyyy' }}</td>
-                      <td class="awb">{{ r.trackingNumber }}</td>
+                      <td class="awb">{{ r.shipmentNumber || r.trackingNumber }}</td>
                       <td>{{ r.packageType || '—' }}</td>
                       <td>{{ r.bookingBranch || '—' }}</td>
                       <td>{{ r.deliveredAt | date: 'dd-MM-yyyy' }}</td>
@@ -181,7 +181,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
       @if (current(); as r) {
         <div class="scrim" (click)="close()"></div>
         <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="du-title" (keydown.escape)="close()">
-          <header class="dlg__head"><h2 id="du-title">Update delivery · {{ r.trackingNumber }}</h2>
+          <header class="dlg__head"><h2 id="du-title">Update delivery · {{ r.shipmentNumber || r.trackingNumber }}</h2>
             <button type="button" class="x" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button></header>
           <div class="dlg__body">
             <p class="muted">{{ r.consignee }} · {{ r.destination }} · {{ r.deliveryPerson || 'no delivery person' }} · {{ r.drsNumber }}</p>
@@ -224,27 +224,27 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
         </div>
       }
 
-      <!-- Update a DRS (as in the old software: AWB Number, Status, Remarks; one photo for the DRS) -->
+      <!-- Update a DRS (as in the old software: Shipment No, Status, Remarks; one photo for the DRS) -->
       @if (drs(); as d) {
         <div class="scrim" (click)="closeDrs()"></div>
         <div class="dlg dlg--wide" role="dialog" aria-modal="true" aria-labelledby="drs-title" (keydown.escape)="closeDrs()">
-          <header class="dlg__head"><h2 id="drs-title">Update AWB Statuses for DRS {{ d.drsNumber || '' }}</h2>
+          <header class="dlg__head"><h2 id="drs-title">Update Shipment Statuses for DRS {{ d.drsNumber || '' }}</h2>
             <button type="button" class="x" aria-label="Close" (click)="closeDrs()"><mat-icon>close</mat-icon></button></header>
           <div class="dlg__body">
             <div class="scroll">
               <table class="t t--form">
-                <thead><tr><th>AWB Number</th><th>Status</th><th>Remarks</th></tr></thead>
+                <thead><tr><th>Shipment No</th><th>Status</th><th>Remarks</th></tr></thead>
                 <tbody>
                   @for (l of drsLines(); track l.row.shipmentId) {
                     <tr class="ro">
-                      <td class="awb">{{ l.row.trackingNumber }}</td>
+                      <td class="awb">{{ l.row.shipmentNumber }}</td>
                       @if (l.row.status !== 'OUT_FOR_DELIVERY' || l.done) {
                         <td class="muted">{{ l.done ? doneText(l.outcome) : statusText(l.row.status) }}</td><td class="muted">{{ l.done ? l.remarks : '' }}</td>
                       } @else {
-                        <td><select [(ngModel)]="l.outcome" [attr.aria-label]="'Status of ' + l.row.trackingNumber">
+                        <td><select [(ngModel)]="l.outcome" [attr.aria-label]="'Status of ' + l.row.shipmentNumber">
                           <option value="">Select Status</option><option value="DELIVERED">Delivered</option><option value="RTO">RTO</option><option value="UNDELIVERED">Undelivered</option>
                         </select></td>
-                        <td><input [(ngModel)]="l.remarks" maxlength="255" placeholder="Enter remarks" [attr.aria-label]="'Remarks for ' + l.row.trackingNumber" /></td>
+                        <td><input [(ngModel)]="l.remarks" maxlength="255" placeholder="Enter remarks" [attr.aria-label]="'Remarks for ' + l.row.shipmentNumber" /></td>
                       }
                     </tr>
                     @if (l.error) { <tr class="ro"><td></td><td colspan="2" class="err">{{ l.error }}</td></tr> }
@@ -457,7 +457,7 @@ export class DeliveryUpdation implements OnInit {
     this.apply(r.shipmentId, this.form, this.photoFile()).subscribe({
       next: () => {
         this.saving.set(false);
-        this.notify.success(`${r.trackingNumber} updated.`);
+        this.notify.success(`${r.shipmentNumber || r.trackingNumber} updated.`);
         this.close();
         this.refresh();
       },

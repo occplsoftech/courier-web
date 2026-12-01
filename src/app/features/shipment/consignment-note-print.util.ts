@@ -91,7 +91,7 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string
       <div class="awb">
         <div class="awb__t">
           <div class="bk"><b>BK DATE</b> - ${esc(bookingDateShort(d.bookingDate))}</div>
-          <div class="no">${esc(d.trackingNumber)}</div>
+          <div class="no">${esc(d.shipmentNumber || d.trackingNumber)}</div>
         </div>
         <div class="qr">${qr}</div>
       </div>
@@ -120,9 +120,9 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string
 
 /** The whole printable page: the three copies on one A4 sheet. */
 export function renderConsignmentNoteHtml(d: ConsignmentPrintData, autoPrint = true): string {
-  const qr = qrSvg(d.trackingNumber);
+  const qr = qrSvg(d.shipmentNumber || d.trackingNumber);
   const copies = COPY_LABELS.map((label, i) => copy(d, label, i === 0, qr)).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Consignment Note ${esc(d.trackingNumber)}</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Consignment Note ${esc(d.shipmentNumber || d.trackingNumber)}</title><style>
     @page { size: A4; margin: 6mm; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Calibri, Arial, Helvetica, sans-serif; color: #000; font-size: 13px; }

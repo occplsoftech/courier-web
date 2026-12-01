@@ -22,6 +22,12 @@ describe('shipment labels', () => {
     expect(one).toContain('AWB10001-002');
     expect(one).toContain('2/3');
   });
+  it('prints the shipment number, its QR, and package ids built on it; never the tracking number', () => {
+    const html = renderLabelsHtml({ ...data, shipmentNumber: '115451' }, [2]);
+    expect(html).toContain('Shipment No');
+    expect(html).toContain('115451-002');
+    expect(html).not.toContain('AWB10001');
+  });
   it('matches a scanned package id, AWB or shipment no. to its shipment', () => {
     const ship = { trackingNumber: 'AWB10001', shipmentNumber: 'SHP-1' };
     expect(matchesScan(ship, 'awb10001-002')).toBe(true);

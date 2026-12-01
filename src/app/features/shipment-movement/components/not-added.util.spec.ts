@@ -18,7 +18,7 @@ describe('Why a scanned AWB is not pending outscan here', () => {
   });
 
   it('finished or unavailable shipments', () => {
-    expect(whyNotPendingOutscan(null, 'me', branches)).toContain('No shipment with this AWB for this branch');
+    expect(whyNotPendingOutscan(null, 'me', branches)).toContain('No shipment with this number for this branch');
     expect(whyNotPendingOutscan(s({ status: 'DELIVERED' }), 'me', branches)).toBe('Already delivered.');
     expect(whyNotPendingOutscan(s({ status: 'CANCELLED' }), 'me', branches)).toContain('Cancelled');
     expect(whyNotPendingOutscan(s({ status: 'OUT_FOR_DELIVERY' }), 'me', branches)).toContain('Out for delivery');
