@@ -28,7 +28,7 @@ export interface ShipmentLabelData {
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-/** Package-level identifier, e.g. `AWB10001-002` — what the barcode/QR on each label encodes.
+/** Package-level identifier, e.g. `115451-002` — what the barcode on each label encodes (the QR is the shipment number).
  *  Starts with the AWB so a scan resolves the shipment; the suffix says which package. */
 export function packageId(awb: string, index: number): string {
   return `${awb}-${String(index).padStart(3, '0')}`;
@@ -72,7 +72,7 @@ function label(d: ShipmentLabelData, n: number): string {
     </div>
     <div class="codes">
       <div class="bar">${barcodeSvg(pkgId)}<div class="pid">${esc(pkgId)}</div></div>
-      <div class="qr">${qrSvg(pkgId)}</div>
+      <div class="qr">${qrSvg(no)}</div>
     </div>
     <div class="dest">
       <div class="dest-main">
