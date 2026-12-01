@@ -159,7 +159,7 @@ export class TicketList implements OnInit {
       this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
       this.branchNames.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
     });
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    this.users.listAll({ sort: 'displayName,asc' }).subscribe((p) => {
       this.agentOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
       this.agentNames.set(new Map(p.content.map((u) => [u.id, u.displayName])));
     });

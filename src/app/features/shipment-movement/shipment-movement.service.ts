@@ -134,7 +134,7 @@ export class ShipmentMovementService {
    *  BranchService.managers() already uses for its own manager picker. */
   userOptions() {
     return this.users
-      .list({ page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' })
+      .listAll({ sort: 'firstName,asc', status: 'ACTIVE' })
       .pipe(map((p): Lookup[] => p.content.map((u) => ({
         id: u.id, label: u.displayName, hint: u.designation || u.email
       }))));
@@ -145,7 +145,7 @@ export class ShipmentMovementService {
    *  other picker that already relies on it showing designation/email. */
   userDirectory() {
     return this.users
-      .list({ page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' })
+      .listAll({ sort: 'firstName,asc', status: 'ACTIVE' })
       .pipe(map((p) => new Map(p.content.map((u) => [u.id, { name: u.displayName, mobile: u.mobile || '—' }]))));
   }
 }
