@@ -5,7 +5,8 @@ import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { map, of, switchMap } from 'rxjs';
-import { Manifest, Shipment } from '@core/models/shipment.model';
+import { DrsSummary, Manifest, Shipment } from '@core/models/shipment.model';
+import { openPrintWindow } from '@shared/utils/letterhead-print.util';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { ShipmentMovementService } from '../shipment-movement.service';
@@ -20,6 +21,18 @@ export type AssignCreate = 'manifest' | 'drs';
  *  - DRS: Delivery Boy (staff or co-loader), optional vehicle — a local delivery run.
  * AWBs are scanned (barcode gun, typing or the camera) into a table with Qty and Actual wt.
  */
+/** What the dialog saved: the message, and the manifest or DRS to print in the window opened at the click. */
+export interface AssignDone { text: string; manifest?: Manifest; drs?: DrsSummary; printWindow?: Window | null; }
+
+/** Today's run as a DRS summary, enough to load and print the DRS just created. */
+export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoaderId: string | null, branchId: string,
+                       count: number): DrsSummary {
+  const d = new Date();
+  const runDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { deliveryUserId, coLoaderId, deliveryBranchId: branchId, runDate, drsNumber, shipmentCount: count, deliveredCount: 0,
+    pendingCount: count };
+}
+
 @Component({
   selector: 'app-outscan-assign-dialog',
   standalone: true,
@@ -206,7 +219,7 @@ export class OutscanAssignDialog implements OnInit {
   readonly myBranchId = input.required<string>();
   /** AWBs already refused in the Scan page's box before ASSIGN was pressed: shown here from the start. */
   readonly notAddedBefore = input<NotAdded[]>([]);
-  readonly done = output<string>();
+  readonly done = output<AssignDone>();
   readonly closed = output<void>();
 
   private readonly manifests = inject(ManifestService);
@@ -364,6 +377,7 @@ export class OutscanAssignDialog implements OnInit {
         forwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.fwdOf(s.id)]));
       }
       const bags = this.bags() ? Number(this.bags()) : null;
+      const printWindow = openPrintWindow();   // at the click, so the browser lets it open; filled once the manifest is saved
       this.busy.set(true);
       let sheet: Manifest | null = null;
       this.manifests.create({ bookingBranchId: this.myBranchId(), deliveryBranchId: dest, deliveryMode: 'BRANCH_DELIVERY', destinationCity: null,
@@ -374,9 +388,11 @@ export class OutscanAssignDialog implements OnInit {
         switchMap((m) => forwarderNumbers ? this.manifests.setForwarderNumbers(m.id, forwarderNumbers).pipe(map(() => m)) : of(m))
       ).subscribe({
         next: (m) => { this.busy.set(false);
-          this.done.emit(`Manifest ${m.manifestNumber} saved with ${rows.length} shipment(s) to ${this.label(this.branches(), dest)}. Dispatch it from the Manifest tab.`); },
+          this.done.emit({ text: `Manifest ${m.manifestNumber} saved with ${rows.length} shipment(s) to ${this.label(this.branches(), dest)}. Dispatch it from the Manifest tab.`,
+            manifest: m, printWindow }); },
         error: (e: HttpErrorResponse) => {
           this.busy.set(false);
+          printWindow?.close();
           const made = sheet as Manifest | null;
           this.error.set(made ? `Manifest ${made.manifestNumber} was created but its details were not saved: ${e.error?.message ?? 'refused'} — open it from the Manifest tab.`
             : e.error?.message ?? 'Could not save the manifest.');
@@ -386,6 +402,7 @@ export class OutscanAssignDialog implements OnInit {
     }
     const who = this.deliveryBy();
     if (!who) { this.error.set('Select the delivery boy or co-loader.'); return; }
+    const printWindow = openPrintWindow();   // at the click; filled once the DRS exists
     this.busy.set(true);
     this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId: who.startsWith('u:') ? who.slice(2) : null,
       coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null }).subscribe({
@@ -393,9 +410,17 @@ export class OutscanAssignDialog implements OnInit {
         this.busy.set(false);
         const bad = r.results.filter((x) => !x.success);
         if (bad.length) this.error.set(`${bad.length} not assigned — ${bad.map((x) => `${x.reference}: ${x.message ?? 'failed'}`).join('; ')}`);
-        if (r.successCount) this.done.emit(`${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`);
+        if (r.successCount) {
+          const deliveryUserId = who.startsWith('u:') ? who.slice(2) : null;
+          const coLoaderId = who.startsWith('c:') ? who.slice(2) : null;
+          this.done.emit({ text: `${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`,
+            drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount) : undefined,
+            printWindow });
+        } else {
+          printWindow?.close();
+        }
       },
-      error: (e: HttpErrorResponse) => { this.busy.set(false); this.error.set(e.error?.message ?? 'Could not create the DRS.'); }
+      error: (e: HttpErrorResponse) => { this.busy.set(false); printWindow?.close(); this.error.set(e.error?.message ?? 'Could not create the DRS.'); }
     });
   }
 

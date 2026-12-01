@@ -34,13 +34,26 @@ export interface LetterheadSheet {
 }
 
 /**
+ * A print window opened at the click itself (a window opened later, after a save, is blocked as a pop-up), showing
+ * "Preparing print…" until {@link printLetterhead} fills it. Null when the browser blocks it anyway.
+ */
+export function openPrintWindow(): Window | null {
+  const win = window.open('', '_blank', 'width=900,height=1000');
+  if (win) {
+    win.document.write('<!doctype html><title>Preparing print…</title><p style="font:16px Arial;margin:40px">Preparing print…</p>');
+  }
+  return win;
+}
+
+/**
  * The company's print header ("C · Boxed form", the house format for every printed sheet from now on):
  * a bordered box with the logo, the title over the office address / mobile / email, and a QR code; under it a
  * bordered grid of the sheet's details; then the grey-headed table.
  */
-export function printLetterhead(d: LetterheadSheet): boolean {
-  const win = window.open('', '_blank', 'width=900,height=1000');
+export function printLetterhead(d: LetterheadSheet, target?: Window | null): boolean {
+  const win = target && !target.closed ? target : window.open('', '_blank', 'width=900,height=1000');
   if (!win) return false;
+  win.document.open();
   const c = d.company;
   const logo = c?.logo || d.logo;
   const address = [c?.addressLine1, c?.addressLine2, [c?.city, c?.postalCode].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
