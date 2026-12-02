@@ -86,7 +86,7 @@ describe('DeliveryTracking', () => {
     http.expectOne(`${base}/u1/route?date=2026-12-02`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
     cmp.pickDate('2026-11-01');
     http.expectNone((r) => r.url.includes('/route'));
-    expect(cmp.error()).toContain('30 days');
+    expect(cmp.routeError()).toContain('30 days');
     cmp.pickDate('2026-11-02');
     http.expectOne(`${base}/u1/route?date=2026-11-02`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
     expect(cmp.date()).toBe('2026-11-02');
@@ -118,10 +118,63 @@ describe('DeliveryTracking', () => {
 
   it('company admin gets a branch selector that filters the list', () => {
     const { fixture, http, cmp } = create(true);
-    live(http, []);
+    http.expectOne((r) => r.url === `${base}/live` && r.params.get('branchId') === 'b1').flush({ data: [] });
     fixture.detectChanges();
     expect(cmp.isAdmin()).toBe(true);
+    cmp.pickBranch('');
+    http.expectOne((r) => r.url === `${base}/live` && !r.params.has('branchId')).flush({ data: [] });
     cmp.pickBranch('b1');
     http.expectOne((r) => r.url === `${base}/live` && r.params.get('branchId') === 'b1').flush({ data: [] });
+  });
+
+  it('company admin starts on the first branch, not All branches', () => {
+    const { fixture, http, cmp } = create(true);
+    http.expectOne((r) => r.url === `${base}/live` && r.params.get('branchId') === 'b1').flush({ data: [] });
+    http.expectNone((r) => r.url === `${base}/live`);
+    fixture.detectChanges();
+    expect(cmp.branchId()).toBe('b1');
+    const sel = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(sel.value).toBe('b1');
+    expect(Array.from(sel.options, (o) => o.text)).toContain('All branches');
+  });
+
+  it('live fails for 6 min: the pin goes grey with last seen', () => {
+    const { http, cmp } = create();
+    live(http, [staff({ lastSeenAt: '2026-12-02T10:00:00Z',
+      lastPoint: { at: '2026-12-02T10:00:00Z', latitude: 1, longitude: 2, accuracyM: null } })]);
+    expect((fake.setPins.mock.calls.at(-1)![0] as { grey: boolean }[])[0].grey).toBe(false);
+    for (let i = 0; i < 12; i++) {
+      vi.advanceTimersByTime(30_000);
+      http.expectOne((r) => r.url === `${base}/live`).flush({ message: 'down' }, { status: 503, statusText: 'x' });
+    }
+    const pins = fake.setPins.mock.calls.at(-1)![0] as { grey: boolean; label: string }[];
+    expect(pins[0].grey).toBe(true);
+    expect(pins[0].label).toMatch(/^last seen \d\d:\d\d$/);
+    expect(cmp.grey(cmp.staff()[0])).toBe(true);
+  });
+
+  it('a live refresh does not clear a route error', () => {
+    const { http, cmp } = create();
+    live(http, [staff({})]);
+    cmp.select('u1');
+    http.expectOne(`${base}/u1/route?date=2026-12-02`).flush({ message: 'nope' }, { status: 500, statusText: 'x' });
+    expect(cmp.routeError()).toBe('nope');
+    vi.advanceTimersByTime(30_000);
+    live(http, [staff({})]);
+    expect(cmp.error()).toBeNull();
+    expect(cmp.routeError()).toBe('nope');
+  });
+
+  it('date limits move when the IST day changes while the page is open', () => {
+    const { http, cmp } = create();
+    live(http, [staff({})]);
+    expect(cmp.maxDate()).toBe('2026-12-02');
+    vi.setSystemTime(Date.parse('2026-12-02T18:31:00Z')); // 00:01 IST on 3 Dec
+    vi.advanceTimersByTime(30_000);
+    live(http, [staff({})]);
+    expect(cmp.maxDate()).toBe('2026-12-03');
+    expect(cmp.minDate()).toBe('2026-11-03');
+    cmp.select('u1');
+    http.expectOne(`${base}/u1/route?date=2026-12-03`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
   });
 });

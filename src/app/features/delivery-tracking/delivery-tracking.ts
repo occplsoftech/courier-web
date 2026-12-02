@@ -26,14 +26,17 @@ import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay
         @if (isAdmin()) {
           <label class="field">Branch
             <select (change)="pickBranch($any($event.target).value)">
-              <option value="">All branches</option>
-              @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.branchName }} ({{ b.branchCode }})</option> }
+              <option value="" [selected]="!branchId()">All branches</option>
+              @for (b of branches(); track b.id) {
+                <option [value]="b.id" [selected]="branchId() === b.id">{{ b.branchName }} ({{ b.branchCode }})</option>
+              }
             </select>
           </label>
         }
       </header>
 
       @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+      @if (routeError()) { <p class="err" role="alert">{{ routeError() }}</p> }
 
       <div class="layout">
         <app-card>
@@ -119,13 +122,19 @@ export class DeliveryTracking implements OnInit {
 
   readonly staff = signal<LiveStaff[]>([]);
   readonly loaded = signal(false);
+  /** Live-list (/live) failure only; route/date problems go to {@link routeError}. */
   readonly error = signal<string | null>(null);
+  readonly routeError = signal<string | null>(null);
+  /** Clock for staleness: moved on every tick, so pins go grey even while /live keeps failing. */
+  readonly now = signal(Date.now());
   readonly selectedId = signal<string | null>(null);
   readonly selected = computed(() => this.staff().find((s) => s.userId === this.selectedId()) ?? null);
 
   readonly date = signal(istDay(Date.now()));
   readonly maxDate = signal(istDay(Date.now()));
   readonly minDate = signal(addDays(istDay(Date.now()), -HISTORY_DAYS));
+  /** Admins wait for the branch list so the first load is one branch, not every branch. */
+  private branchChosen = true;
   readonly route = signal<DayRoute | null>(null);
   readonly routeLoading = signal(false);
 
@@ -150,16 +159,52 @@ export class DeliveryTracking implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Delivery' }, { label: 'Delivery people map' }]);
     if (this.isAdmin()) {
-      this.masterData.branchDirectory().subscribe({ next: (l) => this.branches.set(l), error: () => undefined });
+      // "All branches" costs 2 server queries per person every 30 s, so start on one branch:
+      // the admin's own (if the token carries one), else the first in the list.
+      this.branchChosen = false;
+      this.masterData.branchDirectory().subscribe({
+        next: (l) => {
+          this.branches.set(l);
+          const own = this.auth.user()?.branchId;
+          this.chooseBranch(l.find((b) => b.id === own)?.id ?? l[0]?.id ?? null);
+        },
+        error: () => this.chooseBranch(null)
+      });
     }
     this.refresh();
-    this.timer = setInterval(() => this.refresh(), REFRESH_MS);
+    this.timer = setInterval(() => this.tick(), REFRESH_MS);
+  }
+
+  private chooseBranch(id: string | null): void {
+    if (this.branchChosen) return;
+    this.branchChosen = true;
+    this.branchId.set(id);
+    this.refresh();
+  }
+
+  /** Every 30 s: move the clock (grey pins, IST day roll-over), redraw, then poll /live. */
+  private tick(): void {
+    this.updateClock();
+    this.drawPins();
+    this.refresh();
+  }
+
+  private updateClock(): void {
+    const now = Date.now();
+    this.now.set(now);
+    const today = istDay(now);
+    if (today !== this.maxDate()) {
+      this.maxDate.set(today);
+      this.minDate.set(addDays(today, -HISTORY_DAYS));
+    }
   }
 
   pickBranch(id: string): void {
+    this.branchChosen = true;
     this.branchId.set(id || null);
     this.selectedId.set(null);
     this.route.set(null);
+    this.routeError.set(null);
     this.fitted = false;
     this.liveSub?.unsubscribe();
     this.liveSub = null;
@@ -168,17 +213,22 @@ export class DeliveryTracking implements OnInit {
 
   /** One request at a time: a tick while the previous call is still running is skipped. */
   refresh(): void {
+    if (!this.branchChosen) return;
     if (this.liveSub && !this.liveSub.closed) return;
     this.liveSub = this.api.live(this.branchId()).subscribe({
       next: (list) => {
+        this.updateClock();
         this.staff.set(sortStaff(list));
         this.loaded.set(true);
         this.error.set(null);
         this.drawPins();
       },
       error: (e) => {
+        // Keep the last list, but let the clock run so its pins turn grey once they age out.
+        this.updateClock();
         this.loaded.set(true);
         this.error.set(e?.error?.message ?? 'The delivery people could not be loaded. Retrying shortly.');
+        this.drawPins();
       }
     });
   }
@@ -192,10 +242,10 @@ export class DeliveryTracking implements OnInit {
   pickDate(day: string): void {
     if (!this.selectedId() || !day) return;
     if (day < this.minDate() || day > this.maxDate()) {
-      this.error.set(`Pick a day within the last ${HISTORY_DAYS} days.`);
+      this.routeError.set(`Pick a day within the last ${HISTORY_DAYS} days.`);
       return;
     }
-    this.error.set(null);
+    this.routeError.set(null);
     this.date.set(day);
     this.loadRoute();
   }
@@ -209,19 +259,19 @@ export class DeliveryTracking implements OnInit {
       next: (r) => {
         this.route.set(r);
         this.routeLoading.set(false);
-        this.error.set(null);
+        this.routeError.set(null);
         if (this.mapReady) this.map.setRoute(r, (iso) => this.hm(iso));
       },
       error: (e) => {
         this.route.set(null);
         this.routeLoading.set(false);
-        this.error.set(e?.error?.message ?? 'The route could not be loaded.');
+        this.routeError.set(e?.error?.message ?? 'The route could not be loaded.');
         if (this.mapReady) this.map.setRoute(null, (iso) => this.hm(iso));
       }
     });
   }
 
-  grey(s: LiveStaff): boolean { return isStale(s.lastSeenAt, Date.now()); }
+  grey(s: LiveStaff): boolean { return isStale(s.lastSeenAt, this.now()); }
 
   hm(iso: string | null): string {
     if (!iso) return '';

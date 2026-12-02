@@ -36,7 +36,9 @@ export class TrackingMap {
       const ll: L.LatLngExpression = [pt.latitude, pt.longitude];
       const color = p.grey ? '#8a8f98' : '#1a9d5a';
       const m = L.circleMarker(ll, { radius: 9, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
-        .bindTooltip(`${p.staff.name}${p.label ? ' - ' + p.label : ''}`)
+        // Grey (silent) pins keep "last seen hh:mm" on screen, so they never read as "standing still".
+        .bindTooltip(`${p.staff.name}${p.label ? ' - ' + p.label : ''}`,
+          p.grey ? { permanent: true, direction: 'top', offset: [0, -8] } : undefined)
         .on('click', () => this.onPick(p.staff.userId))
         .addTo(this.map);
       this.pins.set(p.staff.userId, m);
