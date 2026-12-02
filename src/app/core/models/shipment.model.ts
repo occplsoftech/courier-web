@@ -1283,3 +1283,19 @@ export interface CoLoader {
   notes?: string | null;
   active: boolean;
 }
+
+/** One step on a shipment's Activity list (GET /shipments/{id}/activity). {@code reference}: manifest, DRS, invoice, ticket… no. */
+export type ShipmentActivityKind = 'BOOKING' | 'MOVEMENT' | 'DELIVERY' | 'EDIT' | 'PAYMENT' | 'WALLET' | 'DOCUMENT' | 'EWAY_BILL'
+  | 'POD' | 'MESSAGE' | 'EXCEPTION' | 'TICKET' | 'FOLLOW_UP' | 'BILLING' | 'PICKUP' | 'FORWARDING';
+export interface ShipmentActivity {
+  at: string; kind: ShipmentActivityKind; title: string; details?: string | null; user?: string | null; branch?: string | null;
+  reference?: string | null; vehicle?: string | null;
+  /** Who did it, from their user record. */
+  userDetails?: ShipmentActivityUser | null;
+  /** Where it was done from, when recorded: "Chrome on Windows · IP 49.36.10.2", "Android app". */
+  device?: string | null;
+}
+export interface ShipmentActivityUser {
+  name?: string | null; employeeCode?: string | null; roles?: string | null; designation?: string | null;
+  branch?: string | null; mobile?: string | null; email?: string | null;
+}

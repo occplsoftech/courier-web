@@ -8,7 +8,7 @@ import {
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
   BranchCommissionSummary, BranchPerformanceSummary, VendorAuditRow, BulkTrackResponse, PaymentModeChange,
   ForwardOptions, ForwardResult, ResolveForwardResult, ServiceabilityCheck, BulkForwardOptionsRow, BulkForwardResultRow,
-  ShipmentCheckout, ShipmentPayment
+  ShipmentCheckout, ShipmentPayment, ShipmentActivity
 } from '@core/models/shipment.model';
 
 /**
@@ -58,6 +58,8 @@ export class ShipmentService {
   /** The DRS row for this shipment — null until it is Out For Delivery. */
   deliveryRun(id: string) { return this.api.get<ShipmentDrs | null>(`${API.shipments}/${id}/delivery-run`); }
   history(id: string) { return this.api.get<ShipmentStatusHistoryEntry[]>(`${API.shipments}/${id}/history`); }
+  /** Every step of the shipment, oldest first (staff only): movement, edits, payments, wallet, e-way bill, POD, messages… */
+  activity(id: string) { return this.api.get<ShipmentActivity[]>(`${API.shipments}/${id}/activity`); }
   documents(id: string) { return this.api.get<ShipmentDocument[]>(`${API.shipments}/${id}/documents`); }
   timeline(id: string) { return this.api.get<TimelineStep[]>(`${API.shipments}/${id}/timeline`); }
 
