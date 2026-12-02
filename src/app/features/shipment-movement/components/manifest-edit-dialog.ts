@@ -1,3 +1,5 @@
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { controlFor } from '@shared/utils/signal-control.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { NotAdded, explainNotPending, noteNotAdded } from './not-added.util';
 import { ShipmentService } from '@features/shipment/shipment.service';
@@ -24,7 +26,7 @@ export interface Opt { value: string; label: string; }
   selector: 'app-manifest-edit-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MatIconModule, UiButton],
+  imports: [DecimalPipe, MatIconModule, UiButton, UiSelect],
   template: `
     <div class="ovl" (keydown.escape)="close()">
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="me-title">
@@ -32,12 +34,10 @@ export interface Opt { value: string; label: string; }
           <h2 id="me-title" class="dlg__t">Edit Manifest {{ manifest().manifestNumber }} <span class="st">Created</span></h2>
           <div class="g5">
             <div class="f"><span class="f__l">Branch</span><div class="in in--ro"><mat-icon>lock</mat-icon>{{ toLabel() }}</div></div>
-            <label class="f"><span class="f__l">Co-Loader</span><select class="in" id="me-cl" [value]="coLoaderId()" (change)="coLoaderId.set($any($event.target).value)">
-              <option value="">None</option>@for (o of coLoaders(); track o.value) { <option [value]="o.value" [selected]="o.value === coLoaderId()">{{ o.label }}</option> }</select></label>
-            <label class="f"><span class="f__l">Vehicle</span><select class="in" [value]="vehicleId()" (change)="vehicleId.set($any($event.target).value)">
-              <option value="">None</option>@for (o of vehicles(); track o.value) { <option [value]="o.value" [selected]="o.value === vehicleId()">{{ o.label }}</option> }</select></label>
-            <label class="f"><span class="f__l">Driver</span><select class="in" [value]="driverId()" (change)="driverId.set($any($event.target).value)">
-              <option value="">None</option>@for (o of users(); track o.value) { <option [value]="o.value" [selected]="o.value === driverId()">{{ o.label }}</option> }</select></label>
+            <!-- app-select: a plain dropdown, or type-to-search once it has more than 25 options. -->
+            <div id="me-cl"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+            <app-select [control]="vehicleCtl" label="Vehicle" [options]="vehicles()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
+            <app-select [control]="driverCtl" label="Driver" [options]="users()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
             <label class="f"><span class="f__l">Bags</span><input class="in" id="me-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
           </div>
           <div class="seg" role="radiogroup" aria-label="Forwarder number">
@@ -190,6 +190,9 @@ export class ManifestEditDialog implements OnInit {
   protected readonly coLoaderId = signal('');
   protected readonly vehicleId = signal('');
   protected readonly driverId = signal('');
+  protected readonly coLoaderCtl = controlFor(this.coLoaderId);
+  protected readonly vehicleCtl = controlFor(this.vehicleId);
+  protected readonly driverCtl = controlFor(this.driverId);
   protected readonly bags = signal('');
   protected readonly withFwd = signal(false);
   private readonly fwd = signal<Record<string, string>>({});

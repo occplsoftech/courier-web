@@ -1,3 +1,5 @@
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { controlFor } from '@shared/utils/signal-control.util';
 import { PageQuery } from '@core/models/page.model';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl } from '@angular/forms';
@@ -48,7 +50,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
   selector: 'app-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
+  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, UiSelect, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
   template: `
     <div class="sc">
       <header class="page__head sc__head">
@@ -70,12 +72,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
       @if (tab() === 'drs') {
         <section class="card">
           <div class="bar">
-            <label class="f f--inline"><span class="f__l">Delivery Boy</span>
-              <select class="in" id="sc-drs-who" [value]="drsWho()" (change)="drsWho.set($any($event.target).value)">
-                <option value="">Everyone</option>
-                <optgroup label="Staff">@for (o of users(); track o.value) { <option [value]="'u:' + o.value">{{ o.label }}</option> }</optgroup>
-                @if (coLoaderOpts().length) { <optgroup label="Co-Loaders">@for (o of coLoaderOpts(); track o.value) { <option [value]="'c:' + o.value">{{ o.label }}</option> }</optgroup> }
-              </select></label>
+            <div class="f f--inline f--pick" id="sc-drs-who"><app-select [control]="drsWhoCtl" label="Delivery Boy" [options]="whoOpts()" [allowEmpty]="true" emptyLabel="Everyone" placeholder="Everyone" /></div>
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
           @if (!drsRows().length) { <p class="muted empty">No delivery runs from this branch in the last 30 days.</p> }
@@ -116,10 +113,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
               <button type="button" class="pill" id="sc-man-sent" [class.pill--on]="manView() === 'sent'" (click)="manView.set('sent')">Sent ({{ sheets().length }})</button>
               <button type="button" class="pill" id="sc-man-in" [class.pill--on]="manView() === 'in'" (click)="manView.set('in')">Incoming ({{ incoming().length }})</button>
             </div>
-            <label class="f f--inline"><span class="f__l">Co-Loader</span>
-              <select class="in" id="sc-man-cl" [value]="manCoLoader()" (change)="manCoLoader.set($any($event.target).value)">
-                <option value="">All</option>@for (o of coLoaderOpts(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }
-              </select></label>
+            <div class="f f--inline f--pick" id="sc-man-cl"><app-select [control]="manCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="All" placeholder="All" /></div>
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
           @if (!manRows().length) { <p class="muted empty">{{ manView() === 'sent' ? 'No manifests from this branch yet.' : 'No dispatched manifests addressed to this branch.' }}</p> }
@@ -254,11 +248,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                 @else {
                   <!-- As on the earlier portal: a staff delivery boy OR a co-loader delivers the run (one of the two), plus the vehicle. -->
                   <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
-                  <label class="f"><span class="f__l">Co-Loader</span>
-                    <select class="in" id="sc-drs-cl" (change)="pickCoLoader($any($event.target).value)">
-                      <option value="" [selected]="!drsCoLoaderId()">Select co-loader</option>
-                      @for (o of coLoaderOpts(); track o.value) { <option [value]="o.value" [selected]="o.value === drsCoLoaderId()">{{ o.label }}</option> }
-                    </select></label>
+                  <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
                   <p class="hint">Pick a delivery boy <b>or</b> a co-loader.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
@@ -343,6 +333,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     </div>
   `,
   styles: [`
+    .f--pick { min-width: 240px; }
     .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px;
       max-height: 140px; overflow-y: auto; }   /* a few rows; scrolls inside so the list below stays in view */
     .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
@@ -533,6 +524,9 @@ export class Scan {
     else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
   });
   protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) this.deliveryUserId.set(''); }
+  /** The DRS co-loader dropdown: picking one clears the delivery boy (one or the other delivers the run). */
+  protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
+  private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickCoLoader(v ?? ''));
   protected readonly delivered = signal(true);
   protected readonly receivedBy = signal('');
   protected readonly reason = signal('');
@@ -729,6 +723,11 @@ export class Scan {
   // ---- DRS and Manifest tabs
   protected readonly drsRuns = signal<DrsSummary[]>([]);
   protected readonly drsWho = signal('');
+  protected readonly drsWhoCtl = controlFor(this.drsWho);
+  /** Delivery Boy filter: staff and co-loaders in one list (type-to-search once it is long). */
+  protected readonly whoOpts = computed(() => [
+    ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
+    ...this.coLoaderOpts().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' }))]);
   protected readonly drsRows = computed(() => {
     const who = this.drsWho();
     if (!who) return this.drsRuns();
@@ -737,6 +736,7 @@ export class Scan {
   });
   protected readonly sheets = signal<Manifest[]>([]);
   protected readonly manCoLoader = signal('');
+  protected readonly manCoLoaderCtl = controlFor(this.manCoLoader);
   protected readonly incoming = signal<Manifest[]>([]);
   protected readonly manView = signal<'sent' | 'in'>('sent');
   protected readonly manRows = computed(() => {

@@ -188,4 +188,25 @@ describe('Assign Outscan Item', () => {
     f.detectChanges();
     expect(panes[0].textContent).toContain('No issues');
   });
+
+  it('co-loader and delivery boy: type-to-search once there are more than 25; a short list stays a dropdown', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(OutscanAssignDialog);
+    const many = Array.from({ length: 30 }, (_, i) => ({ value: 'cl' + i, label: 'Co-loader ' + i }));
+    f.componentRef.setInput('pending', [ship('a1', 1, 1)]);
+    f.componentRef.setInput('myBranchId', 'me');
+    f.componentRef.setInput('coLoaders', many);
+    f.componentRef.setInput('vehicles', [{ value: 'v1', label: 'MH12AB1234' }]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('#as-coloader input.sel__search')).not.toBeNull();   // 30 co-loaders: search
+    expect(el.querySelector('#as-coloader mat-select')).toBeNull();
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['coLoaderCtl'].setValue('cl12');
+    expect(c['coLoaderId']()).toBe('cl12');                                  // the pick is what saving reads
+    c['setCreate']('drs');
+    f.detectChanges();
+    expect(el.querySelector('#as-boy input')).not.toBeNull();                 // delivery boy: always type-to-search
+    expect(el.querySelector('#as-drs-veh mat-select')).not.toBeNull();        // one vehicle: a plain dropdown
+  });
 });

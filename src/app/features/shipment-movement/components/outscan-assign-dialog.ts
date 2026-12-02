@@ -11,6 +11,8 @@ import { map, of, switchMap } from 'rxjs';
 import { DrsSummary, Manifest, Shipment } from '@core/models/shipment.model';
 import { openPrintWindow } from '@shared/utils/letterhead-print.util';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { controlFor } from '@shared/utils/signal-control.util';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { ShipmentMovementService } from '../shipment-movement.service';
 
@@ -43,7 +45,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
   selector: 'app-outscan-assign-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, MatIconModule, UiButton, UiAutocomplete],
+  imports: [DecimalPipe, DatePipe, MatIconModule, UiButton, UiAutocomplete, UiSelect],
   template: `
     <div class="ovl" (keydown.escape)="cancel()">
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="as-title">
@@ -61,14 +63,9 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
 
           <section class="grp"><b class="grp__h">Details</b>
             @if (create() === 'manifest') {
-              <label class="f"><span class="f__l">Branch / hub <b class="req">*</b></span>
-                <select class="in" id="as-branch" [value]="branchId()" (change)="branchId.set($any($event.target).value)">
-                  <option value="">Select branch or hub</option>@for (o of branches(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }
-                </select></label>
-              <label class="f"><span class="f__l">Co-Loader</span>
-                <select class="in" id="as-coloader" [value]="coLoaderId()" (change)="coLoaderId.set($any($event.target).value)">
-                  <option value="">None</option>@for (o of coLoaders(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }
-                </select></label>
+              <!-- app-select: a plain dropdown, or type-to-search once it has more than 25 options. -->
+              <div id="as-branch"><app-select [control]="branchCtl" label="Branch / hub *" [options]="branches()" placeholder="Select branch or hub" /></div>
+              <div id="as-coloader"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <label class="f"><span class="f__l">Bags</span><input class="in" id="as-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
             } @else {
               <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy *" [options]="boyOptions()" placeholder="Type a delivery boy or co-loader" /></div>
@@ -78,14 +75,11 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
           <section class="grp"><b class="grp__h">{{ create() === 'manifest' ? 'Vehicle & driver (optional)' : 'Vehicle (optional)' }}</b>
             @if (create() === 'manifest') {
               <div class="g2">
-                <label class="f"><span class="f__l">Vehicle</span><select class="in" [value]="vehicleId()" (change)="vehicleId.set($any($event.target).value)">
-                  <option value="">None</option>@for (o of vehicles(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
-                <label class="f"><span class="f__l">Driver</span><select class="in" [value]="driverId()" (change)="driverId.set($any($event.target).value)">
-                  <option value="">None</option>@for (o of users(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
+                <app-select [control]="vehicleCtl" label="Vehicle" [options]="vehicles()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
+                <app-select [control]="driverCtl" label="Driver" [options]="users()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
               </div>
             } @else {
-              <label class="f"><span class="f__l">Vehicle</span><select class="in" id="as-drs-veh" [value]="vehicleId()" (change)="vehicleId.set($any($event.target).value)">
-                <option value="">None</option>@for (o of vehicles(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }</select></label>
+              <div id="as-drs-veh"><app-select [control]="vehicleCtl" label="Vehicle" [options]="vehicles()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
             }
           </section>
 
@@ -273,6 +267,11 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly coLoaderId = signal('');
   protected readonly vehicleId = signal('');
   protected readonly driverId = signal('');
+  /** The dropdowns' controls, kept in step with the signals above (the signals are what saving reads). */
+  protected readonly branchCtl = controlFor(this.branchId);
+  protected readonly coLoaderCtl = controlFor(this.coLoaderId);
+  protected readonly vehicleCtl = controlFor(this.vehicleId);
+  protected readonly driverCtl = controlFor(this.driverId);
   protected readonly deliveryBy = signal('');
   /** Delivery Boy search: staff ("u:") and co-loaders ("c:") in one list; only a picked entry counts. */
   protected readonly boyOptions = computed<Opt[]>(() => [
