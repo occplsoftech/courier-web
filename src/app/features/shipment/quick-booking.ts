@@ -51,6 +51,8 @@ const PINCODE = /^\d{6}$/;
 /** Locks, the values they keep, and this session's AWBs live in this browser tab only: kept across reloads, gone when it closes. */
 const SESSION_KEY = 'cs.quickBooking.locked';
 const DONE_KEY = 'cs.quickBooking.done';
+/** Rows of "Booked this session" shown per page. */
+export const LIST_PAGE = 20;
 
 export function readLocked(): { locks: Locks; values: Partial<QuickBookingFields> } {
   try {
@@ -177,15 +179,24 @@ function readDone(): BookingRow[] {
         @if (!done().length) {
           <p class="muted">Each shipment you book is listed here.</p>
         } @else {
-          <div class="tw"><table class="t">
+          <!-- 20 at a time: scrolling to the bottom of the list shows the next 20. -->
+          <div class="tw tw--scroll" data-qb-list (scroll)="onListScroll($event)"><table class="t">
             <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
             <tbody>
-              @for (d of done(); track d.id) {
+              @for (d of shown(); track d.id) {
                 <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td>
                   <td class="n">{{ d.pieces }}</td><td class="n">{{ d.kg | number: '1.0-3' }} kg</td><td>{{ d.at }}</td><td><span class="tag">Booked</span></td></tr>
               }
             </tbody>
           </table></div>
+          <p class="pager" data-qb-pager>
+            @if (shown().length < done().length) {
+              Showing {{ shown().length }} of {{ done().length }} · scroll down for more
+              <button type="button" class="pager__more" (click)="showMore()">Show 20 more</button>
+            } @else {
+              All {{ done().length }} shown
+            }
+          </p>
         }
       </section>
     </div>
@@ -288,6 +299,10 @@ function readDone(): BookingRow[] {
     .err { margin: 0; color: var(--danger); font: 500 16px var(--font-sans); }
     .muted { color: var(--content-muted); font: 400 16px var(--font-sans); margin: 0; }
     .tw { overflow-x: auto; }
+    .tw--scroll { max-height: 520px; overflow-y: auto; }
+    .tw--scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); }
+    .pager { margin: 10px 0 0; color: var(--content-muted); font-size: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pager__more { border: 0; background: none; color: var(--brand-600); font-weight: 600; cursor: pointer; padding: 0; }
     .t { width: 100%; border-collapse: collapse; font: 400 16px var(--font-sans); }
     .t th { text-align: left; padding: 8px 10px; font: 600 13px var(--font-sans); color: var(--content-muted); text-transform: uppercase; letter-spacing: .04em;
       border-bottom: 1px solid var(--surface-border); white-space: nowrap; }
@@ -344,6 +359,17 @@ export class QuickBooking {
   protected readonly busy = signal(false);
   protected readonly success = signal<string | null>(null);
   protected readonly done = signal<BookingRow[]>(readDone());
+  /** "Booked this session" pages through the list: the first {@link LIST_PAGE}, then {@link LIST_PAGE} more each time the
+   *  list is scrolled to its bottom (or "Show 20 more" is pressed). */
+  protected readonly shownCount = signal(LIST_PAGE);
+  protected readonly shown = computed(() => this.done().slice(0, this.shownCount()));
+  protected showMore(): void {
+    if (this.shownCount() < this.done().length) this.shownCount.update((n) => n + LIST_PAGE);
+  }
+  protected onListScroll(e: Event): void {
+    const el = e.target as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) this.showMore();
+  }
   protected readonly lockedCount = computed(() => Object.values(this.locks()).filter(Boolean).length);
   protected readonly totalKg = computed(() => this.done().reduce((s, d) => s + d.kg, 0));
   protected readonly kgLabel = computed(() => {
