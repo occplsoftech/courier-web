@@ -126,4 +126,31 @@ describe('QuickBooking', () => {
     c['onKey'](enter);
     expect(enter.defaultPrevented).toBe(true);
   });
+
+  it('"Booked this session" shows 20 at a time and the next 20 when the list is scrolled to its bottom', () => {
+    const rows = Array.from({ length: 45 }, (_, i) => ({ awb: 'AWB' + (45 - i), id: 's' + i, consignee: 'C' + i, to: 'Pune 411001', pieces: 1, kg: 1, at: '10:00' }));
+    sessionStorage.setItem('cs.quickBooking.done', JSON.stringify(rows));
+    const { f } = make();
+    const el = f.nativeElement as HTMLElement;
+    const count = () => el.querySelectorAll('[data-qb-list] tbody tr').length;
+    expect(count()).toBe(20);
+    expect(el.querySelector('[data-qb-pager]')?.textContent).toContain('Showing 20 of 45');
+
+    const list = el.querySelector('[data-qb-list]') as HTMLElement;
+    Object.defineProperty(list, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(list, 'clientHeight', { value: 500, configurable: true });
+    list.scrollTop = 200;                                              // not at the bottom yet
+    list.dispatchEvent(new Event('scroll'));
+    f.detectChanges();
+    expect(count()).toBe(20);
+    list.scrollTop = 480;                                              // at the bottom: the next 20
+    list.dispatchEvent(new Event('scroll'));
+    f.detectChanges();
+    expect(count()).toBe(40);
+    list.dispatchEvent(new Event('scroll'));                           // the last 5
+    f.detectChanges();
+    expect(count()).toBe(45);
+    expect(el.querySelector('[data-qb-pager]')?.textContent).toContain('All 45 shown');
+    expect(el.querySelector('[data-qb-list] tbody tr td a')?.textContent).toBe('AWB45');   // newest first
+  });
 });
