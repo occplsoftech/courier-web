@@ -1,0 +1,127 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { environment } from '@env/environment';
+import { AuthService } from '@core/auth/auth.service';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { DeliveryTracking } from './delivery-tracking';
+import { TrackingMap } from './tracking-map';
+import { isStale, istDay, addDays } from './delivery-tracking.model';
+
+const base = `${environment.apiBaseUrl}/delivery-staff`;
+const NOW = Date.parse('2026-12-02T10:00:00Z');
+const staff = (over: Record<string, unknown>) => ({
+  userId: 'u1', name: 'Ravi', mobile: '9000000000', branchId: 'b1', onDuty: true,
+  dutyStartedAt: '2026-12-02T04:00:00Z',
+  lastPoint: { at: '2026-12-02T09:58:00Z', latitude: 12.9, longitude: 77.5, accuracyM: 10 },
+  lastSeenAt: '2026-12-02T09:58:00Z', currentDrsNumber: 'DRS1', deliveredToday: 1, pendingToday: 2, ...over
+});
+const live = (http: HttpTestingController, data: unknown[]) =>
+  http.expectOne((r) => r.url === `${base}/live`).flush({ data });
+
+class FakeMap {
+  init = vi.fn(); setPins = vi.fn(); fitPins = vi.fn(); setRoute = vi.fn(); destroy = vi.fn();
+}
+
+describe('DeliveryTracking', () => {
+  let fake: FakeMap;
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); fake = new FakeMap(); });
+  afterEach(() => vi.useRealTimers());
+
+  function create(admin = false) {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: AuthService, useValue: { hasAnyRole: () => admin, user: () => ({ branchId: admin ? null : 'b1' }) } },
+        { provide: MasterDataService, useValue: { branchDirectory: () => of([{ id: 'b1', branchName: 'Pune', branchCode: 'PUN' }]) } }]
+    });
+    TestBed.overrideComponent(DeliveryTracking, { set: { providers: [{ provide: TrackingMap, useValue: fake }] } });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(DeliveryTracking);
+    fixture.detectChanges();
+    return { fixture, http, cmp: fixture.componentInstance };
+  }
+
+  it('lists staff on duty first', () => {
+    const { http, cmp } = create();
+    live(http, [
+      staff({ userId: 'u2', name: 'Asha', onDuty: false, lastPoint: null, lastSeenAt: null, dutyStartedAt: null }),
+      staff({ userId: 'u1', name: 'Zed' }), staff({ userId: 'u3', name: 'Bob' })]);
+    expect(cmp.staff().map((s) => s.name)).toEqual(['Bob', 'Zed', 'Asha']);
+  });
+
+  it('grey pin after 5 min', () => {
+    expect(isStale('2026-12-02T09:56:00Z', NOW)).toBe(false);
+    expect(isStale('2026-12-02T09:54:59Z', NOW)).toBe(true);
+    const { http, cmp } = create();
+    live(http, [staff({ userId: 'u1' }), staff({ userId: 'u2', name: 'Old', lastSeenAt: '2026-12-02T09:30:00Z',
+      lastPoint: { at: '2026-12-02T09:30:00Z', latitude: 1, longitude: 2, accuracyM: null } })]);
+    const pins = fake.setPins.mock.calls.at(-1)![0] as { staff: { userId: string }; grey: boolean; label: string }[];
+    expect(pins.find((p) => p.staff.userId === 'u1')!.grey).toBe(false);
+    const old = pins.find((p) => p.staff.userId === 'u2')!;
+    expect(old.grey).toBe(true);
+    expect(old.label).toMatch(/^last seen \d\d:\d\d$/);
+    expect(cmp.staff().length).toBe(2);
+  });
+
+  it('selecting person loads route', () => {
+    const { http, cmp } = create();
+    live(http, [staff({})]);
+    cmp.select('u1');
+    const req = http.expectOne(`${base}/u1/route?date=2026-12-02`);
+    req.flush({ data: { points: [{ at: 'x', latitude: 1, longitude: 2 }], dutySessions: [], podPoints: [] } });
+    expect(cmp.selected()!.userId).toBe('u1');
+    expect(fake.setRoute).toHaveBeenLastCalledWith(expect.objectContaining({ points: expect.any(Array) }), expect.any(Function));
+  });
+
+  it('date picker limited to 30 days', () => {
+    const { http, cmp } = create();
+    live(http, [staff({})]);
+    expect(cmp.maxDate()).toBe('2026-12-02');
+    expect(cmp.minDate()).toBe('2026-11-02');
+    expect(addDays(istDay(NOW), -30)).toBe('2026-11-02');
+    cmp.select('u1');
+    http.expectOne(`${base}/u1/route?date=2026-12-02`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
+    cmp.pickDate('2026-11-01');
+    http.expectNone((r) => r.url.includes('/route'));
+    expect(cmp.error()).toContain('30 days');
+    cmp.pickDate('2026-11-02');
+    http.expectOne(`${base}/u1/route?date=2026-11-02`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
+    expect(cmp.date()).toBe('2026-11-02');
+  });
+
+  it('stops polling on destroy and does not overlap requests', () => {
+    const { fixture, http } = create();
+    live(http, [staff({})]);
+    vi.advanceTimersByTime(30_000);
+    const pending = http.expectOne((r) => r.url === `${base}/live`);
+    vi.advanceTimersByTime(30_000); // previous still in flight: no second request
+    http.expectNone((r) => r.url === `${base}/live`);
+    pending.flush({ data: [staff({})] });
+    fixture.destroy();
+    vi.advanceTimersByTime(120_000);
+    http.expectNone((r) => r.url === `${base}/live`);
+    expect(fake.destroy).toHaveBeenCalled();
+  });
+
+  it('shows an inline error and keeps polling when loading fails', () => {
+    const { fixture, http, cmp } = create();
+    http.expectOne((r) => r.url === `${base}/live`).flush({ message: 'boom' }, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    expect(cmp.error()).toBeTruthy();
+    vi.advanceTimersByTime(30_000);
+    http.expectOne((r) => r.url === `${base}/live`).flush({ data: [] });
+    expect(cmp.error()).toBeNull();
+  });
+
+  it('company admin gets a branch selector that filters the list', () => {
+    const { fixture, http, cmp } = create(true);
+    live(http, []);
+    fixture.detectChanges();
+    expect(cmp.isAdmin()).toBe(true);
+    cmp.pickBranch('b1');
+    http.expectOne((r) => r.url === `${base}/live` && r.params.get('branchId') === 'b1').flush({ data: [] });
+  });
+});

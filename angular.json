@@ -30,6 +30,7 @@
             "styles": [
               "node_modules/@fontsource-variable/outfit/index.css",
               "node_modules/driver.js/dist/driver.css",
+              "node_modules/leaflet/dist/leaflet.css",
               "src/styles.scss"
             ],
             "stylePreprocessorOptions": {
@@ -38,6 +39,7 @@
               ]
             },
             "allowedCommonJsDependencies": [
+              "leaflet",
               "apexcharts",
               "jsbarcode",
               "jsqr"
