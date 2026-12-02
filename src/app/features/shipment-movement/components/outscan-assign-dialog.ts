@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
-import { NotAdded, explainNotPending, noteNotAdded } from './not-added.util';
+import { NotAdded, isPendingOutscanHere, lookupAwb, noteNotAdded, whyNotPendingOutscan } from './not-added.util';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -273,8 +273,10 @@ export class OutscanAssignDialog implements OnInit {
   /** shipment id → the co-loader's number for it ("With Forwarder No."). */
   private readonly fwd = signal<Record<string, string>>({});
 
+  /** Shipments pending outscan here that the loaded list missed, found by looking the scanned number up. */
+  private readonly found = signal<Shipment[]>([]);
   protected readonly picked = computed(() => {
-    const byId = new Map(this.pending().map((s) => [s.id, s]));
+    const byId = new Map([...this.found(), ...this.pending()].map((s) => [s.id, s]));
     return this.pickedIds().map((id) => byId.get(id)).filter((s): s is Shipment => !!s);
   });
   protected readonly showFwd = computed(() => this.withFwd());
@@ -312,13 +314,23 @@ export class OutscanAssignDialog implements OnInit {
   addAwb(raw: string): boolean {
     const v = raw.trim().toUpperCase();
     if (!v) return false;
-    const hit = this.pending().find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
+    const hit = [...this.pending(), ...this.found()]
+      .find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v);
     if (!hit) {
-      this.awbError.set(`Shipment ${v} is not pending outscan at this branch.`);
+      // Not in the loaded list: look it up. One that is pending outscan here after all is added; the rest say why.
+      this.awbError.set(`Checking ${v}…`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Checking…'));
-      explainNotPending(this.shipmentsApi, v, this.myBranchId(), this.branches()).subscribe((why) => {
+      lookupAwb(this.shipmentsApi, v).subscribe((s) => {
+        if (s && isPendingOutscanHere(s, this.myBranchId())) {
+          this.found.update((l) => l.some((x) => x.id === s.id) ? l : [...l, s]);
+          this.notAdded.update((l) => l.filter((n) => n.awb !== v));
+          this.addAwb(v);
+          return;
+        }
+        const why = whyNotPendingOutscan(s, this.myBranchId(), this.branches());
         this.notAdded.update((l) => l.map((n) => n.awb === v ? { ...n, reason: why } : n));
-        this.awbError.set(`Shipment ${v}: ${why}`);
+        // Say so only while it is still the latest scan: a correct scan right after keeps its own (clear) message.
+        if (this.notAdded()[0]?.awb === v) this.awbError.set(`Shipment ${v}: ${why}`);
       });
       return false;
     }

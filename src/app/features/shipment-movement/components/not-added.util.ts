@@ -40,6 +40,29 @@ export function whyNotPendingOutscan(s: Shipment | null, myBranchId: string | nu
   return `Not pending outscan here (it is ${words(status)}).`;
 }
 
+/**
+ * Whether a shipment is pending outscan at this branch — the same rule the Scan page's Pending Outscan list loads by:
+ * booked / ready for manifest here (standard flow), or in-scanned here and not being returned.
+ */
+export function isPendingOutscanHere(s: Shipment | null, myBranchId: string | null): boolean {
+  if (!s || !myBranchId || s.currentLocationId !== myBranchId) return false;
+  const status = String(s.status);
+  if (status === 'BOOKED' || status === 'READY_FOR_MANIFEST') {
+    const flow = (s as { flowType?: string }).flowType;   // sent by the server when known; MSRTC parcels have their own screens
+    return !flow || flow === 'STANDARD';
+  }
+  return status === 'IN_SCAN' && !s.rto;
+}
+
+/** Looks the AWB up (shipment or tracking number): the shipment, or null when there is none for this branch. */
+export function lookupAwb(shipments: ShipmentService, awb: string): Observable<Shipment | null> {
+  const v = awb.trim().toUpperCase();
+  return shipments.list({ page: 0, size: 5, search: v }).pipe(
+    map((p) => p.content.find((s) => s.shipmentNumber?.toUpperCase() === v || s.trackingNumber?.toUpperCase() === v) ?? null),
+    catchError(() => of(null))
+  );
+}
+
 /** Looks the AWB up (shipment or tracking number) and says why it is not pending outscan. */
 export function explainNotPending(shipments: ShipmentService, awb: string, myBranchId: string | null,
                                   branches: BranchOpt[]): Observable<string> {

@@ -128,11 +128,11 @@ export class PendingDelivery implements OnInit {
     if (!this.myBranchId) return;
     this.loading.set(true);
     forkJoin([
-      this.shipmentService.list({ page: 0, size: 100, deliveryBranchId: this.myBranchId, status: 'IN_SCAN' }),
-      this.shipmentService.list({ page: 0, size: 100, deliveryBranchId: this.myBranchId, status: 'OUT_FOR_DELIVERY' })
+      this.shipmentService.listAll({ deliveryBranchId: this.myBranchId, status: 'IN_SCAN' }),
+      this.shipmentService.listAll({ deliveryBranchId: this.myBranchId, status: 'OUT_FOR_DELIVERY' })
     ]).subscribe({
       next: ([inScan, outForDelivery]) => {
-        this.pendingDelivery.set([...inScan.content, ...outForDelivery.content]);
+        this.pendingDelivery.set([...inScan, ...outForDelivery]);
         this.loading.set(false);
       },
       error: () => { this.pendingDelivery.set([]); this.loading.set(false); }

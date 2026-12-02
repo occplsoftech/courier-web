@@ -1,3 +1,4 @@
+import { PageQuery } from '@core/models/page.model';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -603,8 +604,10 @@ export class Scan {
     const me = this.branchId;
     if (!me) { this.loading.set(false); this.notify.error('Your user has no branch, so there is nothing to scan.'); return; }
     this.loading.set(true);
+    // Every page: the server sends at most 100 a page, and a branch can have hundreds pending (imported shipments).
+    // Asking for one page of 200 got 100, so a correct scan beyond them was refused as "not pending outscan".
     const page = (q: Record<string, unknown>): Observable<Shipment[]> =>
-      this.shipments.list({ page: 0, size: 200, ...q }).pipe(map((p) => p.content), catchError(() => of([] as Shipment[])));
+      this.shipments.listAll(q as PageQuery).pipe(catchError(() => of([] as Shipment[])));
     const merge = (...lists: Shipment[][]) => [...new Map(lists.flat().map((s) => [s.id, s])).values()];
     forkJoin({
       out: page({ currentLocationId: me, status: ['BOOKED', 'READY_FOR_MANIFEST'], flowType: 'STANDARD' }),

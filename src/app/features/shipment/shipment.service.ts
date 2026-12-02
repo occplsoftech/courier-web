@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
@@ -24,6 +25,19 @@ export class ShipmentService {
 
   // ---- reads ------------------------------------------------------------------
   list(query: PageQuery) { return this.api.page<Shipment>(API.shipments, query); }
+  /**
+   * Every match, page by page: the server sends at most 100 shipments a page, so a screen that needs the whole list
+   * (Scan's pending lists) must not ask for one big page. At most `maxPages` pages (100 each).
+   */
+  listAll(query: PageQuery, maxPages = 50): Observable<Shipment[]> {
+    const pageOf = (page: number) => this.list({ ...query, page, size: 100 });
+    return pageOf(0).pipe(switchMap((first) => {
+      const pages = Math.min(first.totalPages ?? 1, maxPages);
+      if (!(pages > 1)) return of(first.content);
+      return forkJoin(Array.from({ length: pages - 1 }, (_, i) => pageOf(i + 1)))
+        .pipe(map((rest) => [first, ...rest].flatMap((p) => p.content)));
+    }));
+  }
   /** Unpaged aggregates for the Booking/Delivery Report summary row — same filters as
    *  `list`, minus paging. */
   summary(filters: ShipmentSearchRequest) {

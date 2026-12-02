@@ -30,14 +30,17 @@ describe('Assign Outscan Item', () => {
   });
 
   it('opens on Create = Manifest, Without Forwarder No.; AWBs are checked against Pending Outscan and totalled', () => {
-    const { c } = setup();
+    const { c, http } = setup();
     expect(c['create']()).toBe('manifest');
     expect(c['withFwd']()).toBe(false);
     expect(c['addAwb']('tb2')).toBe(true);
     expect(c['addAwb']('A1')).toBe(false);
     expect(c['awbError']()).toContain('already added');
     expect(c['addAwb']('ZZZ')).toBe(false);
-    expect(c['awbError']()).toContain('not pending outscan');
+    expect(c['awbError']()).toContain('Checking ZZZ');
+    http.expectOne((r) => r.url.endsWith('/shipments') && r.params.get('search') === 'ZZZ').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    expect(c['awbError']()).toContain('No shipment with this number');
     expect(c['totalQty']()).toBe(3);
     expect(c['totalWt']()).toBe(4.5);
   });
@@ -132,5 +135,35 @@ describe('Assign Outscan Item', () => {
     expect(box.textContent).toContain('Not added (1)');
     expect(box.textContent).toContain('P900');
     expect(box.textContent).toContain('Not in-scanned yet');
+  });
+
+  it('wrong and correct numbers mixed: every correct one is added and stays in the list; the wrong ones are listed with why', () => {
+    const { f, c, http } = setup();
+    // A correct one the loaded list missed (a branch with more pending than one page), then a wrong one, then a listed one.
+    expect(c['addAwb']('C3')).toBe(false);
+    expect(c['addAwb']('WRONG1')).toBe(false);
+    expect(c['addAwb']('B2')).toBe(true);
+    http.expectOne((r) => r.params.get('search') === 'C3').flush({ success: true, data: {
+      content: [{ id: 'c3', shipmentNumber: 'C3', trackingNumber: 'TC3', status: 'BOOKED', currentLocationId: 'me', numberOfPackages: 1, actualWeight: 2 }],
+      page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    http.expectOne((r) => r.params.get('search') === 'WRONG1').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    f.detectChanges();
+
+    const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tr[data-row] td.mono')).map((td) => td.textContent?.trim());
+    expect(rows).toEqual(['A1', 'B2', 'C3']);                    // preselected, scanned, and the one found by lookup
+    expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['WRONG1']);
+    expect(c['notAdded']()[0].reason).toContain('No shipment with this number');
+    expect(c['canAssign']()).toBe(true);
+  });
+
+  it('a looked-up shipment at another branch is not added, and says where it is', () => {
+    const { c, http } = setup();
+    c['addAwb']('D4');
+    http.expectOne((r) => r.params.get('search') === 'D4').flush({ success: true, data: {
+      content: [{ id: 'd4', shipmentNumber: 'D4', status: 'BOOKED', currentLocationId: 'kot', bookingBranchId: 'kot' }],
+      page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    expect(c['picked']().map((s: { id: string }) => s.id)).toEqual(['a1']);
+    expect(c['notAdded']()[0].reason).toContain('At Kothrud Branch');
   });
 });
