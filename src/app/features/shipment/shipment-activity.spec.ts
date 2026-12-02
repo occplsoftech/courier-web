@@ -18,7 +18,9 @@ function setUp() {
 }
 
 const rows = [
-  { at: '2026-12-02T07:42:36Z', kind: 'BOOKING', title: 'Booked', user: 'Baner clerk', branch: 'BANER BR' },
+  { at: '2026-12-02T07:42:36Z', kind: 'BOOKING', title: 'Booked', user: 'Baner clerk', branch: 'BANER BR',
+    userDetails: { name: 'Baner clerk', employeeCode: 'EMP012', roles: 'Branch manager', branch: 'BANER BR', mobile: '9822000000',
+      email: 'baner@x.in', designation: 'Clerk' }, device: 'Chrome on Windows · IP 49.36.10.2' },
   { at: '2026-12-02T07:42:36Z', kind: 'WALLET', title: 'Wallet debit ₹105.00', details: 'Shipment Booking · balance ₹1136.20', reference: 'WLT1' },
   { at: '2026-12-02T07:42:37Z', kind: 'EDIT', title: 'Rate/kg changed', details: 'Net amount 190 (was 105) · Rate/kg 80' },
   { at: '2026-12-02T07:42:38Z', kind: 'MOVEMENT', title: 'Dispatched', branch: 'BANER BR', reference: 'MFT-261202-5382', vehicle: 'MH12AB1234' },
@@ -38,6 +40,10 @@ describe('ShipmentActivityCard', () => {
     expect(el.textContent).toContain('DRS000003');
     expect(el.textContent).toContain('Rider: Abhishek');
     expect(el.textContent).toContain('MH12AB1234');
+    expect(el.textContent).toContain('Baner clerk (EMP012) · Branch manager · BANER BR');
+    expect(el.textContent).toContain('9822000000');
+    expect(el.textContent).toContain('Chrome on Windows · IP 49.36.10.2');
+    expect(el.querySelector('.act__who')?.getAttribute('title')).toBe('Clerk · baner@x.in');
 
     const card = f.componentInstance as unknown as { groupCtl: { setValue(v: string): void }; newestFirst: { set(v: boolean): void } };
     card.groupCtl.setValue('movement');

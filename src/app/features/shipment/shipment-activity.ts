@@ -29,7 +29,8 @@ const ICONS: Record<ShipmentActivityKind, string> = {
 /**
  * Activity: everything that happened to the shipment, oldest first — every status step with its branch, manifest / DRS
  * number, vehicle and user, plus edits, payments, wallet entries, e-way bill, documents, POD, hub scans, messages,
- * tickets, follow-ups, pickup and invoice. Staff only: hidden when the server refuses (a customer or a delivery person).
+ * tickets, follow-ups, pickup and invoice. Each step names the user (employee code, role, branch, mobile; designation and
+ * e-mail on hover) and, when recorded, the device and IP it was done from. Staff only: hidden when the server refuses (a customer or a delivery person).
  */
 @Component({
   selector: 'app-shipment-activity',
@@ -61,10 +62,14 @@ const ICONS: Record<ShipmentActivityKind, string> = {
                   </div>
                   @if (a.details) { <p class="act__details">{{ a.details }}</p> }
                   <p class="act__meta">
-                    @if (a.user) { <span><mat-icon>person</mat-icon>{{ a.user }}</span> }
+                    @if (a.user) {
+                      <span class="act__who" [attr.title]="contact(a)"><mat-icon>person</mat-icon>{{ who(a) }}</span>
+                      @if (a.userDetails?.mobile) { <span><mat-icon>call</mat-icon>{{ a.userDetails!.mobile }}</span> }
+                    }
                     @if (a.branch) { <span><mat-icon>store</mat-icon>{{ a.branch }}</span> }
                     @if (a.reference) { <span class="act__ref"><mat-icon>tag</mat-icon>{{ a.reference }}</span> }
                     @if (a.vehicle) { <span><mat-icon>directions_car</mat-icon>{{ a.vehicle }}</span> }
+                    @if (a.device) { <span><mat-icon>devices</mat-icon>{{ a.device }}</span> }
                   </p>
                 </div>
               </li>
@@ -130,11 +135,28 @@ export class ShipmentActivityCard implements OnInit {
 
   protected icon(kind: ShipmentActivityKind): string { return ICONS[kind] ?? 'radio_button_checked'; }
 
+  /** "Ravi Patil (EMP012) · Branch manager · BANER BR": the user, their roles and home branch. */
+  protected who(a: ShipmentActivity): string {
+    const u = a.userDetails;
+    if (!u) return a.user ?? '';
+    const name = (a.user ?? u.name ?? '') + (u.employeeCode ? ` (${u.employeeCode})` : '');
+    return [name, u.roles ?? u.designation, u.branch].filter((x) => !!x).join(' · ');
+  }
+
+  /** Hover text: designation and e-mail. */
+  protected contact(a: ShipmentActivity): string | null {
+    const u = a.userDetails;
+    return u ? [u.designation, u.email].filter((x) => !!x).join(' · ') || null : null;
+  }
+
   protected download(): void {
     const cell = (v: string | null | undefined) => `"${(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [['When', 'Step', 'Details', 'By', 'Branch', 'Manifest / DRS / Ref', 'Vehicle'].map(cell).join(',')];
+    const rows = [['When', 'Step', 'Details', 'By', 'Employee code', 'Role', 'User branch', 'Mobile', 'Email', 'Branch',
+      'Manifest / DRS / Ref', 'Vehicle', 'Device / IP'].map(cell).join(',')];
     for (const a of this.shown()) {
-      rows.push([new Date(a.at).toLocaleString('en-IN'), a.title, a.details, a.user, a.branch, a.reference, a.vehicle].map(cell).join(','));
+      const u = a.userDetails;
+      rows.push([new Date(a.at).toLocaleString('en-IN'), a.title, a.details, a.user, u?.employeeCode, u?.roles ?? u?.designation,
+        u?.branch, u?.mobile, u?.email, a.branch, a.reference, a.vehicle, a.device].map(cell).join(','));
     }
     const url = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
