@@ -51,6 +51,19 @@ export interface PodVerification {
   clockMismatch?: boolean | null;
 }
 
+/** Optional delivery proof photo — GET /shipments/{id}/pod/proof-photos (newest first, all attempts). */
+export interface ProofPhoto {
+  id: string;
+  url: string;
+  capturedAt: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyM: number | null;
+  locationAvailable: boolean;
+  uploadedAt: string;
+  currentAttempt: boolean;
+}
+
 /** Body of POST /shipments/{id}/pod/review. */
 export interface PodReviewRequest {
   approve: boolean;

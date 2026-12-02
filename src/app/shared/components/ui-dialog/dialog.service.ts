@@ -27,8 +27,8 @@ export class DialogService {
   }
 
   /** Click-to-enlarge preview for one uploaded image (POD photo/signature, etc.). */
-  previewImage(url: string, title?: string): void {
-    const data: ImagePreviewData = { url, title };
+  previewImage(url: string, title?: string, capture?: ImagePreviewData['capture']): void {
+    const data: ImagePreviewData = { url, title, capture };
     this.dialog.open(ImagePreviewDialog, { data, autoFocus: false, panelClass: 'app-dialog' });
   }
 }
