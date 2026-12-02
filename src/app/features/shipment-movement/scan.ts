@@ -1,3 +1,6 @@
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { controlFor } from '@shared/utils/signal-control.util';
+import { PageQuery } from '@core/models/page.model';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -43,11 +46,18 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
  * Inscan → Pending Outscan / Pending Delivery → Generate DRS (or a manifest on to another branch) / Update Delivery. Every action is the same server call the Loading Sheet,
  * THC, In Scan, DRS and Delivery screens make, so tracking, reports, wallets and commissions are unchanged.
  */
+/** Cards per page on the DRS and Manifest tabs. */
+export const CARD_PAGE = 20;
+/** Newest first: dispatched (or created) latest on top. */
+function newestManifestsFirst(list: Manifest[]): Manifest[] {
+  return [...list].sort((a, b) => ((b.dispatchedAt || b.createdAt) ?? '').localeCompare((a.dispatchedAt || a.createdAt) ?? ''));
+}
+
 @Component({
   selector: 'app-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
+  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, UiSelect, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
   template: `
     <div class="sc">
       <header class="page__head sc__head">
@@ -69,18 +79,13 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
       @if (tab() === 'drs') {
         <section class="card">
           <div class="bar">
-            <label class="f f--inline"><span class="f__l">Delivery Boy</span>
-              <select class="in" id="sc-drs-who" [value]="drsWho()" (change)="drsWho.set($any($event.target).value)">
-                <option value="">Everyone</option>
-                <optgroup label="Staff">@for (o of users(); track o.value) { <option [value]="'u:' + o.value">{{ o.label }}</option> }</optgroup>
-                @if (coLoaderOpts().length) { <optgroup label="Co-Loaders">@for (o of coLoaderOpts(); track o.value) { <option [value]="'c:' + o.value">{{ o.label }}</option> }</optgroup> }
-              </select></label>
+            <div class="f f--inline f--pick" id="sc-drs-who"><app-select [control]="drsWhoCtl" label="Delivery Boy" [options]="whoOpts()" [allowEmpty]="true" emptyLabel="Everyone" placeholder="Everyone" /></div>
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
-          @if (!drsRows().length) { <p class="muted empty">No delivery runs from this branch in the last 30 days.</p> }
+          @if (!drsRows().length) { <p class="muted empty">No open delivery runs from this branch (a DRS with every shipment delivered is not listed).</p> }
           @else {
-            <div class="cards">
-              @for (d of drsRows(); track drsKey(d)) {
+            <div class="cards cards--scroll" data-drs-cards (scroll)="onCardsScroll($event, drsRows().length)">
+              @for (d of drsPage(); track drsKey(d)) {
                 <article class="rc" [attr.aria-label]="'DRS ' + (d.drsNumber || '')">
                   <div class="rc__top"><span class="rc__no">{{ d.drsNumber || '—' }}</span>
                     <span class="st" [class.st--run]="d.pendingCount > 0" [class.st--ok]="!d.pendingCount">{{ d.pendingCount ? 'Out for delivery' : 'Completed' }}</span>
@@ -106,6 +111,8 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                 </article>
               }
             </div>
+            <p class="pager" data-drs-pager>@if (drsPage().length < drsRows().length) { Showing {{ drsPage().length }} of {{ drsRows().length }} · scroll down for more
+              <button type="button" class="pager__more" (click)="moreCards(drsRows().length)">Show 20 more</button> } @else { All {{ drsRows().length }} shown }</p>
           }
         </section>
       } @else if (tab() === 'man') {
@@ -115,16 +122,13 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
               <button type="button" class="pill" id="sc-man-sent" [class.pill--on]="manView() === 'sent'" (click)="manView.set('sent')">Sent ({{ sheets().length }})</button>
               <button type="button" class="pill" id="sc-man-in" [class.pill--on]="manView() === 'in'" (click)="manView.set('in')">Incoming ({{ incoming().length }})</button>
             </div>
-            <label class="f f--inline"><span class="f__l">Co-Loader</span>
-              <select class="in" id="sc-man-cl" [value]="manCoLoader()" (change)="manCoLoader.set($any($event.target).value)">
-                <option value="">All</option>@for (o of coLoaderOpts(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }
-              </select></label>
+            <div class="f f--inline f--pick" id="sc-man-cl"><app-select [control]="manCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="All" placeholder="All" /></div>
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
-          @if (!manRows().length) { <p class="muted empty">{{ manView() === 'sent' ? 'No manifests from this branch yet.' : 'No dispatched manifests addressed to this branch.' }}</p> }
+          @if (!manRows().length) { <p class="muted empty">{{ manView() === 'sent' ? 'No open manifests from this branch (one the receiving branch has in-scanned is not listed).' : 'No manifests on their way to this branch.' }}</p> }
           @else {
-            <div class="cards">
-              @for (m of manRows(); track m.id) {
+            <div class="cards cards--scroll" data-man-cards (scroll)="onCardsScroll($event, manRows().length)">
+              @for (m of manPage(); track m.id) {
                 <article class="rc" [attr.aria-label]="'Manifest ' + m.manifestNumber">
                   <div class="rc__top"><span class="rc__no">{{ m.manifestNumber }}</span>
                     <span class="st" [class.st--out]="m.status === 'DISPATCHED'" [class.st--ok]="m.status === 'COMPLETED'">{{ m.status === 'DISPATCHED' ? 'Dispatched' : m.status === 'COMPLETED' ? 'Received' : 'Created' }}</span>
@@ -155,6 +159,8 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                 </article>
               }
             </div>
+            <p class="pager" data-man-pager>@if (manPage().length < manRows().length) { Showing {{ manPage().length }} of {{ manRows().length }} · scroll down for more
+              <button type="button" class="pager__more" (click)="moreCards(manRows().length)">Show 20 more</button> } @else { All {{ manRows().length }} shown }</p>
           }
         </section>
       } @else {
@@ -253,11 +259,7 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
                 @else {
                   <!-- As on the earlier portal: a staff delivery boy OR a co-loader delivers the run (one of the two), plus the vehicle. -->
                   <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
-                  <label class="f"><span class="f__l">Co-Loader</span>
-                    <select class="in" id="sc-drs-cl" (change)="pickCoLoader($any($event.target).value)">
-                      <option value="" [selected]="!drsCoLoaderId()">Select co-loader</option>
-                      @for (o of coLoaderOpts(); track o.value) { <option [value]="o.value" [selected]="o.value === drsCoLoaderId()">{{ o.label }}</option> }
-                    </select></label>
+                  <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
                   <p class="hint">Pick a delivery boy <b>or</b> a co-loader.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
@@ -342,6 +344,9 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     </div>
   `,
   styles: [`
+    .pager { margin: 10px 0 0; color: var(--content-muted); font-size: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pager__more { border: 0; background: none; color: var(--brand-600); font-weight: 600; cursor: pointer; padding: 0; }
+    .f--pick { min-width: 240px; }
     .na { margin-top: 10px; border: 1px solid var(--danger, #b3123a); border-radius: 10px; background: var(--danger-bg, #fdecee); padding: 8px 10px;
       max-height: 140px; overflow-y: auto; }   /* a few rows; scrolls inside so the list below stays in view */
     .na__h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--danger, #b3123a); }
@@ -422,6 +427,9 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
     .st { padding: 3px 10px; border-radius: 999px; background: #fff7e6; color: #b45309; font: 600 13px var(--font-sans); }
     .st--out { background: #eef2ff; color: #4338ca; }
     .cards { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+    /* Scrolls inside itself; cards keep their height (no shrinking to fit), so reaching the bottom loads the next 20. */
+    .cards--scroll { max-height: calc(100vh - 300px); min-height: 240px; overflow-y: auto; padding-right: 4px; }
+    .cards--scroll > * { flex-shrink: 0; }
     .rc { border: 1px solid var(--surface-border); border-radius: 14px; overflow: hidden; background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 5%); }
     .rc__top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; flex-wrap: wrap; }
     .rc__no { font: 700 18px var(--font-mono, monospace); color: var(--brand-700); } .rc__sp { flex: 1; }
@@ -480,8 +488,8 @@ export class Scan {
     { id: 'out', label: 'Pending Outscan', icon: 'outbox', hint: 'Booked or in-scanned here: DRS or manifest' },
     { id: 'in', label: 'Pending Inscan', icon: 'move_to_inbox', hint: 'Coming to this branch' },
     { id: 'del', label: 'Pending Delivery', icon: 'local_shipping', hint: 'Here, to deliver' },
-    { id: 'drs', label: 'DRS', icon: 'assignment', hint: 'Last 30 days' },
-    { id: 'man', label: 'Manifest', icon: 'description', hint: 'Drafts, sent, incoming' }
+    { id: 'drs', label: 'DRS', icon: 'assignment', hint: 'Open runs: not all delivered' },
+    { id: 'man', label: 'Manifest', icon: 'description', hint: 'Open: not yet received' }
   ];
   protected readonly reasons = UNDELIVERED_REASONS;
   protected readonly destinationOf = destinationOf;
@@ -532,6 +540,9 @@ export class Scan {
     else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
   });
   protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) this.deliveryUserId.set(''); }
+  /** The DRS co-loader dropdown: picking one clears the delivery boy (one or the other delivers the run). */
+  protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
+  private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickCoLoader(v ?? ''));
   protected readonly delivered = signal(true);
   protected readonly receivedBy = signal('');
   protected readonly reason = signal('');
@@ -581,7 +592,7 @@ export class Scan {
     setTimeout(() => document.getElementById('sc-scan')?.focus());
   }
 
-  protected countOf(t: ScanTab): number { return t === 'drs' ? this.drsRuns().length : t === 'man' ? this.sheets().length : this.lists()[t].length; }
+  protected countOf(t: ScanTab): number { return t === 'drs' ? this.openDrs().length : t === 'man' ? this.sheets().length : this.lists()[t].length; }
   protected branchName(id: string | null | undefined): string { return id ? (this.branchNames().get(id) ?? '—') : '—'; }
   protected thcOf(s: Shipment): string { return (s.manifestId && this.thcNumbers().get(s.manifestId)) || '—'; }
   protected emptyText(): string {
@@ -603,8 +614,10 @@ export class Scan {
     const me = this.branchId;
     if (!me) { this.loading.set(false); this.notify.error('Your user has no branch, so there is nothing to scan.'); return; }
     this.loading.set(true);
+    // Every page: the server sends at most 100 a page, and a branch can have hundreds pending (imported shipments).
+    // Asking for one page of 200 got 100, so a correct scan beyond them was refused as "not pending outscan".
     const page = (q: Record<string, unknown>): Observable<Shipment[]> =>
-      this.shipments.list({ page: 0, size: 200, ...q }).pipe(map((p) => p.content), catchError(() => of([] as Shipment[])));
+      this.shipments.listAll(q as PageQuery).pipe(catchError(() => of([] as Shipment[])));
     const merge = (...lists: Shipment[][]) => [...new Map(lists.flat().map((s) => [s.id, s])).values()];
     forkJoin({
       out: page({ currentLocationId: me, status: ['BOOKED', 'READY_FOR_MANIFEST'], flowType: 'STANDARD' }),
@@ -617,9 +630,14 @@ export class Scan {
       thc: this.manifests.list({ page: 0, size: 100, status: 'DISPATCHED', deliveryBranchId: me }).pipe(
         map((p) => p.content), catchError(() => of([] as Manifest[]))),
       drs: this.movement.listDrs(null, null, me).pipe(catchError(() => of([] as DrsSummary[]))),
-      sent: this.manifests.list({ page: 0, size: 100, bookingBranchId: me }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[]))),
+      // Open manifests only: created (draft) or dispatched. One the receiving branch has in-scanned in full is "Received"
+      // (COMPLETED) and leaves this screen (owner, 2026-12-02).
+      sent: forkJoin([
+        this.manifests.listAll({ bookingBranchId: me, status: 'CREATED' }),
+        this.manifests.listAll({ bookingBranchId: me, status: 'DISPATCHED' })
+      ]).pipe(map(([a, b]) => newestManifestsFirst([...a, ...b])), catchError(() => of([] as Manifest[]))),
       // Addressed to this branch: only once dispatched (a draft stays with the branch that made it).
-      incoming: this.manifests.list({ page: 0, size: 100, deliveryBranchId: me, sent: true }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[])))
+      incoming: this.manifests.listAll({ deliveryBranchId: me, status: 'DISPATCHED' }).pipe(map(newestManifestsFirst), catchError(() => of([] as Manifest[])))
     }).subscribe(({ out, outInScan, inNext, inDest, delDest, delHere, thc, drs, sent, incoming }) => {
       this.drsRuns.set(drs);
       this.sheets.set(sent);
@@ -726,20 +744,38 @@ export class Scan {
   // ---- DRS and Manifest tabs
   protected readonly drsRuns = signal<DrsSummary[]>([]);
   protected readonly drsWho = signal('');
+  protected readonly drsWhoCtl = controlFor(this.drsWho);
+  /** Delivery Boy filter: staff and co-loaders in one list (type-to-search once it is long). */
+  protected readonly whoOpts = computed(() => [
+    ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
+    ...this.coLoaderOpts().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' }))]);
+  /** Open runs only: a DRS whose shipments are all delivered (nothing pending) leaves this screen (owner, 2026-12-02). */
+  protected readonly openDrs = computed(() => this.drsRuns().filter((d) => d.pendingCount > 0));
   protected readonly drsRows = computed(() => {
     const who = this.drsWho();
-    if (!who) return this.drsRuns();
+    if (!who) return this.openDrs();
     const id = who.slice(2);
-    return this.drsRuns().filter((d) => who.startsWith('u:') ? d.deliveryUserId === id : d.coLoaderId === id);
+    return this.openDrs().filter((d) => who.startsWith('u:') ? d.deliveryUserId === id : d.coLoaderId === id);
   });
+  /** Cards shown per page on the DRS and Manifest tabs: 20, then 20 more on scrolling to the bottom. */
+  protected readonly cardsShown = signal(CARD_PAGE);
+  private readonly resetCards = effect(() => { this.tab(); this.drsWho(); this.manView(); this.manCoLoader(); untracked(() => this.cardsShown.set(CARD_PAGE)); });
+  protected readonly drsPage = computed(() => this.drsRows().slice(0, this.cardsShown()));
+  protected moreCards(total: number): void { if (this.cardsShown() < total) this.cardsShown.update((n) => n + CARD_PAGE); }
+  protected onCardsScroll(e: Event, total: number): void {
+    const el = e.target as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 60) this.moreCards(total);
+  }
   protected readonly sheets = signal<Manifest[]>([]);
   protected readonly manCoLoader = signal('');
+  protected readonly manCoLoaderCtl = controlFor(this.manCoLoader);
   protected readonly incoming = signal<Manifest[]>([]);
   protected readonly manView = signal<'sent' | 'in'>('sent');
   protected readonly manRows = computed(() => {
     const list = this.manView() === 'sent' ? this.sheets() : this.incoming();
     return this.manCoLoader() ? list.filter((m) => m.coLoaderId === this.manCoLoader()) : list;
   });
+  protected readonly manPage = computed(() => this.manRows().slice(0, this.cardsShown()));
   // ---- cards: AWB lists folded open on demand
   protected readonly manOpen = signal<Record<string, Shipment[] | undefined>>({});
   protected readonly drsOpen = signal<Record<string, DrsDetail | undefined>>({});

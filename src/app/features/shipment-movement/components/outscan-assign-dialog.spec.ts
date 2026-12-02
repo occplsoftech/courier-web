@@ -30,14 +30,17 @@ describe('Assign Outscan Item', () => {
   });
 
   it('opens on Create = Manifest, Without Forwarder No.; AWBs are checked against Pending Outscan and totalled', () => {
-    const { c } = setup();
+    const { c, http } = setup();
     expect(c['create']()).toBe('manifest');
     expect(c['withFwd']()).toBe(false);
     expect(c['addAwb']('tb2')).toBe(true);
     expect(c['addAwb']('A1')).toBe(false);
     expect(c['awbError']()).toContain('already added');
     expect(c['addAwb']('ZZZ')).toBe(false);
-    expect(c['awbError']()).toContain('not pending outscan');
+    expect(c['awbError']()).toContain('Checking ZZZ');
+    http.expectOne((r) => r.url.endsWith('/shipments') && r.params.get('search') === 'ZZZ').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    expect(c['awbError']()).toContain('No shipment with this number');
     expect(c['totalQty']()).toBe(3);
     expect(c['totalWt']()).toBe(4.5);
   });
@@ -115,7 +118,7 @@ describe('Assign Outscan Item', () => {
     expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['A1', 'P900']);
     f.detectChanges();
     const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
-    expect(box.textContent).toContain('Not added (2)');
+    expect(box.textContent).toContain('Scanned but issue (2)');
     expect(box.textContent).toContain('In-scan it first');
     expect(c['addAwb']('tb2')).toBe(true);                       // a good scan is not listed
     expect(c['notAdded']()).toHaveLength(2);
@@ -129,8 +132,81 @@ describe('Assign Outscan Item', () => {
     f.componentRef.setInput('notAddedBefore', [{ awb: 'P900', reason: 'Not in-scanned yet: it is on its way to this branch.', at: 1 }]);
     f.detectChanges();
     const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
-    expect(box.textContent).toContain('Not added (1)');
+    expect(box.textContent).toContain('Scanned but issue (1)');
     expect(box.textContent).toContain('P900');
     expect(box.textContent).toContain('Not in-scanned yet');
+  });
+
+  it('wrong and correct numbers mixed: every correct one is added and stays in the list; the wrong ones are listed with why', () => {
+    const { f, c, http } = setup();
+    // A correct one the loaded list missed (a branch with more pending than one page), then a wrong one, then a listed one.
+    expect(c['addAwb']('C3')).toBe(false);
+    expect(c['addAwb']('WRONG1')).toBe(false);
+    expect(c['addAwb']('B2')).toBe(true);
+    http.expectOne((r) => r.params.get('search') === 'C3').flush({ success: true, data: {
+      content: [{ id: 'c3', shipmentNumber: 'C3', trackingNumber: 'TC3', status: 'BOOKED', currentLocationId: 'me', numberOfPackages: 1, actualWeight: 2 }],
+      page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    http.expectOne((r) => r.params.get('search') === 'WRONG1').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    f.detectChanges();
+
+    const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tr[data-row] td.mono')).map((td) => td.textContent?.trim());
+    expect(rows).toEqual(['C3', 'B2', 'A1']);                    // newest on top: found by lookup, scanned, preselected
+    expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['WRONG1']);
+    expect(c['notAdded']()[0].reason).toContain('No shipment with this number');
+    expect(c['canAssign']()).toBe(true);
+  });
+
+  it('a looked-up shipment at another branch is not added, and says where it is', () => {
+    const { c, http } = setup();
+    c['addAwb']('D4');
+    http.expectOne((r) => r.params.get('search') === 'D4').flush({ success: true, data: {
+      content: [{ id: 'd4', shipmentNumber: 'D4', status: 'BOOKED', currentLocationId: 'kot', bookingBranchId: 'kot' }],
+      page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    expect(c['picked']().map((s: { id: string }) => s.id)).toEqual(['a1']);
+    expect(c['notAdded']()[0].reason).toContain('At Kothrud Branch');
+  });
+
+  it('layout: details on the left; on the right, Scanned but issue above and Scanned below, each with its own count', () => {
+    const { f, c, http } = setup();
+    c['addAwb']('WRONG1');
+    http.expectOne((r) => r.params.get('search') === 'WRONG1').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    c['addAwb']('B2');
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.side #as-branch')).not.toBeNull();                 // details on the left
+    expect(el.querySelector('.side #as-fwd-yes')).not.toBeNull();
+    const panes = Array.from(el.querySelectorAll('.main .pane'));
+    expect(panes[0].textContent).toContain('Scanned but issue (1)');           // above
+    expect(panes[0].textContent).toContain('WRONG1');
+    expect(panes[1].textContent).toContain('Scanned (2)');                     // below: A1 (preselected) and B2
+    expect(panes[1].textContent).toContain('2 shipment(s) · 3 pcs · 4.5 kg');
+    expect(panes[1].textContent).not.toContain('WRONG1');
+    expect(el.textContent).toContain('SAVE MANIFEST (2)');
+    c['dropIssue']('WRONG1');
+    f.detectChanges();
+    expect(panes[0].textContent).toContain('No issues');
+  });
+
+  it('co-loader and delivery boy: type-to-search once there are more than 25; a short list stays a dropdown', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(OutscanAssignDialog);
+    const many = Array.from({ length: 30 }, (_, i) => ({ value: 'cl' + i, label: 'Co-loader ' + i }));
+    f.componentRef.setInput('pending', [ship('a1', 1, 1)]);
+    f.componentRef.setInput('myBranchId', 'me');
+    f.componentRef.setInput('coLoaders', many);
+    f.componentRef.setInput('vehicles', [{ value: 'v1', label: 'MH12AB1234' }]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('#as-coloader input.sel__search')).not.toBeNull();   // 30 co-loaders: search
+    expect(el.querySelector('#as-coloader mat-select')).toBeNull();
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['coLoaderCtl'].setValue('cl12');
+    expect(c['coLoaderId']()).toBe('cl12');                                  // the pick is what saving reads
+    c['setCreate']('drs');
+    f.detectChanges();
+    expect(el.querySelector('#as-boy input')).not.toBeNull();                 // delivery boy: always type-to-search
+    expect(el.querySelector('#as-drs-veh mat-select')).not.toBeNull();        // one vehicle: a plain dropdown
   });
 });
