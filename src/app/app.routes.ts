@@ -302,6 +302,11 @@ export const routes: Routes = [
         path: 'business-customer/customers/:id/upload-rates', title: 'Upload Rates', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-customer/customer-tariff-upload').then((m) => m.CustomerTariffUploadPage)
       },
+      {
+        // Partner API: the customer's own system books, rates and tracks with an access key; status updates to their URL.
+        path: 'business-customer/customers/:id/api', title: 'API & Webhooks', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/business-customer/partner-api/partner-api-page').then((m) => m.PartnerApiPage)
+      },
       // Zone Tariff: company zones, rate cards (slabs + charges) and the calculator. Writes are
       // COMPANY_ADMIN on the server; the calculator is a read any booking user may run.
       {
