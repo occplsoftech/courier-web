@@ -2,7 +2,7 @@ import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { ApiService, SILENT_ERRORS } from './api.service';
 import { API } from '@core/config/api-endpoints';
-import { PodVerification, PodReviewRequest, DeliveredShipmentPod, BulkPodUploadRow, PodEntryStatus } from '@core/models/pod.model';
+import { PodVerification, PodReviewRequest, DeliveredShipmentPod, BulkPodUploadRow, PodEntryStatus, ProofPhoto } from '@core/models/pod.model';
 import { PageQuery } from '@core/models/page.model';
 
 /** POD Auto Verification — talks to /api/v1/shipments/{id}/pod/**, mirroring
@@ -40,6 +40,11 @@ export class PodService {
    *  fresh Delivery page load doesn't toast an error for the common case. */
   getLatest(shipmentId: string) {
     return this.api.get<PodVerification>(`${API.pod(shipmentId)}/verification`, undefined, this.silent);
+  }
+
+  /** Optional proof photos, newest first. Silent: a failure just hides the row. */
+  getProofPhotos(shipmentId: string) {
+    return this.api.get<ProofPhoto[]>(`${API.pod(shipmentId)}/proof-photos`, undefined, this.silent);
   }
 
   review(shipmentId: string, request: PodReviewRequest) {

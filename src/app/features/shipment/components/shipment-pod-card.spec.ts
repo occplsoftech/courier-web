@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { ShipmentPodCard } from './shipment-pod-card';
 
 function render(inputs: Record<string, unknown>) {
@@ -36,5 +37,36 @@ describe('ShipmentPodCard', () => {
   it('shows clock chip', () => {
     const el = render({ verification: { ...V, clockMismatch: true } });
     expect(el.textContent).toContain('Phone clock was off');
+  });
+
+  describe('proof photos', () => {
+    const P = (o: object = {}) => ({ id: 'p1', url: 'https://x/p1.jpg', capturedAt: '2026-12-02T05:00:00Z', latitude: 18.52, longitude: 73.85,
+      accuracyM: 12, locationAvailable: true, uploadedAt: '2026-12-02T05:00:07Z', currentAttempt: true, ...o });
+
+    it('lists proof thumbnails', () => {
+      const el = render({ proofPhotos: [P(), P({ id: 'p2', url: 'https://x/p2.jpg', currentAttempt: false })] });
+      const imgs = el.querySelectorAll('.pc__proof img');
+      expect(el.textContent).toContain('Proof photos');
+      expect(imgs.length).toBe(2);
+      expect(imgs[1].getAttribute('src')).toBe('https://x/p2.jpg');
+      expect(el.textContent).toContain('Earlier attempt');
+    });
+
+    it('opens full size with time and map link', () => {
+      const spy = vi.fn();
+      TestBed.configureTestingModule({ providers: [{ provide: DialogService, useValue: { previewImage: spy } }] });
+      const el = render({ proofPhotos: [P(), P({ id: 'p2', url: 'https://x/p2.jpg', locationAvailable: false, latitude: null, longitude: null, accuracyM: null })] });
+      (el.querySelectorAll('.pc__proof button')[0] as HTMLElement).click();
+      expect(spy).toHaveBeenCalledWith('https://x/p1.jpg', 'Proof photo',
+        { capturedAt: '2026-12-02T05:00:00Z', mapUrl: 'https://www.openstreetmap.org/?mlat=18.52&mlon=73.85' });
+      (el.querySelectorAll('.pc__proof button')[1] as HTMLElement).click();
+      expect(spy).toHaveBeenLastCalledWith('https://x/p2.jpg', 'Proof photo', { capturedAt: '2026-12-02T05:00:00Z', mapUrl: null });
+    });
+
+    it('hidden when none', () => {
+      const el = render({ proofPhotos: [] });
+      expect(el.textContent).not.toContain('Proof photos');
+      expect(el.querySelector('.pc__proof')).toBeNull();
+    });
   });
 });
