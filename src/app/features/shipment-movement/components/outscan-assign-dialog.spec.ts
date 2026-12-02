@@ -118,7 +118,7 @@ describe('Assign Outscan Item', () => {
     expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['A1', 'P900']);
     f.detectChanges();
     const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
-    expect(box.textContent).toContain('Not added (2)');
+    expect(box.textContent).toContain('Scanned but issue (2)');
     expect(box.textContent).toContain('In-scan it first');
     expect(c['addAwb']('tb2')).toBe(true);                       // a good scan is not listed
     expect(c['notAdded']()).toHaveLength(2);
@@ -132,7 +132,7 @@ describe('Assign Outscan Item', () => {
     f.componentRef.setInput('notAddedBefore', [{ awb: 'P900', reason: 'Not in-scanned yet: it is on its way to this branch.', at: 1 }]);
     f.detectChanges();
     const box = (f.nativeElement as HTMLElement).querySelector('.na')!;
-    expect(box.textContent).toContain('Not added (1)');
+    expect(box.textContent).toContain('Scanned but issue (1)');
     expect(box.textContent).toContain('P900');
     expect(box.textContent).toContain('Not in-scanned yet');
   });
@@ -151,7 +151,7 @@ describe('Assign Outscan Item', () => {
     f.detectChanges();
 
     const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tr[data-row] td.mono')).map((td) => td.textContent?.trim());
-    expect(rows).toEqual(['A1', 'B2', 'C3']);                    // preselected, scanned, and the one found by lookup
+    expect(rows).toEqual(['C3', 'B2', 'A1']);                    // newest on top: found by lookup, scanned, preselected
     expect(c['notAdded']().map((n: { awb: string }) => n.awb)).toEqual(['WRONG1']);
     expect(c['notAdded']()[0].reason).toContain('No shipment with this number');
     expect(c['canAssign']()).toBe(true);
@@ -165,5 +165,27 @@ describe('Assign Outscan Item', () => {
       page: 0, size: 5, totalElements: 1, totalPages: 1 } });
     expect(c['picked']().map((s: { id: string }) => s.id)).toEqual(['a1']);
     expect(c['notAdded']()[0].reason).toContain('At Kothrud Branch');
+  });
+
+  it('layout: details on the left; on the right, Scanned but issue above and Scanned below, each with its own count', () => {
+    const { f, c, http } = setup();
+    c['addAwb']('WRONG1');
+    http.expectOne((r) => r.params.get('search') === 'WRONG1').flush({ success: true, data: {
+      content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 } });
+    c['addAwb']('B2');
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.side #as-branch')).not.toBeNull();                 // details on the left
+    expect(el.querySelector('.side #as-fwd-yes')).not.toBeNull();
+    const panes = Array.from(el.querySelectorAll('.main .pane'));
+    expect(panes[0].textContent).toContain('Scanned but issue (1)');           // above
+    expect(panes[0].textContent).toContain('WRONG1');
+    expect(panes[1].textContent).toContain('Scanned (2)');                     // below: A1 (preselected) and B2
+    expect(panes[1].textContent).toContain('2 shipment(s) · 3 pcs · 4.5 kg');
+    expect(panes[1].textContent).not.toContain('WRONG1');
+    expect(el.textContent).toContain('SAVE MANIFEST (2)');
+    c['dropIssue']('WRONG1');
+    f.detectChanges();
+    expect(panes[0].textContent).toContain('No issues');
   });
 });
