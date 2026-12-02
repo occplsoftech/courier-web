@@ -156,4 +156,41 @@ describe('awbOf (DRS / manifest print AWB column)', () => {
     expect(awbOf({ trackingNumber: '26110000029', shipmentNumber: null })).toBe('26110000029');
   });
 
+
+});
+
+describe('Scan: DRS and Manifest tabs', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] }));
+
+  it('DRS tab: a run with every shipment delivered is not listed; 20 cards a page, the next 20 on scrolling to the bottom', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const run = (n: number, pending: number) => ({ deliveryUserId: 'u1', coLoaderId: null, deliveryBranchId: 'b', runDate: '2026-12-01',
+      drsNumber: 'DRS' + n, shipmentCount: 3, deliveredCount: 3 - pending, pendingCount: pending });
+    c['drsRuns'].set([run(1, 0), run(2, 2), ...Array.from({ length: 30 }, (_, i) => run(100 + i, 1))]);
+    expect(c['drsRows']().some((d: any) => d.drsNumber === 'DRS1')).toBe(false);   // all delivered: gone
+    expect(c['countOf']('drs')).toBe(31);
+    expect(c['drsPage']()).toHaveLength(20);
+    const el = { scrollTop: 0, clientHeight: 500, scrollHeight: 1000 };
+    c['onCardsScroll']({ target: el }, c['drsRows']().length);
+    expect(c['drsPage']()).toHaveLength(20);                                       // not at the bottom
+    el.scrollTop = 480;
+    c['onCardsScroll']({ target: el }, c['drsRows']().length);
+    expect(c['drsPage']()).toHaveLength(31);
+  });
+
+  it('Manifest tab: asks only for open manifests (created or dispatched), never the received ones; 20 a page', () => {
+    const c = TestBed.createComponent(Scan).componentInstance as unknown as Record<string, any>;
+    c['branchId'] = 'me';
+    c['reload']();
+    const http = TestBed.inject(HttpTestingController);
+    const reqs = http.match((r) => r.url.endsWith('/manifests'));
+    const asked = reqs.map((r) => `${r.request.params.get('bookingBranchId') ? 'sent' : 'in'}:${r.request.params.get('status')}`);
+    expect(asked).toEqual(expect.arrayContaining(['sent:CREATED', 'sent:DISPATCHED', 'in:DISPATCHED']));
+    expect(asked.some((a) => a.endsWith('COMPLETED') || a.endsWith('null'))).toBe(false);
+    c['sheets'].set(Array.from({ length: 25 }, (_, i) => ({ id: 'm' + i, coLoaderId: null })));
+    expect(c['manPage']()).toHaveLength(20);
+    c['moreCards'](25);
+    expect(c['manPage']()).toHaveLength(25);
+  });
 });
