@@ -131,6 +131,7 @@ export class CustomerList implements OnInit {
       case 'deactivate': return this.lifecycle(customer, 'deactivate');
       case 'uploadRates': return void this.router.navigate(['/business-customer/customers', customer.id, 'upload-rates']);
       case 'sendSummary': return this.sendSummary(customer);
+      case 'apiAccess': return void this.router.navigate(['/business-customer/customers', customer.id, 'api']);
     }
   }
 
