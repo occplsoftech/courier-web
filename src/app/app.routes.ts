@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from '@core/guards/auth.guard';
 import { guestGuard } from '@core/guards/guest.guard';
+import { permissionGuard } from '@core/guards/permission.guard';
 import { roleGuard } from '@core/guards/role.guard';
 import { hubLandingGuard } from '@core/guards/hub-landing.guard';
 import { AppRole } from '@core/models/role.model';
@@ -763,6 +764,12 @@ export const routes: Routes = [
       {
         path: 'movement/returns', title: 'Returns (RTO)', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
         loadComponent: () => import('@features/shipment-movement/returns-queue').then((m) => m.ReturnsQueue)
+      },
+      {
+        // Branch managers (own branch) and company admins (all): DELIVERY_TRACKING_READ.
+        path: 'delivery-tracking', title: 'Delivery people map', canActivate: [permissionGuard],
+        data: { roles: UPDATERS, permissions: ['DELIVERY_TRACKING_READ'] },
+        loadComponent: () => import('@features/delivery-tracking/delivery-tracking').then((m) => m.DeliveryTracking)
       },
       {
         path: 'movement/delivery-updation', title: 'Delivery Updation', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },

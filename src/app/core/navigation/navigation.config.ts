@@ -299,6 +299,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'undelivered', title: 'Undelivered Shipments', icon: 'report', route: '/movement/undelivered', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
       // Parcels going back to their sender (Phase 12.1): Load Sheet to the booking branch, then hand back.
       { id: 'returns', title: 'Returns (RTO)', icon: 'assignment_return', route: '/movement/returns', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
+      { id: 'delivery-tracking', title: 'Delivery People Map', icon: 'map', route: '/delivery-tracking', permission: 'DELIVERY_TRACKING_READ', roles: [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER] },
       // POD Auto Verification's Manual Review screen — reviewer tier only, narrower than
       // OPS_DELIVERY_DESK (which also admits the delivery operator who captures a POD but
       // must not decide their own submission). See MEMORY/modules/pod-verification.md.
