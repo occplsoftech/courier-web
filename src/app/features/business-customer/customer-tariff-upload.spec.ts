@@ -82,4 +82,34 @@ describe('CustomerTariffUploadPage', () => {
     expect(text).toContain('CUST-CUS-00042-PUNE · from PUNE · 2 lane(s)');
     http.verify();
   });
+
+  it('a sheet with several from zones: lanes show their from zone, one new card per zone, each card opens after upload', () => {
+    const { http, f, page, files } = setUp();
+    const base = sheet([]);
+    const lanes = [{ ...base.lanes[0], fromZoneCode: 'PUNE' }, { ...base.lanes[1], toZoneCode: 'PUNE', fromZoneCode: 'CENTRAL' }];
+    const cards = (saved: boolean) => [
+      { fromZoneId: 'pune', fromZoneCode: 'PUNE', rateCardId: saved ? 'card1' : null, rateCardCode: 'CUST-CUS-00042-PUNE', newCard: true, chargesFrom: 'PUNE_CASH', lanes: 1 },
+      { fromZoneId: 'central', fromZoneCode: 'CENTRAL', rateCardId: saved ? 'card2' : null, rateCardCode: 'CUST-CUS-00042-CENTRAL', newCard: true, chargesFrom: 'PUNE_CASH', lanes: 1 }];
+    page.choose(files);
+    http.expectOne((r) => r.url.startsWith(`${API}/customer-tariff/c1/upload/preview`)).flush({ success: true, data: {
+      customerId: 'c1', customerName: 'A&A', rateCardId: null, newCard: true, fromZoneId: 'pune', additionStepKg: 0.5, chargesFrom: 'PUNE_CASH',
+      sheet: { ...base, rateCardCode: 'CUST-CUS-00042-PUNE, CUST-CUS-00042-CENTRAL', fromZoneCode: 'PUNE, CENTRAL', lanes }, cards: cards(false) } });
+    f.detectChanges();
+
+    const el = f.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('[data-from-zone]')).map((td) => td.textContent?.trim())).toEqual(['PUNE', 'CENTRAL']);
+    expect(el.querySelectorAll('[data-new-card]').length).toBe(2);
+    expect(el.textContent).toContain('From CENTRAL: a new rate card CUST-CUS-00042-CENTRAL is created');
+    expect(el.textContent).toContain('2 from zones (PUNE, CENTRAL)');
+
+    page.upload();
+    http.expectOne((r) => r.url.startsWith(`${API}/customer-tariff/c1/upload?`)).flush({ success: true, data: {
+      customerId: 'c1', customerName: 'A&A', rateCardId: 'card1', newCard: true, fromZoneId: 'pune', additionStepKg: 0.5, chargesFrom: 'PUNE_CASH',
+      sheet: { ...base, imported: true, rateCardCode: 'CUST-CUS-00042-PUNE, CUST-CUS-00042-CENTRAL', lanes }, cards: cards(true) } });
+    http.expectOne(`${API}/customer-tariff/c1/cards`).flush({ success: true, data: [] });
+    f.detectChanges();
+    const buttons = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(buttons.some((b) => b?.includes('Open CUST-CUS-00042-CENTRAL (from CENTRAL)'))).toBe(true);
+    expect(buttons.some((b) => b?.includes('Open CUST-CUS-00042-PUNE (from PUNE)'))).toBe(true);
+  });
 });

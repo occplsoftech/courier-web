@@ -30,7 +30,8 @@ import {
           <p class="text-caption">The customer's rate sheet as exported from the old software: one row per zone, mode, product and weight band.</p></div>
       </header>
 
-      <app-card title="Current rate card" [subtitle]="cards().length ? '' : 'None yet: the first upload creates it.'">
+      <app-card [title]="cards().length > 1 ? 'Current rate cards' : 'Current rate card'"
+                [subtitle]="cards().length ? 'One card per from zone.' : 'None yet: the first upload creates one card per from zone in the sheet.'">
         @for (c of cards(); track c.id) {
           <p class="card-line">
             <a [routerLink]="['/zone-tariff/rate-cards', c.id]">{{ c.code }}</a>
@@ -40,7 +41,7 @@ import {
         }
       </app-card>
 
-      <app-card title="1 · Options and file" subtitle="Upload again any time: lanes in the file replace the same lanes; the others stay.">
+      <app-card title="1 · Options and file" subtitle="The sheet can list several from zones and to zones: each from zone gets its own card. Upload again any time: lanes in the file replace the same lanes; the others stay.">
         <div class="pick">
           <app-select [control]="fromZoneCtl" label="From zone" [options]="fromZoneOpts()" />
           <app-select [control]="stepCtl" label='"Addition 500GM" means' [options]="stepOpts" />
@@ -66,15 +67,15 @@ import {
             <p class="warn">Fix these rows in the sheet and upload it again. Nothing is saved until every row is correct.</p>
           }
           @for (w of p.sheet.warnings; track $index) { <p class="note">{{ w.message }}</p> }
-          @if (p.newCard) {
-            <p class="note">A new rate card is created for this customer{{ p.chargesFrom ? ', with the charges (fuel, docket…) of company card ' + p.chargesFrom : '' }}.</p>
+          @for (c of newCards(p); track c.fromZoneCode) {
+            <p class="note" data-new-card>From {{ c.fromZoneCode }}: a new rate card {{ c.rateCardCode }} is created{{ c.chargesFrom ? ', with the charges (fuel, docket…) of company card ' + c.chargesFrom : '' }}.</p>
           }
           <div class="scroll lanes">
             <table>
               <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
               <tbody>
                 @for (l of p.sheet.lanes; track $index) {
-                  <tr><td data-from-zone>{{ p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                  <tr><td data-from-zone>{{ l.fromZoneCode ?? p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                     <td class="wrap">{{ l.summary }}</td><td class="muted">{{ l.replaces ? 'replaces' : 'new' }}</td></tr>
                 }
               </tbody>
@@ -91,7 +92,9 @@ import {
         <app-card title="Uploaded">
           <p class="okmsg">{{ d.sheet.lanes.length }} lane(s) saved on {{ d.sheet.rateCardCode }}. {{ d.customerName }} now uses their business rates.</p>
           <div class="actions">
-            @if (d.rateCardId) { <app-button icon="table_view" (pressed)="openCard(d.rateCardId)">Open the rate card</app-button> }
+            @for (c of savedCards(d); track c.rateCardId) {
+              <app-button icon="table_view" (pressed)="openCard(c.rateCardId!)">Open {{ c.rateCardCode }} (from {{ c.fromZoneCode }})</app-button>
+            }
             <app-button variant="stroked" (pressed)="back()">Back to customers</app-button>
           </div>
         </app-card>
@@ -152,7 +155,20 @@ export class CustomerTariffUploadPage implements OnInit {
 
   protected summary(p: CustomerTariffUpload): string {
     const s = p.sheet;
-    return `${s.rowsRead} row(s) · ${s.lanes.length} lane(s) · ${s.errors.length} problem(s)` + (s.duplicateRows ? ` · ${s.duplicateRows} repeated` : '');
+    const from = (p.cards?.length ?? 0) > 1 ? ` · ${p.cards!.length} from zones (${s.fromZoneCode})` : '';
+    return `${s.rowsRead} row(s)${from} · ${s.lanes.length} lane(s) · ${s.errors.length} problem(s)` + (s.duplicateRows ? ` · ${s.duplicateRows} repeated` : '');
+  }
+
+  /** The cards this upload creates (an older server sends no {@code cards}: its one card when new). */
+  protected newCards(p: CustomerTariffUpload) {
+    if (p.cards) return p.cards.filter((c) => c.newCard);
+    return p.newCard ? [{ fromZoneCode: p.sheet.fromZoneCode ?? '', rateCardCode: p.sheet.rateCardCode, chargesFrom: p.chargesFrom }] : [];
+  }
+
+  /** The cards the upload saved lanes on, to open. */
+  protected savedCards(d: CustomerTariffUpload) {
+    if (d.cards) return d.cards.filter((c) => c.rateCardId && c.lanes > 0);
+    return d.rateCardId ? [{ rateCardId: d.rateCardId, rateCardCode: d.sheet.rateCardCode, fromZoneCode: d.sheet.fromZoneCode ?? '' }] : [];
   }
 
   protected choose(files: FileList | null): void {

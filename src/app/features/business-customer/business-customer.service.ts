@@ -33,6 +33,8 @@ export interface TariffSheetIssue { row: number | null; message: string; }
 export interface TariffSheetLane {
   toZoneId: string; toZoneCode: string; serviceTypeId: string; serviceTypeCode: string;
   packageTypeId: string; packageTypeCode: string; slabCount: number; summary: string; replaces: boolean;
+  /** The lane's from zone: a sheet can list several (one card each). */
+  fromZoneCode?: string | null;
 }
 export interface TariffSheetResult {
   rateCardCode: string; fromZoneCode: string | null; rowsRead: number; duplicateRows: number; skippedRows: number;
@@ -41,6 +43,12 @@ export interface TariffSheetResult {
 export interface CustomerTariffUpload {
   customerId: string; customerName: string; rateCardId: string | null; newCard: boolean; fromZoneId: string;
   additionStepKg: number; chargesFrom: string | null; sheet: TariffSheetResult;
+  /** One per from zone in the sheet: the customer's card for it (null id on a preview before it exists). */
+  cards?: CustomerTariffCardUpload[];
+}
+export interface CustomerTariffCardUpload {
+  fromZoneId: string; fromZoneCode: string; rateCardId: string | null; rateCardCode: string; newCard: boolean;
+  chargesFrom: string | null; lanes: number;
 }
 /** {@code fromZoneId} empty: the sheet's. {@code additionStepKg}: what one "Addition 500GM" rate buys. */
 export interface CustomerTariffOptions { fromZoneId?: string | null; additionStepKg: 0.5 | 1; }
