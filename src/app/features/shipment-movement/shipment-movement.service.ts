@@ -83,6 +83,11 @@ export class ShipmentMovementService {
     return this.api.post<ShipmentResponse>(`${API.shipmentMovement}/deliver`, body);
   }
 
+  /** Records whether the installation the customer asked for was done; installed adds the Installation Charges. Once only. */
+  recordInstallation(shipmentId: string, installed: boolean) {
+    return this.api.post<ShipmentResponse>(`${API.shipmentMovement}/${shipmentId}/installation`, { installed });
+  }
+
   /** Opt-in per company (Company Settings > Shipment > Manual Status Override).
    *  COMPANY_ADMIN/BRANCH_MANAGER only — see backend `ShipmentService.overrideStatus`'s
    *  own doc for when a real side-effecting method runs vs. a raw status write. */

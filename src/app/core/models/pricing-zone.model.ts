@@ -79,6 +79,8 @@ export interface CustomerRate {
   minFreight?: number | null;
   /** WHOLE: the slab the weight falls in prices every kg. TIERED: each slab prices only its own kilos. */
   slabMode?: SlabMode | null;
+  /** Freight per package: when set, freight = packages × this rate instead of the weight slabs. Null = by weight. */
+  ratePerPackage?: number | null;
   createdDate?: string | null;
   updatedDate?: string | null;
   version: number;
@@ -99,6 +101,8 @@ export interface SaveRateRequest {
   version?: number | null;
   minFreight?: number | null;
   slabMode?: SlabMode | null;
+  /** Per-package card: freight = packages × this rate; the slabs may then be empty. Null = by weight. */
+  ratePerPackage?: number | null;
 }
 
 export interface CalculateRateRequest {
@@ -110,6 +114,8 @@ export interface CalculateRateRequest {
   odaApplicable: boolean;
   bookingDate?: string | null;
   serviceTypeId?: string | null;
+  /** Number of packages, for a per-package card (default 1). */
+  packages?: number | null;
 }
 
 export interface CalculateRateResponse {
@@ -131,6 +137,9 @@ export interface CalculateRateResponse {
   tiered?: boolean;
   /** The card's minimum freight was charged instead of the slab freight. */
   minFreightApplied?: boolean;
+  /** Set when the card prices per package: freight = packages × ratePerPackage. */
+  ratePerPackage?: number | null;
+  packages?: number | null;
 }
 
 /** Mirrors backend `BusinessCustomerDashboard` (GET /business-customers/dashboard). */
