@@ -14,6 +14,16 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { ShipmentMovementService } from './shipment-movement.service';
 
+/** The office override rules, shared by the single dialog and the bulk DRS dialog. */
+function overrideNoteMissing(reason: string | undefined, note: string | undefined): boolean {
+  return reason === 'OTHER' && !note?.trim();
+}
+const OVERRIDE_NOTE_MESSAGE = 'Add a note for the Other reason.';
+/** The override fields for a delivery: only when there is no photo and a reason was chosen. */
+function overrideFields(photoUrl: string | null, reason: PodOverrideReason | '' | undefined, note: string | undefined) {
+  return !photoUrl && reason ? { overrideReason: reason, overrideNote: note?.trim() || null } : {};
+}
+
 type Tab = 'pending' | 'drs' | 'delivered';
 type Outcome = 'DELIVERED' | 'UNDELIVERED' | 'RTO';
 
@@ -275,6 +285,19 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
               <app-button icon="cloud_upload" [loading]="uploading()" [disabled]="!photoFile() || uploading()" (pressed)="uploadDrsPhoto()">{{ uploading() ? 'Uploading...' : 'Upload Photo' }}</app-button>
               @if (drsPhotoUrl()) { <span class="ok">Photo uploaded.</span> }
             </div>
+            @if (drsNeedsOverride()) {
+              <div class="grid">
+                <label class="f">No photo? Deliver without POD
+                  <select [value]="drsOverrideReason()" (change)="drsOverrideReason.set($any($event.target).value)" aria-label="Override reason">
+                    <option value="">Select a reason (office override)</option>
+                    @for (o of overrideReasons; track o.value) { <option [value]="o.value">{{ o.label }}</option> }
+                  </select></label>
+                @if (drsOverrideReason()) {
+                  <label class="f">Note {{ drsOverrideReason() === 'OTHER' ? '(required)' : '(optional)' }}
+                    <input [value]="drsOverrideNote()" (input)="drsOverrideNote.set($any($event.target).value)" maxlength="255" aria-label="Override note" /></label>
+                }
+              </div>
+            }
             @if (dialogError()) { <p class="err" role="alert">{{ dialogError() }}</p> }
           </div>
           <footer class="dlg__foot">
@@ -368,6 +391,9 @@ export class DeliveryUpdation implements OnInit {
   protected readonly drs = signal<DrsDetail | null>(null);
   protected readonly drsLines = signal<DrsLine[]>([]);
   protected readonly photoFile = signal<File | null>(null);
+  /** Update DRS: one override (reason and note) for every delivered row that has no photo. */
+  protected readonly drsOverrideReason = signal<PodOverrideReason | ''>('');
+  protected readonly drsOverrideNote = signal('');
   protected readonly photo = signal<string | null>(null);
   protected readonly saving = signal(false);
   /** Update DRS: the run's photo is uploaded on its own first (Upload Photo), as in the old software. */
@@ -490,7 +516,7 @@ export class DeliveryUpdation implements OnInit {
       if (!f.receivedBy.trim()) return 'Enter who received it.';
       if (f.deliveredOn && f.deliveredOn > today()) return 'The delivered date cannot be in the future.';
     }
-    if (f.outcome === 'DELIVERED' && f.overrideReason === 'OTHER' && !f.overrideNote?.trim()) return 'Add a note for the Other reason.';
+    if (f.outcome === 'DELIVERED' && overrideNoteMissing(f.overrideReason, f.overrideNote)) return OVERRIDE_NOTE_MESSAGE;
     if (f.outcome === 'UNDELIVERED' && !f.proof) return 'Choose why it was not delivered.';
     return null;
   }
@@ -505,7 +531,7 @@ export class DeliveryUpdation implements OnInit {
         shipmentId, receiverName: f.receivedBy.trim(), remarks, photoUrl: url,
         receiverRelation: f.relation.trim() || null, proofType: (f.proof || null) as DeliveryProof | null,
         deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null,
-        ...(!url && f.overrideReason ? { overrideReason: f.overrideReason, overrideNote: f.overrideNote?.trim() || null } : {})
+        ...overrideFields(url, f.overrideReason, f.overrideNote)
       })));
     }
     if (f.outcome === 'UNDELIVERED') {
@@ -522,6 +548,8 @@ export class DeliveryUpdation implements OnInit {
     this.dialogError.set(null);
     this.photoFile.set(null);
     this.drsPhotoUrl.set(null);
+    this.drsOverrideReason.set('');
+    this.drsOverrideNote.set('');
     this.drsDate = today();
     this.movement.drsDetail(d.deliveryUserId, d.deliveryBranchId, d.runDate, d.coLoaderId ?? null, d.drsNumber ?? null).subscribe({
       next: (detail) => {
@@ -534,6 +562,12 @@ export class DeliveryUpdation implements OnInit {
   }
 
   protected closeDrs(): void { this.drs.set(null); this.drsLines.set([]); this.photoFile.set(null); this.drsPhotoUrl.set(null); }
+
+  /** The override fields show while some chosen row is Delivered and no photo is attached. */
+  protected drsNeedsOverride(): boolean {
+    return !this.photoFile() && !this.drsPhotoUrl()
+      && this.drsLines().some((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && l.outcome === 'DELIVERED');
+  }
 
   protected doneText(outcome: string): string {
     return outcome === 'DELIVERED' ? 'Delivered' : outcome === 'RTO' ? 'RTO' : outcome === 'UNDELIVERED' ? 'Undelivered' : 'Updated';
@@ -576,6 +610,12 @@ export class DeliveryUpdation implements OnInit {
       l.proof = l.outcome === 'UNDELIVERED' ? 'OTHER' : '';
       l.error = null;
     }
+    const noPhoto = !this.photoFile() && !this.drsPhotoUrl();
+    if (noPhoto && lines.some((l) => l.outcome === 'DELIVERED') && overrideNoteMissing(this.drsOverrideReason(), this.drsOverrideNote())) {
+      this.dialogError.set(OVERRIDE_NOTE_MESSAGE);
+      return;
+    }
+    for (const l of lines) { l.overrideReason = this.drsOverrideReason(); l.overrideNote = this.drsOverrideNote(); }
     if (lines.some((l) => l.error)) { this.drsLines.set([...this.drsLines()]); this.dialogError.set('Fix the rows marked in red.'); return; }
     this.saving.set(true);
     this.dialogError.set(null);

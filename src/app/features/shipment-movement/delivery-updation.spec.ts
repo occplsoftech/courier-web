@@ -139,3 +139,48 @@ describe('Delivery Updation → one shipment delivered without a photo (office o
     expect('overrideReason' in body).toBe(false);
   });
 });
+
+describe('Delivery Updation → Update DRS: deliver without photo (office override)', () => {
+  function twoDelivered() {
+    const ctx = create();
+    ctx.c.openDrs(DRS);
+    ctx.c.drsLines()[0].outcome = 'DELIVERED';
+    ctx.c.drsLines()[1].outcome = 'DELIVERED';
+    ctx.c.drsLines()[2].outcome = 'RTO';
+    return ctx;
+  }
+
+  it('bulk deliver without photo sends override', () => {
+    const { fixture, c, movement } = twoDelivered();
+    c.drsOverrideReason.set('UPLOAD_FAILED');
+    c.drsOverrideNote.set(' office scanner down ');
+    fixture.detectChanges();
+    c.saveDrs();
+    expect(movement.deliver).toHaveBeenCalledTimes(2);
+    for (const call of movement.deliver.mock.calls as any[][]) {
+      expect(call[0]).toEqual(expect.objectContaining({ photoUrl: null, overrideReason: 'UPLOAD_FAILED', overrideNote: 'office scanner down' }));
+    }
+  });
+
+  it('Other needs note', () => {
+    const { c, movement } = twoDelivered();
+    c.drsOverrideReason.set('OTHER');
+    c.drsOverrideNote.set('  ');
+    c.saveDrs();
+    expect(movement.deliver).not.toHaveBeenCalled();
+    expect(c.dialogError()).toContain('note');
+  });
+
+  it('rows with photo send no override', () => {
+    const { c, movement } = twoDelivered();
+    c.pickDrsPhoto([new File(['x'], 'drs.jpg', { type: 'image/jpeg' })] as unknown as FileList);
+    c.uploadDrsPhoto();
+    c.drsOverrideReason.set('PHONE_BROKEN');
+    c.saveDrs();
+    expect(movement.deliver).toHaveBeenCalledTimes(2);
+    for (const call of movement.deliver.mock.calls as any[][]) {
+      expect(call[0].photoUrl).toBe('https://pod/photo.jpg');
+      expect('overrideReason' in call[0]).toBe(false);
+    }
+  });
+});
