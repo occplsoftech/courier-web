@@ -472,7 +472,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           }
 
           <app-shipment-pod-card [photoUrl]="shipment()!.podPhotoUrl ?? null" [deliveredAt]="shipment()!.deliveredAt ?? null"
-                                 [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" [proofPhotos]="proofPhotos()" />
+                                 [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" [proofPhotos]="proofPhotos()" [delivered]="shipment()!.status === 'DELIVERED'" />
 
           <app-shipment-communication-card [shipmentId]="shipment()!.id" />
         </div>
@@ -764,13 +764,16 @@ export class ShipmentView implements OnInit {
         this.loadMovement(s.manifestId ?? null);
         this.podVerification.set(null);
         this.proofPhotos.set([]);
-        if (s.status === 'DELIVERED') {
-          this.podService.getLatest(s.id).subscribe({ next: (v) => this.podVerification.set(v), error: () => undefined });
-          this.podService.getProofPhotos(s.id).subscribe({ next: (l) => this.proofPhotos.set(l ?? []), error: () => undefined });
-        }
+        if (s.status === 'DELIVERED') this.podService.getLatest(s.id).subscribe({ next: (v) => this.podVerification.set(v), error: () => undefined });
+        this.loadProofPhotos(s.id);
       },
       error: () => { this.shipment.set(null); this.loading.set(false); }
     });
+  }
+
+  /** Proof photos matter most after a failed attempt, so they load for every status. */
+  private loadProofPhotos(shipmentId: string): void {
+    this.podService.getProofPhotos(shipmentId).subscribe({ next: (l) => this.proofPhotos.set(l ?? []), error: () => undefined });
   }
 
   private loadDetails(): void {

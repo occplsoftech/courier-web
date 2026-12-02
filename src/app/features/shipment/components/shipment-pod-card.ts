@@ -15,7 +15,7 @@ import { PodVerification, ProofPhoto } from '@core/models/pod.model';
   imports: [DatePipe, UiCard],
   template: `
     @if (photoUrl() || override() || verification()?.capturedAt || proofPhotos().length) {
-      <app-card title="Proof of Delivery" [subtitle]="deliveredAt() ? ('Delivered ' + (deliveredAt() | date: 'medium')) : ''">
+      <app-card [title]="delivered() ? 'Proof of Delivery' : 'Delivery photos'" [subtitle]="deliveredAt() ? ('Delivered ' + (deliveredAt() | date: 'medium')) : ''">
         @if (photoUrl(); as url) { <img class="pc__img" [src]="url" alt="Proof of delivery photo" /> }
         @if (override(); as o) {
           <p class="pc__override">Delivered without POD — office override by {{ o.byName }}, {{ o.at | date: 'dd MMM yyyy, h:mm a' }}</p>
@@ -74,6 +74,8 @@ export class ShipmentPodCard {
   readonly override = input<PodOverride | null>(null);
   readonly verification = input<PodVerification | null>(null);
 
+  /** False when the shipment is not delivered (e.g. failed attempt): the card is titled "Delivery photos". */
+  readonly delivered = input(true);
   readonly proofPhotos = input<ProofPhoto[]>([]);
   private readonly dialogs = inject(DialogService);
 

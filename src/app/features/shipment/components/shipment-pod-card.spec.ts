@@ -64,9 +64,19 @@ describe('ShipmentPodCard', () => {
     });
 
     it('hidden when none', () => {
-      const el = render({ proofPhotos: [] });
+      const el = render({ photoUrl: 'https://x/pod.jpg', proofPhotos: [] });
+      expect(el.querySelector('.pc__img')).not.toBeNull();
       expect(el.textContent).not.toContain('Proof photos');
       expect(el.querySelector('.pc__proof')).toBeNull();
     });
+  });
+
+  it('titles the card "Delivery photos" when not delivered', () => {
+    const P = { id: 'p1', url: 'https://x/p1.jpg', capturedAt: '2026-12-02T05:00:00Z', latitude: null, longitude: null, accuracyM: null,
+      locationAvailable: false, uploadedAt: '2026-12-02T05:00:07Z', currentAttempt: true };
+    const el = render({ delivered: false, proofPhotos: [P] });
+    expect(el.textContent).toContain('Delivery photos');
+    expect(el.textContent).not.toContain('Proof of Delivery');
+    expect(render({ proofPhotos: [P] }).textContent).toContain('Proof of Delivery');
   });
 });

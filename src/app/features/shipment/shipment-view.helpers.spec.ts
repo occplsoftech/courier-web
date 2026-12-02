@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { ShipmentView } from './shipment-view';
 
 const step = (status: string, completed: boolean) => ({ status, label: status, completed });
@@ -27,5 +28,21 @@ describe('Shipment view timeline and wording', () => {
     expect(words('DELIVERED')).toBe('Delivered');
     expect(words('OUT_FOR_DELIVERY')).toBe('Out for delivery');
     expect(words(null)).toBe('—');
+  });
+});
+
+describe('Shipment view proof photos', () => {
+  const load = (self: object, id: string) => (ShipmentView.prototype as any).loadProofPhotos.call(self, id);
+  it('requests proof photos for a non-delivered shipment and shows them', () => {
+    const photos = [{ id: 'p1' }];
+    let set: unknown = null; let asked = '';
+    load({ podService: { getProofPhotos: (id: string) => { asked = id; return of(photos); } }, proofPhotos: { set: (v: unknown) => (set = v) } }, 'S1');
+    expect(asked).toBe('S1');
+    expect(set).toBe(photos);
+  });
+  it('swallows a load error', () => {
+    let set: unknown = 'untouched';
+    load({ podService: { getProofPhotos: () => throwError(() => new Error('x')) }, proofPhotos: { set: (v: unknown) => (set = v) } }, 'S1');
+    expect(set).toBe('untouched');
   });
 });
