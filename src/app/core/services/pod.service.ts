@@ -64,8 +64,9 @@ export class PodService {
   }
 
   /** Company-level upload — no branch login required. Works against any of the company's
-   *  own OUT_FOR_DELIVERY/DELIVERED shipments and is always auto-approved (no AI call, no
-   *  PENDING step). COMPANY_ADMIN only. */
+   *  shipments short of cancelled / returned (one not yet delivered is marked Delivered on
+   *  `deliveryDate` to `receiverName`) and is always auto-approved (no AI call, no PENDING
+   *  step). COMPANY_ADMIN only. */
   uploadByCompany(shipmentId: string, params: {
     photo: File; signature?: File | null; receiverName: string;
     /** Paper-register fields — all optional. */

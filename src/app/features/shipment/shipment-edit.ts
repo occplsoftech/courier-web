@@ -22,8 +22,9 @@ import { ShipmentService } from './shipment.service';
 const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
 /**
- * Edit Shipment — full replacement, only while the shipment is still `BOOKED` (the
- * backend refuses otherwise). Booking Branch is immutable once booked, shown read-only;
+ * Edit Shipment — full replacement, while the shipment is still `BOOKED`, or at any status
+ * short of cancelled for the company admin (the backend refuses otherwise; after booking
+ * the payment mode is locked). Booking Branch is immutable once booked, shown read-only;
  * everything else UpdateShipmentRequest carries is editable, including the plain-text
  * Consignor/Consignee fields (no Customer module lookup). Saving re-prices the booking
  * server-side — this page does not run its own preview, unlike Create's wizard.
@@ -36,7 +37,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Edit Shipment</h1><p class="text-caption">Only while the shipment is still BOOKED.</p></div>
+        <div><h1 class="text-h1">Edit Shipment</h1><p class="text-caption">{{ isAdmin ? 'Company admin: any status but cancelled. Saving re-prices it; a booking paid from the wallet is debited or credited the difference.' : 'Only while the shipment is still BOOKED.' }}</p></div>
       </header>
 
       @if (loading()) {
@@ -359,6 +360,8 @@ export class ShipmentEdit implements OnInit {
           appointmentTimeSlot: s.appointmentTimeSlot ?? '', insuranceApplicable: s.insuranceApplicable,
           deliveryType: s.deliveryType
         });
+        // After booking the payment mode stays as booked (the delivery side's money follows it).
+        if (s.status === 'BOOKED') this.c('paymentModeId').enable(); else this.c('paymentModeId').disable();
         this.hydrateItems.set(s.items.map((i) => ({
           itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm,
           widthCm: i.widthCm, heightCm: i.heightCm, declaredValue: i.declaredValue,
