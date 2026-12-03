@@ -25,4 +25,28 @@ describe('Sidebar leaves out the menus the role hides', () => {
     const ids = nav.menu().flatMap((n) => [n.id, ...(n.children ?? []).map((c) => c.id)]);
     expect(ids).toEqual(['occpl-operation', 'scan']);
   });
+
+  it("keeps a hidden group when a menu in it was shown again (saved before groups were un-hidden with it)", () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const nav = TestBed.inject(NavigationService);
+    const reports: NavNode[] = [{ id: 'reports', title: 'Reports', children: [
+      { id: 'booking-report', title: 'Booking Report', route: '/reports/bookings' },
+      { id: 'user-performance-report', title: 'User Performance', route: '/reports/user-performance' }] }];
+    nav.setMenuFromApi(reports.flatMap((g) => [{ ...g, children: undefined }, ...(g.children ?? []).map((c) => ({ ...c, parentId: g.id }))]));
+    nav.loadHiddenMenus();
+    TestBed.inject(HttpTestingController).expectOne(`${environment.apiBaseUrl}/menu-visibility/me`)
+      .flush({ success: true, data: [{ code: 'reports', route: null }, { code: 'booking-report', route: '/reports/bookings' }] });
+    const ids = nav.menu().flatMap((n) => [n.id, ...(n.children ?? []).map((c) => c.id)]);
+    expect(ids).toEqual(['reports', 'user-performance-report']);
+  });
+
+  it('still hides a group whose every menu is hidden', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const nav = TestBed.inject(NavigationService);
+    nav.setMenuFromApi(tree.flatMap((g) => [{ ...g, children: undefined }, ...(g.children ?? []).map((c) => ({ ...c, parentId: g.id }))]));
+    nav.loadHiddenMenus();
+    TestBed.inject(HttpTestingController).expectOne(`${environment.apiBaseUrl}/menu-visibility/me`)
+      .flush({ success: true, data: [{ code: 'occpl-operation', route: null }, { code: 'credit-booking', route: null }, { code: 'scan', route: null }] });
+    expect(nav.menu().map((n) => n.id)).toEqual(['msrtc']);
+  });
 });
