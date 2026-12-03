@@ -84,7 +84,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
         <ul class="node__children">
           @for (child of node().children; track child.id) {
             <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()"
-                                       (visibility)="visibility.emit($event)"
+                                       (visibility)="onChildVisibility($event)"
                                        [depth]="depth() + 1" (toggle)="toggle.emit($event)"
                                        (toggleMany)="toggleMany.emit($event)" (expandToggle)="expandToggle.emit($event)" />
           }
@@ -130,6 +130,13 @@ export class MenuPermissionNodeComponent {
   readonly visibility = output<MenuVisibilityToggle>();
 
   /** This menu's code and every sub-menu's. */
+  /** Showing a menu also shows this group (and, passed up, every group above): the sidebar leaves out a hidden
+   *  group with everything under it, so a group code left hidden would keep the shown menu out of sight. */
+  onChildVisibility(e: MenuVisibilityToggle): void {
+    const own = this.node().code;
+    this.visibility.emit(e.visible && own ? { codes: [own, ...e.codes], visible: true } : e);
+  }
+
   readonly subtreeCodes = computed(() => {
     const out: string[] = [];
     const walk = (n: MenuPermissionNode) => { if (n.code) out.push(n.code); n.children.forEach(walk); };

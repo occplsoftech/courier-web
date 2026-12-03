@@ -80,4 +80,17 @@ describe('Assign Permissions: a menu offers every action its module has', () => 
     expect(f.componentInstance.allChecked()).toBe(false);
     expect(f.componentInstance.someChecked()).toBe(true);
   });
+
+  it('ticking Show on a sub-menu of a hidden group shows the group too (else the sidebar still leaves it out)', () => {
+    const { shown, el } = render(new Set(['msrtc', 'msrtc-booking', 'msrtc-create-manifest']));
+    const boxes = el.querySelectorAll('.node__all input');
+    (boxes[1] as HTMLInputElement).click();   // msrtc-booking's Show
+    expect(shown).toEqual([{ codes: ['msrtc', 'msrtc-booking'], visible: true }]);
+  });
+
+  it('hiding a sub-menu leaves the group as it is', () => {
+    const { shown, el } = render(new Set());
+    (el.querySelectorAll('.node__all input')[1] as HTMLInputElement).click();
+    expect(shown).toEqual([{ codes: ['msrtc-booking'], visible: false }]);
+  });
 });
