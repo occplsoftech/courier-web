@@ -100,6 +100,10 @@ export class ShipmentService {
   updateRatePerKg(id: string, version: number, ratePerKg: number) {
     return this.api.put<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg`, { version, ratePerKg });
   }
+  /** Add, change or clear (blank) the co-loader's Forwarding No.; needs SHIPMENT_UPDATE. */
+  setForwarderNumber(id: string, forwarderNumber: string) {
+    return this.api.put<{ shipmentId: string; forwarderNumber: string | null }>(`${API.shipments}/${id}/forwarder-number`, { forwarderNumber });
+  }
   /** COMPANY_ADMIN only — see ShipmentController.paymentModeOptions. */
   paymentModeChange(id: string) {
     return this.api.get<PaymentModeChange>(`${API.shipments}/${id}/payment-mode`);

@@ -101,7 +101,10 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           [paymentMode]="paymentModeLabel(shipment()!.paymentModeId)" [paymentStatus]="counterPayment()?.status ?? null"
           [forwardingNumbers]="forwardingNumbers()"
           [bookingBranch]="branchLabel(shipment()!.bookingBranchId)"
-          [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate" />
+          [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate"
+          [forwarderNumber]="shipment()!.forwarderNumber ?? null"
+          [canEditForwarding]="can().update && shipment()!.status !== 'CANCELLED'" [saving]="forwardingSaving()"
+          (saveForwarding)="saveForwarderNumber($event)" />
 
         <div class="sv__actions">
           <a class="sv__link" [routerLink]="['/shipments', id, 'history']"><mat-icon>history</mat-icon> History</a>
@@ -612,6 +615,22 @@ export class ShipmentView implements OnInit {
   private readonly serviceTypeOptions = signal<SelectOption[]>([]);
   private readonly packageTypeOptions = signal<SelectOption[]>([]);
   private readonly paymentModeOptions = signal<SelectOption[]>([]);
+
+  readonly forwardingSaving = signal(false);
+
+  saveForwarderNumber(value: string): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.forwardingSaving.set(true);
+    this.service.setForwarderNumber(s.id, value).subscribe({
+      next: (r) => {
+        this.forwardingSaving.set(false);
+        this.shipment.update((cur) => (cur ? { ...cur, forwarderNumber: r.forwarderNumber } : cur));
+        this.notify.success(r.forwarderNumber ? 'Forwarding number saved' : 'Forwarding number removed');
+      },
+      error: () => this.forwardingSaving.set(false)
+    });
+  }
 
   readonly can = computed(() => ({
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),

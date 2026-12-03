@@ -35,4 +35,33 @@ describe('BookingSummaryCard', () => {
     expect(t('[data-bs-from]')).toContain('—');
     expect(t('[data-bs-booked-by]')).toContain('—');
   });
+
+  it('lets a user who may edit add a forwarding number: Add → type → Save emits the trimmed value', () => {
+    const f = TestBed.createComponent(BookingSummaryCard);
+    f.componentRef.setInput('canEditForwarding', true);
+    const sent: string[] = [];
+    f.componentInstance.saveForwarding.subscribe((v) => sent.push(v));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const edit = el.querySelector('[data-fwd-edit]') as HTMLButtonElement;
+    expect(edit.textContent).toContain('Add forwarding no.');
+    edit.click(); f.detectChanges();
+    const box = el.querySelector('[data-fwd-input]') as HTMLInputElement;
+    box.value = '  CL-55871 '; box.dispatchEvent(new Event('input'));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(sent).toEqual(['CL-55871']);
+
+    // The page saves and passes the new number back: the editor closes and offers "Change".
+    f.componentRef.setInput('forwarderNumber', 'CL-55871');
+    f.componentRef.setInput('forwardingNumbers', ['CL-55871']);
+    f.detectChanges();
+    expect(el.querySelector('[data-fwd-input]')).toBeNull();
+    expect(el.querySelector('[data-fwd-edit]')!.textContent).toContain('Change');
+  });
+
+  it('shows no edit link to a user who may not edit', () => {
+    const f = TestBed.createComponent(BookingSummaryCard);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('[data-fwd-edit]')).toBeNull();
+  });
 });

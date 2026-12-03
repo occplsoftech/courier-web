@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
+import { UiButton } from '@shared/components/ui-button/ui-button';
 
 /** The booking at a glance on the shipment page: where it goes (from → to), how it is paid,
  *  the forwarding number, and which branch and user booked it. */
@@ -8,7 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
   selector: 'app-booking-summary-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatIconModule],
+  imports: [DatePipe, MatIconModule, UiButton],
   template: `
     <section class="bs" aria-label="Booking summary">
       <div class="bs__route">
@@ -51,12 +52,27 @@ import { MatIconModule } from '@angular/material/icon';
 
         <div class="bs__tile" data-bs-forwarding>
           <span class="bs__icon"><mat-icon>tag</mat-icon></span>
-          <div class="bs__body">
+          <div class="bs__body bs__body--grow">
             <span class="bs__label">Forwarding No.</span>
-            @if (forwardingNumbers().length) {
-              @for (n of forwardingNumbers(); track n) { <strong class="bs__value mono" data-forwarding-no>{{ n }}</strong> }
+            @if (editing()) {
+              <input class="bs__input mono" data-fwd-input maxlength="60" placeholder="Co-loader's number"
+                     aria-label="Forwarding number" [value]="draft()" (input)="draft.set($any($event.target).value)"
+                     (keydown.enter)="save()" (keydown.escape)="editing.set(false)" />
+              <div class="bs__edit-actions">
+                <app-button icon="check" [loading]="saving()" (pressed)="save()" data-fwd-save>Save</app-button>
+                <app-button variant="stroked" [disabled]="saving()" (pressed)="editing.set(false)">Cancel</app-button>
+              </div>
             } @else {
-              <span class="bs__muted" data-forwarding-no>Not given yet</span>
+              @if (forwardingNumbers().length) {
+                @for (n of forwardingNumbers(); track n) { <strong class="bs__value mono" data-forwarding-no>{{ n }}</strong> }
+              } @else {
+                <span class="bs__muted" data-forwarding-no>Not given yet</span>
+              }
+              @if (canEditForwarding()) {
+                <button type="button" class="bs__link" data-fwd-edit (click)="startEdit()">
+                  <mat-icon>{{ forwarderNumber() ? 'edit' : 'add' }}</mat-icon>{{ forwarderNumber() ? 'Change' : 'Add forwarding no.' }}
+                </button>
+              }
             }
           </div>
         </div>
@@ -110,6 +126,15 @@ import { MatIconModule } from '@angular/material/icon';
     .bs__muted { font:400 15px var(--font-sans); color:var(--content-muted); }
     .bs__pill { align-self:flex-start; margin-top:2px; padding:2px 10px; border-radius:999px; font:700 13px var(--font-sans); background:#e6f6ec; color:#16794a; }
     .bs__pill--due { background:#fff6e0; color:#8a5a00; }
+    .bs__body--grow { flex:1; }
+    .bs__input { width:100%; box-sizing:border-box; margin-top:2px; padding:8px 10px; font-size:16px; border:1px solid var(--surface-border);
+      border-radius:8px; background:var(--surface); color:var(--content-fg); }
+    .bs__input:focus { outline:2px solid var(--brand-500); outline-offset:0; border-color:transparent; }
+    .bs__edit-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .bs__link { align-self:flex-start; display:inline-flex; align-items:center; gap:4px; margin-top:4px; padding:2px 0; border:0; background:none;
+      cursor:pointer; font:600 14px var(--font-sans); color:var(--brand-600); }
+    .bs__link:hover { text-decoration:underline; }
+    .bs__link mat-icon { font-size:16px; width:16px; height:16px; }
     .mono { font-family:var(--font-mono, ui-monospace); }
     @media (max-width:1100px) { .bs__tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:600px) {
@@ -134,4 +159,30 @@ export class BookingSummaryCard {
   readonly bookingBranch = input<string | null>(null);
   readonly bookedBy = input<string | null>(null);
   readonly bookedAt = input<string | null>(null);
+  /** The co-loader's own number (the editable one); the partner AWB in `forwardingNumbers` is not edited here. */
+  readonly forwarderNumber = input<string | null>(null);
+  readonly canEditForwarding = input(false);
+  /** True while the page saves; the page sets it back to false when done. */
+  readonly saving = input(false);
+  readonly saveForwarding = output<string>();
+
+  readonly editing = signal(false);
+  readonly draft = signal('');
+
+  constructor() {
+    // Close the editor once the saved number comes back from the page.
+    effect(() => { this.forwarderNumber(); this.editing.set(false); });
+  }
+
+  startEdit(): void {
+    this.draft.set(this.forwarderNumber() ?? '');
+    this.editing.set(true);
+  }
+
+  save(): void {
+    if (this.saving()) return;
+    const v = this.draft().trim();
+    if (v === (this.forwarderNumber() ?? '')) { this.editing.set(false); return; }
+    this.saveForwarding.emit(v);
+  }
 }
