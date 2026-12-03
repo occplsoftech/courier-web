@@ -15,6 +15,8 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
+import { SettingsService } from '@features/settings/settings.service';
+import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
 import { ShipmentService } from './shipment.service';
 
@@ -23,12 +25,20 @@ export interface QuickBookingFields {
   clientId: string; consignorName: string; fromPincode: string; parcelType: 'DOCUMENT' | 'PARCEL';
   pieces: string; weightGrams: string; awbNumber: string; declaredValue: string;
   consigneeName: string; toPincode: string; consigneeAddress: string; consigneePhone: string;
+  /** The service picked from the rated cards (as on Credit Booking); lock it to keep it for the next parcel. */
+  serviceTypeId: string;
 }
 type Field = keyof QuickBookingFields;
 type Locks = Partial<Record<Field, boolean>>;
 
 /** One generated AWB, for the session table. */
-export interface BookingRow { awb: string; id: string; consignee: string; to: string; pieces: number; kg: number; at: string; }
+export interface BookingRow { awb: string; id: string; consignee: string; to: string; pieces: number; kg: number; at: string; service?: string; }
+
+/** One service priced for this parcel: freight + ODA + client charges + GST, rounded, as Credit Booking shows it. */
+export interface QbRate {
+  id: string; label: string; estimate: number | null; freight?: number; oda?: number; extras?: number; gst?: number;
+  days?: number | null; error?: string;
+}
 
 /**
  * A pincode as looked up: its zone (the Zone Tariff zone pricing uses, else the pincode master's), Area and city, and for
@@ -41,7 +51,7 @@ interface PinInfo {
 
 const EMPTY: QuickBookingFields = {
   clientId: '', consignorName: '', fromPincode: '', parcelType: 'PARCEL', pieces: '', weightGrams: '', awbNumber: '',
-  declaredValue: '', consigneeName: '', toPincode: '', consigneeAddress: '', consigneePhone: ''
+  declaredValue: '', consigneeName: '', toPincode: '', consigneeAddress: '', consigneePhone: '', serviceTypeId: ''
 };
 /** The batch: locked from the start, since they rarely change within a run of parcels. */
 const BATCH: Field[] = ['clientId', 'consignorName', 'fromPincode', 'parcelType'];
@@ -78,8 +88,9 @@ function readDone(): BookingRow[] {
 /**
  * Quick Booking — the earlier portal's one-screen credit-client booking ("Quick Inscan" there), laid out as a Batch (client, consignor, sender
  * pincode, parcel type: locked for every parcel) and This parcel (pieces, weight, AWB, value, consignee). Every field has a
- * lock; locked fields keep their value for the next parcel. Book Shipment books it To Be Billed for the client on the
- * cheapest service that has charges for the destination, then clears the unlocked fields.
+ * lock; locked fields keep their value for the next parcel. Once the destination and weight are in, every service is priced
+ * for the client and shown as a card (as on Credit Booking), the cheapest selected by default; Book Shipment books it To Be Billed on the service picked,
+ * then clears the unlocked fields.
  */
 @Component({
   selector: 'app-quick-booking',
@@ -166,6 +177,34 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
           </div>
+          <div class="f" aria-label="Service" data-qb-services>
+            <span class="f__l">Service <b class="req">*</b>
+              <span class="svc__note">{{ ratesLoading() ? 'Getting the rates…' : rates() ? 'Rates for this client and destination, GST included' : '' }}</span></span>
+            <div class="row row--top">
+              @if (!rates()) {
+                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the rate of every service…' : 'Enter the client, receiver pincode, pieces and weight to see the rate of every service.' }}</p>
+              } @else if (availableRates().length) {
+                <div class="svc__grid" role="radiogroup" aria-label="Choose a service">
+                  @for (r of availableRates(); track r.id) {
+                    <button type="button" class="svc__card" role="radio" data-svc [attr.data-qi]="r.id === serviceStop() ? '' : null"
+                            [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
+                            (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
+                      @if (r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
+                      <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
+                      <strong class="svc__price">₹{{ r.estimate | number: '1.0-0' }}</strong>
+                      <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
+                    </button>
+                  }
+                </div>
+              } @else if (!ratesLoading()) {
+                <p class="err svc__wait">No service has a rate for this client and destination. Check the client's rate cards.</p>
+              }
+              <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'serviceTypeId' }" />
+            </div>
+            @if (unavailableRates().length) {
+              <span class="svc__off">No rate here: @for (r of unavailableRates(); track r.id; let last = $last) { <span [title]="r.error ?? ''">{{ r.label }}</span>@if (!last) {, } }</span>
+            }
+          </div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="actions">
             <span class="text-caption">Enter → next field · Ctrl+Enter → Generate</span>
@@ -181,10 +220,10 @@ function readDone(): BookingRow[] {
         } @else {
           <!-- 20 at a time: scrolling to the bottom of the list shows the next 20. -->
           <div class="tw tw--scroll" data-qb-list (scroll)="onListScroll($event)"><table class="t">
-            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
+            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th>Service</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
             <tbody>
               @for (d of shown(); track d.id) {
-                <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td>
+                <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td><td>{{ d.service ?? '—' }}</td>
                   <td class="n">{{ d.pieces }}</td><td class="n">{{ d.kg | number: '1.0-3' }} kg</td><td>{{ d.at }}</td><td><span class="tag">Booked</span></td></tr>
               }
             </tbody>
@@ -295,6 +334,20 @@ function readDone(): BookingRow[] {
     .unlock { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; cursor: pointer; padding: 0;
       color: var(--brand-700); font: 600 15px var(--font-sans); }
     .unlock mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .row--top { align-items: flex-start; }
+    .svc__note { margin-left: 8px; font: 400 13px var(--font-sans); color: var(--content-muted); }
+    .svc__wait { flex: 1; margin: 8px 0; }
+    .svc__grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .svc__card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; text-align: left;
+      border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface); cursor: pointer; font: inherit; color: var(--content-fg); }
+    .svc__card:hover, .svc__card:focus-visible { border-color: var(--brand-600); outline: 0; box-shadow: 0 0 0 3px var(--brand-50); }
+    .svc__card--on { border: 2px solid var(--brand-600); background: var(--brand-50); padding: 11px 13px; }
+    .svc__name { display: flex; align-items: center; gap: 6px; font: 600 16px var(--font-sans); }
+    .svc__name mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--brand-600); }
+    .svc__price { font: 700 22px var(--font-display); color: var(--brand-700); }
+    .svc__sub { font: 400 13px var(--font-sans); color: var(--content-muted); }
+    .svc__low { position: absolute; top: 8px; right: 10px; font: 600 12px var(--font-sans); color: var(--success, #15803d); }
+    .svc__off { font: 400 13px var(--font-sans); color: var(--content-muted); }
     .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
     .err { margin: 0; color: var(--danger); font: 500 16px var(--font-sans); }
     .muted { color: var(--content-muted); font: 400 16px var(--font-sans); margin: 0; }
@@ -330,6 +383,7 @@ export class QuickBooking {
   private readonly freight = inject(FreightCalculationService);
   private readonly shipments = inject(ShipmentService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly settings = inject(SettingsService);
   private readonly branchId = inject(AuthService).user()?.branchId ?? null;
 
   protected readonly types = [
@@ -377,8 +431,33 @@ export class QuickBooking {
     return g > 0 ? `${(g / 1000).toFixed(3)} kg` : null;
   });
 
-  private services: SelectOption[] = [];
-  private packageTypes: SelectOption[] = [];
+  private readonly services = signal<SelectOption[]>([]);
+  private readonly packageTypes = signal<SelectOption[]>([]);
+  private readonly serviceDays = signal<Map<string, number | null>>(new Map());
+  /** The GST rate every booking charges (Settings → Finance), added to the cards' prices as Credit Booking does. */
+  protected readonly gst = signal(18);
+  /** Every service priced for this parcel (null until the client, destination, pieces and weight are in). */
+  protected readonly rates = signal<QbRate[] | null>(null);
+  protected readonly ratesLoading = signal(false);
+  protected readonly availableRates = computed(() =>
+    (this.rates() ?? []).filter((r) => r.estimate != null && r.estimate > 0).sort((a, b) => a.estimate! - b.estimate!));
+  protected readonly unavailableRates = computed(() => (this.rates() ?? []).filter((r) => !(r.estimate != null && r.estimate > 0)));
+  /** Enter from Declared Value lands on the picked service's card (else the cheapest); arrows move between cards. */
+  protected readonly serviceStop = computed(() => {
+    const on = this.availableRates().find((r) => r.id === this.v().serviceTypeId);
+    return (on ?? this.availableRates()[0])?.id ?? null;
+  });
+  /** What the rates depend on; a change re-prices every service a moment after typing stops. */
+  private readonly rateKey = computed(() => {
+    const s = this.v();
+    const to = this.to();
+    const pkg = this.packageTypeId();
+    if (!s.clientId || to.state !== 'ok' || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
+      || !this.services().length) return null;
+    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length]);
+  });
+  private rateTimer: ReturnType<typeof setTimeout> | undefined;
+  private rateSeq = 0;
   private tbbModeId: string | null = null;
   private awbTimer: ReturnType<typeof setTimeout> | undefined;
   private seq = { from: 0, to: 0 };
@@ -394,8 +473,25 @@ export class QuickBooking {
       },
       error: () => this.error.set('Could not load the credit clients.')
     });
-    this.masters.options('service-types').subscribe((o) => (this.services = o));
-    this.masters.options('package-types').subscribe((o) => (this.packageTypes = o));
+    this.masters.options('service-types').subscribe((o) => this.services.set(o));
+    this.masters.options('package-types').subscribe((o) => this.packageTypes.set(o));
+    this.masters.serviceTypeDirectory().subscribe({
+      next: (rows) => this.serviceDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays ?? null]))), error: () => undefined
+    });
+    this.settings.get().subscribe({
+      next: (d) => {
+        const pct = (d as { finance?: { gstPercentage?: number } })?.finance?.gstPercentage;
+        if (pct != null) this.gst.set(Number(pct));
+      },
+      error: () => undefined
+    });
+    effect(() => {
+      const key = this.rateKey();
+      clearTimeout(this.rateTimer);
+      const seq = ++this.rateSeq;
+      if (!key) { setTimeout(() => { if (seq === this.rateSeq) { this.rates.set(null); this.ratesLoading.set(false); } }); return; }
+      this.rateTimer = setTimeout(() => this.priceServices(seq), 350);
+    });
     this.masters.options('payment-modes').subscribe((o) => {
       const tbb = o.find((x) => /\(TBB\)$/i.test(x.label)) ?? o.find((x) => /credit|to be billed/i.test(x.label));
       this.tbbModeId = tbb ? String(tbb.value) : null;
@@ -588,12 +684,19 @@ export class QuickBooking {
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
     if (!/^\d{10}$/.test(s.consigneePhone)) return 'Consignee Phone Number must be 10 digits.';
     if (!(Number(s.declaredValue) > 0)) return 'Declared Value is required.';
+    if (this.ratesLoading() || (this.rateKey() && !this.rates())) return 'Getting the rates… try again in a moment.';
+    if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
+    if (!s.serviceTypeId) return 'Choose a service.';
+    const picked = (this.rates() ?? []).find((r) => r.id === s.serviceTypeId);
+    if (!picked || !(picked.estimate != null && picked.estimate > 0)) {
+      return `${picked?.label ?? 'The chosen service'} has no rate for this destination. Choose another service.`;
+    }
     return null;
   }
 
   private packageTypeId(): string | null {
     const doc = this.v().parcelType === 'DOCUMENT';
-    const opt = this.packageTypes.find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
+    const opt = this.packageTypes().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
     return opt ? String(opt.value) : null;
   }
 
@@ -617,7 +720,69 @@ export class QuickBooking {
     } as CreateShipmentRequest;
   }
 
-  /** Books the parcel on the cheapest service with charges for this destination, To Be Billed to the client. */
+  /** Prices every service for this parcel, one freight call each; a service without a rate says why. */
+  private priceServices(seq: number): void {
+    const s = this.v();
+    if (!this.branchId) return;
+    const kg = Math.round(Number(s.weightGrams)) / 1000;
+    this.ratesLoading.set(true);
+    const calls = this.services().map((svc) => this.freight.calculate({
+      bookingBranchId: this.branchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
+      chargeableWeight: kg, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
+      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: null
+    }, { silent: true }).pipe(
+      map((d): QbRate => {
+        const freight = Number(d.baseFreight ?? 0), oda = Number(d.odaCharge ?? 0), extras = Number(d.customerExtraCharges ?? 0);
+        const gst = Math.round((freight + oda + extras) * this.gst()) / 100;
+        const total = Number(d.totalFreight ?? 0);
+        return { id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: total > 0 ? Math.round(freight + oda + extras + gst) : null,
+          freight, oda, extras, gst, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
+          error: total > 0 ? undefined : 'No rate for this destination and weight.' };
+      }),
+      catchError((e: HttpErrorResponse) => of<QbRate>({ id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: null,
+        error: e?.error?.message ?? 'No rate for this destination.' }))));
+    (calls.length ? forkJoin(calls) : of([] as QbRate[])).subscribe((rates) => {
+      if (seq !== this.rateSeq) return;
+      this.rates.set(rates);
+      this.ratesLoading.set(false);
+      // The first card (the cheapest) is selected by default; a picked service with a rate here stays. A locked service
+      // with no rate here stays too, so missing() says why instead of switching it silently.
+      const id = this.v().serviceTypeId;
+      const has = this.availableRates().some((r) => r.id === id);
+      if (!has && !(id && this.isLocked('serviceTypeId'))) this.set('serviceTypeId', this.availableRates()[0]?.id ?? '');
+    });
+  }
+
+  protected pickService(id: string): void {
+    this.set('serviceTypeId', id);
+    if (this.error()?.includes('service')) this.error.set(null);
+  }
+
+  /** On a service card: Enter picks it and books; arrows move to the next or previous card. */
+  protected onServiceKey(e: KeyboardEvent, id: string): void {
+    const cards = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-svc]'));
+    const i = cards.indexOf(e.currentTarget as HTMLElement);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+      cards[(i + step + cards.length) % cards.length]?.focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.pickService(id);
+      this.generate();
+    }
+  }
+
+  protected serviceIcon(label: string): string {
+    const s = label.toUpperCase();
+    if (s.includes('AIR')) return 'flight';
+    if (s.includes('PREMIUM') || s.includes('PRM') || s.includes('EXPRESS')) return 'bolt';
+    if (s.includes('CARGO')) return 'inventory_2';
+    return 'local_shipping';
+  }
+
+  /** Books the parcel To Be Billed to the client, on the service picked from the cards. */
   protected generate(): void {
     if (this.busy()) return;
     const miss = this.missing();
@@ -629,23 +794,13 @@ export class QuickBooking {
     this.busy.set(true);
     const s = this.v();
     const kg = Math.round(Number(s.weightGrams)) / 1000;
-    const quotes = this.services.map((svc) => this.freight.calculate({
-      bookingBranchId: this.branchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
-      chargeableWeight: kg, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue),
-      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: null
-    }, { silent: true }).pipe(map((r) => ({ id: String(svc.value), total: Number(r.totalFreight ?? 0) })), catchError(() => of(null))));
-    (quotes.length ? forkJoin(quotes) : of([])).pipe(
-      switchMap((rates) => {
-        const best = rates.filter((r): r is { id: string; total: number } => !!r && r.total > 0).sort((a, b) => a.total - b.total)[0];
-        if (!best) throw new Error('No service has charges set up for this destination and weight.');
-        return this.shipments.create(this.buildRequest(best.id));
-      })
-    ).subscribe({
+    const service = this.availableRates().find((r) => r.id === s.serviceTypeId)?.label;
+    this.shipments.create(this.buildRequest(s.serviceTypeId)).subscribe({
       next: (created) => {
         this.busy.set(false);
         const awb = created.shipmentNumber;
         this.done.update((d) => [{ awb, id: created.id, consignee: s.consigneeName.trim(), to: `${this.to().city ?? ''} ${s.toPincode}`.trim(),
-          pieces: Number(s.pieces), kg, at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, ...d]);
+          pieces: Number(s.pieces), kg, at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), service }, ...d]);
         this.success.set(awb);
         setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-qi-close] button')?.focus());
       },
