@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from '@core/guards/auth.guard';
 import { guestGuard } from '@core/guards/guest.guard';
 import { permissionGuard } from '@core/guards/permission.guard';
-import { roleGuard } from '@core/guards/role.guard';
+import { companyStaffGuard, roleGuard } from '@core/guards/role.guard';
 import { hubLandingGuard } from '@core/guards/hub-landing.guard';
 import { AppRole } from '@core/models/role.model';
 
@@ -583,7 +583,7 @@ export const routes: Routes = [
       },
       {
         // Every company role: managers see their branch's users, anyone else only their own row (backend-scoped).
-        path: 'reports/user-performance', title: 'User Performance', canActivate: [roleGuard], data: { roles: CUSTOMER_READERS },
+        path: 'reports/user-performance', title: 'User Performance', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)
       },
       {

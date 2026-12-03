@@ -149,7 +149,7 @@ describe('NAVIGATION — User Performance', () => {
   it('shows to every company role, branch manager included, with no REPORT_READ needed', () => {
     const node = leaf('user-performance-report');
     expect(node.permission).toBeUndefined();
-    expect(node.roles).toContain(AppRole.BRANCH_MANAGER);
-    expect(node.roles).toContain(AppRole.BOOKING_OPERATOR);
+    expect(node.roles).toBeUndefined();
+    expect(node.companyStaff).toBe(true);
   });
 });
