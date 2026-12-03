@@ -22,6 +22,7 @@ import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentSt
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentPodCard } from './components/shipment-pod-card';
+import { BookingSummaryCard } from './components/booking-summary-card';
 import { PodService } from '@core/services/pod.service';
 import { PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
@@ -67,7 +68,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard,
-    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
+    ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -92,6 +93,18 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             </div>
           }
         }
+
+        <!-- Booking at a glance: route, payment mode, forwarding no., booking branch and who booked it. -->
+        <app-booking-summary-card
+          [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
+          [toCity]="shipment()!.toCity ?? null" [toPincode]="shipment()!.deliveryPincode"
+          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId)" [paymentStatus]="counterPayment()?.status ?? null"
+          [forwardingNumbers]="forwardingNumbers()"
+          [bookingBranch]="branchLabel(shipment()!.bookingBranchId)"
+          [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate"
+          [forwarderNumber]="shipment()!.forwarderNumber ?? null"
+          [canEditForwarding]="can().update && shipment()!.status !== 'CANCELLED'" [saving]="forwardingSaving()"
+          (saveForwarding)="saveForwarderNumber($event)" />
 
         <div class="sv__actions">
           <a class="sv__link" [routerLink]="['/shipments', id, 'history']"><mat-icon>history</mat-icon> History</a>
@@ -255,7 +268,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                 <thead>
                   <tr>
                     <th>Loading Sheet / THC No.</th><th>Status</th><th>Created</th><th>Dispatched</th>
-                    <th>Received</th><th>Vehicle</th><th>Driver</th><th></th>
+                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>Forwarding No.</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -268,6 +281,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                       <td>{{ d.receivedAt ? (d.receivedAt | date: 'dd MMM yyyy, h:mm a') : 'Pending' }}</td>
                       <td>{{ d.vehicle || '—' }}</td>
                       <td>{{ d.driver ? d.driver.name + (d.driver.mobile !== '—' ? ' · ' + d.driver.mobile : '') : '—' }}</td>
+                      <td class="mono">{{ d.manifest.forwardingNumber || '—' }}</td>
                       <td>
                         <a class="sv__link" [routerLink]="['/movement/trip-hire-challan']" [queryParams]="{ manifestNumber: d.manifest.manifestNumber }">
                           <mat-icon>outbound</mat-icon> THC</a>
@@ -362,15 +376,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         <div class="sv__grid">
           <app-card title="Service">
             <dl class="kv">
-              <dt>Booking Branch</dt><dd>{{ branchLabel(shipment()!.bookingBranchId) }}</dd>
               <dt>Delivery Branch</dt><dd>{{ branchLabel(shipment()!.deliveryBranchId) }}</dd>
-              <dt>Pincode</dt><dd>{{ shipment()!.pickupPincode }} → {{ shipment()!.deliveryPincode }}</dd>
               @if (shipment()!.status !== 'DELIVERED' && shipment()!.currentLocationId) {
                 <dt>Current Stock</dt><dd>Stock at {{ branchLabel(shipment()!.currentLocationId!) }}</dd>
               }
               <dt>Service Type</dt><dd>{{ serviceTypeLabel(shipment()!.serviceTypeId) }}</dd>
               <dt>Package Type</dt><dd>{{ packageTypeLabel(shipment()!.packageTypeId) }}</dd>
-              <dt>Payment Mode</dt><dd>{{ paymentModeLabel(shipment()!.paymentModeId) }}</dd>
               @if (counterPayment(); as cp) {
                 <dt>Paid By</dt>
                 <dd class="cpay">
@@ -605,6 +616,22 @@ export class ShipmentView implements OnInit {
   private readonly packageTypeOptions = signal<SelectOption[]>([]);
   private readonly paymentModeOptions = signal<SelectOption[]>([]);
 
+  readonly forwardingSaving = signal(false);
+
+  saveForwarderNumber(value: string): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.forwardingSaving.set(true);
+    this.service.setForwarderNumber(s.id, value).subscribe({
+      next: (r) => {
+        this.forwardingSaving.set(false);
+        this.shipment.update((cur) => (cur ? { ...cur, forwarderNumber: r.forwarderNumber } : cur));
+        this.notify.success(r.forwarderNumber ? 'Forwarding number saved' : 'Forwarding number removed');
+      },
+      error: () => this.forwardingSaving.set(false)
+    });
+  }
+
   readonly can = computed(() => ({
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
@@ -616,6 +643,19 @@ export class ShipmentView implements OnInit {
       && (st === 'BOOKED' || st === 'READY_FOR_MANIFEST' || st === 'IN_SCAN')
       && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER]);
   });
+  /** Forwarding No.: the co-loader's number for this AWB (outscan), then the courier partner's AWB when it was
+   *  forwarded to one, each once. */
+  readonly forwardingNumbers = computed(() => {
+    const s = this.shipment();
+    if (!s) return [] as string[];
+    const out: string[] = [];
+    const own = s.forwarderNumber?.trim();
+    if (own) out.push(own);
+    const courier = s.forward?.state === 'BOOKED' ? s.forward.awb?.trim() : null;
+    if (courier && courier !== own) out.push(`${courier} (${this.courierName(s.forward!.provider)})`);
+    return out;
+  });
+
   readonly canResolve = computed(() => this.shipment()?.forward?.state === 'UNKNOWN'
     && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER]));
   readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
