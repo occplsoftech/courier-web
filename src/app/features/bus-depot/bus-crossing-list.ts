@@ -27,7 +27,7 @@ import { BusDepotService } from './bus-depot.service';
         </div>
       </header>
 
-      <app-table [columns]="columns" [rows]="routes()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="routes()" [loading]="loading()"
                  emptyTitle="No crossings yet" emptyHint="Crossings are saved the first time a booking uses one, or add one here."
                  (rowClick)="open($event)">
         <ng-template #row let-r>

@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin } from 'rxjs';
@@ -30,7 +32,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   selector: 'app-department-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiLoader, UiButton, UiDrawer, StatusBadge, MatIconModule, MatMenuModule, DepartmentForm],
+  imports: [UiPagination, UiCard, UiLoader, UiButton, UiDrawer, StatusBadge, MatIconModule, MatMenuModule, DepartmentForm],
   template: `
     <div class="page">
       <header class="page__head">
@@ -52,7 +54,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
                 <tr><th>Code</th><th>Name</th><th>Description</th><th>Roles</th><th>Status</th><th style="width:56px"></th></tr>
               </thead>
               <tbody>
-                @for (d of departments(); track d.id) {
+                @for (d of departmentsPager.rows(); track d.id) {
                   <tr>
                     <td class="mono">{{ d.departmentCode }}</td>
                     <td class="name">{{ d.departmentName }}</td>
@@ -87,6 +89,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
                 }
               </tbody>
             </table>
+        @if (departmentsPager.paged()) { <app-pagination [page]="departmentsPager.page()" (pageChange)="departmentsPager.go($event)" /> }
           </div>
         </app-card>
       }
@@ -116,6 +119,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   `]
 })
 export class DepartmentList implements OnInit {
+  /** One page of departments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly departmentsPager = clientPager(() => this.departments());
   private readonly service = inject(DepartmentService);
   private readonly roleService = inject(RoleService);
   private readonly breadcrumb = inject(BreadcrumbService);

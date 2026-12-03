@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -12,7 +14,7 @@ import { KYC_STATUS_LABELS, KYC_TYPE_LABELS, KycSubjectType, KycSummary } from '
   selector: 'app-kyc-review',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, UiCard],
+  imports: [UiPagination, DatePipe, RouterLink, UiCard],
   template: `
     <div class="page">
       <header class="page__head">
@@ -40,7 +42,7 @@ import { KYC_STATUS_LABELS, KYC_TYPE_LABELS, KycSubjectType, KycSummary } from '
             <table>
               <thead><tr><th>Name</th><th>Status</th><th>To review</th><th>Approved</th><th>E-mail</th><th>Mobile</th><th>Updated</th><th></th></tr></thead>
               <tbody>
-                @for (r of rows(); track r.subjectId) {
+                @for (r of rowsPager.rows(); track r.subjectId) {
                   <tr>
                     <td><a [routerLink]="['/kyc/review', r.subjectType, r.subjectId]">{{ r.subjectName }}</a></td>
                     <td><span class="badge" [class.ok]="r.status === 'COMPLETE'" [class.info]="r.status === 'UNDER_REVIEW'" [class.warn]="r.status === 'PENDING'">{{ statusLabels[r.status] }}</span></td>
@@ -54,6 +56,7 @@ import { KYC_STATUS_LABELS, KYC_TYPE_LABELS, KycSubjectType, KycSummary } from '
                 }
               </tbody>
             </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -76,6 +79,8 @@ import { KYC_STATUS_LABELS, KYC_TYPE_LABELS, KycSubjectType, KycSummary } from '
   `]
 })
 export class KycReview implements OnInit {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly kyc = inject(KycService);
   private readonly breadcrumb = inject(BreadcrumbService);
   protected readonly types: KycSubjectType[] = ['USER', 'BRANCH', 'CUSTOMER'];

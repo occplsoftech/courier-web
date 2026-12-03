@@ -22,7 +22,7 @@ interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
         <div><h1 class="text-h1">Partner Rates</h1>
           <p class="text-caption">What each partner is paid — separate pickup and delivery rate cards with weight slabs.</p></div>
       </header>
-      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No partners" emptyHint="Create a Pickup-Delivery Partner first, then set its rates here."
                  (rowClick)="open($event)">
         <ng-template #row let-r>

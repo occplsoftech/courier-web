@@ -56,7 +56,7 @@ const MAX_NUMBERS = 200;
           <app-button variant="stroked" icon="download" [disabled]="!rows.length" (pressed)="exportCsv()">Export</app-button>
         </div>
 
-        <app-table [columns]="columns" [rows]="rows" [loading]="loading()" [idKey]="'number'"
+        <app-table [pageSize]="20" [columns]="columns" [rows]="rows" [loading]="loading()" [idKey]="'number'"
                    emptyTitle="No results" emptyHint="Track some numbers to see results here." (rowClick)="view($event)">
           <ng-template #row let-r>
             <td><span class="mono">{{ r.number }}</span></td>

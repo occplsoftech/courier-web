@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ApiService } from '@core/services/api.service';
@@ -26,7 +28,7 @@ import { BranchService } from './branch.service';
   selector: 'app-branch-pincode-mapping',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiSearch, UiSelect, UiButton],
+  imports: [UiPagination, ReactiveFormsModule, UiCard, UiLoader, UiSearch, UiSelect, UiButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -80,7 +82,7 @@ import { BranchService } from './branch.service';
               <table class="tbl">
                 <thead><tr><th>Pincode</th><th>Locality</th><th></th></tr></thead>
                 <tbody>
-                  @for (row of mapped(); track row.id) {
+                  @for (row of mappedPager.rows(); track row.id) {
                     <tr>
                       <td class="tbl__code">{{ row.pincodeCode }}</td>
                       <td>{{ row.pincodeName ?? '—' }}</td>
@@ -92,6 +94,7 @@ import { BranchService } from './branch.service';
                   }
                 </tbody>
               </table>
+        @if (mappedPager.paged()) { <app-pagination [page]="mappedPager.page()" (pageChange)="mappedPager.go($event)" /> }
             </div>
           } @else {
             <p class="pick__empty">This branch serves no pincodes yet.</p>
@@ -123,6 +126,8 @@ import { BranchService } from './branch.service';
   `]
 })
 export class BranchPincodeMapping implements OnInit {
+  /** One page of mapped() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly mappedPager = clientPager(() => this.mapped());
   private readonly branchService = inject(BranchService);
   private readonly masterData = inject(MasterDataService);
   private readonly api = inject(ApiService);

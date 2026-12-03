@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -32,7 +34,7 @@ function minutesLabel(m: number): string {
   selector: 'app-ticket-sla-rules',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiButton, StatusBadge],
+  imports: [UiPagination, ReactiveFormsModule, UiCard, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -48,7 +50,7 @@ function minutesLabel(m: number): string {
               <tr><th>Priority</th><th>First Response</th><th>Resolution</th><th>Status</th><th></th></tr>
             </thead>
             <tbody>
-              @for (r of rows(); track r.priority) {
+              @for (r of rowsPager.rows(); track r.priority) {
                 <tr [formGroup]="r.group">
                   <td><strong>{{ r.priority }}</strong></td>
                   <td>
@@ -78,6 +80,7 @@ function minutesLabel(m: number): string {
               }
             </tbody>
           </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
         }
       </app-card>
     </div>
@@ -93,6 +96,8 @@ function minutesLabel(m: number): string {
   `]
 })
 export class TicketSlaRules implements OnInit {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(TicketService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

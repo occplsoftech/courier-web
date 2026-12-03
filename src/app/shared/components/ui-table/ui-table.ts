@@ -1,3 +1,5 @@
+import { UiPagination } from '../ui-pagination/ui-pagination';
+import { clientPager } from '../../utils/client-pager';
 import { ChangeDetectionStrategy, Component, TemplateRef, contentChild, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,7 +29,7 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
   selector: 'app-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, MatIconModule, UiLoader, PackageIllustration, TrackingIllustration],
+  imports: [NgTemplateOutlet, MatIconModule, UiLoader, PackageIllustration, TrackingIllustration, UiPagination],
   template: `
     <div class="app-card tbl__wrap app-scroll">
       <table class="tbl">
@@ -64,9 +66,9 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
               </div>
             </td></tr>
           } @else {
-            @for (row of rows(); track trackId(row); let i = $index) {
+            @for (row of pager.rows(); track trackId(row); let i = $index) {
               <tr class="tbl__row" (click)="rowClick.emit(row)">
-                <td class="tbl__sno">{{ startIndex() + i + 1 }}</td>
+                <td class="tbl__sno">{{ startIndex() + pager.offset() + i + 1 }}</td>
                 @if (rowTpl()) {
                   <ng-container [ngTemplateOutlet]="rowTpl()!" [ngTemplateOutletContext]="{ $implicit: row }" />
                 } @else {
@@ -80,6 +82,9 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
         </tbody>
       </table>
     </div>
+    @if (pageSize() > 0 && pager.paged() && !loading()) {
+      <app-pagination [page]="pager.page()" (pageChange)="pager.go($event)" />
+    }
   `,
   styles: [`
     .tbl__wrap { overflow:auto; }
@@ -112,6 +117,10 @@ export class UiTable<T = Record<string, unknown>> {
   readonly emptyTitle = input('No records');
   readonly emptyHint = input('Nothing to show yet.');
   readonly emptyIllustration = input<TableEmptyIllustration>(null);
+  /** For a list the caller holds in full: the table pages it itself, this many rows a page (0 = draw every row; a caller
+   *  with its own server pager leaves it 0). */
+  readonly pageSize = input(0);
+  protected readonly pager = clientPager(() => this.rows(), () => this.pageSize() > 0 ? this.pageSize() : Number.MAX_SAFE_INTEGER);
   readonly rowTpl = contentChild<TemplateRef<{ $implicit: T }>>('row');
 
   readonly sortChange = output<SortState>();

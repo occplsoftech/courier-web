@@ -44,7 +44,7 @@ import { Lookup } from '@features/users/user.service';
         </div>
       </header>
 
-      <app-table [columns]="columns" [rows]="visibleRows()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="visibleRows()" [loading]="loading()"
                  emptyTitle="No DRS runs" [emptyHint]="pendingOnly() ? 'Nothing pending.' : 'Nothing generated in this date range yet.'"
                  (rowClick)="view($event)">
         <ng-template #row let-r>

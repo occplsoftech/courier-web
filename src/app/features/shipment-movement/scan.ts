@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { UiSelect } from '@shared/components/ui-select/ui-select';
 import { controlFor } from '@shared/utils/signal-control.util';
 import { PageQuery } from '@core/models/page.model';
@@ -57,7 +59,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
   selector: 'app-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, UiSelect, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
+  imports: [UiPagination, DatePipe, DecimalPipe, MatIconModule, UiButton, UiAutocomplete, UiSelect, OutscanAssignDialog, ManifestEditDialog, DrsEditDialog],
   template: `
     <div class="sc">
       <header class="page__head sc__head">
@@ -219,7 +221,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                 <th class="n">Pcs</th><th class="n">Weight</th>
               </tr></thead>
               <tbody>
-                @for (s of rows(); track s.id) {
+                @for (s of rowsPager.rows(); track s.id) {
                   <tr [class.sel]="selected().has(s.id)" (click)="toggle(s.id)">
                     <td class="cbc"><input type="checkbox" [checked]="selected().has(s.id)" (click)="$event.stopPropagation()" (change)="toggle(s.id)" [attr.aria-label]="'Select ' + s.shipmentNumber" /></td>
                     <td><span class="mono">{{ s.shipmentNumber }}</span></td>
@@ -236,7 +238,8 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                   </tr>
                 }
               </tbody>
-            </table></div>
+            </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }</div>
           }
         </section>
 
@@ -467,6 +470,8 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
   `]
 })
 export class Scan {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly shipments = inject(ShipmentService);
   private readonly manifests = inject(ManifestService);
   private readonly movement = inject(ShipmentMovementService);

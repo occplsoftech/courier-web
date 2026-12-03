@@ -49,7 +49,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
       </div>
 
       @if (!myBranchId) {
-        <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+        <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                    emptyTitle="No branches" emptyHint="No active branch has a wallet yet." (rowClick)="view($event)">
           <ng-template #row let-w>
             <td>{{ w.branchName || '—' }}</td>

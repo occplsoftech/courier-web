@@ -46,7 +46,7 @@ import { BusinessCustomerService } from './business-customer.service';
         @if (canUpload() && !customerId()) { <p class="hint">Pick a customer to upload their rate sheet.</p> }
       </div>
 
-      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No customer rate cards" emptyHint="Pick a customer and upload their rate sheet."
                  (rowClick)="open($event)">
         <ng-template #row let-c>
