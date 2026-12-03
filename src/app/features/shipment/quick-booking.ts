@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { CreateShipmentRequest } from '@core/models/shipment.model';
 import { CustomerResponse } from '@core/models/customer.model';
@@ -179,20 +180,24 @@ function readDone(): BookingRow[] {
           </div>
           <div class="f" aria-label="Service" data-qb-services>
             <span class="f__l">Service <b class="req">*</b>
-              <span class="svc__note">{{ ratesLoading() ? 'Getting the rates…' : rates() ? 'Rates for this client and destination, GST included' : '' }}</span></span>
+              <span class="svc__note">{{ ratesLoading() ? 'Getting the services…' : rates() ? (showRates ? 'Rates for this client and destination, GST included' : 'Services available for this client and destination') : '' }}</span></span>
             <div class="row row--top">
               @if (!rates()) {
-                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the rate of every service…' : 'Enter the client, receiver pincode, pieces and weight to see the rate of every service.' }}</p>
+                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the services…' : 'Enter the client, receiver pincode, pieces and weight to see the services.' }}</p>
               } @else if (availableRates().length) {
                 <div class="svc__grid" role="radiogroup" aria-label="Choose a service">
                   @for (r of availableRates(); track r.id) {
                     <button type="button" class="svc__card" role="radio" data-svc [attr.data-qi]="r.id === serviceStop() ? '' : null"
                             [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
                             (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
-                      @if (r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
+                      @if (showRates && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
-                      <strong class="svc__price">₹{{ r.estimate | number: '1.0-0' }}</strong>
-                      <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
+                      @if (showRates) {
+                        <strong class="svc__price" data-svc-price>₹{{ r.estimate | number: '1.0-0' }}</strong>
+                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
+                      } @else if (r.days != null) {
+                        <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
+                      }
                     </button>
                   }
                 </div>
@@ -385,6 +390,9 @@ export class QuickBooking {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly settings = inject(SettingsService);
   private readonly branchId = inject(AuthService).user()?.branchId ?? null;
+  /** A branch manager books without seeing the rate (the company admin always sees it). */
+  protected readonly showRates = !inject(AuthService).hasAnyRole([AppRole.BRANCH_MANAGER])
+    || inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN]);
 
   protected readonly types = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
