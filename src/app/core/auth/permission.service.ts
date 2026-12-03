@@ -1,6 +1,9 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { AuthService } from './auth.service';
 
+/** Roles that are not a company's own staff. */
+export const NOT_COMPANY_STAFF = new Set(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'CUSTOMER']);
+
 /** What a guard or template asks about: any-of roles and/or any-of permission codes. */
 export interface AccessRequirement {
   roles?: string[];
@@ -23,6 +26,12 @@ export class PermissionService {
   hasRole(role: string): boolean { return this.roleSet().has(role); }
   hasAnyRole(roles: string[]): boolean {
     return roles.length === 0 || roles.some((r) => this.roleSet().has(r));
+  }
+
+  /** Signed in as a company's own staff — any role but the platform's admins and customers, custom roles included. */
+  isCompanyStaff(): boolean {
+    const roles = this.roleSet();
+    return roles.size > 0 && ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
   }
 
   hasPermission(code: string): boolean { return this.permissionSet().has(code); }

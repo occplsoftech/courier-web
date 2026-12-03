@@ -119,6 +119,7 @@ export class NavigationService {
 
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
+    if (node.companyStaff) return this.perm.isCompanyStaff();
     if (!node.permission && !node.roles?.length) return true;
     return this.perm.canAccess({
       permissions: node.permission ? [node.permission] : [],
