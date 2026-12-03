@@ -7,7 +7,7 @@ export interface PortalAccess {
   hasAccount: boolean;
   userId: string | null;
   email: string | null;
-  /** PENDING until the activation link is used, then ACTIVE; DISABLED after access is switched off. */
+  /** ACTIVE as soon as access is granted; DISABLED after access is switched off. (PENDING only for older accounts.) */
   status: 'PENDING' | 'ACTIVE' | 'DISABLED' | string | null;
   lastLoginAt: string | null;
 }
