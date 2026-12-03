@@ -22,6 +22,7 @@ import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentSt
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentPodCard } from './components/shipment-pod-card';
+import { BookingSummaryCard } from './components/booking-summary-card';
 import { PodService } from '@core/services/pod.service';
 import { PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
@@ -67,7 +68,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard,
-    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
+    ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -92,6 +93,15 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             </div>
           }
         }
+
+        <!-- Booking at a glance: route, payment mode, forwarding no., booking branch and who booked it. -->
+        <app-booking-summary-card
+          [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
+          [toCity]="shipment()!.toCity ?? null" [toPincode]="shipment()!.deliveryPincode"
+          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId)" [paymentStatus]="counterPayment()?.status ?? null"
+          [forwardingNumbers]="forwardingNumbers()"
+          [bookingBranch]="branchLabel(shipment()!.bookingBranchId)"
+          [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate" />
 
         <div class="sv__actions">
           <a class="sv__link" [routerLink]="['/shipments', id, 'history']"><mat-icon>history</mat-icon> History</a>
@@ -363,18 +373,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         <div class="sv__grid">
           <app-card title="Service">
             <dl class="kv">
-              <dt>Booking Branch</dt><dd>{{ branchLabel(shipment()!.bookingBranchId) }}</dd>
               <dt>Delivery Branch</dt><dd>{{ branchLabel(shipment()!.deliveryBranchId) }}</dd>
-              <dt>Pincode</dt><dd>{{ shipment()!.pickupPincode }} → {{ shipment()!.deliveryPincode }}</dd>
-              <!-- The co-loader's number for this AWB (given at outscan), and the courier partner's when forwarded. -->
-              <dt>Forwarding No.</dt>
-              <dd class="mono" data-forwarding-no>{{ forwardingNumbers().join(' · ') || '—' }}</dd>
               @if (shipment()!.status !== 'DELIVERED' && shipment()!.currentLocationId) {
                 <dt>Current Stock</dt><dd>Stock at {{ branchLabel(shipment()!.currentLocationId!) }}</dd>
               }
               <dt>Service Type</dt><dd>{{ serviceTypeLabel(shipment()!.serviceTypeId) }}</dd>
               <dt>Package Type</dt><dd>{{ packageTypeLabel(shipment()!.packageTypeId) }}</dd>
-              <dt>Payment Mode</dt><dd>{{ paymentModeLabel(shipment()!.paymentModeId) }}</dd>
               @if (counterPayment(); as cp) {
                 <dt>Paid By</dt>
                 <dd class="cpay">
