@@ -39,23 +39,14 @@ describe('PortalAccessCard', () => {
     const req = http.expectOne(url);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ email: 'shop@example.com' });
-    req.flush({ success: true, data: { userId: 'u1', email: 'shop@example.com', temporaryPassword: 'Tmp-Pass-123', activationEmailSent: true } });
-    http.expectOne(url).flush({ success: true, data: { hasAccount: true, userId: 'u1', email: 'shop@example.com', status: 'PENDING', lastLoginAt: null } });
+    req.flush({ success: true, data: { userId: 'u1', email: 'shop@example.com', temporaryPassword: 'Tmp-Pass-123', activationEmailSent: false } });
+    http.expectOne(url).flush({ success: true, data: { hasAccount: true, userId: 'u1', email: 'shop@example.com', status: 'ACTIVE', lastLoginAt: null } });
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Tmp-Pass-123');
-    expect(fixture.nativeElement.textContent).toContain('activation e-mail has been sent');
-  });
-
-  it('says so when the activation e-mail could not be sent', () => {
-    const fixture = create();
-    const c = fixture.componentInstance;
-    c.editing.set(true);
-    c.grant();
-    http.expectOne(url).flush({ success: true, data: { userId: 'u1', email: 'shop@example.com', temporaryPassword: 'x', activationEmailSent: false } });
-    http.expectOne(url).flush({ success: true, data: none });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('could not');
+    // active at once: no activation e-mail to wait for
+    expect(fixture.nativeElement.textContent).toContain('can sign in to the portal now');
+    expect(fixture.nativeElement.textContent).not.toContain('activation');
   });
 
   it('shows the server message when the account cannot be created', () => {

@@ -25,10 +25,7 @@ import { PortalAccess, PortalAccessGranted, PortalAccessService } from '../porta
         @if (granted(); as g) {
           <div class="granted" role="status">
             <strong>Portal account created for {{ g.email }}.</strong>
-            <p>
-              @if (g.activationEmailSent) { An activation e-mail has been sent. The customer must open its link before signing in. }
-              @else { The activation e-mail could <strong>not</strong> be sent, so the customer cannot activate the account yet. Check the e-mail settings, then disable and grant access again. }
-            </p>
+            <p>The account is active: the customer can sign in to the portal now with this e-mail and the temporary password.</p>
             <p>Temporary password (shown only now):</p>
             <div class="pw"><code>{{ g.temporaryPassword }}</code>
               <app-button variant="stroked" icon="content_copy" (pressed)="copy(g)">Copy</app-button></div>
