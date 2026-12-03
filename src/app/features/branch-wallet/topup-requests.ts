@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -35,7 +37,7 @@ const STATUS_OPTIONS: SelectOption[] = [
   selector: 'app-topup-requests',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete],
+  imports: [UiPagination, ReactiveFormsModule, RouterLink, DatePipe, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete],
   template: `
     <div class="page">
       <header class="page__head">
@@ -68,9 +70,9 @@ const STATUS_OPTIONS: SelectOption[] = [
                 </tr>
               </thead>
               <tbody>
-                @for (r of rows(); track r.id; let i = $index) {
+                @for (r of rowsPager.rows(); track r.id; let i = $index) {
                   <tr>
-                    <td>{{ i + 1 }}</td>
+                    <td>{{ rowsPager.offset() + i + 1 }}</td>
                     <td>
                       @if (r.customerId) { <a class="link-btn" [routerLink]="['/customers', r.customerId]">Customer</a> } @else { Branch }
                     </td>
@@ -99,6 +101,7 @@ const STATUS_OPTIONS: SelectOption[] = [
                 }
               </tbody>
             </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
           </div>
         </app-card>
       }
@@ -124,6 +127,8 @@ const STATUS_OPTIONS: SelectOption[] = [
   `]
 })
 export class TopupRequests implements OnInit {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(BranchWalletService);
   private readonly branches = inject(BranchService);
   private readonly breadcrumb = inject(BreadcrumbService);

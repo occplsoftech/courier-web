@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -32,7 +34,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
   selector: 'app-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge],
+  imports: [UiPagination, ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -83,7 +85,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
             <thead><tr><th>Invoice</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
               <th class="n">Received</th><th class="n">Balance</th><th>Approval</th><th>Payment</th></tr></thead>
             <tbody>
-              @for (r of rows(); track r.id) {
+              @for (r of rowsPager.rows(); track r.id) {
                 <tr (click)="open(r)">
                   <td><strong>{{ r.invoiceNumber }}</strong><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
                   <td>{{ r.customerName || '—' }}</td>
@@ -97,7 +99,8 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
                 </tr>
               }
             </tbody>
-          </table></div>
+          </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }</div>
         }
       </app-card>
     </div>
@@ -121,6 +124,8 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
   `]
 })
 export class BillingList implements OnInit {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly billing = inject(BusinessBillingService);
   private readonly customers = inject(BusinessCustomerService);
   private readonly breadcrumb = inject(BreadcrumbService);

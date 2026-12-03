@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
@@ -15,7 +17,7 @@ import { CoLoaderService } from './co-loader.service';
   selector: 'app-co-loaders',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiButton],
+  imports: [UiPagination, MatIconModule, UiButton],
   template: `
     <div class="cl">
       <header class="page__head"><div><h1 class="text-h1">Co-Loaders</h1>
@@ -39,12 +41,13 @@ import { CoLoaderService } from './co-loader.service';
         @if (!rows().length) { <p class="muted">No co-loaders yet. Add the transporters and agents your branches hand parcels to.</p> }
         @else {
           <table class="t"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Notes</th><th>Status</th><th></th></tr></thead>
-            <tbody>@for (c of rows(); track c.id) {
+            <tbody>@for (c of rowsPager.rows(); track c.id) {
               <tr [class.off]="!c.active"><td><b>{{ c.name }}</b></td><td>{{ c.contactPerson || '—' }}</td><td>{{ c.phone || '—' }}</td><td>{{ c.notes || '—' }}</td>
                 <td><span class="st" [class.st--off]="!c.active">{{ c.active ? 'Active' : 'Off' }}</span></td>
                 <td class="r"><button type="button" class="ico" (click)="edit(c)" [attr.aria-label]="'Edit ' + c.name"><mat-icon>edit</mat-icon></button>
                   <button type="button" class="pill" (click)="toggle(c)">{{ c.active ? 'Switch off' : 'Switch on' }}</button></td></tr>
             }</tbody></table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
         }
       </section>
     </div>
@@ -67,6 +70,8 @@ import { CoLoaderService } from './co-loader.service';
   `]
 })
 export class CoLoaders {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(CoLoaderService);
   private readonly notify = inject(NotificationService);
 

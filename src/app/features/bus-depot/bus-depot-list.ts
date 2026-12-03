@@ -43,7 +43,7 @@ const TYPE_OPTS: SelectOption[] = [
         <app-select [control]="statusCtl" label="Status" [options]="statusOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
       </div>
 
-      <app-table [columns]="columns" [rows]="depots()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="depots()" [loading]="loading()"
                  emptyTitle="No bus depots or stations" emptyHint="Add the MSRTC depots and stations your cargo moves through."
                  (rowClick)="open($event)">
         <ng-template #row let-d>

@@ -31,7 +31,7 @@ function label(value: string): string {
         <div class="page__actions"><app-button icon="add" (pressed)="create()">New template</app-button></div>
       </header>
 
-      <app-table
+      <app-table [pageSize]="20"
         [columns]="columns" [rows]="templates()" [loading]="loading()"
         emptyTitle="No templates" emptyHint="Templates seed automatically on first load."
         (rowClick)="edit($event)">

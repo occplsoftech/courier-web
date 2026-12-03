@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, effect, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
@@ -43,7 +45,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
   selector: 'app-in-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, ManifestCard, ScannerIllustration, StatusBadge],
+  imports: [UiPagination, ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, ManifestCard, ScannerIllustration, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="in-scan-head">
@@ -92,10 +94,10 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
                   <tr><th></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
                 </thead>
                 <tbody>
-                  @for (s of receivingManifestShipments(); track s.id; let i = $index) {
+                  @for (s of receivingManifestShipmentsPager.rows(); track s.id; let i = $index) {
                     <tr>
                       <td><input type="checkbox" [checked]="isChecked(s.trackingNumber)" (change)="toggleReceiveShipment(s.trackingNumber)" /></td>
-                      <td>{{ i + 1 }}</td>
+                      <td>{{ receivingManifestShipmentsPager.offset() + i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.senderName }} → {{ s.receiverName }}</td>
                       <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ branchNames().get(s.deliveryBranchId ?? '') || '—' }}</td>
@@ -106,6 +108,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
                   }
                 </tbody>
               </table>
+        @if (receivingManifestShipmentsPager.paged()) { <app-pagination [page]="receivingManifestShipmentsPager.page()" (pageChange)="receivingManifestShipmentsPager.go($event)" /> }
             </div>
             <div class="df__bar">
               <app-button icon="qr_code_scanner" [loading]="scanning()" [disabled]="!selectedCount()" (pressed)="confirmReceive()">
@@ -159,11 +162,12 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
         } @else if (!pendingManifests().length) {
           <app-card><p class="empty">No manifest is pending receipt at your branch.</p></app-card>
         } @else {
-          @for (m of pendingManifests(); track m.id) {
+          @for (m of pendingManifestsPager.rows(); track m.id) {
             <app-manifest-card [manifest]="m" [branchNames]="branchNames()"
               [showInScanAction]="true" [inScanLoading]="receivingId() === m.id"
               (inScan)="receiveManifest($event)" />
           }
+          @if (pendingManifestsPager.paged()) { <app-pagination [page]="pendingManifestsPager.page()" (pageChange)="pendingManifestsPager.go($event)" /> }
         }
       }
     </div>
@@ -193,6 +197,10 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
   `]
 })
 export class InScan implements OnInit {
+  /** One page of receivingManifestShipments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly receivingManifestShipmentsPager = clientPager(() => this.receivingManifestShipments());
+  /** Manifests pending receipt, a page of cards at a time. */
+  protected readonly pendingManifestsPager = clientPager(() => this.pendingManifests(), 10);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);

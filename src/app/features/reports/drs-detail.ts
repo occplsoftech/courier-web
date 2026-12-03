@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -18,7 +20,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
   selector: 'app-drs-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, UiCard, UiLoader, UiButton, ShipmentStatusBadge],
+  imports: [UiPagination, DatePipe, DecimalPipe, UiCard, UiLoader, UiButton, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -49,9 +51,9 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                 </tr>
               </thead>
               <tbody>
-                @for (s of detail()!.shipments; track s.shipmentId; let i = $index) {
+                @for (s of shipmentsPager.rows(); track s.shipmentId; let i = $index) {
                   <tr>
-                    <td>{{ i + 1 }}</td>
+                    <td>{{ shipmentsPager.offset() + i + 1 }}</td>
                     <td class="mono">{{ s.shipmentNumber }}</td>
                     @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
                     <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
@@ -71,6 +73,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                 <tr><td colspan="9">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
               </tfoot>
             </table>
+        @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }
           </div>
         </app-card>
       }
@@ -90,6 +93,8 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
   `]
 })
 export class DrsDetailPage implements OnInit {
+  /** One page of the DRS's shipments at a time. */
+  protected readonly shipmentsPager = clientPager(() => this.detail()?.shipments ?? []);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly breadcrumb = inject(BreadcrumbService);

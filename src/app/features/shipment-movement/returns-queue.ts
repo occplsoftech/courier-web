@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -19,7 +21,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
   selector: 'app-returns-queue',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiCard, UiButton, UiLoader],
+  imports: [UiPagination, DatePipe, UiCard, UiButton, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
@@ -49,7 +51,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
             <table class="tbl">
               <thead><tr><th>Shipment</th><th>Back to (sender)</th><th>Was going to</th><th>Where it is</th><th>Started</th><th></th></tr></thead>
               <tbody>
-                @for (c of shown(); track c.id) {
+                @for (c of shownPager.rows(); track c.id) {
                   <tr [class.row--back]="c.backAtOrigin">
                     <td><strong>{{ c.shipmentNumber }}</strong></td>
                     <td>{{ c.senderName }}<br><span class="muted">{{ c.senderContact }}</span></td>
@@ -71,6 +73,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
                 }
               </tbody>
             </table>
+        @if (shownPager.paged()) { <app-pagination [page]="shownPager.page()" (pageChange)="shownPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -94,6 +97,8 @@ import { ShipmentMovementService } from './shipment-movement.service';
   `]
 })
 export class ReturnsQueue implements OnInit {
+  /** One page of shown() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly shownPager = clientPager(() => this.shown());
   private readonly movement = inject(ShipmentMovementService);
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(DialogService);

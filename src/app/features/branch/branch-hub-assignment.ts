@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -15,7 +17,7 @@ import { BranchService } from './branch.service';
   selector: 'app-branch-hub-assignment',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiLoader],
+  imports: [UiPagination, UiCard, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
@@ -37,7 +39,7 @@ import { BranchService } from './branch.service';
             <table class="tbl">
               <thead><tr><th>Branch</th><th>City</th><th>Assigned Hub</th></tr></thead>
               <tbody>
-                @for (b of branches(); track b.id) {
+                @for (b of branchesPager.rows(); track b.id) {
                   <tr>
                     <td class="tbl__code">{{ b.branchName }} ({{ b.branchCode }})</td>
                     <td>{{ b.city || '—' }}</td>
@@ -54,6 +56,7 @@ import { BranchService } from './branch.service';
                 }
               </tbody>
             </table>
+        @if (branchesPager.paged()) { <app-pagination [page]="branchesPager.page()" (pageChange)="branchesPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -72,6 +75,8 @@ import { BranchService } from './branch.service';
   `]
 })
 export class BranchHubAssignment implements OnInit {
+  /** One page of branches() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly branchesPager = clientPager(() => this.branches());
   private readonly branchService = inject(BranchService);
   private readonly masterData = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);

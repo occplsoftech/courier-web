@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild, effect, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
@@ -50,7 +52,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
   selector: 'app-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, UiSelect, ShipmentStatusBadge, PinIllustration],
+  imports: [UiPagination, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, UiSelect, ShipmentStatusBadge, PinIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="delivery-head">
@@ -93,9 +95,9 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                   <tr><th>#</th><th>Shipment No.</th><th>Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody>
-                  @for (s of filteredShipments(); track s.id; let i = $index) {
+                  @for (s of filteredShipmentsPager.rows(); track s.id; let i = $index) {
                     <tr [class.tbl__row--actionable]="s.status === 'OUT_FOR_DELIVERY'" (click)="selectShipment(s)">
-                      <td>{{ i + 1 }}</td>
+                      <td>{{ filteredShipmentsPager.offset() + i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.receiverName }}</td>
                       <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }}</td>
@@ -114,6 +116,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                   }
                 </tbody>
               </table>
+        @if (filteredShipmentsPager.paged()) { <app-pagination [page]="filteredShipmentsPager.page()" (pageChange)="filteredShipmentsPager.go($event)" /> }
             </div>
           </app-card>
         }
@@ -355,6 +358,8 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
   `]
 })
 export class Delivery implements OnInit {
+  /** One page of filteredShipments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly filteredShipmentsPager = clientPager(() => this.filteredShipments());
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

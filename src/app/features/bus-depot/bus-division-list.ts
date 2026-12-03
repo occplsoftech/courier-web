@@ -29,7 +29,7 @@ import { BusDepotService } from './bus-depot.service';
         </div>
       </header>
 
-      <app-table [columns]="columns" [rows]="divisions()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="divisions()" [loading]="loading()"
                  emptyTitle="No divisions" emptyHint="Add the MSRTC divisions, then place depots and stations in them."
                  (rowClick)="open($event)">
         <ng-template #row let-v>

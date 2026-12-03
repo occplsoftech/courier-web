@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -24,7 +26,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
   selector: 'app-pending-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, ShipmentStatusBadge],
+  imports: [UiPagination, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="pending-delivery-head">
@@ -54,9 +56,9 @@ import { ShipmentMovementService } from './shipment-movement.service';
                   <tr><th>#</th><th>Shipment No.</th><th>Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th>Status</th><th class="tbl--right">Actions</th></tr>
                 </thead>
                 <tbody>
-                  @for (s of pendingDelivery(); track s.id; let i = $index) {
+                  @for (s of pendingDeliveryPager.rows(); track s.id; let i = $index) {
                     <tr>
-                      <td>{{ i + 1 }}</td>
+                      <td>{{ pendingDeliveryPager.offset() + i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.receiverName }}</td>
                       <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ branchNames().get(s.deliveryBranchId ?? '') || '—' }}</td>
@@ -76,6 +78,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
                   }
                 </tbody>
               </table>
+        @if (pendingDeliveryPager.paged()) { <app-pagination [page]="pendingDeliveryPager.page()" (pageChange)="pendingDeliveryPager.go($event)" /> }
             </div>
           </app-card>
         }
@@ -94,6 +97,8 @@ import { ShipmentMovementService } from './shipment-movement.service';
   `]
 })
 export class PendingDelivery implements OnInit {
+  /** One page of pendingDelivery() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly pendingDeliveryPager = clientPager(() => this.pendingDelivery());
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);

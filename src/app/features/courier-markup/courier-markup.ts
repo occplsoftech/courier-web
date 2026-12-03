@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
@@ -29,7 +31,7 @@ const OCCPL_NETWORK = 'OCCPL_NETWORK';
   selector: 'app-courier-markup',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiButton, DatePipe],
+  imports: [UiPagination, UiCard, UiButton, DatePipe],
   template: `
     <div class="cm">
       <header class="page__head cm__head">
@@ -129,7 +131,7 @@ const OCCPL_NETWORK = 'OCCPL_NETWORK';
             <table>
               <thead><tr><th>Customer</th><th>Courier</th><th>Markup</th><th>Applies to</th><th>From</th><th>To</th><th>State</th><th></th></tr></thead>
               <tbody>
-                @for (r of shown(); track r.id) {
+                @for (r of shownPager.rows(); track r.id) {
                   <tr>
                     <td>{{ customerName(r.customerId) }}</td>
                     <td>{{ courierName(r.providerCode) }}</td>
@@ -148,6 +150,7 @@ const OCCPL_NETWORK = 'OCCPL_NETWORK';
                 }
               </tbody>
             </table>
+        @if (shownPager.paged()) { <app-pagination [page]="shownPager.page()" (pageChange)="shownPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -187,6 +190,8 @@ const OCCPL_NETWORK = 'OCCPL_NETWORK';
   `]
 })
 export class CourierMarkupPage implements OnInit {
+  /** One page of shown() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly shownPager = clientPager(() => this.shown());
   private readonly svc = inject(CourierMarkupService);
   private readonly integrations = inject(CourierIntegrationService);
   private readonly business = inject(BusinessCustomerService);
