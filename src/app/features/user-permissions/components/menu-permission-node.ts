@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import {
-  ActionState, CRUD_ACTIONS, CrudAction, MenuPermissionNode, flattenLeaves, hasAction
+  ActionState, CRUD_ACTIONS, MenuPermissionNode, PermAction, extraActions, flattenLeaves, hasAction
 } from '@core/models/menu-permission.model';
 
 /** Bubbled up when a single leaf's single checkbox changes. */
-export interface PermissionToggle { menuItemId: string; action: CrudAction; checked: boolean; }
+export interface PermissionToggle { menuItemId: string; action: PermAction; checked: boolean; }
 /** Bubbled up by a "select all" checkbox — every available action of every leaf under it. */
 export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean; }
 /** Show or hide menus (by code) for the role: this menu and its sub-menus only. */
@@ -16,7 +16,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
  * One node of the menu tree, recursive — unlimited depth, same component renders every
  * level. A grouping node (no module) shows only its title, chevron and a "select all"
  * checkbox that cascades to every leaf beneath it; a leaf shows the four CRUD checkboxes,
- * each disabled/blank when its module has no such action, and marked "Custom" the moment
+ * each disabled/blank when its module has no such action, then any other action its module has (Search, Export…), and marked "Custom" the moment
  * its live value differs from the role default — the parent owns all state, this only
  * reflects it and emits what changed.
  */
@@ -67,6 +67,15 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
                 <span class="node__action node__action--na">{{ action }}</span>
               }
             }
+            <!-- Every other action the module has (Search, Export, Print, Download…), after the four columns. -->
+            @for (action of extras(); track action) {
+              <label class="node__action node__action--extra" [class.node__action--custom]="isCustom(action)">
+                <mat-checkbox [checked]="value(action)"
+                              (change)="toggle.emit({ menuItemId: node().id, action, checked: $event.checked })" />
+                <span>{{ action }}</span>
+                @if (isCustom(action)) { <span class="node__custom-dot" title="Overrides the role default"></span> }
+              </label>
+            }
           </div>
         }
       </div>
@@ -96,7 +105,8 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
     .node__chevron--spacer { visibility:hidden; }
     .node__title { flex:1; font:500 16px var(--font-sans); color:var(--content-fg); min-width:0;
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .node__actions { display:flex; align-items:center; gap:14px; flex:0 0 auto; }
+    .node__actions { display:flex; align-items:center; gap:14px; flex:0 1 auto; flex-wrap:wrap; justify-content:flex-end; }
+    .node__action--extra { min-width:0; }
     .node__action { display:flex; align-items:center; gap:2px; font:600 14px var(--font-sans);
       color:var(--content-muted); min-width:70px; position:relative; }
     .node__action--custom { color:var(--brand-700); }
@@ -135,6 +145,8 @@ export class MenuPermissionNodeComponent {
   readonly expandToggle = output<string>();
 
   readonly actions = CRUD_ACTIONS;
+  /** Actions beyond the four columns that this leaf's module has (role screen only). */
+  readonly extras = computed(() => extraActions(this.node().roleDefault));
 
   readonly isGroup = computed(() => !this.node().module);
   readonly hasChildren = computed(() => this.node().children.length > 0);
@@ -148,15 +160,15 @@ export class MenuPermissionNodeComponent {
     return module ? this.pending().get(module) : undefined;
   }
 
-  available(action: CrudAction): boolean {
+  available(action: PermAction): boolean {
     return hasAction(this.node().roleDefault, action);
   }
 
-  value(action: CrudAction): boolean {
+  value(action: PermAction): boolean {
     return this.state()?.[action] ?? false;
   }
 
-  isCustom(action: CrudAction): boolean {
+  isCustom(action: PermAction): boolean {
     const state = this.state();
     if (!state) return false;
     const roleDefault = this.node().roleDefault[action] === true;
@@ -168,7 +180,7 @@ export class MenuPermissionNodeComponent {
     const p = this.pending();
     const leaves = this.leaves();
     const cells = leaves.flatMap((leaf) =>
-      this.actions.filter((a) => hasAction(leaf.roleDefault, a))
+      Object.keys(leaf.roleDefault)
         .map((a) => (leaf.module ? p.get(leaf.module)?.[a] : false) === true));
     return cells.length > 0 && cells.every(Boolean);
   });
@@ -177,7 +189,7 @@ export class MenuPermissionNodeComponent {
     const p = this.pending();
     const leaves = this.leaves();
     const cells = leaves.flatMap((leaf) =>
-      this.actions.filter((a) => hasAction(leaf.roleDefault, a))
+      Object.keys(leaf.roleDefault)
         .map((a) => (leaf.module ? p.get(leaf.module)?.[a] : false) === true));
     const checkedCount = cells.filter(Boolean).length;
     return checkedCount > 0 && checkedCount < cells.length;
