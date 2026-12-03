@@ -210,6 +210,8 @@ export interface ShipmentResponse {
   version: number;
   items: ShipmentItem[];
   /** Set when a hub handed the shipment to a courier partner. */
+  /** The co-loader's own number for this AWB (Forwarding No.), given at outscan; null when none. */
+  forwarderNumber?: string | null;
   forward?: ShipmentForwardInfo | null;
   /** Set once a delivery attempt failed. */
   undelivered?: ShipmentUndeliveredInfo | null;

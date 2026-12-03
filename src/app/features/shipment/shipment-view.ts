@@ -255,7 +255,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                 <thead>
                   <tr>
                     <th>Loading Sheet / THC No.</th><th>Status</th><th>Created</th><th>Dispatched</th>
-                    <th>Received</th><th>Vehicle</th><th>Driver</th><th></th>
+                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>Forwarding No.</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -268,6 +268,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                       <td>{{ d.receivedAt ? (d.receivedAt | date: 'dd MMM yyyy, h:mm a') : 'Pending' }}</td>
                       <td>{{ d.vehicle || '—' }}</td>
                       <td>{{ d.driver ? d.driver.name + (d.driver.mobile !== '—' ? ' · ' + d.driver.mobile : '') : '—' }}</td>
+                      <td class="mono">{{ d.manifest.forwardingNumber || '—' }}</td>
                       <td>
                         <a class="sv__link" [routerLink]="['/movement/trip-hire-challan']" [queryParams]="{ manifestNumber: d.manifest.manifestNumber }">
                           <mat-icon>outbound</mat-icon> THC</a>
@@ -365,6 +366,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               <dt>Booking Branch</dt><dd>{{ branchLabel(shipment()!.bookingBranchId) }}</dd>
               <dt>Delivery Branch</dt><dd>{{ branchLabel(shipment()!.deliveryBranchId) }}</dd>
               <dt>Pincode</dt><dd>{{ shipment()!.pickupPincode }} → {{ shipment()!.deliveryPincode }}</dd>
+              <!-- The co-loader's number for this AWB (given at outscan), and the courier partner's when forwarded. -->
+              <dt>Forwarding No.</dt>
+              <dd class="mono" data-forwarding-no>{{ forwardingNumbers().join(' · ') || '—' }}</dd>
               @if (shipment()!.status !== 'DELIVERED' && shipment()!.currentLocationId) {
                 <dt>Current Stock</dt><dd>Stock at {{ branchLabel(shipment()!.currentLocationId!) }}</dd>
               }
@@ -616,6 +620,19 @@ export class ShipmentView implements OnInit {
       && (st === 'BOOKED' || st === 'READY_FOR_MANIFEST' || st === 'IN_SCAN')
       && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER]);
   });
+  /** Forwarding No.: the co-loader's number for this AWB (outscan), then the courier partner's AWB when it was
+   *  forwarded to one, each once. */
+  readonly forwardingNumbers = computed(() => {
+    const s = this.shipment();
+    if (!s) return [] as string[];
+    const out: string[] = [];
+    const own = s.forwarderNumber?.trim();
+    if (own) out.push(own);
+    const courier = s.forward?.state === 'BOOKED' ? s.forward.awb?.trim() : null;
+    if (courier && courier !== own) out.push(`${courier} (${this.courierName(s.forward!.provider)})`);
+    return out;
+  });
+
   readonly canResolve = computed(() => this.shipment()?.forward?.state === 'UNKNOWN'
     && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER]));
   readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
