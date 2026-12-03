@@ -89,7 +89,7 @@ function readDone(): BookingRow[] {
  * Quick Booking — the earlier portal's one-screen credit-client booking ("Quick Inscan" there), laid out as a Batch (client, consignor, sender
  * pincode, parcel type: locked for every parcel) and This parcel (pieces, weight, AWB, value, consignee). Every field has a
  * lock; locked fields keep their value for the next parcel. Once the destination and weight are in, every service is priced
- * for the client and shown as a card (as on Credit Booking); Book Shipment books it To Be Billed on the service picked,
+ * for the client and shown as a card (as on Credit Booking), the cheapest selected by default; Book Shipment books it To Be Billed on the service picked,
  * then clears the unlocked fields.
  */
 @Component({
@@ -745,9 +745,11 @@ export class QuickBooking {
       if (seq !== this.rateSeq) return;
       this.rates.set(rates);
       this.ratesLoading.set(false);
-      // A service picked for an earlier parcel that has no rate here is dropped, unless it is locked (then missing() says why).
+      // The first card (the cheapest) is selected by default; a picked service with a rate here stays. A locked service
+      // with no rate here stays too, so missing() says why instead of switching it silently.
       const id = this.v().serviceTypeId;
-      if (id && !this.isLocked('serviceTypeId') && !this.availableRates().some((r) => r.id === id)) this.set('serviceTypeId', '');
+      const has = this.availableRates().some((r) => r.id === id);
+      if (!has && !(id && this.isLocked('serviceTypeId'))) this.set('serviceTypeId', this.availableRates()[0]?.id ?? '');
     });
   }
 

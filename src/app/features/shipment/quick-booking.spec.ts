@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { QuickBooking, readLocked } from './quick-booking';
 
 describe('QuickBooking', () => {
@@ -184,7 +185,23 @@ describe('QuickBooking', () => {
     expect(el.querySelector('.svc__off')?.textContent).toContain('PRM');
   });
 
-  it('asks for a service before booking; never picks one by itself', () => {
+  it('selects the cheapest service by default when the rates arrive; another card can be picked', () => {
+    const { c } = make();
+    ready(c);
+    c['services'].set([{ value: 'air', label: 'AIR' }, { value: 'sfc', label: 'SURFACE CARGO' }, { value: 'prm', label: 'PRM' }]);
+    const price: Record<string, number> = { air: 540, sfc: 180, prm: 0 };
+    c['freight'].calculate = (r: { serviceTypeId: string }) =>
+      of({ baseFreight: price[r.serviceTypeId], odaCharge: 0, customerExtraCharges: 0, totalFreight: price[r.serviceTypeId] });
+    c['priceServices'](c['rateSeq']);
+    expect(c['availableRates']().map((r: { id: string }) => r.id)).toEqual(['sfc', 'air']);
+    expect(c['availableRates']()[0].estimate).toBe(212);                     // 180 + 18% GST
+    expect(c['v']().serviceTypeId).toBe('sfc');
+    c['pickService']('air');
+    c['priceServices'](c['rateSeq']);                                        // re-priced (e.g. weight changed): the pick stays
+    expect(c['v']().serviceTypeId).toBe('air');
+  });
+
+  it('asks for a service before booking when none is selected', () => {
     const { c } = make();
     ready(c);
     c['rates'].set(RATES);
