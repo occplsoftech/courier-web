@@ -153,4 +153,73 @@ describe('QuickBooking', () => {
     expect(el.querySelector('[data-qb-pager]')?.textContent).toContain('All 45 shown');
     expect(el.querySelector('[data-qb-list] tbody tr td a')?.textContent).toBe('AWB45');   // newest first
   });
+
+
+  /** A parcel ready to book except for the service. */
+  const ready = (c: Record<string, any>) => {
+    c['tbbModeId'] = 'pm-tbb';
+    c['branchId'] = 'br-1';
+    c['client'].set({ id: 'cust-1', displayName: 'Sai Pharma', mobile: '9890011122' });
+    c['from'].set({ state: 'ok', city: 'Pune' });
+    c['to'].set({ state: 'ok', city: 'Mumbai', areaId: 'area-9' });
+    c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '1', weightGrams: '1500',
+      awbNumber: '', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345',
+      serviceTypeId: '' });
+  };
+  const RATES = [
+    { id: 'air', label: 'AIR', estimate: 640, days: 2 },
+    { id: 'sfc', label: 'SURFACE CARGO', estimate: 210, days: 5 },
+    { id: 'prm', label: 'PRM', estimate: null, error: 'No rate for this destination.' }
+  ];
+
+  it('shows every rated service as a card, cheapest first, and the ones with no rate below', () => {
+    const { f, c } = make();
+    ready(c);
+    c['rates'].set(RATES);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const cards = Array.from(el.querySelectorAll('[data-svc]')).map((b) => b.querySelector('.svc__name')?.textContent?.trim());
+    expect(cards).toEqual(['inventory_2SURFACE CARGO', 'flightAIR']);
+    expect(el.querySelector('[data-svc] .svc__low')?.textContent).toContain('Lowest');
+    expect(el.querySelector('.svc__off')?.textContent).toContain('PRM');
+  });
+
+  it('asks for a service before booking; never picks one by itself', () => {
+    const { c } = make();
+    ready(c);
+    c['rates'].set(RATES);
+    expect(c['missing']()).toBe('Choose a service.');
+    c['pickService']('air');
+    expect(c['missing']()).toBeNull();
+    c['pickService']('prm');
+    expect(c['missing']()).toContain('has no rate');
+  });
+
+  it('books on the service picked, not the cheapest, and lists it', () => {
+    const { c } = make();
+    ready(c);
+    c['rates'].set(RATES);
+    c['pickService']('air');
+    let sent: any;
+    c['shipments'].create = (b: unknown) => { sent = b; return { subscribe: (o: any) => o.next({ id: 's1', shipmentNumber: 'OC1' }) }; };
+    c['generate']();
+    expect(sent.serviceTypeId).toBe('air');
+    expect(c['done']()[0]).toMatchObject({ awb: 'OC1', service: 'AIR' });
+  });
+
+  it('Enter on a service card picks it and books; a locked service stays for the next parcel', () => {
+    const { f, c } = make();
+    ready(c);
+    c['rates'].set(RATES);
+    f.detectChanges();
+    let booked = 0;
+    c['generate'] = () => { booked++; };
+    const card = (f.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-svc]')[1];
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true }));
+    expect(c['v']().serviceTypeId).toBe('air');
+    expect(booked).toBe(1);
+    c['toggleLock']('serviceTypeId');
+    c['clearForNext']();
+    expect(c['v']().serviceTypeId).toBe('air');
+  });
 });
