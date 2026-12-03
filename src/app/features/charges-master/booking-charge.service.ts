@@ -4,7 +4,7 @@ import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 
 export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'COD' | 'OTHER'
-  | 'INSURANCE' | 'APPOINTMENT' | 'TO_PAY';
+  | 'INSURANCE' | 'APPOINTMENT' | 'TO_PAY' | 'INSTALLATION';
 export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_FREIGHT' | 'PERCENT_OF_COD';
 
 export interface BookingChargeRate {

@@ -134,6 +134,25 @@ export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode
             </div>
           </app-card>
 
+          <app-card title="Freight basis" subtitle="By weight: the weight slabs below price the freight. Per package: freight = number of packages × the rate per package (3 packages at ₹125 = ₹375), whatever they weigh. Minimum freight and the charges above apply either way.">
+            <div class="mode" role="radiogroup" aria-label="Freight basis">
+              <label [class.on]="basis() === 'WEIGHT'"><input type="radio" [formControl]="c('basis')" value="WEIGHT" />
+                <span><b>By weight</b><small>Weight slabs</small></span></label>
+              <label [class.on]="basis() === 'PACKAGE'"><input type="radio" [formControl]="c('basis')" value="PACKAGE" />
+                <span><b>Per package</b><small>Packages × rate per package</small></span></label>
+            </div>
+            @if (basis() === 'PACKAGE') {
+              <div class="grid">
+                <app-input [control]="c('ratePerPackage')" label="Rate per package (₹)" type="number" [min]="0" [step]="0.5" />
+              </div>
+              <div class="example">
+                <label>Example: <input type="number" min="1" step="1" [value]="exPackages()" (input)="exPackages.set(+$any($event.target).value)" aria-label="Example packages" /> packages</label>
+                <span>→ freight <b>₹{{ packageExample().freight }}</b> <small>({{ exPackages() }} × ₹{{ packageExample().rate }}@if (packageExample().minApplied) {; minimum freight applies})</small></span>
+              </div>
+            }
+          </app-card>
+
+          @if (basis() === 'WEIGHT') {
           <app-card title="Weight Slabs" subtitle="Whole weight: the slab the weight falls in prices every kg. Tiered: each slab prices only its own kilos. Per kg: freight = chargeable weight × the slab rate. Fixed price: the rate is the whole freight for any weight in the slab (0–10 kg at 100 fixed costs 100 for 1 kg and for 10 kg). A slab covers weights above its min up to and including its max: with 0–5 and 5–10, a 5 kg parcel is in the first slab and 5.3 kg in the second.">
             <div class="mode" role="radiogroup" aria-label="Slab pricing">
               <label [class.on]="mode() === 'WHOLE'"><input type="radio" [formControl]="c('slabMode')" value="WHOLE" />
@@ -167,6 +186,7 @@ export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode
             </div>
             @if (canWrite()) { <app-button variant="stroked" icon="add" (pressed)="addSlab()">Add slab</app-button> }
           </app-card>
+          }
 
           <div class="bar">
             <span class="note">@if (form.invalid && form.touched) { Fix the highlighted fields before saving. }</span>
@@ -181,6 +201,7 @@ export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode
           <app-card title="Test a quote" subtitle="Prices a sample shipment to a location of this zone, using the saved rate.">
             <div class="grid">
               <app-input [control]="qWeight" label="Actual weight (kg)" type="number" [min]="0" [step]="0.5" />
+              <app-input [control]="qPackages" label="Packages" type="number" [min]="1" [step]="1" />
               <app-input [control]="qValue" label="Declared value" type="number" [min]="0" />
               <label class="oda"><input type="checkbox" [checked]="qOda()" (change)="qOda.set(!qOda())" /> ODA applies</label>
               <app-button icon="calculate" [loading]="quoting()" [disabled]="!hasLocation()" (pressed)="quote()">Calculate</app-button>
@@ -189,7 +210,11 @@ export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode
             @if (result(); as r) {
               <dl class="kv">
                 <dt>Chargeable weight</dt><dd>{{ r.chargeableWeight }} kg</dd>
-                <dt>{{ r.fixedRate ? 'Fixed slab price' : r.tiered || r.minFreightApplied ? 'Average / kg' : 'Rate / kg' }}</dt><dd>{{ r.fixedRate ? r.freight : r.ratePerKg }}</dd>
+                @if (r.ratePerPackage != null) {
+                  <dt>Rate / package</dt><dd>{{ r.ratePerPackage }} × {{ r.packages }} package(s)</dd>
+                } @else {
+                  <dt>{{ r.fixedRate ? 'Fixed slab price' : r.tiered || r.minFreightApplied ? 'Average / kg' : 'Rate / kg' }}</dt><dd>{{ r.fixedRate ? r.freight : r.ratePerKg }}</dd>
+                }
                 <dt>Freight</dt><dd>{{ r.freight }}@if (r.tiered) { <span class="tag">tiered</span> }@if (r.minFreightApplied) { <span class="tag">minimum freight</span> }</dd>
                 <dt>Docket + Mathadi + Pack</dt><dd>{{ r.docketCharge + r.mathadiCharge + r.packCharge }}</dd>
                 <dt>ODA</dt><dd>{{ r.odaCharge }}</dd>
@@ -274,6 +299,8 @@ export class CustomerRateEdit implements OnInit {
     minChargeableWeight: [0, [Validators.required, Validators.min(0)]],
     minFreight: [0, [Validators.min(0)]],
     slabMode: ['WHOLE' as SlabMode],
+    basis: ['WEIGHT' as 'WEIGHT' | 'PACKAGE'],
+    ratePerPackage: [null as number | null, [Validators.min(0)]],
     docketCharge: [0, [Validators.required, Validators.min(0)]],
     mathadiCharge: [0, [Validators.required, Validators.min(0)]],
     packCharge: [0, [Validators.required, Validators.min(0)]],
@@ -285,6 +312,16 @@ export class CustomerRateEdit implements OnInit {
   });
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   protected readonly mode = computed(() => (this.formValue().slabMode ?? 'WHOLE') as SlabMode);
+  protected readonly basis = computed(() => (this.formValue().basis ?? 'WEIGHT') as 'WEIGHT' | 'PACKAGE');
+  protected readonly exPackages = signal(3);
+  /** Per-package example: packages × rate, or the minimum freight when that is higher. */
+  protected readonly packageExample = computed(() => {
+    const v = this.formValue();
+    const rate = Number(v.ratePerPackage) || 0;
+    const raw = Math.round(Math.max(1, this.exPackages() || 1) * rate * 100) / 100;
+    const min = Number(v.minFreight) || 0;
+    return { rate, freight: Math.max(raw, min), minApplied: min > raw };
+  });
   protected readonly exWeight = signal(7);
   protected readonly example = computed(() => {
     const v = this.formValue();
@@ -296,6 +333,7 @@ export class CustomerRateEdit implements OnInit {
   });
   protected readonly qWeight = this.fb.nonNullable.control<number>(10, [Validators.min(0.001)]);
   protected readonly qValue = this.fb.nonNullable.control<number>(0, [Validators.min(0)]);
+  protected readonly qPackages = this.fb.nonNullable.control<number>(1, [Validators.min(1)]);
 
   ngOnInit(): void {
     this.service.zone(this.zoneId).subscribe({
@@ -346,13 +384,17 @@ export class CustomerRateEdit implements OnInit {
     this.slabs.clear();
     if (r) {
       this.form.patchValue({
-        minChargeableWeight: r.minChargeableWeight, minFreight: r.minFreight ?? 0, slabMode: r.slabMode ?? 'WHOLE', docketCharge: r.docketCharge, mathadiCharge: r.mathadiCharge,
+        minChargeableWeight: r.minChargeableWeight, minFreight: r.minFreight ?? 0, slabMode: r.slabMode ?? 'WHOLE',
+        basis: r.ratePerPackage ? 'PACKAGE' : 'WEIGHT', ratePerPackage: r.ratePerPackage ?? null,
+        docketCharge: r.docketCharge, mathadiCharge: r.mathadiCharge,
         packCharge: r.packCharge, odaCharge: r.odaCharge, fuelSurchargePercent: r.fuelSurchargePercent,
         fovPercent: r.fovPercent, effectiveFrom: r.effectiveFrom ?? '', effectiveTo: r.effectiveTo ?? ''
       });
       [...r.slabs].sort((a, b) => a.minWeight - b.minWeight).forEach((s) => this.slabs.push(this.slabGroup(s)));
+      // a per-package card may have no slabs: keep one blank row ready in case it is switched back to weight
+      if (!this.slabs.length) this.slabs.push(this.slabGroup({ minWeight: 0, maxWeight: null, ratePerKg: 0 }));
     } else {
-      this.form.patchValue({ minFreight: 0, slabMode: 'WHOLE' });
+      this.form.patchValue({ minFreight: 0, slabMode: 'WHOLE', basis: 'WEIGHT', ratePerPackage: null });
       this.slabs.push(this.slabGroup({ minWeight: 0, maxWeight: null, ratePerKg: 0 }));
     }
     this.form.markAsPristine();
@@ -367,10 +409,18 @@ export class CustomerRateEdit implements OnInit {
 
   protected save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
     const v = this.form.getRawValue();
+    const perPackage = v.basis === 'PACKAGE';
+    if (perPackage) {
+      // the weight slabs are not used: only the header fields must be valid
+      const invalid = Object.keys(this.form.controls).some((k) => k !== 'slabs' && this.form.controls[k].invalid);
+      if (invalid) return;
+      if (!(Number(v.ratePerPackage) > 0)) { this.notify.error('Enter the rate per package (more than 0).'); return; }
+    } else if (this.form.invalid) {
+      return;
+    }
     const heaviest = (v.slabs as Array<{ maxWeight: unknown }>).map((x) => x.maxWeight === null || x.maxWeight === '' ? Infinity : Number(x.maxWeight));
-    if (Number(v.minChargeableWeight) > Math.max(...heaviest)) {
+    if (!perPackage && Number(v.minChargeableWeight) > Math.max(...heaviest)) {
       this.notify.error(`The minimum chargeable weight (${v.minChargeableWeight} kg) is above the heaviest slab (${Math.max(...heaviest)} kg), so no parcel could be priced.`);
       return;
     }
@@ -379,9 +429,10 @@ export class CustomerRateEdit implements OnInit {
       minChargeableWeight: num(v.minChargeableWeight), docketCharge: num(v.docketCharge), mathadiCharge: num(v.mathadiCharge),
       packCharge: num(v.packCharge), odaCharge: num(v.odaCharge), fuelSurchargePercent: num(v.fuelSurchargePercent),
       fovPercent: num(v.fovPercent), effectiveFrom: v.effectiveFrom || null, effectiveTo: v.effectiveTo || null,
-      slabs: (v.slabs as Array<{ minWeight: unknown; maxWeight: unknown; ratePerKg: unknown; fixedRate: unknown }>).map((s) => ({
+      slabs: perPackage ? [] : (v.slabs as Array<{ minWeight: unknown; maxWeight: unknown; ratePerKg: unknown; fixedRate: unknown }>).map((s) => ({
         minWeight: Number(s.minWeight), maxWeight: num(s.maxWeight), ratePerKg: Number(s.ratePerKg), fixedRate: s.fixedRate === true
       })),
+      ratePerPackage: perPackage ? num(v.ratePerPackage) : null,
       version: this.rate()?.version ?? null,
       minFreight: num(v.minFreight) ?? 0,
       slabMode: (v.slabMode ?? 'WHOLE') as SlabMode
@@ -424,7 +475,8 @@ export class CustomerRateEdit implements OnInit {
     this.quoting.set(true);
     this.service.calculate({
       customerId: this.zone()!.customerId, districtId: loc.districtId, cityId: loc.cityId ?? null,
-      actualWeight: Number(this.qWeight.value), declaredValue: Number(this.qValue.value) || 0, odaApplicable: this.qOda(), serviceTypeId: this.serviceTypeId()
+      actualWeight: Number(this.qWeight.value), declaredValue: Number(this.qValue.value) || 0, odaApplicable: this.qOda(), serviceTypeId: this.serviceTypeId(),
+      packages: Math.max(1, Math.floor(Number(this.qPackages.value) || 1))
     }).subscribe({
       next: (r) => { this.result.set(r); this.quoting.set(false); },
       error: (e: HttpErrorResponse) => { this.quoting.set(false); this.result.set(null); this.notify.error(e.error?.message ?? 'Could not calculate.'); }

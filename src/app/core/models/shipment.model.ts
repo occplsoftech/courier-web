@@ -193,6 +193,8 @@ export interface ShipmentResponse {
   deliveredAt?: string | null;
   podPhotoUrl?: string | null;
   podOverride?: PodOverride | null;
+  /** The customer asked for installation at delivery (portal booking); null when not. */
+  installation?: ShipmentInstallation | null;
   podSignatureUrl?: string | null;
   shipmentImageUrl?: string | null;
   /** Drives whether an E-Way Bill is mandatory — see `ShipmentEwayBillInfo`/`ewayBillRequired`. */
@@ -1036,9 +1038,18 @@ export interface DeliverRequest {
   /** Office "Deliver without POD": only sent when no photo/usable verification exists. OTHER needs a note (max 255). */
   overrideReason?: PodOverrideReason | null;
   overrideNote?: string | null;
+  /** For a shipment booked with installation: true = installed (the Installation Charges are added), false = not. */
+  installed?: boolean | null;
 }
 
 export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'OTHER';
+
+/** Installation at delivery: status null until recorded; charge (before GST) when installed. */
+export interface ShipmentInstallation {
+  status: 'INSTALLED' | 'NOT_INSTALLED' | null;
+  charge?: number | null;
+  recordedAt?: string | null;
+}
 export const POD_OVERRIDE_REASONS: { value: PodOverrideReason; label: string }[] = [
   { value: 'PHONE_BROKEN', label: 'Phone broken' },
   { value: 'UPLOAD_FAILED', label: 'Upload failed' },

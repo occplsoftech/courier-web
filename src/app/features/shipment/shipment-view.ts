@@ -485,6 +485,25 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             </app-card>
           }
 
+          @if (shipment()!.installation; as ins) {
+            <app-card title="Installation" subtitle="The customer asked for installation at delivery.">
+              <dl class="kv">
+                <dt>Status</dt>
+                <dd>{{ ins.status === 'INSTALLED' ? 'Installed' : ins.status === 'NOT_INSTALLED' ? 'Not installed' : 'Not recorded yet' }}</dd>
+                @if (ins.status === 'INSTALLED') {
+                  <dt>Installation charge</dt><dd>{{ ins.charge != null ? ('₹' + ins.charge + ' + GST') : 'None (not set in the Charges Master)' }}</dd>
+                }
+                @if (ins.recordedAt) { <dt>Recorded</dt><dd>{{ ins.recordedAt | date: 'medium' }}</dd> }
+              </dl>
+              @if (!ins.status && shipment()!.status === 'DELIVERED' && can().update) {
+                <div class="eway-actions">
+                  <app-button [loading]="installationBusy()" (pressed)="recordInstallation(true)">Installed</app-button>
+                  <app-button variant="stroked" [loading]="installationBusy()" (pressed)="recordInstallation(false)">Not installed</app-button>
+                </div>
+              }
+            </app-card>
+          }
+
           <app-shipment-pod-card [photoUrl]="shipment()!.podPhotoUrl ?? null" [deliveredAt]="shipment()!.deliveredAt ?? null"
                                  [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" [proofPhotos]="proofPhotos()" [delivered]="shipment()!.status === 'DELIVERED'" />
 
@@ -791,6 +810,27 @@ export class ShipmentView implements OnInit {
     this.masters.options('package-types').subscribe((o) => this.packageTypeOptions.set(o));
     this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
     this.load();
+  }
+
+  protected readonly installationBusy = signal(false);
+
+  /** Installed adds the Charges Master's Installation Charges (plus GST) to the shipment; asks first, since it is once only. */
+  protected recordInstallation(installed: boolean): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.confirmDialog.confirm({
+      title: installed ? 'Record as installed?' : 'Record as not installed?',
+      message: installed ? 'The Installation Charges from the Charges Master (plus GST) are added to this shipment. This cannot be changed later.'
+        : 'No installation charge is added. This cannot be changed later.',
+      confirmLabel: installed ? 'Installed' : 'Not installed'
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.installationBusy.set(true);
+      this.movementService.recordInstallation(s.id, installed).subscribe({
+        next: (updated) => { this.installationBusy.set(false); this.shipment.set(updated); this.notify.success('Installation recorded.'); },
+        error: (e: { error?: { message?: string } }) => { this.installationBusy.set(false); this.notify.error(e.error?.message ?? 'Could not record the installation.'); }
+      });
+    });
   }
 
   private load(): void {
