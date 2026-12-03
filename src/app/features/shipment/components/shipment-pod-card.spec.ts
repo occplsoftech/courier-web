@@ -79,4 +79,67 @@ describe('ShipmentPodCard', () => {
     expect(el.textContent).not.toContain('Proof of Delivery');
     expect(render({ proofPhotos: [P] }).textContent).toContain('Proof of Delivery');
   });
+
+  describe('admin POD actions', () => {
+    function mount(inputs: Record<string, unknown>) {
+      const fixture = TestBed.createComponent(ShipmentPodCard);
+      for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('hides the actions from anyone but the admin', () => {
+      const el = render({ photoUrl: 'https://store/p.jpg' });
+      expect(el.querySelector('[data-pod-add]')).toBeNull();
+      expect(el.querySelector('[data-pod-remove]')).toBeNull();
+    });
+
+    it('shows Add POD on a shipment with no POD yet, and warns it marks it delivered', () => {
+      const f = mount({ canManage: true, delivered: false, defaultReceiver: 'Rahul' });
+      const el = f.nativeElement as HTMLElement;
+      expect(el.textContent).toContain('No POD photo on this shipment.');
+      expect(el.querySelector('[data-pod-remove]')).toBeNull();
+      f.componentInstance.startAdd();
+      f.detectChanges();
+      expect(el.querySelector('[data-pod-form]')).not.toBeNull();
+      expect(el.textContent).toContain('marks this shipment Delivered');
+      expect((el.querySelector('[data-pod-receiver]') as HTMLInputElement).value).toBe('Rahul');
+    });
+
+    it('emits the POD only once a photo and receiver are given', () => {
+      const f = mount({ canManage: true, delivered: true, defaultReceiver: 'Rahul' });
+      const c = f.componentInstance;
+      const emitted = vi.fn();
+      c.addPod.subscribe(emitted);
+      c.startAdd();
+      c.submit();
+      expect(emitted).not.toHaveBeenCalled();
+      const photo = new File([new Uint8Array([1])], 'pod.jpg', { type: 'image/jpeg' });
+      c.photo.set(photo);
+      c.remark.set('  gate  ');
+      c.submit();
+      expect(emitted).toHaveBeenCalledWith(expect.objectContaining({ photo, receiverName: 'Rahul', remark: 'gate', signature: null }));
+    });
+
+    it('refuses a future delivered date', () => {
+      const f = mount({ canManage: true, defaultReceiver: 'Rahul' });
+      const c = f.componentInstance;
+      c.startAdd();
+      c.photo.set(new File([new Uint8Array([1])], 'pod.jpg'));
+      expect(c.valid()).toBe(true);
+      c.date.set('2999-01-01');
+      expect(c.valid()).toBe(false);
+    });
+
+    it('offers Remove POD when there is one and emits it', () => {
+      const f = mount({ canManage: true, photoUrl: 'https://store/p.jpg' });
+      const el = f.nativeElement as HTMLElement;
+      const removed = vi.fn();
+      f.componentInstance.removePod.subscribe(removed);
+      expect(el.querySelector('[data-pod-add]')!.textContent).toContain('Replace POD');
+      const btn = el.querySelector('[data-pod-remove] button') ?? el.querySelector('[data-pod-remove]');
+      (btn as HTMLElement).click();
+      expect(removed).toHaveBeenCalled();
+    });
+  });
 });

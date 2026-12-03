@@ -101,6 +101,12 @@ export class ShipmentService {
     return this.api.put<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg`, { version, ratePerKg });
   }
   /** Add, change or clear (blank) the co-loader's Forwarding No.; needs SHIPMENT_UPDATE. */
+  /** Company admin: hides the POD photo and signature (kept for the audit trail); the shipment stays delivered. */
+  removePod(id: string, reason?: string | null) {
+    const q = reason ? `?reason=${encodeURIComponent(reason)}` : '';
+    return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod${q}`);
+  }
+
   setForwarderNumber(id: string, forwarderNumber: string) {
     return this.api.put<{ shipmentId: string; forwarderNumber: string | null }>(`${API.shipments}/${id}/forwarder-number`, { forwarderNumber });
   }
