@@ -35,9 +35,9 @@ describe('Delivery Challan print', () => {
     for (const t of ['DELIVERY CHALLAN', 'CONSIGNOR:', 'CS CREATION', 'DC ID: 26110000040', 'DATE: 30/11/2026',
       'CONSIGNEE:', 'AMIT MISHRA', 'CHAKERI - 208008', 'U CODE - 1234567890', 'DESCRIPTION', 'QUANTITY', 'cloths',
       'INSTALLATION REQUIRED? (YES / NO)', "RECEIVER'S NAME", 'INCORRECT ADDRESS', 'CLIENT DENIED',
-      'Stamp &amp; Signature', 'For Authorized Signatory']) {
+      'Stamp &amp; Signature', 'For CONSIGNEE Signatory']) {
       expect(html).toContain(t);
     }
-    for (const t of ['FROM -', 'DESTINATION -', 'AMOUNT', 'NOT FOR SALE']) expect(html).not.toContain(t);
+    for (const t of ['FROM -', 'DESTINATION -', 'AMOUNT', 'NOT FOR SALE', 'Authorized Signatory']) expect(html).not.toContain(t);
   });
 });

@@ -180,7 +180,7 @@ export function renderDlc2Html(d: DeliveryChallanData, autoPrint = true): string
     <div class="ln">RECEIVER'S NAME &amp; NUMBER: <span class="u"></span></div>
     <div class="ln">INCORRECT ADDRESS <span class="box"></span> CLIENT DENIED <span class="box"></span></div>
   </div>
-  <div class="sign"><span class="st"></span><div class="lb">Stamp &amp; Signature</div><div class="as">For Authorized Signatory</div></div>
+  <div class="sign"><span class="st"></span><div class="lb">Stamp &amp; Signature</div><div class="as">For CONSIGNEE Signatory</div></div>
   ${autoPrint ? '<script>window.onload=function(){window.focus();window.print();}</script>' : ''}
   </body></html>`;
 }
