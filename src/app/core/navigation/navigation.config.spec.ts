@@ -141,3 +141,15 @@ describe('NAVIGATION — SUPER_ADMIN excluded from company-side sections', () =>
     expect(group('operations')).not.toContain('delivery-updation');
   });
 });
+
+describe('NAVIGATION — User Performance', () => {
+  // The page and its API go by role alone (operators see their own row, a branch manager the branch), so the menu
+  // does too: a branch manager whose permissions lack REPORT_READ still finds it. Hiding it is the role's menu
+  // visibility setting.
+  it('shows to every company role, branch manager included, with no REPORT_READ needed', () => {
+    const node = leaf('user-performance-report');
+    expect(node.permission).toBeUndefined();
+    expect(node.roles).toContain(AppRole.BRANCH_MANAGER);
+    expect(node.roles).toContain(AppRole.BOOKING_OPERATOR);
+  });
+});

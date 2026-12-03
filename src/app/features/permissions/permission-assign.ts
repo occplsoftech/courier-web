@@ -11,8 +11,8 @@ import {
   Permission, PermissionGroup, RolePermissionResult, groupByModule, prettyToken
 } from '@core/models/permission.model';
 import {
-  ActionState, CRUD_ACTIONS, CrudAction, MenuItemNode, MenuPermissionNode,
-  buildRoleMenuTree, flattenLeaves, hasAction
+  ActionState, MenuItemNode, MenuPermissionNode, PermAction,
+  buildRoleMenuTree, flattenLeaves
 } from '@core/models/menu-permission.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -213,12 +213,13 @@ export class PermissionAssign implements OnInit {
   // ── Tree view — reuses User Permissions' own checkbox tree over a role instead of a
   // user (see buildRoleMenuTree). `selected`/`original` (flat codes) stay the single
   // source of truth; the tree is just another read of the same state.
-  private readonly moduleActions = computed<Map<string, CrudAction[]>>(() => {
-    const map = new Map<string, CrudAction[]>();
+  // Every action the module has, not only the four CRUD columns: a report menu (REPORT: Read, Search, Export, Print,
+  // Download) offers all five, as the matrix view does.
+  private readonly moduleActions = computed<Map<string, PermAction[]>>(() => {
+    const map = new Map<string, PermAction[]>();
     for (const p of this.grantable()) {
-      if (!(CRUD_ACTIONS as readonly string[]).includes(p.action)) continue;
       const list = map.get(p.module) ?? [];
-      list.push(p.action as CrudAction);
+      if (!list.includes(p.action)) list.push(p.action);
       map.set(p.module, list);
     }
     return map;
@@ -308,7 +309,7 @@ export class PermissionAssign implements OnInit {
     for (const id of menuItemIds) {
       const leaf = byId.get(id);
       if (!leaf?.module) continue;
-      for (const a of CRUD_ACTIONS) if (hasAction(leaf.roleDefault, a)) codes.push(`${leaf.module}_${a}`);
+      for (const a of Object.keys(leaf.roleDefault)) codes.push(`${leaf.module}_${a}`);
     }
     this.onToggle({ codes, checked });
   }

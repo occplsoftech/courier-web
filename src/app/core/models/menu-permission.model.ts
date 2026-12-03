@@ -10,9 +10,13 @@
 export type CrudAction = 'CREATE' | 'READ' | 'UPDATE' | 'DELETE';
 export const CRUD_ACTIONS: CrudAction[] = ['CREATE', 'READ', 'UPDATE', 'DELETE'];
 
-/** The editor's own live state for one leaf — always all four keys, unlike the
- *  server's `roleDefault`/`effective` maps which omit an action the module lacks. */
-export type ActionState = Record<CrudAction, boolean>;
+/** Any action a module's permissions name (CREATE, READ, …, SEARCH, EXPORT, PRINT, DOWNLOAD…). The per-user screen
+ *  only ever has the four CRUD ones; the role screen (Assign Permissions) offers every action the module has. */
+export type PermAction = string;
+
+/** The editor's own live state for one leaf — always the four CRUD keys, plus any other action the module has on the
+ *  role screen; unlike the server's `roleDefault`/`effective` maps which omit an action the module lacks. */
+export type ActionState = Record<CrudAction, boolean> & Partial<Record<PermAction, boolean>>;
 
 /** One node of the plain menu hierarchy — `GET /menu-items/tree`. */
 export interface MenuItemNode {
@@ -44,9 +48,9 @@ export interface MenuPermissionNode {
   route: string | null;
   module: string | null;
   displayOrder: number;
-  roleDefault: Partial<Record<CrudAction, boolean>>;
-  effective: Partial<Record<CrudAction, boolean>>;
-  overridden: Partial<Record<CrudAction, boolean>>;
+  roleDefault: Partial<Record<PermAction, boolean>>;
+  effective: Partial<Record<PermAction, boolean>>;
+  overridden: Partial<Record<PermAction, boolean>>;
   children: MenuPermissionNode[];
 }
 
@@ -72,13 +76,18 @@ export interface UserPermissionUpdateResult {
 }
 
 /** Read a node's value for one action, `false` when the module does not offer it. */
-export function actionValue(map: Partial<Record<CrudAction, boolean>>, action: CrudAction): boolean {
+export function actionValue(map: Partial<Record<PermAction, boolean>>, action: PermAction): boolean {
   return map[action] === true;
 }
 
 /** Whether this node offers a given action's checkbox at all. */
-export function hasAction(map: Partial<Record<CrudAction, boolean>>, action: CrudAction): boolean {
+export function hasAction(map: Partial<Record<PermAction, boolean>>, action: PermAction): boolean {
   return action in map;
+}
+
+/** The actions a node offers beyond the four CRUD columns, in the order the module lists them. */
+export function extraActions(map: Partial<Record<PermAction, boolean>>): PermAction[] {
+  return Object.keys(map).filter((a) => !(CRUD_ACTIONS as readonly string[]).includes(a));
 }
 
 /**
@@ -96,7 +105,7 @@ export function hasAction(map: Partial<Record<CrudAction, boolean>>, action: Cru
  */
 export function buildRoleMenuTree(
   items: MenuItemNode[],
-  moduleActions: ReadonlyMap<string, CrudAction[]>,
+  moduleActions: ReadonlyMap<string, PermAction[]>,
   grantedCodes: ReadonlySet<string>
 ): MenuPermissionNode[] {
   return items.map((item) => toRoleMenuNode(item, moduleActions, grantedCodes));
@@ -104,12 +113,12 @@ export function buildRoleMenuTree(
 
 function toRoleMenuNode(
   item: MenuItemNode,
-  moduleActions: ReadonlyMap<string, CrudAction[]>,
+  moduleActions: ReadonlyMap<string, PermAction[]>,
   grantedCodes: ReadonlySet<string>
 ): MenuPermissionNode {
   const module = item.permissionModule;
   const actions = module ? (moduleActions.get(module) ?? []) : [];
-  const state: Partial<Record<CrudAction, boolean>> = {};
+  const state: Partial<Record<PermAction, boolean>> = {};
   for (const action of actions) state[action] = grantedCodes.has(`${module}_${action}`);
   return {
     id: item.id, code: item.code, title: item.title, icon: item.icon, route: item.route,

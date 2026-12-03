@@ -259,10 +259,10 @@ export class UserPermissions implements OnInit {
 /** A leaf's starting checkbox state — its current effective value per available action. */
 function effectiveState(leaf: MenuPermissionNode): ActionState {
   return {
-    CREATE: leaf.effective.CREATE === true,
-    READ: leaf.effective.READ === true,
-    UPDATE: leaf.effective.UPDATE === true,
-    DELETE: leaf.effective.DELETE === true
+    CREATE: leaf.effective['CREATE'] === true,
+    READ: leaf.effective['READ'] === true,
+    UPDATE: leaf.effective['UPDATE'] === true,
+    DELETE: leaf.effective['DELETE'] === true
   };
 }
 

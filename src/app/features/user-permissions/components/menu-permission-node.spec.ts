@@ -45,3 +45,39 @@ describe('Assign Permissions: the Show tick changes only that menu', () => {
     expect(perms.length).toBe(1);
   });
 });
+
+describe('Assign Permissions: a menu offers every action its module has', () => {
+  const report: MenuPermissionNode = {
+    id: 'user-performance-report', code: 'user-performance-report', title: 'User Performance', icon: null, route: '/reports/user-performance',
+    module: 'REPORT', displayOrder: 0, effective: {}, overridden: {}, children: [],
+    roleDefault: { READ: true, SEARCH: false, EXPORT: false, PRINT: false, DOWNLOAD: false }
+  };
+
+  it('a report shows Read in its column, then Search, Export, Print and Download as boxes that can be ticked', () => {
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(MenuPermissionNodeComponent);
+    f.componentRef.setInput('node', report);
+    f.componentRef.setInput('pending', new Map([['REPORT', { CREATE: false, READ: true, UPDATE: false, DELETE: false, EXPORT: false }]]));
+    f.componentRef.setInput('expanded', new Set());
+    const toggles: unknown[] = [];
+    f.componentInstance.toggle.subscribe((e) => toggles.push(e));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const extras = Array.from(el.querySelectorAll('.node__action--extra > span:not(.node__custom-dot)')).map((s) => s.textContent?.trim());
+    expect(extras).toEqual(['SEARCH', 'EXPORT', 'PRINT', 'DOWNLOAD']);
+    expect(el.querySelectorAll('.node__action--na').length).toBe(3);          // Create, Update, Delete: not in REPORT
+    (el.querySelectorAll('.node__action--extra input')[1] as HTMLInputElement).click();
+    expect(toggles).toEqual([{ menuItemId: 'user-performance-report', action: 'EXPORT', checked: true }]);
+  });
+
+  it('select all covers the extra actions too', () => {
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(MenuPermissionNodeComponent);
+    f.componentRef.setInput('node', report);
+    f.componentRef.setInput('pending', new Map([['REPORT', { CREATE: false, READ: true, UPDATE: false, DELETE: false }]]));
+    f.componentRef.setInput('expanded', new Set());
+    f.detectChanges();
+    expect(f.componentInstance.allChecked()).toBe(false);
+    expect(f.componentInstance.someChecked()).toBe(true);
+  });
+});
