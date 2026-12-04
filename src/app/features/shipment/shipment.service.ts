@@ -19,6 +19,11 @@ import {
  * for the wizard's live Step 3 preview — read-only, prices nothing, books nothing; the
  * actual booking re-prices through the same engine inside `POST /shipments`.
  */
+/** One shipment's outcome of a bulk booking-date change. */
+export interface BookingDateChange {
+  shipmentId: string; shipmentNumber: string | null; outcome: 'CHANGED' | 'UNCHANGED' | 'REFUSED'; message: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ShipmentService {
   private readonly api = inject(ApiService);
@@ -59,6 +64,11 @@ export class ShipmentService {
   vendorAudit(filters: ShipmentSearchRequest) {
     return this.api.get<VendorAuditRow[]>(`${API.shipments}/vendor-audit`, filters as Record<string, unknown>);
   }
+  /** Moves the booking date of selected shipments; charges stay as booked. One outcome per shipment. */
+  changeBookingDate(shipmentIds: string[], bookingDate: string) {
+    return this.api.post<BookingDateChange[]>(`${API.shipments}/booking-date`, { shipmentIds, bookingDate });
+  }
+
   get(id: string) { return this.api.get<ShipmentResponse>(`${API.shipments}/${id}`); }
   getByTrackingNumber(trackingNumber: string) {
     return this.api.get<ShipmentResponse>(`${API.shipments}/track/${trackingNumber}`);

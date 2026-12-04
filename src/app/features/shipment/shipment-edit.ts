@@ -18,6 +18,7 @@ import {
 } from '@core/models/shipment.model';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ShipmentService } from './shipment.service';
+import { QueuePosition, ShipmentEditQueue } from './shipment-edit-queue';
 
 const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
@@ -39,6 +40,16 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
       <header class="page__head">
         <div><h1 class="text-h1">Edit Shipment</h1><p class="text-caption">{{ isAdmin ? 'Company admin: any status but cancelled. Saving re-prices it; a booking paid from the wallet is debited or credited the difference.' : 'Only while the shipment is still BOOKED.' }}</p></div>
       </header>
+      @if (queue(); as q) {
+        <div class="queue" role="status">
+          <span>Editing selected shipments: <b>{{ q.index }} of {{ q.total }}</b> · <span class="mono">{{ q.current.number }}</span>
+            @if (q.next) { <span class="queue__next">Next: {{ q.next.number }}</span> }</span>
+          <span class="queue__acts">
+            <app-button variant="stroked" icon="skip_next" (pressed)="skip()">{{ q.next ? 'Skip' : 'Skip & finish' }}</app-button>
+            <app-button variant="stroked" icon="close" (pressed)="stopQueue()">Stop</app-button>
+          </span>
+        </div>
+      }
 
       @if (loading()) {
         <app-loader [minHeight]="280" caption="Loading…" />
@@ -151,13 +162,19 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           }
           <div class="ef__bar">
             <app-button variant="stroked" (pressed)="cancel()">Cancel</app-button>
-            <app-button icon="save" [loading]="saving()" [disabled]="!canSave()" (pressed)="save()">Save Changes</app-button>
+            <app-button icon="save" [loading]="saving()" [disabled]="!canSave()" (pressed)="save()">{{ queue()?.next ? 'Save & next' : 'Save Changes' }}</app-button>
           </div>
         </div>
       }
     </div>
   `,
   styles: [`
+    .queue { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px;
+      margin-bottom:12px; background:var(--surface); border:1px solid var(--surface-border); border-left:4px solid var(--brand-600);
+      border-radius:var(--r-card); font:400 17px var(--font-sans); color:var(--content-fg); }
+    .queue .mono { font:600 16px var(--font-mono, ui-monospace); }
+    .queue__next { margin-left:10px; color:var(--content-muted); }
+    .queue__acts { display:flex; gap:8px; }
     .ef { display:flex; flex-direction:column; gap:16px; }
     .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; }
     .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 20px; }
@@ -198,6 +215,9 @@ export class ShipmentEdit implements OnInit {
   private readonly auth = inject(AuthService);
   /** Charges are admin-only after booking — see ShipmentServiceImpl.update. */
   protected readonly isAdmin = this.auth.hasAnyRole(['COMPANY_ADMIN']);
+  private readonly editQueue = inject(ShipmentEditQueue);
+  /** Set while walking shipments picked on the list ("Edit one by one"). */
+  protected readonly queue = signal<QueuePosition | null>(null);
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly settings = inject(SettingsService);
@@ -283,6 +303,7 @@ export class ShipmentEdit implements OnInit {
 
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
+    this.queue.set(this.editQueue.position(this.id));
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     this.masters.options('service-types').subscribe((o) => this.serviceTypeOptions.set(o));
     this.masters.serviceTypeDirectory().subscribe((rows) =>
@@ -318,8 +339,34 @@ export class ShipmentEdit implements OnInit {
         this.form.get('doorDeliveryCharge')?.setValue(null);
       }
     });
-    this.load();
+    // Edit one by one reuses this page for the next shipment: reload whenever the id in the address changes.
+    this.route.paramMap.subscribe((p) => {
+      const id = p.get('id') ?? '';
+      if (id === this.id && this.shipment()) return;
+      this.id = id;
+      this.queue.set(this.editQueue.position(id));
+      this.load();
+    });
   }
+
+  /** Next shipment of the queue, or back to the list when this was the last one. */
+  private advance(savedThis: boolean): void {
+    const q = this.queue();
+    if (q?.next) {
+      if (savedThis) this.notify.success(`${q.current.number} updated. Now ${q.next.number} (${q.index + 1} of ${q.total}).`);
+      this.router.navigate(['/shipments', q.next.id, 'edit']);
+      return;
+    }
+    this.editQueue.clear();
+    this.queue.set(null);
+    this.notify.success(savedThis ? `${q?.current.number ?? 'Shipment'} updated. All ${q?.total ?? ''} selected shipments done.`
+      : 'Finished the selected shipments.');
+    this.router.navigate(['/shipments']);
+  }
+
+  skip(): void { this.advance(false); }
+
+  stopQueue(): void { this.editQueue.clear(); this.queue.set(null); this.router.navigate(['/shipments']); }
 
   /** Null once nothing blocks saving; otherwise the reason — mirrors
    *  `ShipmentCreate.appointmentDeliveryReason`, UX only, the backend re-checks it. */
@@ -421,7 +468,9 @@ export class ShipmentEdit implements OnInit {
           });
           return;
         }
-        this.saving.set(false); this.notify.success('Shipment updated.'); this.router.navigate(['/shipments', this.id]);
+        this.saving.set(false);
+        if (this.queue()) { this.advance(true); return; }
+        this.notify.success('Shipment updated.'); this.router.navigate(['/shipments', this.id]);
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
@@ -445,6 +494,7 @@ export class ShipmentEdit implements OnInit {
       });
       return;
     }
+    if (this.queue()) { this.stopQueue(); return; }
     this.router.navigate(['/shipments', this.id]);
   }
 }
