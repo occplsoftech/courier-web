@@ -709,6 +709,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-customer/legacy-customer-import/legacy-customer-import').then((m) => m.LegacyCustomerImport)
       },
       {
+        path: 'shipments/edit-table', title: 'Edit shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/shipment/shipment-edit-table').then((m) => m.ShipmentEditTable)
+      },
+      {
         path: 'shipments/import-old', title: 'Import Old Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/shipment/legacy-import/legacy-shipment-import').then((m) => m.LegacyShipmentImport)
       },

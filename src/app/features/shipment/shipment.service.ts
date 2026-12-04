@@ -19,6 +19,12 @@ import {
  * for the wizard's live Step 3 preview — read-only, prices nothing, books nothing; the
  * actual booking re-prices through the same engine inside `POST /shipments`.
  */
+/** One changed field of a shipment edit (GET /shipments/{id}/changes). */
+export interface ShipmentFieldChange {
+  changedAt: string; changedBy: string | null; changedByName: string | null; source: 'EDIT' | 'BULK_DATE' | string;
+  changeSet: string; field: string; oldValue: string | null; newValue: string | null;
+}
+
 /** One shipment's outcome of a bulk booking-date change. */
 export interface BookingDateChange {
   shipmentId: string; shipmentNumber: string | null; outcome: 'CHANGED' | 'UNCHANGED' | 'REFUSED'; message: string;
@@ -83,6 +89,8 @@ export class ShipmentService {
   deliveryRun(id: string) { return this.api.get<ShipmentDrs | null>(`${API.shipments}/${id}/delivery-run`); }
   history(id: string) { return this.api.get<ShipmentStatusHistoryEntry[]>(`${API.shipments}/${id}/history`); }
   /** Every step of the shipment, oldest first (staff only): movement, edits, payments, wallet, e-way bill, POD, messages… */
+  /** Every field an edit changed, newest first: old → new, who and when. Staff only. */
+  changes(id: string) { return this.api.get<ShipmentFieldChange[]>(`${API.shipments}/${id}/changes`); }
   activity(id: string) { return this.api.get<ShipmentActivity[]>(`${API.shipments}/${id}/activity`); }
   documents(id: string) { return this.api.get<ShipmentDocument[]>(`${API.shipments}/${id}/documents`); }
   timeline(id: string) { return this.api.get<TimelineStep[]>(`${API.shipments}/${id}/timeline`); }
