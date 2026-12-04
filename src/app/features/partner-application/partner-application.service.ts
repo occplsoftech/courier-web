@@ -1,0 +1,36 @@
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { ApiService } from '@core/services/api.service';
+import { API } from '@core/config/api-endpoints';
+import { Page } from '@core/models/page.model';
+import {
+  PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
+} from './partner-application.models';
+
+/** Join with us — the admin side: review applications from the website. */
+@Injectable({ providedIn: 'root' })
+export class PartnerApplicationService {
+  private readonly api = inject(ApiService);
+
+  list(f: PartnerApplicationFilter, size = 20): Observable<Page<PartnerApplication>> {
+    return this.api.page<PartnerApplication>(API.partnerApplications, {
+      page: f.page ?? 0, size, sort: 'createdAt,desc',
+      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined, q: f.q?.trim() || undefined
+    });
+  }
+  summary(): Observable<Record<PartnerApplicationStatus, number>> {
+    return this.api.get<Record<PartnerApplicationStatus, number>>(`${API.partnerApplications}/summary`);
+  }
+  get(id: string): Observable<PartnerApplication> {
+    return this.api.get<PartnerApplication>(`${API.partnerApplications}/${encodeURIComponent(id)}`);
+  }
+  history(id: string): Observable<PartnerApplicationHistory[]> {
+    return this.api.get<PartnerApplicationHistory[]>(`${API.partnerApplications}/${encodeURIComponent(id)}/history`);
+  }
+  changeStatus(id: string, status: PartnerApplicationStatus, note: string | null): Observable<PartnerApplication> {
+    return this.api.patch<PartnerApplication>(`${API.partnerApplications}/${encodeURIComponent(id)}/status`, { status, note });
+  }
+  addNote(id: string, note: string): Observable<PartnerApplicationHistory> {
+    return this.api.post<PartnerApplicationHistory>(`${API.partnerApplications}/${encodeURIComponent(id)}/notes`, { note });
+  }
+}

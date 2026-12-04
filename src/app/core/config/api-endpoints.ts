@@ -109,6 +109,8 @@ export const API = {
   notifications: '/notifications',
   /** Follow-up Management — branch operational tasks. See MEMORY/modules/follow-up.md. */
   followUps: '/follow-ups',
+  /** Join with us — franchise applications from the website. See MEMORY/modules/partner-applications.md (courier-service). */
+  partnerApplications: '/partner-applications',
   /** E-Way Bill Management — standalone CRUD/lifecycle. Shipment Booking itself carries
    *  E-Way Bill data inline (see shipments); this is for managing one afterward. See
    *  MEMORY/modules/eway-bill.md. */

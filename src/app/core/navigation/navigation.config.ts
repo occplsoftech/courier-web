@@ -108,6 +108,8 @@ export const NAVIGATION: NavNode[] = [
       // MEMORY/modules/hub-operations.md decision 1. HUB_VIEW is the catalogue's own
       // legacy alias for HUB_READ (never a "_VIEW" suffix code otherwise).
       { id: 'hubs', title: 'Hubs', icon: 'hub', route: '/hubs', permission: 'HUB_VIEW', roles: MANAGERS },
+      // Join with us: franchise applications from the public website.
+      { id: 'partner-applications', title: 'Partner Applications', icon: 'handshake', route: '/partner-applications', permission: 'PARTNER_APPLICATION_READ', roles: COMPANY_ONLY },
       { id: 'kyc-review', title: 'KYC Review', icon: 'fact_check', route: '/kyc/review', roles: COMPANY_ONLY },
       { id: 'courier-integrations', title: 'Courier Integrations', icon: 'local_shipping', route: '/courier-integrations', roles: COMPANY_ONLY },
       { id: 'company-settings', title: 'Company Settings', icon: 'tune', route: '/settings', permission: 'SETTINGS_READ', roles: COMPANY_ONLY },

@@ -1,0 +1,69 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { environment } from '@env/environment';
+import { PartnerApplicationService } from './partner-application.service';
+import { needsReason, nextStatuses, statusTone } from './partner-application.models';
+
+const base = `${environment.apiBaseUrl}/partner-applications`;
+const page = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true, hasNext: false };
+
+describe('PartnerApplicationService', () => {
+  let http: HttpTestingController;
+  let service: PartnerApplicationService;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    service = TestBed.inject(PartnerApplicationService);
+  });
+  afterEach(() => http.verify());
+
+  it('lists newest first, sending only the filters that are set', () => {
+    service.list({ status: 'NEW', franchiseType: null, q: '  4110 ', page: 2 }).subscribe();
+    const r = http.expectOne((x) => x.url === base);
+    expect(r.request.params.get('status')).toBe('NEW');
+    expect(r.request.params.get('q')).toBe('4110');
+    expect(r.request.params.get('page')).toBe('2');
+    expect(r.request.params.get('sort')).toBe('createdAt,desc');
+    expect(r.request.params.has('franchiseType')).toBe(false);
+    r.flush({ success: true, data: page });
+  });
+
+  it('changes the status with the note and adds notes', () => {
+    service.changeStatus('a1', 'REJECTED', 'Area already covered').subscribe();
+    const s = http.expectOne(`${base}/a1/status`);
+    expect(s.request.method).toBe('PATCH');
+    expect(s.request.body).toEqual({ status: 'REJECTED', note: 'Area already covered' });
+    s.flush({ success: true, data: {} });
+    service.addNote('a1', 'Called').subscribe();
+    const n = http.expectOne(`${base}/a1/notes`);
+    expect(n.request.method).toBe('POST');
+    expect(n.request.body).toEqual({ note: 'Called' });
+    n.flush({ success: true, data: {} });
+  });
+
+  it('reads the summary, one application and its timeline', () => {
+    service.summary().subscribe();
+    http.expectOne(`${base}/summary`).flush({ success: true, data: { NEW: 1 } });
+    service.get('a1').subscribe();
+    http.expectOne(`${base}/a1`).flush({ success: true, data: {} });
+    service.history('a1').subscribe();
+    http.expectOne(`${base}/a1/history`).flush({ success: true, data: [] });
+  });
+});
+
+describe('partner application statuses', () => {
+  it('never offers NEW or the current status, and nothing once approved', () => {
+    expect(nextStatuses('NEW')).toEqual(['CONTACTED', 'SHORTLISTED', 'KYC_SUBMITTED', 'APPROVED', 'ON_HOLD', 'REJECTED']);
+    expect(nextStatuses('REJECTED')).not.toContain('NEW');
+    expect(nextStatuses('REJECTED')).toContain('CONTACTED');
+    expect(nextStatuses('APPROVED')).toEqual([]);
+  });
+
+  it('asks for a reason only when holding or rejecting', () => {
+    expect(needsReason('ON_HOLD')).toBe(true);
+    expect(needsReason('REJECTED')).toBe(true);
+    expect(needsReason('SHORTLISTED')).toBe(false);
+    expect(statusTone('APPROVED')).toBe('ok');
+  });
+});

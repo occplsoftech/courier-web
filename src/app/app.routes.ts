@@ -1055,6 +1055,17 @@ export const routes: Routes = [
         path: 'kyc', title: 'KYC',
         loadComponent: () => import('@features/kyc/my-kyc').then((m) => m.MyKyc)
       },
+      // Join with us: franchise applications from the website (courier-service MEMORY/modules/partner-applications.md).
+      {
+        path: 'partner-applications', title: 'Partner Applications', canActivate: [permissionGuard],
+        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'] },
+        loadComponent: () => import('@features/partner-application/partner-application-list').then((m) => m.PartnerApplicationList)
+      },
+      {
+        path: 'partner-applications/:id', title: 'Partner Application', canActivate: [permissionGuard],
+        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'] },
+        loadComponent: () => import('@features/partner-application/partner-application-detail').then((m) => m.PartnerApplicationDetail)
+      },
       {
         path: 'kyc/review', title: 'KYC Review', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/kyc/kyc-review').then((m) => m.KycReview)
