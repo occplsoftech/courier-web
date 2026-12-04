@@ -142,7 +142,7 @@ export class ShipmentPrintService {
       receiverName: s.receiverName, receiverAddress: s.receiverAddress, receiverContact: s.receiverContact,
       serviceTypeLabel: l.serviceType(s.serviceTypeId), packageTypeLabel: l.packageType(s.packageTypeId),
       paymentModeLabel: l.paymentMode(s.paymentModeId),
-      deliveryType: s.deliveryType,
+      deliveryType: s.deliveryType, returnPickup: !!s.returnPickup,
       numberOfPackages: s.numberOfPackages, chargeableWeight: s.chargeableWeight,
       declaredValue: s.declaredValue ?? null,
       charges: {

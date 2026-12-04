@@ -31,6 +31,7 @@ const STATUSES: SelectOption[] = ([
         <app-autocomplete [control]="c('deliveryBranchId')" label="Delivery Branch" [options]="branchOptions()" placeholder="Any branch" />
       }
       <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Any payment mode" />
+      <app-select [control]="c('direction')" label="Booking Type" [options]="directionOptions" placeholder="Forward and reverse" />
 
       <label class="fld"><span class="fld__l">{{ mode() === 'delivery' ? 'Delivered From' : 'Booked From' }}</span>
         <input class="fld__i" type="date" [formControl]="c('dateFrom')" /></label>
@@ -70,12 +71,18 @@ export class ShipmentFilter {
     this.excludeCancelled() ? STATUSES.filter((s) => s.value !== 'CANCELLED') : STATUSES);
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
+  /** Reverse = a return pickup: collected from the sender, delivered to the business customer. */
+  protected readonly directionOptions: SelectOption[] = [
+    { value: 'FORWARD', label: 'Forward only' },
+    { value: 'REVERSE', label: 'Reverse only' }
+  ];
 
   protected readonly form: FormGroup = this.fb.group({
     status: [[] as string[]],
     bookingBranchId: [null as string | null],
     deliveryBranchId: [null as string | null],
     paymentModeId: [null as string | null],
+    direction: [null as string | null],
     dateFrom: [''],
     dateTo: ['']
   });
@@ -97,12 +104,13 @@ export class ShipmentFilter {
       bookingBranchId: v.bookingBranchId || undefined,
       deliveryBranchId: v.deliveryBranchId || undefined,
       paymentModeId: v.paymentModeId || undefined,
+      returnPickup: v.direction === 'REVERSE' ? true : v.direction === 'FORWARD' ? false : undefined,
       ...dateKeys
     });
   }
 
   protected clear(): void {
-    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, dateFrom: '', dateTo: '' });
+    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, direction: null, dateFrom: '', dateTo: '' });
     this.changed.emit({});
   }
 }

@@ -58,7 +58,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
-          <td><span class="mono">{{ s.shipmentNumber }}</span></td>
+          <td><span class="mono">{{ s.shipmentNumber }}</span>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
@@ -83,6 +83,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
     </div>
   `,
   styles: [`
+    .rev-tag { margin-left:6px; padding:1px 6px; border-radius:6px; font:600 12px var(--font-sans); background:var(--warning-subtle, #fff3cd); color:var(--warning-strong, #7a5200); }
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
@@ -158,7 +159,7 @@ export class BookingReport implements OnInit {
     return {
       status: excludingCancelled(f.status),
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, returnPickup: f.returnPickup
     };
   }
 

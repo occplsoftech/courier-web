@@ -21,7 +21,7 @@ import { CreateShipmentRequest, ShipmentItemRequest } from '@core/models/shipmen
 import { ShipmentService } from './shipment.service';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
-import { CustomerResponse } from '@core/models/customer.model';
+import { CustomerAddress, CustomerResponse } from '@core/models/customer.model';
 import { FreightCalculationService } from './freight-calculation.service';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, FOV_MINIMUM, FOV_PERCENT, isCodOption } from './fov';
 import { SettingsService } from '@features/settings/settings.service';
@@ -100,8 +100,9 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     <div class="page" (keydown)="onKey($event)">
       <header class="page__head">
         <div>
-          <h1 class="text-h1">{{ credit ? 'Credit Shipment' : 'Domestic (CASH) Shipment' }}</h1>
-          <p class="text-caption">{{ credit ? 'Pick the credit client, then book: billed to them from their rate card' + (showRates() ? '' : ' (rates are not shown here)') + ', with no payment at the counter.'
+          <h1 class="text-h1">{{ credit ? (reverse() ? 'Reverse Shipment' : 'Credit Shipment') : 'Domestic (CASH) Shipment' }}</h1>
+          <p class="text-caption">{{ reverse() ? 'Pick the credit client who receives it back, then enter who it is collected from. Billed to the client (To Be Billed), nothing collected at the counter.'
+            : credit ? 'Pick the credit client, then book: billed to them from their rate card' + (showRates() ? '' : ' (rates are not shown here)') + ', with no payment at the counter.'
             : view() === 'steps' ? 'Book step by step: check the pincodes, enter the packages, pick the mode, fill the addresses, take payment.' : 'Every section on one page; the summary on the right prices it as you go.' }}</p>
         </div>
       </header>
@@ -125,7 +126,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
       @if (credit) {
         <section class="card client" [class.client--set]="!!client()">
-          <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>Credit Client
+          <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>{{ reverse() ? 'Credit Client (Receiver)' : 'Credit Client' }}
             @if (client(); as cl) { <span class="sec__aside">{{ cl.customerCode }} · billed as To Be Billed</span> }</h2>
           <div class="cb">
             <input class="f__i cb__i" role="combobox" aria-label="Credit client" aria-autocomplete="list" [attr.aria-expanded]="clientListOpen()"
@@ -144,6 +145,13 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
           </div>
           @if (client(); as cl) {
             <p class="client__meta">{{ cl.displayName }} · {{ cl.mobile }}@if (cl.billingCity) { · {{ cl.billingCity }} }</p>
+            @if (reverse() && returnAddresses().length > 1) {
+              <label class="f rev__addr"><span class="f__l">Deliver to (client's address)</span>
+                <select class="f__i" aria-label="Client delivery address" [value]="returnAddressId()" (change)="pickReturnAddress(val($event))">
+                  @for (a of returnAddresses(); track a.id) { <option [value]="a.id">{{ addressText(a) }}</option> }
+                </select>
+              </label>
+            }
           }
         </section>
       }
@@ -256,7 +264,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
           @if (credit) {
             <section class="card">
               <h2 class="sec">Billing</h2>
-              <p class="client__meta">{{ client() ? 'Billed to ' + client()!.displayName + ' (To Be Billed). Nothing is collected at the counter.' : 'Pick the credit client at the top.' }}</p>
+              <p class="client__meta">{{ client() ? (reverse() ? 'Reverse shipment to ' + client()!.displayName + '. ' : '') + 'Billed to ' + client()!.displayName + ' (To Be Billed). Nothing is collected at the counter.' : 'Pick the credit client at the top.' }}</p>
             </section>
           } @else {
             <section class="card">
@@ -270,13 +278,20 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       }
 
       <ng-template #tService>
-              <div class="seg" role="radiogroup" aria-label="Type">
-                @for (t of itemTypes; track t.value) {
-                  <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
-                          [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
-                    <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
-                  </button>
-                }
+              <div class="seg-row">
+                <div class="seg" role="radiogroup" aria-label="Type">
+                  @for (t of itemTypes; track t.value) {
+                    <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
+                            [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
+                      <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
+                    </button>
+                  }
+                </div>
+                <button type="button" class="seg__opt seg__opt--rev" data-reverse [attr.aria-pressed]="reverse()" [class.seg__opt--on]="reverse()"
+                        title="Reverse shipment: the credit (TBB) client receives it; you enter the sender it is collected from"
+                        (click)="setReverse(!reverse())">
+                  <mat-icon>keyboard_return</mat-icon> Reverse Shipment
+                </button>
               </div>
               <div class="grid2">
                 <label class="f"><span class="f__l">Shipment No (Optional)</span>
@@ -557,6 +572,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
   styles: [`
     .client { margin-bottom: 4px; gap: 10px; }
     .client--set { border-color: var(--occpl-color-success); }
+    .rev__addr { margin-top: 10px; }
     .client__meta { margin: 0; font: 400 16px var(--font-sans); color: var(--content-muted); }
     .cb { position: relative; max-width: 560px; }
     .cb__list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
@@ -621,6 +637,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .amt__reset { border: 0; background: none; padding: 0; color: var(--brand-700); font: 600 15px var(--font-sans); cursor: pointer; text-decoration: underline; }
     .sum__was { text-decoration: line-through; color: var(--content-muted); }
     .seg { display: inline-flex; gap: 8px; }
+    .seg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .seg__opt { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--surface-border); background: var(--surface); font: 500 17px var(--font-sans); color: var(--content-fg); }
     .seg__opt mat-icon { font-size: 18px; width: 18px; height: 18px; }
@@ -715,6 +732,12 @@ export class DomesticCashBooking implements OnInit {
   protected readonly credit = !!this.route.snapshot.data['credit'];
   protected readonly steps: readonly string[] = this.credit ? STEPS.slice(0, 4) : STEPS;
   protected readonly client = signal<CustomerResponse | null>(null);
+  /** Reverse shipment (return pickup): the credit client is the receiver and is billed; the sender is typed in.
+   *  Only on the credit page; the cash page's switch opens it there, since a reverse booking is billed To Be Billed. */
+  protected readonly reverse = signal(this.credit && this.route.snapshot.queryParamMap?.get('reverse') === '1');
+  /** The client's active delivery addresses (default delivery first), for a reverse shipment. */
+  protected readonly returnAddresses = signal<CustomerAddress[]>([]);
+  protected readonly returnAddressId = signal('');
   private readonly clientOptions = signal<SelectOption[]>([]);
   protected readonly clientQuery = signal('');
   protected readonly clientListOpen = signal(false);
@@ -1054,7 +1077,7 @@ export class DomesticCashBooking implements OnInit {
 
   ngOnInit(): void {
     this.focusLater();
-    this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: this.credit ? 'Credit Shipment' : 'Domestic (CASH) Shipment' }]);
+    this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: this.credit ? (this.reverse() ? 'Reverse Shipment' : 'Credit Shipment') : 'Domestic (CASH) Shipment' }]);
     if (this.credit) {
       this.businessCustomers.businessCustomers().subscribe({
         next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
@@ -1519,6 +1542,7 @@ export class DomesticCashBooking implements OnInit {
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
       additionalCharges: this.additionalCharges(),
       ucode: (d['ucode'] ?? '').trim() || null,
+      returnPickup: this.credit && this.reverse() ? true : null,
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
       finalAmount: this.amountEdited() ? this.editedAmount() : null,
@@ -1585,7 +1609,8 @@ export class DomesticCashBooking implements OnInit {
     }
   }
 
-  /** Loads the client and fills the sender from it: name, mobile, default pickup address and billing pincode. */
+  /** Loads the client and fills its side: the sender (name, mobile, default pickup address, billing pincode),
+   *  or on a reverse shipment the receiver (default delivery address). */
   protected pickClient(id: string): void {
     const label = this.clientOptions().find((o) => o.value === id)?.label ?? '';
     this.clientQuery.set(label);
@@ -1595,25 +1620,75 @@ export class DomesticCashBooking implements OnInit {
         this.client.set(cust);
         this.modes.set([]);
         this.modeId.set(null);
-        const pickup = cust.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
-        const addr = pickup.find((a) => a.isDefaultPickup) ?? pickup[0];
-        const address = addr ? [addr.addressLine1, addr.addressLine2, addr.landmark].filter(Boolean).join(', ')
-          : [cust.billingAddressLine1, cust.billingAddressLine2].filter(Boolean).join(', ');
-        this.d.update((d) => ({ ...d, pickupName: cust.companyName || cust.displayName, pickupAddress: address,
-          pickupContact: (cust.mobile ?? '').replace(/\D/g, '').slice(-10), pickupEmail: cust.email ?? '' }));
-        if (cust.billingPincode && PINCODE.test(cust.billingPincode)) this.lookup('from', cust.billingPincode);
+        this.fillClientSide(cust);
       },
       error: () => this.notify.error('Could not load that client.')
     });
   }
 
-  /** Book the next shipment for the same client: clears the shipment, keeps the client and the sender. */
+  /** The cash page opens the credit page in reverse mode; on the credit page it swaps which side the client fills. */
+  protected setReverse(on: boolean): void {
+    if (!this.credit) {
+      if (on) this.router.navigate(['/shipments/credit'], { queryParams: { reverse: 1 } });
+      return;
+    }
+    if (on === this.reverse()) return;
+    this.reverse.set(on);
+    const cust = this.client();
+    if (!cust) return;
+    // The side the client filled before becomes the typed-in party: clear it.
+    const was = on ? 'pickup' : 'delivery';
+    this.d.update((d) => ({ ...d, [was + 'Name']: '', [was + 'Address']: '', [was + 'Contact']: '', [was + 'AltContact']: '', [was + 'Email']: '' }));
+    (on ? this.fromPincode : this.toPincode).set('');
+    (on ? this.fromInfo : this.toInfo).set({ state: 'idle' });
+    this.modes.set([]);
+    this.modeId.set(null);
+    this.ratesKey = '';
+    this.fillClientSide(cust);
+  }
+
+  protected pickReturnAddress(id: string): void {
+    const a = this.returnAddresses().find((x) => x.id === id);
+    if (!a) return;
+    this.returnAddressId.set(id);
+    this.d.update((d) => ({ ...d, deliveryAddress: this.addressText(a) }));
+  }
+
+  protected addressText(a: CustomerAddress): string {
+    return [a.addressLine1, a.addressLine2, a.landmark].filter(Boolean).join(', ');
+  }
+
+  private fillClientSide(cust: CustomerResponse): void {
+    const billing = [cust.billingAddressLine1, cust.billingAddressLine2].filter(Boolean).join(', ');
+    const name = cust.companyName || cust.displayName;
+    const contact = (cust.mobile ?? '').replace(/\D/g, '').slice(-10);
+    if (this.reverse()) {
+      const delivery = cust.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'PICKUP')
+        .sort((a, b) => Number(b.isDefaultDelivery) - Number(a.isDefaultDelivery));
+      this.returnAddresses.set(delivery);
+      this.returnAddressId.set(delivery[0]?.id ?? '');
+      this.d.update((d) => ({ ...d, deliveryName: name, deliveryAddress: delivery[0] ? this.addressText(delivery[0]) : billing,
+        deliveryContact: contact, deliveryEmail: cust.email ?? '' }));
+      if (cust.billingPincode && PINCODE.test(cust.billingPincode)) this.lookup('to', cust.billingPincode);
+      return;
+    }
+    this.returnAddresses.set([]);
+    this.returnAddressId.set('');
+    const pickup = cust.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
+    const addr = pickup.find((a) => a.isDefaultPickup) ?? pickup[0];
+    this.d.update((d) => ({ ...d, pickupName: name, pickupAddress: addr ? this.addressText(addr) : billing,
+      pickupContact: contact, pickupEmail: cust.email ?? '' }));
+    if (cust.billingPincode && PINCODE.test(cust.billingPincode)) this.lookup('from', cust.billingPincode);
+  }
+
+  /** Book the next shipment for the same client: clears the shipment, keeps the client and its side. */
   protected continueInscan(): void {
     this.booked.set(null);
     this.awbNumber.set('');
     this.referenceId.set('');
-    this.toPincode.set('');
-    this.toInfo.set({ state: 'idle' });
+    const rev = this.reverse();
+    if (rev) { this.fromPincode.set(''); this.fromInfo.set({ state: 'idle' }); }
+    else { this.toPincode.set(''); this.toInfo.set({ state: 'idle' }); }
     this.numPieces.set(null);
     this.docWeightGrams.set(null);
     this.rows.set([{ length: null, width: null, height: null, weightGrams: null, pieces: 1 }]);
@@ -1623,8 +1698,10 @@ export class DomesticCashBooking implements OnInit {
     this.fovOn.set(false);
     this.codAmount.set('');
     if (this.credit && this.isCod()) this.setCreditCod(false);
-    this.d.update((d) => ({ ...d, packageDescription: '', packageValue: '', ucode: '', deliveryName: '', deliveryAddress: '',
-      deliveryContact: '', deliveryAltContact: '', deliveryEmail: '' }));
+    // Keeps the client's side (the sender, or the receiver on a reverse shipment) and clears the other party.
+    const other = rev ? 'pickup' : 'delivery';
+    this.d.update((d) => ({ ...d, packageDescription: '', packageValue: '', ucode: '', [other + 'Name']: '', [other + 'Address']: '',
+      [other + 'Contact']: '', [other + 'AltContact']: '', [other + 'Email']: '' }));
     this.active.set(0);
     this.focusLater();
   }

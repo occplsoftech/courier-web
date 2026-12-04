@@ -51,6 +51,8 @@ export interface ConsignmentPrintData {
   packageTypeLabel: string;
   paymentModeLabel: string;
   deliveryType: DeliveryType;
+  /** A reverse shipment (return pickup): printed as "Reverse" beside the mode of payment. */
+  returnPickup?: boolean;
   numberOfPackages: number;
   chargeableWeight: number;
   declaredValue: number | null;
@@ -343,7 +345,7 @@ function copy(d: ConsignmentPrintData, label: CopyLabel): string {
           <table class="small">
             <tr><td colspan="2">Special Instruction :&nbsp; ${esc(d.remarks ?? '—')}</td></tr>
             <tr><td colspan="2">Consignee GST Number :&nbsp; —</td></tr>
-            <tr><td colspan="2">Delivery Type :&nbsp; ${d.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery'}</td></tr>
+            <tr><td colspan="2">Delivery Type :&nbsp; ${d.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery'}${d.returnPickup ? ' · <b>REVERSE SHIPMENT</b>' : ''}</td></tr>
           </table>
         </div>
         <div class="right">${amountSection}

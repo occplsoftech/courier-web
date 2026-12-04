@@ -153,9 +153,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         }
 
         @if (shipment()!.returnPickup) {
-          <app-card title="Return pickup">
-            <p class="sv__name">Collect from the customer's buyer and deliver back to the customer</p>
-            <p class="sv__sub">Booked by the customer from the portal for a delivered shipment. The sender here is the buyer.</p>
+          <app-card title="Reverse shipment (return pickup)">
+            <p class="sv__name">Collect from the sender and deliver back to the business customer</p>
+            <p class="sv__sub">The receiver is the business customer, who is billed for it. The sender is whoever the parcel is collected from.</p>
           </app-card>
         }
 
