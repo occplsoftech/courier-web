@@ -209,4 +209,30 @@ describe('Assign Outscan Item', () => {
     expect(el.querySelector('#as-boy input')).not.toBeNull();                 // delivery boy: always type-to-search
     expect(el.querySelector('#as-drs-veh mat-select')).not.toBeNull();        // one vehicle: a plain dropdown
   });
+
+  it('Save only: no print window, emits print=false; Save & Print opens the print window at the click', () => {
+    const { c, http } = setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const done: any[] = []; c['done'].subscribe((e: any) => done.push(e));
+    c['branchId'].set('kot');
+    c['assign'](false);
+    expect(open).not.toHaveBeenCalled();
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/manifests')).flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
+    http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/manifests/m1')).flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
+    expect(done.at(-1)).toMatchObject({ print: false, printWindow: null });
+
+    c['assign'](true);
+    expect(open).toHaveBeenCalledTimes(1);
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/manifests')).flush({ data: { id: 'm2', manifestNumber: 'LS-2' } });
+    http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/manifests/m2')).flush({ data: { id: 'm2', manifestNumber: 'LS-2' } });
+    expect(done.at(-1)).toMatchObject({ print: true });
+    open.mockRestore();
+  });
+
+  it('shows both Save and Save & Print buttons', () => {
+    const { f } = setup();
+    const text = (f.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('SAVE MANIFEST (1)');
+    expect(text).toContain('SAVE & PRINT (1)');
+  });
 });

@@ -52,6 +52,38 @@ describe('Scan', () => {
     expect(req[0].request.body.coLoaderId).toBe('cl1');
   });
 
+  it('Save DRS only saves: no print window and nothing printed; Save & Print DRS prints the new DRS', () => {
+    const c = make();
+    const http = TestBed.inject(HttpTestingController);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const printDrs = vi.spyOn(c as any, 'printDrs').mockImplementation(() => {});
+    c['lists'].set({ out: [], in: [], del: [s('a', { status: 'IN_SCAN' })], drs: [], man: [] });
+    c['tab'].set('del');
+    c['selected'].set(new Set(['a']));
+    c['drsCoLoaderId'].set('cl1');
+    c['branchId'] = 'br1';
+    c['generateDrs'](false);
+    expect(open).not.toHaveBeenCalled();
+    http.match((r) => r.url.includes('out-for-delivery'))[0].flush({ data: { drsNumber: 'D1', successCount: 1, failureCount: 0, results: [{ reference: 'A', success: true }] } });
+    expect(printDrs).not.toHaveBeenCalled();
+
+    c['selected'].set(new Set(['a']));
+    c['generateDrs'](true);
+    expect(open).toHaveBeenCalledTimes(1);
+    http.match((r) => r.url.includes('out-for-delivery'))[0].flush({ data: { drsNumber: 'D2', successCount: 1, failureCount: 0, results: [{ reference: 'A', success: true }] } });
+    expect(printDrs).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it('a manifest saved without printing is not printed', () => {
+    const c = make();
+    const printManifest = vi.spyOn(c as any, 'printManifest').mockImplementation(() => {});
+    c['onAssigned']({ text: 'saved', manifest: { id: 'm1' }, print: false, printWindow: null });
+    expect(printManifest).not.toHaveBeenCalled();
+    c['onAssigned']({ text: 'saved', manifest: { id: 'm1' }, print: true, printWindow: null });
+    expect(printManifest).toHaveBeenCalledTimes(1);
+  });
+
   it('DRS and Manifest lists show FWD No only when a forwarder number was added', () => {
     const f = TestBed.createComponent(Scan);
     const c = f.componentInstance as unknown as Record<string, any>;
@@ -193,4 +225,5 @@ describe('Scan: DRS and Manifest tabs', () => {
     c['moreCards'](25);
     expect(c['manPage']()).toHaveLength(25);
   });
+
 });

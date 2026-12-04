@@ -30,7 +30,8 @@ export type AssignCreate = 'manifest' | 'drs';
  * shipments added, newest on top, with Qty, Actual wt and, with forwarder numbers, each one's number).
  */
 /** What the dialog saved: the message, and the manifest or DRS to print in the window opened at the click. */
-export interface AssignDone { text: string; manifest?: Manifest; drs?: DrsSummary; printWindow?: Window | null; }
+/** `print`: the clerk chose Save & Print (the new manifest / DRS prints in `printWindow`); false for Save only. */
+export interface AssignDone { text: string; manifest?: Manifest; drs?: DrsSummary; printWindow?: Window | null; print?: boolean; }
 
 /** Today's run as a DRS summary, enough to load and print the DRS just created. */
 export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoaderId: string | null, branchId: string,
@@ -155,7 +156,8 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
           <div class="acts">
             <span class="tot"><b>{{ picked().length }}</b> shipment(s) · <b>{{ totalQty() }}</b> pcs · <b>{{ totalWt() | number: '1.0-2' }} kg</b></span>
             <button type="button" class="txt" (click)="cancel()">CANCEL</button>
-            <app-button [loading]="busy()" [disabled]="!canAssign()" (pressed)="assign()">{{ create() === 'manifest' ? 'SAVE MANIFEST' : 'ASSIGN DRS' }} ({{ picked().length }})</app-button>
+            <app-button variant="stroked" icon="save" [loading]="busy() && !printing()" [disabled]="!canAssign() || busy()" (pressed)="assign(false)">{{ create() === 'manifest' ? 'SAVE MANIFEST' : 'SAVE DRS' }} ({{ picked().length }})</app-button>
+            <app-button icon="print" [loading]="busy() && printing()" [disabled]="!canAssign() || busy()" (pressed)="assign(true)">SAVE &amp; PRINT ({{ picked().length }})</app-button>
           </div>
         </main>
       </div>
@@ -434,7 +436,11 @@ export class OutscanAssignDialog implements OnInit {
   }
 
   // ---- assign
-  protected assign(): void {
+  /** Whether the save in progress also prints (drives which button spins). */
+  protected readonly printing = signal(false);
+
+  protected assign(print = true): void {
+    this.printing.set(print);
     this.addTyped();
     const rows = this.picked();
     if (!rows.length) { this.error.set('Add at least one shipment.'); return; }
@@ -451,7 +457,7 @@ export class OutscanAssignDialog implements OnInit {
         forwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.fwdOf(s.id)]));
       }
       const bags = this.bags() ? Number(this.bags()) : null;
-      const printWindow = openPrintWindow();   // at the click, so the browser lets it open; filled once the manifest is saved
+      const printWindow = print ? openPrintWindow() : null;   // at the click, so the browser lets it open; filled once the manifest is saved
       this.busy.set(true);
       let sheet: Manifest | null = null;
       this.manifests.create({ bookingBranchId: this.myBranchId(), deliveryBranchId: dest, deliveryMode: 'BRANCH_DELIVERY', destinationCity: null,
@@ -463,7 +469,7 @@ export class OutscanAssignDialog implements OnInit {
       ).subscribe({
         next: (m) => { this.busy.set(false);
           this.done.emit({ text: `Manifest ${m.manifestNumber} saved with ${rows.length} shipment(s) to ${this.label(this.branches(), dest)}. Dispatch it from the Manifest tab.`,
-            manifest: m, printWindow }); },
+            manifest: m, printWindow, print }); },
         error: (e: HttpErrorResponse) => {
           this.busy.set(false);
           printWindow?.close();
@@ -482,7 +488,7 @@ export class OutscanAssignDialog implements OnInit {
       if (missing.length) { this.error.set(`Enter the forwarder number for ${missing.map((s) => s.shipmentNumber).join(', ')}.`); return; }
       drsForwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.fwdOf(s.id)]));
     }
-    const printWindow = openPrintWindow();   // at the click; filled once the DRS exists
+    const printWindow = print ? openPrintWindow() : null;   // at the click; filled once the DRS exists
     this.busy.set(true);
     this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId: who.startsWith('u:') ? who.slice(2) : null,
       coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null,
@@ -496,7 +502,7 @@ export class OutscanAssignDialog implements OnInit {
           const coLoaderId = who.startsWith('c:') ? who.slice(2) : null;
           this.done.emit({ text: `${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`,
             drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount) : undefined,
-            printWindow });
+            printWindow, print });
         } else {
           printWindow?.close();
         }

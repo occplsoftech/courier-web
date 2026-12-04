@@ -38,7 +38,7 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
  *  off before Generate DRS runs — see `ShipmentService.assignOutForDelivery`'s own doc).
  *  OTP verification is optional, same "does not gate the action" stance THC's own
  *  driver OTP takes.
- *  **Print DRS**: once Generate DRS succeeds, the DRS preview tab opens automatically
+ *  **Print DRS**: Save & Print DRS opens the DRS preview tab once the DRS exists (Save DRS only saves it)
  *  (`window.open` + `document.write`, no PDF service, no new endpoint) with the assigned
  *  batch as a Delivery Run Sheet — every field it needs (tracking no., receiver, contact,
  *  payment mode, amount) is already on the list-row `Shipment` this page holds before
@@ -145,7 +145,8 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
               </div>
 
               <div class="df__bar">
-                <app-button type="submit" icon="directions_run" [loading]="assigning()" [disabled]="!selectedIds().size">Generate DRS</app-button>
+                <app-button type="button" variant="stroked" icon="save" [loading]="assigning() && !printOnSave" [disabled]="!selectedIds().size || assigning()" (pressed)="assign(false)">Save DRS</app-button>
+                <app-button type="submit" icon="print" [loading]="assigning() && printOnSave" [disabled]="!selectedIds().size || assigning()">Save &amp; Print DRS</app-button>
               </div>
             </form>
           </app-card>
@@ -412,7 +413,11 @@ export class OutForDelivery implements OnInit, OnDestroy {
     });
   }
 
-  assign(): void {
+  /** Whether the DRS being saved prints once it exists (Save & Print), or is only saved (Save DRS). */
+  protected printOnSave = true;
+
+  assign(print = true): void {
+    this.printOnSave = print;
     if (this.form.invalid || !this.selectedIds().size) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     const shipmentIds = Array.from(this.selectedIds());
@@ -433,7 +438,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
         else this.notify.success(`${r.successCount} shipment(s) assigned.`);
         this.selectedIds.set(new Set());
         this.load();
-        if (this.printableShipments().length) this.printDrs();
+        if (print && this.printableShipments().length) this.printDrs();
       },
       error: (e: HttpErrorResponse) => { this.assigning.set(false); this.notify.error(e.error?.message ?? 'Could not assign.'); }
     });
@@ -461,7 +466,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
         [{ label: 'DRS ID', value: drsNo, big: true }, { label: 'Branch', value: this.branchLabel() }],
         [{ label: 'Delivery Person', value: this.deliveryUserLabel, big: true }, { label: 'Date', value: new Date().toLocaleDateString('en-GB') }],
         [{ label: 'Shipments', value: String(rows.length), big: true }, { label: 'To collect', value: String(rows.reduce((a, s) => a + (collect(s) ?? 0), 0)) }]],
-      columns: [{ label: 'Sr', width: '30px' }, { label: 'Shipment No', nowrap: true }, { label: 'E-Way Bill' }, { label: 'Receiver' }, { label: 'Contact', nowrap: true },
+      columns: [{ label: 'Sr', width: '30px' }, { label: 'Shipment No', nowrap: true, barcode: true }, { label: 'E-Way Bill' }, { label: 'Receiver' }, { label: 'Contact', nowrap: true },
         { label: 'To City' }, { label: 'Payment' }, { label: 'Amount', right: true }, { label: 'Receiver Sign', width: '14%' }, { label: 'Stamp', width: '20%' }],
       rows: rows.map((s, i) => [String(i + 1), s.shipmentNumber, s.ewayBillNumber || '—', s.receiverName ?? '', s.receiverContact ?? '',
         s.toCity || '—', this.label(s.paymentModeId, this.paymentModeOptions()), collect(s) != null ? String(collect(s)) : '—', '', '']),

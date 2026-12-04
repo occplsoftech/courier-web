@@ -285,7 +285,8 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                       <p class="hint">{{ drsFwdDone() }} of {{ selectedInscanned().length }} entered</p>
                     </div>
                   }
-                  <div class="acts"><app-button icon="directions_run" [loading]="busy()" (pressed)="generateDrs()">Create DRS</app-button></div>
+                  <div class="acts"><app-button variant="stroked" icon="save" [loading]="busy()" (pressed)="generateDrs(false)">Save DRS</app-button>
+                    <app-button icon="print" [loading]="busy()" (pressed)="generateDrs(true)">Save &amp; Print DRS</app-button></div>
                 }
               } @else {
                 @if (!selectedOut().length) { <p class="err">Select out-for-delivery parcels to update.</p> }
@@ -740,7 +741,9 @@ export class Scan {
     this.assignOpen.set(false);
     this.lastDone.set({ text: e.text });
     this.afterAction();
-    // The new manifest / DRS prints straight away, in the window opened at the click.
+    // Save & Print: the new manifest / DRS prints in the window opened at the click. Save only: nothing prints
+    // (print it later from the Manifest / DRS tab).
+    if (e.print === false) { e.printWindow?.close(); return; }
     if (e.manifest) this.printManifest(e.manifest, e.printWindow);
     else if (e.drs) this.printDrs(e.drs, e.printWindow);
     else e.printWindow?.close();
@@ -893,7 +896,7 @@ export class Scan {
           [{ label: 'Parcels', value: String(det.shipments.length), big: true },
             { label: 'Vehicle', value: this.vehicles().find((v) => v.value === det.vehicleId)?.label ?? '—' }]],
         // "With Forwarder No." runs: the co-loader's number next to each AWB, as on the manifest.
-        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'Shipment No', nowrap: true },
+        columns: [{ label: 'Sr. No', width: '48px' }, { label: 'Shipment No', nowrap: true, barcode: true },
           ...(det.shipments.some((s) => !!s.forwarderNumber) ? [{ label: 'FWD No', nowrap: true }] : []), { label: 'Consignee' },
           { label: 'To Pay', width: '70px', right: true }, { label: 'COD', width: '70px', right: true }, { label: 'Remark / Stamp', width: '34%' }],
         rows: det.shipments.map((s, i) => [String(i + 1), awbOf(s),
@@ -976,7 +979,7 @@ export class Scan {
   protected nextDrsFwd(i: number): void { (document.getElementById('sc-fwd-' + (i + 1)) as HTMLInputElement | null)?.focus(); }
 
   /** Generate DRS: the selected inscanned parcels go out with the delivery boy. */
-  protected generateDrs(): void {
+  protected generateDrs(print = true): void {
     const rows = this.selectedInscanned();
     if (!this.deliveryUserId() && !this.drsCoLoaderId()) { this.actionError.set('Select the delivery boy or the co-loader.'); return; }
     let forwarderNumbers: Record<string, string> | null = null;
@@ -985,7 +988,7 @@ export class Scan {
       if (missing.length) { this.actionError.set(`Enter the forwarder number for ${missing.map((s) => s.trackingNumber || s.shipmentNumber).join(', ')}.`); return; }
       forwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.drsFwdOf(s.id)]));
     }
-    const printWindow = openPrintWindow();   // at the click, so the browser lets it open; filled once the DRS exists
+    const printWindow = print ? openPrintWindow() : null;   // at the click, so the browser lets it open; filled once the DRS exists
     this.busy.set(true);
     this.actionError.set(null);
     this.movement.outForDelivery({ shipmentIds: rows.map((s) => s.id), deliveryUserId: this.deliveryUserId() || null,
@@ -996,7 +999,7 @@ export class Scan {
         if (r.failureCount) this.actionError.set(`${r.failureCount} of ${r.results.length} not added to the DRS — ${r.results.filter((x) => !x.success).map((x) => x.message).join('; ')}`);
         if (r.successCount) this.lastDone.set({ text: `DRS ${r.drsNumber ?? ''} created for ${r.successCount} parcel(s).`.replace("DRS  ", "DRS "), link: '/reports/drs', linkLabel: 'Open DRS to print' });
         this.afterAction(!r.failureCount);
-        if (r.successCount && r.drsNumber) {
+        if (print && r.successCount && r.drsNumber) {
           this.printDrs(newDrs(r.drsNumber, this.deliveryUserId() || null, this.drsCoLoaderId() || null, this.branchId!, r.successCount), printWindow);
         } else {
           printWindow?.close();
