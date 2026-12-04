@@ -73,10 +73,8 @@ export function todayIst(now: Date = new Date()): string {
               </select>
             </label>
           }
-          @if (report()) {
-            <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
-            <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
-          }
+          <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
+          <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
           <app-button variant="stroked" icon="download" [disabled]="!report()" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
@@ -476,12 +474,18 @@ export class UserPerformanceReport implements OnInit {
     const own = this.rows().find((r) => r.userId === this.selfId);
     const data: CashHandoverDialogData = {
       branchId: this.companyWide ? this.branchId() : null,
+      // No branch picked yet: the dialog asks which branch the cash belongs to.
+      branchOptions: this.companyWide && !this.branchId() ? this.branchOptions() : undefined,
       outstanding: own ? Math.max(0, own.closingOutstanding - own.awaitingApproval) : 0,
       today: todayIst(),
       kind
     };
     this.dialog.open(CashHandoverDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
-      .afterClosed().subscribe((saved) => { if (saved) this.load(); });
+      .afterClosed().subscribe((saved: CashHandover | null) => {
+        if (!saved) return;
+        if (this.companyWide && !this.branchId()) this.branchId.set(saved.branchId);
+        this.load();
+      });
   }
 
   viewProof(h: CashHandover): void {

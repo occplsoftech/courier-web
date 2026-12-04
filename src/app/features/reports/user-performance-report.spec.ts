@@ -110,6 +110,9 @@ describe('UserPerformanceReport', () => {
     const { fixture, http, el } = create([AppRole.COMPANY_ADMIN], null);
     http.expectNone((r) => r.url.endsWith('/user-performance'));
     expect(el.textContent).toContain('Choose a branch');
+    // Hand over / add expense are there before any branch is picked; the dialog asks for the branch.
+    expect(el.textContent).toContain('Hand over cash');
+    expect(el.textContent).toContain('Add expense');
     const select = el.querySelector<HTMLSelectElement>('select[aria-label="Branch"]')!;
     select.value = 'b2';
     select.dispatchEvent(new Event('change'));

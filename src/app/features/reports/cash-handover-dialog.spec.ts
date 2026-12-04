@@ -42,6 +42,23 @@ describe('CashHandoverDialog', () => {
     expect(close).toHaveBeenCalledWith({ id: 'h1', status: 'PENDING' });
   });
 
+  it('asks a company admin with no branch chosen which branch, and sends it', () => {
+    const { fixture, http, el } = create({ branchOptions: [{ value: 'b1', label: 'Pune' }] });
+    choose(el, new File([new Uint8Array([1])], 'slip.jpg', { type: 'image/jpeg' }));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Choose the branch.');
+    http.expectNone(() => true);
+
+    const branch = el.querySelector<HTMLSelectElement>('select[aria-label="Branch"]')!;
+    branch.value = 'b1';
+    branch.dispatchEvent(new Event('change'));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    http.expectOne((r) => r.url.endsWith('/cash-handovers/upload-proof')).flush({ success: true, data: { url: 'u' } });
+    const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
+    expect(submit.request.body.branchId).toBe('b1');
+  });
+
   it('sends nothing without a proof image', () => {
     const { fixture, http, el } = create();
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
