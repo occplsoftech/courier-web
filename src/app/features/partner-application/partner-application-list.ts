@@ -1,0 +1,155 @@
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { Page } from '@core/models/page.model';
+import { UiCard } from '@shared/components/ui-card/ui-card';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { apiMessage } from '@features/communication/api-error';
+import { PartnerApplicationService } from './partner-application.service';
+import {
+  FRANCHISE_LABELS, FranchiseType, PartnerApplication, PartnerApplicationStatus, STATUSES, STATUS_LABELS, statusTone
+} from './partner-application.models';
+
+/** Join with us: franchise applications from the website, newest first, with a count per status. */
+@Component({
+  selector: 'app-partner-application-list',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, FormsModule, RouterLink, UiCard, UiPagination],
+  template: `
+    <div class="page">
+      <header class="page__head">
+        <div>
+          <h1 class="text-h1">Partner Applications</h1>
+          <p class="text-caption">Franchise applications from the website's "Join with us" form. Open one to contact, shortlist, approve or reject.</p>
+        </div>
+      </header>
+
+      <div class="chips" role="tablist">
+        <button type="button" role="tab" [class.on]="status() === null" (click)="setStatus(null)">
+          All <span class="n">{{ total() }}</span>
+        </button>
+        @for (s of statuses; track s) {
+          <button type="button" role="tab" [class.on]="status() === s" (click)="setStatus(s)">
+            {{ statusLabels[s] }} <span class="n">{{ counts()?.[s] ?? 0 }}</span>
+          </button>
+        }
+      </div>
+
+      <app-card>
+        <form class="filters" (ngSubmit)="search()">
+          <input type="search" name="q" [(ngModel)]="q" placeholder="Reference, name, firm, mobile, PIN or district" aria-label="Search" />
+          <select name="type" [(ngModel)]="type" (ngModelChange)="search()" aria-label="Franchise type">
+            <option [ngValue]="null">All franchise types</option>
+            @for (t of types; track t) { <option [ngValue]="t">{{ typeLabels[t] }}</option> }
+          </select>
+          <button type="submit" class="btn">Search</button>
+        </form>
+
+        @if (error()) {
+          <p class="err" role="alert">{{ error() }}</p>
+        } @else if (page() === null) {
+          <p class="muted">Loading…</p>
+        } @else if (page()!.content.length === 0) {
+          <p class="muted">No applications{{ status() || type || q ? ' match these filters' : ' yet' }}.</p>
+        } @else {
+          <div class="wrap">
+            <table>
+              <thead><tr><th>Reference</th><th>Applicant</th><th>Type</th><th>Office</th><th>Mobile</th><th>Status</th><th>Received</th><th></th></tr></thead>
+              <tbody>
+                @for (a of page()!.content; track a.id) {
+                  <tr>
+                    <td><a [routerLink]="['/partner-applications', a.id]">{{ a.referenceNo }}</a></td>
+                    <td><strong>{{ a.ownerName }}</strong>@if (a.firmName) { <br /><span class="muted">{{ a.firmName }}</span> }</td>
+                    <td>{{ a.franchiseType ? typeLabels[a.franchiseType] : '—' }}</td>
+                    <td>{{ a.officePincode }}@if (a.officeDistrict) { · {{ a.officeDistrict }} }</td>
+                    <td>{{ a.mobile }}</td>
+                    <td><span class="badge" [attr.data-tone]="tone(a.status)">{{ statusLabels[a.status] }}</span></td>
+                    <td>{{ a.createdAt | date: 'd MMM y, h:mm a' }}</td>
+                    <td class="end"><a [routerLink]="['/partner-applications', a.id]">Open →</a></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-pagination [page]="page()!" (pageChange)="go($event)" />
+        }
+      </app-card>
+    </div>
+  `,
+  styles: [`
+    .chips { display:flex; gap:6px; flex-wrap:wrap; }
+    .chips button { border:1px solid var(--surface-border); background:var(--surface); padding:7px 14px; border-radius:999px; font:600 15px var(--font-sans); color:var(--content-muted); cursor:pointer; }
+    .chips button.on { background:var(--brand-700); border-color:var(--brand-700); color:#fff; }
+    .chips .n { margin-left:4px; font-weight:800; }
+    .filters { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    .filters input { flex:1 1 280px; }
+    .filters input, .filters select { padding:9px 12px; border:1px solid var(--surface-border); border-radius:10px; font:400 16px var(--font-sans); background:var(--surface); color:var(--content); }
+    .btn { padding:9px 18px; border:0; border-radius:10px; background:var(--brand-700); color:#fff; font:700 16px var(--font-sans); cursor:pointer; }
+    .wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
+    th { text-align:left; font:700 14px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--content-muted); padding:10px 14px; background:var(--surface-muted); }
+    td { padding:12px 14px; border-top:1px solid var(--surface-border); vertical-align:top; }
+    .end { text-align:right; white-space:nowrap; }
+    a { color:var(--brand-700); font-weight:600; text-decoration:none; }
+    .badge { padding:3px 10px; border-radius:999px; font:700 14px var(--font-sans); white-space:nowrap; background:var(--info-bg); color:var(--info); }
+    .badge[data-tone=ok] { background:var(--success-bg); color:var(--success); }
+    .badge[data-tone=warn] { background:var(--warning-bg); color:var(--warning); }
+    .badge[data-tone=bad] { background:var(--danger-bg, var(--surface-muted)); color:var(--danger); }
+    .badge[data-tone=new] { background:var(--brand-700); color:#fff; }
+    .muted { color:var(--content-muted); } .err { color:var(--danger); }
+  `]
+})
+export class PartnerApplicationList implements OnInit {
+  private readonly service = inject(PartnerApplicationService);
+  private readonly breadcrumb = inject(BreadcrumbService);
+  protected readonly statuses = STATUSES;
+  protected readonly statusLabels = STATUS_LABELS;
+  protected readonly types: FranchiseType[] = ['SUPER', 'BOOKING', 'DELIVERY'];
+  protected readonly typeLabels = FRANCHISE_LABELS;
+  protected readonly tone = statusTone;
+
+  readonly status = signal<PartnerApplicationStatus | null>(null);
+  readonly counts = signal<Record<PartnerApplicationStatus, number> | null>(null);
+  readonly total = signal(0);
+  readonly page = signal<Page<PartnerApplication> | null>(null);
+  readonly error = signal<string | null>(null);
+  q = '';
+  type: FranchiseType | null = null;
+  private pageNo = 0;
+
+  ngOnInit(): void {
+    this.breadcrumb.set([{ label: 'Administration' }, { label: 'Partner Applications' }]);
+    this.service.summary().subscribe({
+      next: (c) => { this.counts.set(c); this.total.set(Object.values(c).reduce((a, b) => a + b, 0)); },
+      error: () => this.counts.set(null)
+    });
+    this.load();
+  }
+
+  setStatus(s: PartnerApplicationStatus | null): void {
+    this.status.set(s);
+    this.search();
+  }
+
+  search(): void {
+    this.pageNo = 0;
+    this.load();
+  }
+
+  go(p: number): void {
+    this.pageNo = p;
+    this.load();
+  }
+
+  private load(): void {
+    this.page.set(null);
+    this.error.set(null);
+    this.service.list({ status: this.status(), franchiseType: this.type, q: this.q, page: this.pageNo }).subscribe({
+      next: (p) => this.page.set(p),
+      error: (e) => this.error.set(apiMessage(e, 'Could not load applications.'))
+    });
+  }
+}

@@ -1,0 +1,256 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { UiCard } from '@shared/components/ui-card/ui-card';
+import { UiLoader } from '@shared/components/ui-loader/ui-loader';
+import { apiMessage } from '@features/communication/api-error';
+import { PartnerApplicationService } from './partner-application.service';
+import {
+  FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
+  SERVICE_LABELS, STATUS_LABELS, needsReason, nextStatuses, statusTone
+} from './partner-application.models';
+
+/** One franchise application: the applicant's answers, PIN codes, status change, notes and timeline. */
+@Component({
+  selector: 'app-partner-application-detail',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, FormsModule, RouterLink, UiCard, UiLoader],
+  template: `
+    <div class="page">
+      <a class="back" routerLink="/partner-applications">← Partner Applications</a>
+      @if (error()) {
+        <app-card><p class="err" role="alert">{{ error() }}</p></app-card>
+      } @else if (app(); as a) {
+        <header class="head">
+          <div>
+            <h1 class="text-h1">{{ a.ownerName }} <span class="ref">{{ a.referenceNo }}</span></h1>
+            <p class="text-caption">{{ a.franchiseType ? typeLabels[a.franchiseType] : 'Franchise' }} · received {{ a.createdAt | date: 'd MMM y, h:mm a' }}</p>
+          </div>
+          <span class="badge" [attr.data-tone]="tone(a.status)">{{ statusLabels[a.status] }}</span>
+        </header>
+
+        <div class="grid">
+          <div class="col">
+            <app-card>
+              <h2 class="h2">Applicant</h2>
+              <dl>
+                <dt>Name</dt><dd>{{ a.ownerName }}</dd>
+                <dt>Firm</dt><dd>{{ a.firmName || '—' }}</dd>
+                <dt>Mobile</dt><dd><a [href]="'tel:+91' + a.mobile">{{ a.mobile }}</a> <span class="ok">✓ verified</span></dd>
+                <dt>WhatsApp</dt><dd>@if (a.whatsapp) { <a [href]="'https://wa.me/91' + a.whatsapp" target="_blank" rel="noopener">{{ a.whatsapp }}</a> } @else { — }</dd>
+                <dt>E-mail</dt><dd>@if (a.email) { <a [href]="'mailto:' + a.email">{{ a.email }}</a> } @else { — }</dd>
+              </dl>
+            </app-card>
+
+            <app-card>
+              <h2 class="h2">Office</h2>
+              <dl>
+                <dt>Address</dt><dd>{{ a.officeAddress || '—' }}</dd>
+                <dt>PIN code</dt><dd>{{ a.officePincode || '—' }}</dd>
+                <dt>Area</dt><dd>{{ place(a) || '—' }}</dd>
+              </dl>
+            </app-card>
+
+            <app-card>
+              <h2 class="h2">Business</h2>
+              <dl>
+                <dt>Business experience</dt><dd>{{ a.businessExperience || '—' }}</dd>
+                <dt>Logistics experience</dt><dd>{{ a.logisticsExperience === null ? '—' : (a.logisticsExperience ? 'Yes' : 'No') }}</dd>
+                <dt>Monthly turnover</dt><dd>{{ a.monthlyTurnover || '—' }}</dd>
+                <dt>GST</dt><dd>{{ a.gstNumber || '—' }}</dd>
+                <dt>Udyam</dt><dd>{{ a.udyamNumber || '—' }}</dd>
+              </dl>
+            </app-card>
+
+            <app-card>
+              <h2 class="h2">PIN codes they can serve ({{ a.pincodes?.length ?? 0 }})</h2>
+              <div class="wrap">
+                <table>
+                  <thead><tr><th>PIN</th><th>Area</th><th>District</th><th>State</th><th>Services</th></tr></thead>
+                  <tbody>
+                    @for (p of a.pincodes ?? []; track p.pincode) {
+                      <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td>
+                        <td>{{ services(p.services) }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </app-card>
+          </div>
+
+          <div class="col">
+            @if (canUpdate()) {
+              <app-card>
+                <h2 class="h2">Status</h2>
+                @if (options().length === 0) {
+                  <p class="muted">This application is approved. Its status can no longer change.</p>
+                } @else {
+                  <label class="lbl" for="pa-status">Move to</label>
+                  <select id="pa-status" [(ngModel)]="nextStatus">
+                    <option [ngValue]="null" disabled>Choose a status</option>
+                    @for (s of options(); track s) { <option [ngValue]="s">{{ statusLabels[s] }}</option> }
+                  </select>
+                  <label class="lbl" for="pa-note">{{ nextStatus && reasonNeeded(nextStatus) ? 'Reason (required)' : 'Note (optional)' }}</label>
+                  <textarea id="pa-note" rows="3" maxlength="1000" [(ngModel)]="statusNote"></textarea>
+                  <button type="button" class="btn" [disabled]="!nextStatus || busy()" (click)="saveStatus()">Update status</button>
+                }
+              </app-card>
+
+              <app-card>
+                <h2 class="h2">Add a note</h2>
+                <textarea rows="3" maxlength="1000" [(ngModel)]="note" aria-label="Note" placeholder="e.g. Called, will visit the office on Monday"></textarea>
+                <button type="button" class="btn ghost" [disabled]="!note.trim() || busy()" (click)="saveNote()">Add note</button>
+              </app-card>
+            }
+
+            <app-card>
+              <h2 class="h2">Timeline</h2>
+              @if (history() === null) {
+                <p class="muted">Loading…</p>
+              } @else {
+                <ol class="tl">
+                  @for (h of history(); track h.id) {
+                    <li>
+                      <div class="tl__what">{{ describe(h) }}</div>
+                      @if (h.note) { <div class="tl__note">{{ h.note }}</div> }
+                      <div class="tl__meta">{{ h.changedByName || (h.action === 'SUBMITTED' ? 'Applicant' : '—') }} · {{ h.createdAt | date: 'd MMM y, h:mm a' }}</div>
+                    </li>
+                  }
+                </ol>
+              }
+            </app-card>
+          </div>
+        </div>
+      } @else {
+        <app-card><app-loader [minHeight]="220" caption="Loading…" /></app-card>
+      }
+    </div>
+  `,
+  styles: [`
+    .back { font:600 17px var(--font-sans); color:var(--brand-700); text-decoration:none; }
+    .head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .ref { font:600 18px var(--font-mono, monospace); color:var(--content-muted); margin-left:8px; }
+    .grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:16px; align-items:start; }
+    @media (max-width: 960px) { .grid { grid-template-columns:1fr; } }
+    .col { display:flex; flex-direction:column; gap:16px; min-width:0; }
+    .h2 { font:700 18px var(--font-sans); margin:0 0 12px; }
+    dl { display:grid; grid-template-columns:180px 1fr; gap:8px 12px; margin:0; font:400 16px var(--font-sans); }
+    @media (max-width: 600px) { dl { grid-template-columns:1fr; } dt { margin-top:6px; } }
+    dt { color:var(--content-muted); } dd { margin:0; word-break:break-word; }
+    a { color:var(--brand-700); font-weight:600; text-decoration:none; }
+    .ok { color:var(--success); font-size:14px; margin-left:6px; }
+    .wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font:400 15px var(--font-sans); }
+    th { text-align:left; font:700 13px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--content-muted); padding:8px 12px; background:var(--surface-muted); }
+    td { padding:10px 12px; border-top:1px solid var(--surface-border); }
+    .lbl { display:block; font:600 15px var(--font-sans); margin:10px 0 6px; }
+    select, textarea { width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--surface-border); border-radius:10px; font:400 16px var(--font-sans); background:var(--surface); color:var(--content); }
+    .btn { margin-top:12px; padding:9px 18px; border:0; border-radius:10px; background:var(--brand-700); color:#fff; font:700 16px var(--font-sans); cursor:pointer; }
+    .btn.ghost { background:var(--surface-muted); color:var(--brand-700); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .badge { padding:5px 14px; border-radius:999px; font:700 15px var(--font-sans); background:var(--info-bg); color:var(--info); }
+    .badge[data-tone=ok] { background:var(--success-bg); color:var(--success); }
+    .badge[data-tone=warn] { background:var(--warning-bg); color:var(--warning); }
+    .badge[data-tone=bad] { background:var(--danger-bg, var(--surface-muted)); color:var(--danger); }
+    .badge[data-tone=new] { background:var(--brand-700); color:#fff; }
+    .tl { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:14px; }
+    .tl li { border-left:3px solid var(--surface-border); padding-left:12px; }
+    .tl__what { font:600 16px var(--font-sans); }
+    .tl__note { margin-top:4px; white-space:pre-wrap; font:400 15px var(--font-sans); }
+    .tl__meta { margin-top:4px; font:400 14px var(--font-sans); color:var(--content-muted); }
+    .muted { color:var(--content-muted); } .err { color:var(--danger); }
+  `]
+})
+export class PartnerApplicationDetail implements OnInit {
+  readonly id = input.required<string>();
+  private readonly service = inject(PartnerApplicationService);
+  private readonly notify = inject(NotificationService);
+  private readonly breadcrumb = inject(BreadcrumbService);
+  private readonly permissions = inject(PermissionService);
+  protected readonly statusLabels = STATUS_LABELS;
+  protected readonly typeLabels = FRANCHISE_LABELS;
+  protected readonly tone = statusTone;
+  protected readonly reasonNeeded = needsReason;
+
+  readonly app = signal<PartnerApplication | null>(null);
+  readonly history = signal<PartnerApplicationHistory[] | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
+  readonly canUpdate = computed(() => this.permissions.hasPermission('PARTNER_APPLICATION_UPDATE'));
+  nextStatus: PartnerApplicationStatus | null = null;
+  statusNote = '';
+  note = '';
+
+  ngOnInit(): void {
+    this.service.get(this.id()).subscribe({
+      next: (a) => {
+        this.app.set(a);
+        this.breadcrumb.set([{ label: 'Administration' }, { label: 'Partner Applications', route: '/partner-applications' },
+          { label: a.referenceNo }]);
+      },
+      error: (e) => this.error.set(apiMessage(e, 'Could not load this application.'))
+    });
+    this.loadHistory();
+  }
+
+  place(a: PartnerApplication): string {
+    return [a.officeArea, a.officeCity, a.officeDistrict, a.officeState].filter((x, i, all) => !!x && all.indexOf(x) === i).join(', ');
+  }
+
+  services(s: PartnerService[]): string {
+    return (s ?? []).map((x) => SERVICE_LABELS[x] ?? x).join(', ') || '—';
+  }
+
+  describe(h: PartnerApplicationHistory): string {
+    switch (h.action) {
+      case 'SUBMITTED': return 'Application submitted';
+      case 'NOTE': return 'Note';
+      default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
+    }
+  }
+
+  saveStatus(): void {
+    const next = this.nextStatus;
+    if (!next) return;
+    const note = this.statusNote.trim();
+    if (needsReason(next) && !note) {
+      this.notify.error(`Give a reason for ${next === 'REJECTED' ? 'rejecting' : 'putting on hold'} this application.`);
+      return;
+    }
+    this.busy.set(true);
+    this.service.changeStatus(this.id(), next, note || null).subscribe({
+      next: (a) => {
+        this.busy.set(false);
+        this.app.update((cur) => ({ ...a, pincodes: a.pincodes ?? cur?.pincodes ?? null }));
+        this.nextStatus = null;
+        this.statusNote = '';
+        this.notify.success(`Moved to ${STATUS_LABELS[a.status]}.`);
+        this.loadHistory();
+      },
+      error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not change the status.')); }
+    });
+  }
+
+  saveNote(): void {
+    const text = this.note.trim();
+    if (!text) return;
+    this.busy.set(true);
+    this.service.addNote(this.id(), text).subscribe({
+      next: () => { this.busy.set(false); this.note = ''; this.notify.success('Note added.'); this.loadHistory(); },
+      error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not add the note.')); }
+    });
+  }
+
+  private loadHistory(): void {
+    this.service.history(this.id()).subscribe({
+      next: (h) => this.history.set(h),
+      error: () => this.history.set([])
+    });
+  }
+}
