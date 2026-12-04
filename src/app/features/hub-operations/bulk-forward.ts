@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -31,7 +33,7 @@ interface Row {
   selector: 'app-bulk-forward',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiButton, RouterLink],
+  imports: [UiPagination, UiButton, RouterLink],
   template: `
     <div class="page">
       <header class="page__head">
@@ -59,7 +61,7 @@ interface Row {
       <table class="tbl">
         <thead><tr><th>Shipment</th><th>Courier service</th><th>Result</th></tr></thead>
         <tbody>
-          @for (r of rows(); track r.shipmentId) {
+          @for (r of rowsPager.rows(); track r.shipmentId) {
             <tr [class.off]="r.blocked">
               <td><a class="cs" [routerLink]="['/shipments', r.shipmentId]">{{ r.shipmentNumber }}</a>
                 @if (r.collectFrom) { <div class="text-caption">Collect from {{ r.collectFrom }}</div> }</td>
@@ -87,6 +89,7 @@ interface Row {
           }
         </tbody>
       </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
 
       @if (!pricing()) {
         <footer class="foot">
@@ -123,6 +126,8 @@ interface Row {
   `]
 })
 export class BulkForward implements OnInit {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly svc = inject(ShipmentService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

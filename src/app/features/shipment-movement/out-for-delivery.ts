@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal, effect, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
@@ -50,7 +52,7 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
   selector: 'app-out-for-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, UiAutocomplete, RouteIllustration],
+  imports: [UiPagination, ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, UiAutocomplete, RouteIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="out-for-delivery-head">
@@ -94,10 +96,10 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
                   </tr>
                 </thead>
                 <tbody>
-                  @for (s of shipments(); track s.id; let i = $index) {
+                  @for (s of shipmentsPager.rows(); track s.id; let i = $index) {
                     <tr>
                       <td><input type="checkbox" [checked]="isSelected(s.id)" (change)="toggleOne(s.id)" /></td>
-                      <td>{{ i + 1 }}</td>
+                      <td>{{ shipmentsPager.offset() + i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.receiverName }}</td>
                       <td>{{ s.receiverContact }}</td>
@@ -108,6 +110,7 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
                   }
                 </tbody>
               </table>
+        @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }
             </div>
           }
         </app-card>
@@ -191,6 +194,8 @@ import { RouteIllustration } from '@shared/components/illustrations/route-illust
   `]
 })
 export class OutForDelivery implements OnInit, OnDestroy {
+  /** One page of shipments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly shipmentsPager = clientPager(() => this.shipments());
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly route = inject(ActivatedRoute);

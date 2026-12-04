@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -27,7 +29,7 @@ import { FreightFactorFormDialog } from './components/freight-factor-form-dialog
   selector: 'app-freight-factor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, ReactiveFormsModule, UiCard, UiButton, StatusBadge],
+  imports: [UiPagination, DecimalPipe, ReactiveFormsModule, UiCard, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -75,9 +77,9 @@ import { FreightFactorFormDialog } from './components/freight-factor-form-dialog
                   <tr><td colspan="8" class="tbl__err">{{ addError() }}</td></tr>
                 }
               }
-              @for (row of rows(); track row.id; let i = $index) {
+              @for (row of rowsPager.rows(); track row.id; let i = $index) {
                 <tr>
-                  <td>{{ i + 1 }}</td>
+                  <td>{{ rowsPager.offset() + i + 1 }}</td>
                   <td class="mono">{{ row.fromKm | number: '1.0-3' }}</td>
                   <td class="mono">{{ row.toKm | number: '1.0-3' }}</td>
                   <td class="mono">{{ row.fromWeight | number: '1.0-3' }}</td>
@@ -98,6 +100,7 @@ import { FreightFactorFormDialog } from './components/freight-factor-form-dialog
               }
             </tbody>
           </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
         }
       </app-card>
     </div>
@@ -118,6 +121,8 @@ import { FreightFactorFormDialog } from './components/freight-factor-form-dialog
   `]
 })
 export class FreightFactorPage {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(FreightFactorService);
   private readonly confirm = inject(DialogService);

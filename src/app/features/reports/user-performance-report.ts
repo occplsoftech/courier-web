@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
@@ -41,7 +43,7 @@ export function todayIst(now: Date = new Date()): string {
   selector: 'app-user-performance-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatIconModule, UiButton, UiDrawer],
+  imports: [UiPagination, DatePipe, MatIconModule, UiButton, UiDrawer],
   template: `
     <div class="page">
       <header class="page__head">
@@ -71,10 +73,8 @@ export function todayIst(now: Date = new Date()): string {
               </select>
             </label>
           }
-          @if (report()) {
-            <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
-            <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
-          }
+          <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
+          <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
           <app-button variant="stroked" icon="download" [disabled]="!report()" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
@@ -129,7 +129,7 @@ export function todayIst(now: Date = new Date()): string {
               } @else if (!rows().length) {
                 <tr><td [attr.colspan]="colspan()" class="muted center">Nothing booked, delivered or collected on these days.</td></tr>
               }
-              @for (r of rows(); track r.userId ?? 'system') {
+              @for (r of rowsPager.rows(); track r.userId ?? 'system') {
                 <tr [class.sys]="r.system">
                   <td class="sticky name">{{ r.userName }}</td>
                   <td class="num"><button class="lnk" [disabled]="!r.booked" (click)="drill(r, 'BOOKINGS')">{{ r.booked }}</button></td>
@@ -177,6 +177,7 @@ export function todayIst(now: Date = new Date()): string {
               </tfoot>
             }
           </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
         </div>
 
         @if (report()?.reconciliation; as rc) {
@@ -266,12 +267,13 @@ export function todayIst(now: Date = new Date()): string {
           <table class="det" aria-label="Details">
             <thead><tr><th>Date</th><th>Reference</th><th>Type</th><th>Detail</th><th>Status</th><th class="num">Amount</th></tr></thead>
             <tbody>
-              @for (d of detailRows(); track $index) {
+              @for (d of detailRowsPager.rows(); track $index) {
                 <tr><td>{{ (d.at ?? d.day) | date: 'd MMM, h:mm a' }}</td><td class="mono">{{ d.reference }}</td>
                   <td>{{ d.type }}</td><td>{{ d.detail }}</td><td>{{ d.status }}</td><td class="num">{{ money(d.amount) }}</td></tr>
               }
             </tbody>
           </table>
+        @if (detailRowsPager.paged()) { <app-pagination [page]="detailRowsPager.page()" (pageChange)="detailRowsPager.go($event)" /> }
         }
         <div drawer-footer>
           <app-button variant="stroked" icon="download" [disabled]="!detailRows().length" (pressed)="exportDetails()">Export</app-button>
@@ -347,6 +349,10 @@ export function todayIst(now: Date = new Date()): string {
   `]
 })
 export class UserPerformanceReport implements OnInit {
+  /** One page of detailRows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly detailRowsPager = clientPager(() => this.detailRows());
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(UserPerformanceService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -468,12 +474,18 @@ export class UserPerformanceReport implements OnInit {
     const own = this.rows().find((r) => r.userId === this.selfId);
     const data: CashHandoverDialogData = {
       branchId: this.companyWide ? this.branchId() : null,
+      // No branch picked yet: the dialog asks which branch the cash belongs to.
+      branchOptions: this.companyWide && !this.branchId() ? this.branchOptions() : undefined,
       outstanding: own ? Math.max(0, own.closingOutstanding - own.awaitingApproval) : 0,
       today: todayIst(),
       kind
     };
     this.dialog.open(CashHandoverDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
-      .afterClosed().subscribe((saved) => { if (saved) this.load(); });
+      .afterClosed().subscribe((saved: CashHandover | null) => {
+        if (!saved) return;
+        if (this.companyWide && !this.branchId()) this.branchId.set(saved.branchId);
+        this.load();
+      });
   }
 
   viewProof(h: CashHandover): void {

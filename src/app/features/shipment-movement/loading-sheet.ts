@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -36,7 +38,7 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
   selector: 'app-loading-sheet',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete, ManifestCard, WarehouseIllustration],
+  imports: [UiPagination, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete, ManifestCard, WarehouseIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="loading-sheet-head">
@@ -82,10 +84,10 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
                       <tr><th></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From City → To City</th><th class="tbl--right">Weight</th></tr>
                     </thead>
                     <tbody>
-                      @for (s of bookedShipments(); track s.id; let i = $index) {
+                      @for (s of bookedShipmentsPager.rows(); track s.id; let i = $index) {
                         <tr (click)="toggleShipment(s.id)">
                           <td><input type="checkbox" [checked]="isSelected(s.id)" (click)="$event.stopPropagation()" (change)="toggleShipment(s.id)" /></td>
-                          <td>{{ i + 1 }}</td>
+                          <td>{{ bookedShipmentsPager.offset() + i + 1 }}</td>
                           <td>{{ s.shipmentNumber }}</td>
                           <td>{{ s.senderName }} → {{ s.receiverName }}</td>
                           <td>{{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</td>
@@ -94,6 +96,7 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
                       }
                     </tbody>
                   </table>
+        @if (bookedShipmentsPager.paged()) { <app-pagination [page]="bookedShipmentsPager.page()" (pageChange)="bookedShipmentsPager.go($event)" /> }
                 </div>
               </div>
             } @else {
@@ -119,11 +122,12 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
       } @else if (!openManifests().length) {
         <app-card><p class="empty">No open manifests — create one above.</p></app-card>
       } @else {
-        @for (m of openManifests(); track m.id) {
+        @for (m of openManifestsPager.rows(); track m.id) {
           <app-manifest-card [manifest]="m" [branchNames]="branchNames()"
             [showDispatchAction]="true" [showRemoveAction]="true" [showPrintAction]="true"
             (dispatch)="goToDispatch($event)" (removed)="onShipmentRemoved()" (print)="printLoadingSheet($event)" />
         }
+        @if (openManifestsPager.paged()) { <app-pagination [page]="openManifestsPager.page()" (pageChange)="openManifestsPager.go($event)" /> }
       }
     </div>
   `,
@@ -147,6 +151,10 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
   `]
 })
 export class LoadingSheet implements OnInit {
+  /** One page of bookedShipments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly bookedShipmentsPager = clientPager(() => this.bookedShipments());
+  /** Open manifests, a page of cards at a time. */
+  protected readonly openManifestsPager = clientPager(() => this.openManifests(), 10);
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

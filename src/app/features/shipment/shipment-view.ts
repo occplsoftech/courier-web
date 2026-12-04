@@ -1,4 +1,5 @@
 import { ShipmentActivityCard } from './shipment-activity';
+import { ShipmentChangeHistory } from './shipment-change-history';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -21,7 +22,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
-import { ShipmentPodCard } from './components/shipment-pod-card';
+import { AddPodInput, ShipmentPodCard } from './components/shipment-pod-card';
 import { BookingSummaryCard } from './components/booking-summary-card';
 import { PodService } from '@core/services/pod.service';
 import { PodVerification, ProofPhoto } from '@core/models/pod.model';
@@ -67,7 +68,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   selector: 'app-shipment-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard,
+  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard, ShipmentChangeHistory,
     ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
   template: `
     @if (loading()) {
@@ -120,7 +121,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="print3(c)">Booking Receipt</app-button>
           }
-          @if (can().update && shipment()!.status === 'BOOKED') {
+          @if (canEdit()) {
             <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button>
           }
           @if (canForward()) {
@@ -324,6 +325,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           }
         </app-card>
 
+        <app-shipment-change-history [shipmentId]="id" [shipmentNumber]="shipment()!.shipmentNumber" />
+
         <app-shipment-activity [shipmentId]="id" [shipmentNumber]="shipment()!.shipmentNumber" />
 
         <div class="sv__grid2">
@@ -504,8 +507,11 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             </app-card>
           }
 
-          <app-shipment-pod-card [photoUrl]="shipment()!.podPhotoUrl ?? null" [deliveredAt]="shipment()!.deliveredAt ?? null"
-                                 [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" [proofPhotos]="proofPhotos()" [delivered]="shipment()!.status === 'DELIVERED'" />
+          <app-shipment-pod-card [photoUrl]="shipment()!.podPhotoUrl ?? null" [signatureUrl]="shipment()!.podSignatureUrl ?? null"
+                                 [deliveredAt]="shipment()!.deliveredAt ?? null"
+                                 [override]="shipment()!.podOverride ?? null" [verification]="podVerification()" [proofPhotos]="proofPhotos()" [delivered]="shipment()!.status === 'DELIVERED'"
+                                 [canManage]="canManagePod()" [defaultReceiver]="shipment()!.receiverName" [busy]="podBusy()"
+                                 (addPod)="addPod($event)" (removePod)="removePod()" />
 
           <app-shipment-communication-card [shipmentId]="shipment()!.id" />
         </div>
@@ -648,6 +654,51 @@ export class ShipmentView implements OnInit {
         this.notify.success(r.forwarderNumber ? 'Forwarding number saved' : 'Forwarding number removed');
       },
       error: () => this.forwardingSaving.set(false)
+    });
+  }
+
+  /** Anyone with edit rights edits a BOOKED shipment; the company admin may correct one at any status but cancelled. */
+  readonly canEdit = computed(() => {
+    const st = this.shipment()?.status;
+    if (!st || !this.can().update) return false;
+    return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
+  });
+  /** The company admin adds or removes the POD at any status short of cancelled / returned. */
+  readonly canManagePod = computed(() => {
+    const st = this.shipment()?.status;
+    return !!st && st !== 'CANCELLED' && st !== 'RETURNED' && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
+  });
+  readonly podBusy = signal(false);
+
+  addPod(p: AddPodInput): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.podBusy.set(true);
+    this.podService.uploadByCompany(s.id, { photo: p.photo, signature: p.signature, receiverName: p.receiverName,
+      deliveryDate: p.deliveryDate, remark: p.remark }).subscribe({
+      next: () => {
+        this.podBusy.set(false);
+        this.notify.success(s.status === 'DELIVERED' ? 'POD added.' : 'POD added and the shipment marked Delivered.');
+        this.load();
+      },
+      error: (e) => { this.podBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not add the POD.'); }
+    });
+  }
+
+  removePod(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.confirmDialog.prompt({
+      title: 'Remove POD',
+      message: `Remove the POD photo and signature of ${s.shipmentNumber}? The shipment stays Delivered and you can add a new POD. The removed files are kept in the history.`,
+      label: 'Reason', placeholder: 'e.g. wrong photo', confirmLabel: 'Remove POD', danger: true, maxLength: 255
+    }).subscribe((reason) => {
+      if (!reason) return;
+      this.podBusy.set(true);
+      this.service.removePod(s.id, reason).subscribe({
+        next: () => { this.podBusy.set(false); this.notify.success('POD removed.'); this.load(); },
+        error: (e) => { this.podBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not remove the POD.'); }
+      });
     });
   }
 

@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -19,7 +21,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
   selector: 'app-undelivered-queue',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiCard, UiButton, UiLoader],
+  imports: [UiPagination, DatePipe, UiCard, UiButton, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
@@ -50,7 +52,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
             <table class="tbl">
               <thead><tr><th>Shipment</th><th>Receiver</th><th>Last attempt</th><th>Attempts</th><th>Waiting</th><th>Customer's choice</th><th></th></tr></thead>
               <tbody>
-                @for (c of shown(); track c.shipmentId) {
+                @for (c of shownPager.rows(); track c.shipmentId) {
                   <tr [class.row--due]="c.returnFlagged">
                     <td><strong>{{ c.shipmentNumber }}</strong></td>
                     <td>{{ c.receiverName }}<br><span class="muted">{{ c.receiverContact }}{{ c.toCity ? ' · ' + c.toCity : '' }}</span></td>
@@ -73,6 +75,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
                 }
               </tbody>
             </table>
+        @if (shownPager.paged()) { <app-pagination [page]="shownPager.page()" (pageChange)="shownPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -99,6 +102,8 @@ import { ShipmentMovementService } from './shipment-movement.service';
   `]
 })
 export class UndeliveredQueue implements OnInit {
+  /** One page of shown() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly shownPager = clientPager(() => this.shown());
   private readonly movement = inject(ShipmentMovementService);
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(DialogService);

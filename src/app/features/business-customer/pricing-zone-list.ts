@@ -59,7 +59,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
         </section>
       }
 
-      <app-table [columns]="columns" [rows]="zones()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="zones()" [loading]="loading()"
                  emptyTitle="No pricing zones" emptyHint="Create a zone for a business customer to start pricing by destination."
                  (rowClick)="open($event)">
         <ng-template #row let-z>

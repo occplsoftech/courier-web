@@ -20,6 +20,7 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
     <app-table [columns]="visibleColumns()" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No shipments" emptyHint="Book your first shipment to get started."
                emptyIllustration="package"
+               [selectable]="selectable()" [selectedIds]="selectedIds()" (selectRows)="selectRows.emit($event)"
                (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
       <ng-template #row let-s>
         <td><span class="mono">{{ s.shipmentNumber }}</span></td>
@@ -85,6 +86,9 @@ export class ShipmentTable {
   /** Branch logins don't see the company's own commission. */
   readonly showCompanyCommission = input(true);
 
+  readonly selectable = input(false);
+  readonly selectedIds = input<ReadonlySet<unknown>>(new Set());
+  readonly selectRows = output<{ rows: Shipment[]; selected: boolean }>();
   readonly sortChange = output<SortState>();
   readonly action = output<{ type: ShipmentAction; shipment: Shipment }>();
 

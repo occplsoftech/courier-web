@@ -45,7 +45,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
         <div class="stat"><span class="stat__l">Total Commission</span><span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().totalCommission | number: '1.2-2')) }}</span></div>
       </div>
 
-      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No commission" emptyHint="No shipments booked in this month."
                  (rowClick)="open($event)">
         <ng-template #row let-r>

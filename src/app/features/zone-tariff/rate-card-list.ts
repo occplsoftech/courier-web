@@ -43,7 +43,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
         <app-select [control]="statusCtl" label="Status" [options]="statusOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
       </div>
 
-      <app-table [columns]="columns" [rows]="cards()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="cards()" [loading]="loading()"
                  emptyTitle="No rate cards" emptyHint="Create a rate card for a from zone, add its rates, then activate it."
                  (rowClick)="open($event)">
         <ng-template #row let-c>

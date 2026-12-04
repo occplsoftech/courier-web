@@ -52,7 +52,7 @@ interface BranchRow extends BranchPerformanceSummary {
           <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().totalCommission | number: '1.2-2')) }}</span></div>
       </div>
 
-      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No shipments" emptyHint="Nothing matches this date range yet.">
         <ng-template #row let-r>
           <td>{{ branchLabel(r.bookingBranchId) }}</td>

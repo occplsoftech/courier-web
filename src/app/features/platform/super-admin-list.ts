@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -30,7 +32,7 @@ import { SuperAdminService } from './super-admin.service';
   selector: 'app-super-admin-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ReactiveFormsModule, MatIconModule, StatusBadge, UiButton, UiCard, UiInput, UiLoader],
+  imports: [UiPagination, DatePipe, ReactiveFormsModule, MatIconModule, StatusBadge, UiButton, UiCard, UiInput, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
@@ -52,9 +54,9 @@ import { SuperAdminService } from './super-admin.service';
               <tr><th>#</th><th>Email</th><th>Name</th><th>Roles</th><th>Status</th><th>Last sign-in</th></tr>
             </thead>
             <tbody>
-              @for (user of users(); track user.id; let i = $index) {
+              @for (user of usersPager.rows(); track user.id; let i = $index) {
                 <tr>
-                  <td>{{ i + 1 }}</td>
+                  <td>{{ usersPager.offset() + i + 1 }}</td>
                   <td class="mono">{{ user.email }}</td>
                   <td>{{ fullName(user) }}</td>
                   <td class="roles">
@@ -66,6 +68,7 @@ import { SuperAdminService } from './super-admin.service';
               }
             </tbody>
           </table>
+        @if (usersPager.paged()) { <app-pagination [page]="usersPager.page()" (pageChange)="usersPager.go($event)" /> }
         }
       </app-card>
 
@@ -111,6 +114,8 @@ import { SuperAdminService } from './super-admin.service';
   `]
 })
 export class SuperAdminListPage implements OnInit {
+  /** One page of users() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly usersPager = clientPager(() => this.users());
   private readonly service = inject(SuperAdminService);
   private readonly breadcrumbs = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

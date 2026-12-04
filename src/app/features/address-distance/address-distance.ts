@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -25,7 +27,7 @@ import { AddressDistanceService } from './address-distance.service';
   selector: 'app-address-distance',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, ReactiveFormsModule, UiCard, UiAutocomplete, UiButton],
+  imports: [UiPagination, DecimalPipe, ReactiveFormsModule, UiCard, UiAutocomplete, UiButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -72,9 +74,9 @@ import { AddressDistanceService } from './address-distance.service';
               <tr><th>#</th><th>From</th><th>To</th><th>Distance</th><th>Time</th><th></th></tr>
             </thead>
             <tbody>
-              @for (row of rows(); track row.id; let i = $index) {
+              @for (row of rowsPager.rows(); track row.id; let i = $index) {
                 <tr>
-                  <td>{{ i + 1 }}</td>
+                  <td>{{ rowsPager.offset() + i + 1 }}</td>
                   <td>{{ branchLabel(row.fromId) }}</td>
                   <td>{{ branchLabel(row.toId) }}</td>
                   <td class="mono">{{ row.distanceKm | number: '1.3-3' }} km</td>
@@ -87,6 +89,7 @@ import { AddressDistanceService } from './address-distance.service';
               }
             </tbody>
           </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
         }
       </app-card>
     </div>
@@ -112,6 +115,8 @@ import { AddressDistanceService } from './address-distance.service';
   `]
 })
 export class AddressDistance {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AddressDistanceService);
   private readonly masters = inject(MasterDataService);

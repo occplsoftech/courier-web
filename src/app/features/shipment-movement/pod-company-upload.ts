@@ -187,8 +187,8 @@ export class PodCompanyUpload {
     this.shipmentService.getByTrackingNumber(number).subscribe({
       next: (s) => {
         this.searching.set(false);
-        if (s.status !== 'OUT_FOR_DELIVERY' && s.status !== 'DELIVERED') {
-          this.notify.error(`${s.shipmentNumber} is ${s.status} — a company POD upload only applies to an OUT_FOR_DELIVERY or DELIVERED shipment.`);
+        if (s.status === 'CANCELLED' || s.status === 'RETURNED') {
+          this.notify.error(`${s.shipmentNumber} is ${s.status} — a POD cannot be added to it.`);
           return;
         }
         this.shipment.set(s);

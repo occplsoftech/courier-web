@@ -19,6 +19,17 @@ import {
  * for the wizard's live Step 3 preview — read-only, prices nothing, books nothing; the
  * actual booking re-prices through the same engine inside `POST /shipments`.
  */
+/** One changed field of a shipment edit (GET /shipments/{id}/changes). */
+export interface ShipmentFieldChange {
+  changedAt: string; changedBy: string | null; changedByName: string | null; source: 'EDIT' | 'BULK_DATE' | string;
+  changeSet: string; field: string; oldValue: string | null; newValue: string | null;
+}
+
+/** One shipment's outcome of a bulk booking-date change. */
+export interface BookingDateChange {
+  shipmentId: string; shipmentNumber: string | null; outcome: 'CHANGED' | 'UNCHANGED' | 'REFUSED'; message: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ShipmentService {
   private readonly api = inject(ApiService);
@@ -59,6 +70,11 @@ export class ShipmentService {
   vendorAudit(filters: ShipmentSearchRequest) {
     return this.api.get<VendorAuditRow[]>(`${API.shipments}/vendor-audit`, filters as Record<string, unknown>);
   }
+  /** Moves the booking date of selected shipments; charges stay as booked. One outcome per shipment. */
+  changeBookingDate(shipmentIds: string[], bookingDate: string) {
+    return this.api.post<BookingDateChange[]>(`${API.shipments}/booking-date`, { shipmentIds, bookingDate });
+  }
+
   get(id: string) { return this.api.get<ShipmentResponse>(`${API.shipments}/${id}`); }
   getByTrackingNumber(trackingNumber: string) {
     return this.api.get<ShipmentResponse>(`${API.shipments}/track/${trackingNumber}`);
@@ -73,6 +89,8 @@ export class ShipmentService {
   deliveryRun(id: string) { return this.api.get<ShipmentDrs | null>(`${API.shipments}/${id}/delivery-run`); }
   history(id: string) { return this.api.get<ShipmentStatusHistoryEntry[]>(`${API.shipments}/${id}/history`); }
   /** Every step of the shipment, oldest first (staff only): movement, edits, payments, wallet, e-way bill, POD, messages… */
+  /** Every field an edit changed, newest first: old → new, who and when. Staff only. */
+  changes(id: string) { return this.api.get<ShipmentFieldChange[]>(`${API.shipments}/${id}/changes`); }
   activity(id: string) { return this.api.get<ShipmentActivity[]>(`${API.shipments}/${id}/activity`); }
   documents(id: string) { return this.api.get<ShipmentDocument[]>(`${API.shipments}/${id}/documents`); }
   timeline(id: string) { return this.api.get<TimelineStep[]>(`${API.shipments}/${id}/timeline`); }
@@ -101,6 +119,12 @@ export class ShipmentService {
     return this.api.put<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg`, { version, ratePerKg });
   }
   /** Add, change or clear (blank) the co-loader's Forwarding No.; needs SHIPMENT_UPDATE. */
+  /** Company admin: hides the POD photo and signature (kept for the audit trail); the shipment stays delivered. */
+  removePod(id: string, reason?: string | null) {
+    const q = reason ? `?reason=${encodeURIComponent(reason)}` : '';
+    return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod${q}`);
+  }
+
   setForwarderNumber(id: string, forwarderNumber: string) {
     return this.api.put<{ shipmentId: string; forwarderNumber: string | null }>(`${API.shipments}/${id}/forwarder-number`, { forwarderNumber });
   }

@@ -65,7 +65,7 @@ const DIRECTION_OPTS: SelectOption[] = [{ value: 'TO', label: 'Delivered here (t
         <app-select [control]="statusCtl" label="Status" [options]="statusOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
       </div>
 
-      <app-table [columns]="columns" [rows]="zones()" [loading]="loading()"
+      <app-table [pageSize]="20" [columns]="columns" [rows]="zones()" [loading]="loading()"
                  emptyTitle="No tariff zones" emptyHint="Create zones such as PUNE, METRO or KERALA, then rate cards priced by them."
                  (rowClick)="open($event)">
         <ng-template #row let-z>

@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { printLetterhead } from '@shared/utils/letterhead-print.util';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -65,7 +67,7 @@ import { SettingsService } from '@features/settings/settings.service';
   selector: 'app-trip-hire-challan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
+  imports: [UiPagination, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="thc-head">
@@ -124,10 +126,10 @@ import { SettingsService } from '@features/settings/settings.service';
                     <tr><th></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th></tr>
                   </thead>
                   <tbody>
-                    @for (s of manifestShipments(); track s.id; let i = $index) {
+                    @for (s of manifestShipmentsPager.rows(); track s.id; let i = $index) {
                       <tr>
                         <td><input type="checkbox" checked (change)="unselectShipment(s)" /></td>
-                        <td>{{ i + 1 }}</td>
+                        <td>{{ manifestShipmentsPager.offset() + i + 1 }}</td>
                         <td>{{ s.shipmentNumber }}</td>
                         <td>{{ s.senderName }} → {{ s.receiverName }}</td>
                         <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ branchNames().get(s.deliveryBranchId ?? '') || '—' }}</td>
@@ -137,6 +139,7 @@ import { SettingsService } from '@features/settings/settings.service';
                     }
                   </tbody>
                 </table>
+        @if (manifestShipmentsPager.paged()) { <app-pagination [page]="manifestShipmentsPager.page()" (pageChange)="manifestShipmentsPager.go($event)" /> }
               </div>
             }
           </app-card>
@@ -275,6 +278,8 @@ import { SettingsService } from '@features/settings/settings.service';
   `]
 })
 export class TripHireChallan implements OnInit, OnDestroy {
+  /** One page of manifestShipments() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly manifestShipmentsPager = clientPager(() => this.manifestShipments());
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

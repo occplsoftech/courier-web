@@ -103,7 +103,10 @@ export class NavigationService {
     const partner = this.partner.isPartner();
     const hidden = this.hiddenMenus();
     return [...nodes]
-      .filter((n) => !hidden.codes.has(n.id) && !(n.route && hidden.routes.has(n.route)))
+      // A group hidden on its own stays hidden. But Assign Permissions hides a whole group by hiding every menu under it
+      // too, and a menu ticked back on before the "show parent groups" fix left the group's own code hidden: a hidden group
+      // where some menus are hidden and another is not is that case, and stays with only the menu that is shown.
+      .filter((n) => (!hidden.codes.has(n.id) || this.reopenedInside(n, hidden)) && !(n.route && hidden.routes.has(n.route)))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)
         : parentId !== 'operations' || PARTNER_OPERATIONS.has(n.id)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -117,8 +120,16 @@ export class NavigationService {
       .filter((n): n is NavNode => n !== null);
   }
 
+  /** A hidden group with some menus hidden and at least one not: one of its menus was shown again after the group was hidden. */
+  private reopenedInside(group: NavNode, hidden: { codes: Set<string>; routes: Set<string> }): boolean {
+    const kids = group.children ?? [];
+    const isHidden = (c: NavNode) => hidden.codes.has(c.id) || (!!c.route && hidden.routes.has(c.route));
+    return kids.some(isHidden) && kids.some((c) => !isHidden(c));
+  }
+
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
+    if (node.companyStaff) return this.perm.isCompanyStaff();
     if (!node.permission && !node.roles?.length) return true;
     return this.perm.canAccess({
       permissions: node.permission ? [node.permission] : [],

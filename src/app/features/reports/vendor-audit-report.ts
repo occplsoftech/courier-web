@@ -51,7 +51,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
       </div>
 
       <div class="twrap">
-        <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+        <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
                    emptyTitle="No shipments" emptyHint="Nothing matches this date range yet.">
           <ng-template #row let-r>
             <td>{{ branchLabel(r.branchId) }}</td>

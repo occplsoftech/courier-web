@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -37,7 +39,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
   selector: 'app-charges-master',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DecimalPipe, RouterLink, UiButton, UiSelect, StatusBadge],
+  imports: [UiPagination, ReactiveFormsModule, DecimalPipe, RouterLink, UiButton, UiSelect, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -135,7 +137,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
           <table class="t">
             <thead><tr><th>Charge</th><th>Calculation</th><th class="n">Value</th><th class="n">Minimum</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              @for (r of company(); track r.code) {
+              @for (r of companyPager.rows(); track r.code) {
                 <tr>
                   <td><strong>{{ r.name }}</strong></td>
                   <td>{{ calcLabel[r.calc] }}</td>
@@ -147,6 +149,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
               }
             </tbody>
           </table>
+        @if (companyPager.paged()) { <app-pagination [page]="companyPager.page()" (pageChange)="companyPager.go($event)" /> }
         } @else if (customerCtl.value) {
           <h3 class="cap">Automatic on every booking</h3>
           <table class="t">
@@ -167,7 +170,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
           <table class="t">
             <thead><tr><th>Charge</th><th>{{ serviceTypeId() ? 'Without an override here' : 'Company default' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
             <tbody>
-              @for (r of customerRows(); track r.code) {
+              @for (r of customerRowsPager.rows(); track r.code) {
                 <tr>
                   <td><strong>{{ r.name }}</strong></td>
                   <td class="mut">{{ r.company.active ? describe(r.company) : 'Inactive' }}</td>
@@ -181,6 +184,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
               }
             </tbody>
           </table>
+        @if (customerRowsPager.paged()) { <app-pagination [page]="customerRowsPager.page()" (pageChange)="customerRowsPager.go($event)" /> }
         } @else {
           <p class="empty">Pick a business customer to see or override their charges.</p>
         }
@@ -220,6 +224,10 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
   `]
 })
 export class ChargesMaster implements OnInit {
+  /** One page of customerRows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly customerRowsPager = clientPager(() => this.customerRows());
+  /** One page of company() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly companyPager = clientPager(() => this.company());
   private readonly service = inject(BookingChargeService);
   private readonly customers = inject(BusinessCustomerService);
   private readonly breadcrumb = inject(BreadcrumbService);

@@ -1,3 +1,5 @@
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -22,7 +24,7 @@ import { VehicleService } from './vehicle.service';
   selector: 'app-vehicle-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiCard, UiButton, StatusBadge],
+  imports: [UiPagination, DecimalPipe, UiCard, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -54,9 +56,9 @@ import { VehicleService } from './vehicle.service';
                 </tr>
               </thead>
               <tbody>
-                @for (row of rows(); track row.id; let i = $index) {
+                @for (row of rowsPager.rows(); track row.id; let i = $index) {
                   <tr>
-                    <td>{{ i + 1 }}</td>
+                    <td>{{ rowsPager.offset() + i + 1 }}</td>
                     <td class="mono">{{ row.vehicleNumber }}</td>
                     <td>{{ row.vehicleType }}</td>
                     <td>{{ makeModel(row) }}</td>
@@ -78,6 +80,7 @@ import { VehicleService } from './vehicle.service';
                 }
               </tbody>
             </table>
+        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
           </div>
         }
       </app-card>
@@ -95,6 +98,8 @@ import { VehicleService } from './vehicle.service';
   `]
 })
 export class VehicleList {
+  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
+  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly vehicleService = inject(VehicleService);
   private readonly masters = inject(MasterDataService);
   private readonly router = inject(Router);
