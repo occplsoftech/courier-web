@@ -38,4 +38,6 @@ export class PortalAccessService {
   get(customerId: string) { return this.api.get<PortalAccess>(this.url(customerId)); }
   grant(customerId: string, body: GrantPortalAccessRequest) { return this.api.post<PortalAccessGranted>(this.url(customerId), body); }
   revoke(customerId: string) { return this.api.delete<PortalAccess>(this.url(customerId)); }
+  /** Turns a disabled account back on: same password, the customer's current e-mail. */
+  enable(customerId: string) { return this.api.post<PortalAccess>(`${this.url(customerId)}/enable`, {}); }
 }

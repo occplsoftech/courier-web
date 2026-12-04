@@ -40,7 +40,9 @@ import { PortalAccess, PortalAccessGranted, PortalAccessService } from '../porta
           @if (access()!.status !== 'DISABLED') {
             <div class="bar"><app-button variant="stroked" icon="block" (pressed)="revoke()">Disable access</app-button></div>
           } @else {
-            <p class="muted">Access is disabled for this customer.</p>
+            <p class="muted">Access is disabled for this customer. Enable it again to let them sign in with the same password
+              (the sign-in e-mail becomes the customer's current e-mail).</p>
+            <div class="bar"><app-button icon="lock_open" [loading]="saving()" (pressed)="enable()">Enable access</app-button></div>
           }
         } @else if (!editing()) {
           <p class="muted">This customer has no portal sign-in yet.</p>
@@ -153,6 +155,18 @@ export class PortalAccessCard implements OnInit {
         next: (a) => { this.access.set(a); this.granted.set(null); this.notify.success('Portal access disabled.'); },
         error: (e) => this.notify.error(e?.error?.message ?? 'Could not disable portal access.')
       });
+    });
+  }
+
+  enable(): void {
+    this.saving.set(true);
+    this.service.enable(this.customerId()).subscribe({
+      next: (a) => {
+        this.saving.set(false);
+        this.access.set(a);
+        this.notify.success(`Portal access enabled. The customer signs in as ${a.email} with the same password.`);
+      },
+      error: (e) => { this.saving.set(false); this.notify.error(e?.error?.message ?? 'Could not enable portal access.'); }
     });
   }
 

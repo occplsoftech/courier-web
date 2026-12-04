@@ -65,4 +65,20 @@ describe('PortalAccessCard', () => {
     expect(fixture.nativeElement.textContent).toContain('Waiting for the customer to activate');
     expect(fixture.nativeElement.textContent).toContain('Disable access');
   });
+
+  it('a disabled account offers Enable access, which turns it back on', () => {
+    const fixture = create({ hasAccount: true, userId: 'u1', email: 'old@priya.test', status: 'DISABLED', lastLoginAt: null });
+    expect(fixture.nativeElement.textContent).toContain('Access is disabled');
+    expect(fixture.nativeElement.textContent).not.toContain('Disable access');
+    const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((b) => b.textContent?.includes('Enable access'));
+    expect(button).toBeTruthy();
+    button!.click();
+    const req = http.expectOne(`${url}/enable`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ success: true, data: { hasAccount: true, userId: 'u1', email: 'new@priya.test', status: 'ACTIVE', lastLoginAt: null } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('new@priya.test');
+    expect(fixture.nativeElement.textContent).toContain('Disable access');
+  });
 });
