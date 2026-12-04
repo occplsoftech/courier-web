@@ -145,7 +145,7 @@ export class ShipmentList implements OnInit {
       status: excludingCancelled(f.status) as unknown as string,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
       bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId,
-      returnPickup: f.returnPickup
+      returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId
     };
   }
 
