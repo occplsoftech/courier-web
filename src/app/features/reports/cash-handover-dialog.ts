@@ -13,6 +13,8 @@ import {
 
 export interface CashHandoverDialogData {
   branchId: string | null;
+  /** Set when a company-wide user has not picked a branch yet: the dialog asks for one. */
+  branchOptions?: { value: string; label: string }[];
   /** The signed-in user's cash not yet handed over (approved) nor already sent for approval. */
   outstanding: number;
   today: string;
@@ -58,6 +60,16 @@ const MAX_BYTES = 10 * 1024 * 1024;
             <span class="fld__warn">More than the ₹{{ data.outstanding | number: '1.2-2' }} you hold — check before sending.</span>
           }
         </label>
+        @if (askBranch) {
+          <label class="fld">
+            <span class="fld__l">Branch<i>*</i></span>
+            <select formControlName="branchId" aria-label="Branch">
+              <option value="">Choose a branch</option>
+              @for (b of data.branchOptions; track b.value) { <option [value]="b.value">{{ b.label }}</option> }
+            </select>
+            @if (invalid('branchId')) { <span class="fld__err">Choose the branch.</span> }
+          </label>
+        }
         <div class="row2">
           @if (expense) {
             <label class="fld">
@@ -154,11 +166,14 @@ export class CashHandoverDialog implements OnDestroy {
   protected readonly categories = EXPENSE_CATEGORIES;
   /** Recording money spent from cash in hand, rather than handing cash over. */
   protected readonly expense = this.data.kind === 'EXPENSE';
+  /** A company-wide user with no branch chosen picks one here. */
+  protected readonly askBranch = !this.data.branchId && !!this.data.branchOptions;
 
   protected readonly form: FormGroup = this.fb.group({
     // A handover starts with everything held; an expense with nothing.
     amount: [!this.expense && this.data.outstanding > 0 ? Math.round(this.data.outstanding * 100) / 100 : null,
       [Validators.required, Validators.min(0.01)]],
+    branchId: [this.data.branchId ?? '', this.askBranch ? Validators.required : []],
     category: ['' as ExpenseCategory | '', this.expense ? Validators.required : []],
     mode: ['CASH' as CashHandoverMode, Validators.required],
     handoverDate: [this.data.today, Validators.required],
@@ -230,7 +245,7 @@ export class CashHandoverDialog implements OnDestroy {
     uploaded$.pipe(
       switchMap((uploaded) => {
         const body: SubmitCashHandoverRequest = this.expense ? {
-          branchId: this.data.branchId,
+          branchId: v.branchId || this.data.branchId,
           amount: Number(v.amount),
           kind: 'EXPENSE',
           category: v.category as ExpenseCategory,
@@ -238,7 +253,7 @@ export class CashHandoverDialog implements OnDestroy {
           remarks: v.remarks?.trim() || null,
           proofImageUrl: uploaded?.url ?? null
         } : {
-          branchId: this.data.branchId,
+          branchId: v.branchId || this.data.branchId,
           amount: Number(v.amount),
           mode: v.mode,
           handoverDate: v.handoverDate || null,
