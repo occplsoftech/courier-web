@@ -105,6 +105,8 @@ export interface PickupRequest {
   bookingBranchId?: string | null;
   bookingBranchCode?: string | null;
   bookingBranchName?: string | null;
+  /** The customer brought the parcel to the branch: no pickup partner. */
+  selfDrop?: boolean;
   createdDate?: string | null;
   updatedDate?: string | null;
   version: number;

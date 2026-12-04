@@ -19,4 +19,13 @@ describe('PickupService (13.4 branch filter)', () => {
     expect(stats[0].request.params.get('bookingBranchId')).toBe('b1');
     expect(stats[1].request.params.has('bookingBranchId')).toBe(false);
   });
+
+  it('self drop: received at the branch, with the parcels and weight', () => {
+    const svc = TestBed.inject(PickupService);
+    const http = TestBed.inject(HttpTestingController);
+    svc.selfDrop('p1', 2, 4.5).subscribe();
+    const req = http.expectOne((r) => r.url.endsWith('/pickups/p1/self-drop'));
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ actualParcels: 2, actualWeightKg: 4.5 });
+  });
 });
