@@ -124,11 +124,6 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
         </label>
       }
 
-      <label class="rev" data-nav-skip>
-        <input type="checkbox" data-reverse [checked]="reverse()" (change)="setReverse($any($event.target).checked)" />
-        <span><strong>Reverse shipment</strong> <small class="muted">· the credit (TBB) client receives it; you enter the sender it is collected from</small></span>
-      </label>
-
       @if (credit) {
         <section class="card client" [class.client--set]="!!client()">
           <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>{{ reverse() ? 'Credit Client (Receiver)' : 'Credit Client' }}
@@ -283,13 +278,20 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
       }
 
       <ng-template #tService>
-              <div class="seg" role="radiogroup" aria-label="Type">
-                @for (t of itemTypes; track t.value) {
-                  <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
-                          [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
-                    <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
-                  </button>
-                }
+              <div class="seg-row">
+                <div class="seg" role="radiogroup" aria-label="Type">
+                  @for (t of itemTypes; track t.value) {
+                    <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
+                            [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
+                      <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
+                    </button>
+                  }
+                </div>
+                <button type="button" class="seg__opt seg__opt--rev" data-reverse [attr.aria-pressed]="reverse()" [class.seg__opt--on]="reverse()"
+                        title="Reverse shipment: the credit (TBB) client receives it; you enter the sender it is collected from"
+                        (click)="setReverse(!reverse())">
+                  <mat-icon>keyboard_return</mat-icon> Reverse Shipment
+                </button>
               </div>
               <div class="grid2">
                 <label class="f"><span class="f__l">Shipment No (Optional)</span>
@@ -570,9 +572,6 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
   styles: [`
     .client { margin-bottom: 4px; gap: 10px; }
     .client--set { border-color: var(--occpl-color-success); }
-    .rev { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px dashed var(--border-strong, #c7c7c7);
-      border-radius: 10px; cursor: pointer; font: 400 15px var(--font-sans); }
-    .rev input { width: 18px; height: 18px; }
     .rev__addr { margin-top: 10px; }
     .client__meta { margin: 0; font: 400 16px var(--font-sans); color: var(--content-muted); }
     .cb { position: relative; max-width: 560px; }
@@ -638,6 +637,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
     .amt__reset { border: 0; background: none; padding: 0; color: var(--brand-700); font: 600 15px var(--font-sans); cursor: pointer; text-decoration: underline; }
     .sum__was { text-decoration: line-through; color: var(--content-muted); }
     .seg { display: inline-flex; gap: 8px; }
+    .seg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .seg__opt { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--surface-border); background: var(--surface); font: 500 17px var(--font-sans); color: var(--content-fg); }
     .seg__opt mat-icon { font-size: 18px; width: 18px; height: 18px; }
