@@ -34,7 +34,8 @@ export interface PartnerApplication {
   monthlyTurnover: string | null;
   gstNumber: string | null;
   udyamNumber: string | null;
-  mobileVerifiedAt: string;
+  /** Null when the applicant sent no SMS code (the website form no longer asks for one). */
+  mobileVerifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** Only on the single-application read. */

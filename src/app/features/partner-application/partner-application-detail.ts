@@ -41,7 +41,7 @@ import {
               <dl>
                 <dt>Name</dt><dd>{{ a.ownerName }}</dd>
                 <dt>Firm</dt><dd>{{ a.firmName || '—' }}</dd>
-                <dt>Mobile</dt><dd><a [href]="'tel:+91' + a.mobile">{{ a.mobile }}</a> <span class="ok">✓ verified</span></dd>
+                <dt>Mobile</dt><dd><a [href]="'tel:+91' + a.mobile">{{ a.mobile }}</a> @if (a.mobileVerifiedAt) { <span class="ok">✓ verified</span> } @else { <span class="unv">not verified</span> }</dd>
                 <dt>WhatsApp</dt><dd>@if (a.whatsapp) { <a [href]="'https://wa.me/91' + a.whatsapp" target="_blank" rel="noopener">{{ a.whatsapp }}</a> } @else { — }</dd>
                 <dt>E-mail</dt><dd>@if (a.email) { <a [href]="'mailto:' + a.email">{{ a.email }}</a> } @else { — }</dd>
               </dl>
@@ -143,7 +143,7 @@ import {
     @media (max-width: 600px) { dl { grid-template-columns:1fr; } dt { margin-top:6px; } }
     dt { color:var(--content-muted); } dd { margin:0; word-break:break-word; }
     a { color:var(--brand-700); font-weight:600; text-decoration:none; }
-    .ok { color:var(--success); font-size:14px; margin-left:6px; }
+    .ok { color:var(--success); font-size:14px; margin-left:6px; } .unv { color:var(--content-muted); font-size:14px; margin-left:6px; }
     .wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font:400 15px var(--font-sans); }
     th { text-align:left; font:700 13px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--content-muted); padding:8px 12px; background:var(--surface-muted); }
