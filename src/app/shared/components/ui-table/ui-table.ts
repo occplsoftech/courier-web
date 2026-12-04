@@ -35,6 +35,12 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
       <table class="tbl">
         <thead>
           <tr>
+            @if (selectable()) {
+              <th class="tbl__sel" (click)="$event.stopPropagation()">
+                <input type="checkbox" aria-label="Select all on this page" [checked]="allSelected()"
+                       [indeterminate]="someSelected() && !allSelected()" (change)="onSelectPage($event)" />
+              </th>
+            }
             <th class="tbl__sno" style="width:52px">#</th>
             @for (col of columns(); track col.key) {
               <th [style.width]="col.width" [style.text-align]="col.align || 'left'"
@@ -50,9 +56,9 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
         </thead>
         <tbody>
           @if (loading()) {
-            <tr><td [attr.colspan]="columns().length + 1"><app-loader [minHeight]="200" caption="Loading…" /></td></tr>
+            <tr><td [attr.colspan]="columns().length + 1 + (selectable() ? 1 : 0)"><app-loader [minHeight]="200" caption="Loading…" /></td></tr>
           } @else if (rows().length === 0) {
-            <tr><td [attr.colspan]="columns().length + 1">
+            <tr><td [attr.colspan]="columns().length + 1 + (selectable() ? 1 : 0)">
               <div class="tbl__empty">
                 @if (emptyIllustration() === 'package') {
                   <app-package-illustration [size]="72" />
@@ -67,7 +73,13 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
             </td></tr>
           } @else {
             @for (row of pager.rows(); track trackId(row); let i = $index) {
-              <tr class="tbl__row" (click)="rowClick.emit(row)">
+              <tr class="tbl__row" [class.tbl__row--sel]="isSelected(row)" (click)="rowClick.emit(row)">
+                @if (selectable()) {
+                  <td class="tbl__sel" (click)="$event.stopPropagation()">
+                    <input type="checkbox" [attr.aria-label]="'Select row ' + (startIndex() + pager.offset() + i + 1)"
+                           [checked]="isSelected(row)" (change)="onSelectRow(row, $event)" />
+                  </td>
+                }
                 <td class="tbl__sno">{{ startIndex() + pager.offset() + i + 1 }}</td>
                 @if (rowTpl()) {
                   <ng-container [ngTemplateOutlet]="rowTpl()!" [ngTemplateOutletContext]="{ $implicit: row }" />
@@ -101,6 +113,9 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
     .tbl__sno { color:var(--content-muted); text-align:right; }
     .tbl__row { transition:background .12s; cursor:default; }
     .tbl__row:hover { background:var(--surface-muted); }
+    .tbl__sel { width:44px; text-align:center; }
+    .tbl__sel input { width:18px; height:18px; cursor:pointer; accent-color:var(--brand-600); }
+    .tbl__row--sel { background:var(--brand-50, rgba(200, 30, 60, .06)); }
     .tbl__empty { display:flex; flex-direction:column; align-items:center; gap:6px; padding:48px 0; color:var(--content-muted); }
     .tbl__empty mat-icon { font-size:40px; width:40px; height:40px; opacity:.5; }
   `]
@@ -125,6 +140,17 @@ export class UiTable<T = Record<string, unknown>> {
 
   readonly sortChange = output<SortState>();
   readonly rowClick = output<T>();
+
+  /** Row checkboxes (and a header "select all on this page"); the caller keeps the selected ids. */
+  readonly selectable = input(false);
+  readonly selectedIds = input<ReadonlySet<unknown>>(new Set());
+  readonly selectRows = output<{ rows: T[]; selected: boolean }>();
+
+  isSelected(row: T): boolean { return this.selectedIds().has(this.trackId(row)); }
+  allSelected(): boolean { const r = this.pager.rows(); return r.length > 0 && r.every((x) => this.isSelected(x)); }
+  someSelected(): boolean { return this.pager.rows().some((x) => this.isSelected(x)); }
+  onSelectRow(row: T, e: Event): void { this.selectRows.emit({ rows: [row], selected: (e.target as HTMLInputElement).checked }); }
+  onSelectPage(e: Event): void { this.selectRows.emit({ rows: this.pager.rows(), selected: (e.target as HTMLInputElement).checked }); }
 
   value(row: T, key: string): unknown { return (row as Record<string, unknown>)[key]; }
   trackId(row: T): unknown { return (row as Record<string, unknown>)[this.idKey()]; }

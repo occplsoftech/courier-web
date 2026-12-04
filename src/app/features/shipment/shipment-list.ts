@@ -20,6 +20,14 @@ import { ShipmentFilter } from './components/shipment-filter';
 import { ShipmentService } from './shipment.service';
 import { excludingCancelled } from '../reports/non-cancelled.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { MatDialog } from '@angular/material/dialog';
+import { BulkBookingDateDialog, BulkBookingDateData } from './components/bulk-booking-date-dialog';
+import { ShipmentEditQueue } from './shipment-edit-queue';
+
+/** Today's date in India, yyyy-MM-dd. */
+function todayIst(now: Date = new Date()): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
 
@@ -49,7 +57,17 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
         </div>
       </header>
 
-      <app-shipment-table [showCompanyCommission]="!myBranchId" [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
+      @if (selected().size) {
+        <div class="selbar" role="region" aria-label="Selected shipments">
+          <span class="selbar__n"><b>{{ selected().size }}</b> selected</span>
+          <app-button icon="edit_note" (pressed)="editOneByOne()">Edit one by one</app-button>
+          <app-button variant="stroked" icon="event" (pressed)="changeBookingDate()">Change booking date</app-button>
+          <app-button variant="stroked" icon="close" (pressed)="clearSelection()">Clear</app-button>
+        </div>
+      }
+
+      <app-shipment-table [selectable]="can().update" [selectedIds]="selectedIds()" (selectRows)="onSelect($event)"
+        [showCompanyCommission]="!myBranchId" [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
         [startIndex]="page().page * page().size"
                           [branchOptions]="branchOptions()" [paymentModeOptions]="paymentModeOptions()"
                           (sortChange)="onSort($event)" (action)="onAction($event)" />
@@ -62,6 +80,9 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
     </div>
   `,
   styles: [`
+    .selbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 14px; margin-bottom:12px;
+      background:var(--surface); border:1px solid var(--brand-200, var(--surface-border)); border-radius:var(--r-card); }
+    .selbar__n { font:500 17px var(--font-sans); color:var(--content-fg); margin-right:auto; }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
   `]
@@ -75,6 +96,13 @@ export class ShipmentList implements OnInit {
   private readonly confirm = inject(DialogService);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly dialog = inject(MatDialog);
+  private readonly editQueue = inject(ShipmentEditQueue);
+
+  /** Picked across pages, in the order picked; Edit one by one walks them in that order. */
+  readonly selected = signal(new Map<string, Shipment>());
+  readonly selectedIds = computed<ReadonlySet<unknown>>(() => new Set(this.selected().keys()));
+  private readonly isAdmin = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
 
   /** A branch-tier viewer sees only their own branch's bookings — booking branch is
    *  fixed to it in every query and the filter's own picker is hidden. Company-level
@@ -132,6 +160,33 @@ export class ShipmentList implements OnInit {
   onFilter(f: ShipmentSearchRequest) { this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false); this.load(); }
 
   create() { this.router.navigate(['/shipments/new']); }
+
+  onSelect({ rows, selected }: { rows: Shipment[]; selected: boolean }): void {
+    const next = new Map(this.selected());
+    for (const r of rows) { if (selected) next.set(r.id, r); else next.delete(r.id); }
+    this.selected.set(next);
+  }
+
+  clearSelection(): void { this.selected.set(new Map()); }
+
+  /** Opens the first selected shipment's edit page; Save or Skip there moves on to the next. */
+  editOneByOne(): void {
+    const all = [...this.selected().values()];
+    // Same rule as the backend: BOOKED for everyone, any status but cancelled for the company admin.
+    const editable = all.filter((s) => this.isAdmin ? s.status !== 'CANCELLED' : s.status === 'BOOKED');
+    if (!editable.length) { this.notify.error('None of the selected shipments can be edited (only BOOKED ones).'); return; }
+    if (editable.length < all.length) {
+      this.notify.info(`${all.length - editable.length} of ${all.length} skipped: only BOOKED shipments can be edited.`);
+    }
+    this.editQueue.start(editable.map((s) => ({ id: s.id, number: s.shipmentNumber })));
+    this.router.navigate(['/shipments', editable[0].id, 'edit']);
+  }
+
+  changeBookingDate(): void {
+    const data: BulkBookingDateData = { shipmentIds: [...this.selected().keys()], today: todayIst() };
+    this.dialog.open(BulkBookingDateDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((changed) => { if (changed) { this.clearSelection(); this.load(); } });
+  }
 
   onAction({ type, shipment }: { type: ShipmentAction; shipment: Shipment }): void {
     switch (type) {
