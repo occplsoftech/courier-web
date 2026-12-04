@@ -1,4 +1,5 @@
 import qrcode from 'qrcode-generator';
+import JsBarcode from 'jsbarcode';
 import { CompanyLetterhead } from '@features/company/company-profile.service';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -16,8 +17,9 @@ export interface LetterheadSheet {
   qr?: string | null;
   /** The details box under the header: one array per column, its fields top to bottom. */
   details: PrintField[][];
-  /** nowrap: an AWB / forwarder number stays on one line. */
-  columns: { label: string; width?: string; right?: boolean; nowrap?: boolean }[];
+  /** nowrap: an AWB / forwarder number stays on one line. barcode: a Code 128 barcode of the value is printed above it
+   *  (the DRS's Shipment No, so the delivery boy's and the branch's scanners read it off the sheet). */
+  columns: { label: string; width?: string; right?: boolean; nowrap?: boolean; barcode?: boolean }[];
   rows: string[][];
   /** Minimum height of each table row, e.g. '38mm' on the DRS so a receiver's stamp fits inside its own row. */
   rowHeight?: string;
@@ -78,6 +80,7 @@ export function printLetterhead(d: LetterheadSheet, target?: Window | null): boo
     .sec { border: 2px solid #111; margin-top: 14px; padding: 9px 14px; font-size: 14px; } .sec h3 { margin: 0 0 6px; font: 700 13px Arial; text-transform: uppercase; letter-spacing: .4px; }
     .sec .fl { display: flex; flex-wrap: wrap; gap: 6px 28px; } .sec .fl span { color: #555; font-size: 11px; text-transform: uppercase; display: block; } .sec ol { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
     .signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 46px; font-size: 14px; } .signs div { flex: 1; border-top: 1px solid #111; padding-top: 6px; text-align: center; }
+    .bc svg { display: block; height: 34px; max-width: 190px; margin-bottom: 3px; }
     th { background: #d4d4d4; font-weight: 700; } td.r, th.r { text-align: right; } td.nw { white-space: nowrap; }
     tbody tr { break-inside: avoid; page-break-inside: avoid; }
     ${d.rowHeight ? `tbody td { height: ${d.rowHeight}; }` : ''}
@@ -89,7 +92,7 @@ export function printLetterhead(d: LetterheadSheet, target?: Window | null): boo
       ${d.qr ? `<div class="qr">${qrSvg(d.qr)}${esc(d.qr)}</div>` : ''}</div>
     <div class="box">${d.details.map((col) => `<div>${col.map(field).join('')}</div>`).join('')}</div>
     <table><thead><tr>${d.columns.map((col) => `<th${col.right ? ' class="r"' : ''}${col.width ? ` style="width:${col.width}"` : ''}>${esc(col.label)}</th>`).join('')}</tr></thead>
-    <tbody>${d.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${d.columns[i]?.right ? 'r' : ''} ${d.columns[i]?.nowrap ? 'nw' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')
+    <tbody>${d.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${d.columns[i]?.right ? 'r' : ''} ${d.columns[i]?.nowrap ? 'nw' : ''}">${d.columns[i]?.barcode && v && v !== '—' ? `<div class="bc">${barcodeSvg(v)}</div>` : ''}${esc(v)}</td>`).join('')}</tr>`).join('')
       || `<tr><td colspan="${d.columns.length}" style="text-align:center">No shipments</td></tr>`}</tbody>
     ${d.totals ? `<tfoot><tr>${d.totals.map((v, i) => `<td class="${d.columns[i]?.right ? 'r' : ''}">${esc(v)}</td>`).join('')}</tr></tfoot>` : ''}</table>
     ${(d.sections ?? []).map((sec) => `<div class="sec"><h3>${esc(sec.title)}</h3>${sec.fields ? `<div class="fl">${sec.fields.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join('')}</div>` : ''}${sec.lines ? `<ol>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}</div>`).join('')}
@@ -108,6 +111,18 @@ function qrSvg(value: string): string {
 }
 
 /** "27 Nov 2026". */
+/** A Code 128 barcode of `value` as inline SVG (no number under it: the cell prints the number itself). Empty when the
+ *  value cannot be encoded. */
+export function barcodeSvg(value: string): string {
+  try {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    JsBarcode(svg, value, { format: 'CODE128', displayValue: false, margin: 0, height: 34, width: 1.4 });
+    return svg.outerHTML;
+  } catch {
+    return '';
+  }
+}
+
 export function shortDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso.length <= 10 ? iso + 'T00:00:00' : iso);

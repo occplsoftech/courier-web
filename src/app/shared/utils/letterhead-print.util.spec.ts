@@ -35,3 +35,19 @@ describe('print straight after creating a manifest or DRS', () => {
     expect(d.runDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe('DRS barcode', () => {
+  it('prints a barcode above each shipment number in a barcode column, and none for a blank or other column', () => {
+    const { win, html } = fakeWindow();
+    printLetterhead({ ...sheet, title: 'DELIVERY RUN SHEET', columns: [{ label: 'Sr' }, { label: 'Shipment No', barcode: true }, { label: 'Receiver' }],
+      rows: [['1', 'BC0001-000002', 'Ravi'], ['2', '—', 'Asha']] }, win);
+    const out = html.join('');
+    const cells = out.split('<td').slice(1);
+    expect(cells[1]).toContain('<div class="bc"><svg');
+    expect(cells[1]).toContain('BC0001-000002</td>');
+    expect(cells[1].indexOf('<svg')).toBeLessThan(cells[1].indexOf('BC0001-000002'));   // barcode above the number
+    expect(cells[0]).not.toContain('<svg');
+    expect(cells[2]).not.toContain('<svg');
+    expect(cells[4]).not.toContain('<svg');   // "—": no barcode
+  });
+});
