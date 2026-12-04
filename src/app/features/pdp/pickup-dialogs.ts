@@ -39,11 +39,12 @@ export class PickupAssignDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatDialogModule, ReactiveFormsModule, UiButton, UiInput],
   template: `
-    <h2 mat-dialog-title>Goods collected</h2>
+    <h2 mat-dialog-title>{{ data.selfDrop ? 'Self drop: received at the branch' : 'Goods collected' }}</h2>
     <mat-dialog-content>
+      @if (data.selfDrop) { <p class="sub">The customer brought the parcel to the branch: no delivery boy is assigned.</p> }
       <p class="sub">{{ data.pickup.pickupNo }} — expected {{ data.pickup.expectedParcels }} parcel(s)@if (data.pickup.expectedWeightKg) { , {{ data.pickup.expectedWeightKg }} kg}</p>
       <div class="g">
-        <app-input [control]="parcels" label="Parcels collected" type="number" [min]="1" />
+        <app-input [control]="parcels" [label]="data.selfDrop ? 'Parcels received' : 'Parcels collected'" type="number" [min]="1" />
         <app-input [control]="weight" label="Total weight (kg)" type="number" [min]="0.001" [step]="0.5" />
       </div>
     </mat-dialog-content>
@@ -55,7 +56,8 @@ export class PickupAssignDialog {
   styles: [`.sub { font:400 16px var(--font-sans); color:var(--content-muted); margin:0 0 12px; } .g { display:grid; grid-template-columns:1fr 1fr; gap:16px; } mat-dialog-content { min-width:360px; }`]
 })
 export class PickupCompleteDialog {
-  protected readonly data = inject<{ pickup: PickupRequest }>(MAT_DIALOG_DATA);
+  /** {@code selfDrop}: the same counts, for a parcel the customer brought to the branch. */
+  protected readonly data = inject<{ pickup: PickupRequest; selfDrop?: boolean }>(MAT_DIALOG_DATA);
   protected readonly ref = inject(MatDialogRef<PickupCompleteDialog>);
   protected readonly parcels = new FormControl<number>(this.data.pickup.expectedParcels, { nonNullable: true, validators: [Validators.required, Validators.min(1)] });
   protected readonly weight = new FormControl<number>(this.data.pickup.expectedWeightKg ?? 0, { nonNullable: true, validators: [Validators.required, Validators.min(0.001)] });

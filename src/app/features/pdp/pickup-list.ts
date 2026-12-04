@@ -71,12 +71,16 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
           <td>{{ p.bookingBranchName || '—' }}<div class="text-caption">{{ p.bookingBranchCode || '' }}</div></td>
           <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
           <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
+            @if (p.selfDrop) { <div class="text-caption">Self drop at branch</div> }
             @if (p.shipmentNo) { <div class="text-caption">{{ p.shipmentNo }}</div> }
             @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
             @if (p.status === 'FAILED') { <div class="text-caption warn">{{ p.failReason }}</div> }</td>
           <td class="col-actions">
             @if (canRoute(p) && (p.status === 'REQUESTED' || p.status === 'ASSIGNED' || p.status === 'ACCEPTED')) {
               <app-button variant="stroked" icon="person_add" (pressed)="assign(p)">{{ p.pdpBranchId ? 'Reassign' : 'Assign' }}</app-button>
+            }
+            @if (canSelfDrop(p)) {
+              <app-button variant="stroked" icon="store" (pressed)="selfDrop(p)">Self drop</app-button>
             }
             @if (mine(p)) {
               @if (p.status === 'ASSIGNED') {
@@ -172,6 +176,22 @@ export class PickupList implements OnInit {
   /** The admin, or the manager of the branch this pickup belongs to, assigns it to a pickup partner. */
   protected canRoute(p: PickupRequest): boolean {
     return this.isAdmin() || (!!p.bookingBranchId && p.bookingBranchId === this.auth.user()?.branchId);
+  }
+
+  /**
+   * Self drop: the customer brought the parcel to the branch, so no delivery boy is assigned. Until a partner sets out; the admin or
+   * the pickup's branch, or any branch for a pickup that has none yet (it becomes theirs).
+   */
+  protected canSelfDrop(p: PickupRequest): boolean {
+    const open = p.status === 'REQUESTED' || p.status === 'ASSIGNED' || p.status === 'ACCEPTED';
+    return open && (this.canRoute(p) || (!p.bookingBranchId && !!this.auth.user()?.branchId));
+  }
+
+  protected selfDrop(p: PickupRequest): void {
+    this.matDialog.open(PickupCompleteDialog, { data: { pickup: p, selfDrop: true }, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((v: { parcels: number; weight: number } | undefined) => {
+        if (v) this.run(this.svc.selfDrop(p.id, v.parcels, v.weight), 'Parcel received at the branch.');
+      });
   }
 
   private load(): void {
