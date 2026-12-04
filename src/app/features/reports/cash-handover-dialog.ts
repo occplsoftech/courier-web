@@ -125,7 +125,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
     </div>
   `,
   styles: [`
-    .md { padding:24px; width:500px; max-width:92vw; display:flex; flex-direction:column; gap:8px; }
+    .md { padding:24px; width:500px; max-width:92vw; max-height:90vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
     .md__form { display:flex; flex-direction:column; gap:16px; margin-top:8px; }
     .md__actions { display:flex; justify-content:flex-end; gap:10px; margin-top:4px; }
     .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
