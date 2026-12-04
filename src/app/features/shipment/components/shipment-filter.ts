@@ -4,6 +4,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { ShipmentSearchRequest, ShipmentStatus } from '@core/models/shipment.model';
 
 const STATUSES: SelectOption[] = ([
@@ -30,6 +31,8 @@ const STATUSES: SelectOption[] = ([
       @if (!lockDeliveryBranch()) {
         <app-autocomplete [control]="c('deliveryBranchId')" label="Delivery Branch" [options]="branchOptions()" placeholder="Any branch" />
       }
+      <app-autocomplete [control]="c('businessCustomerId')" label="Business Customer" [options]="customerOptions()"
+        placeholder="Any customer — type a name or code" />
       <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Any payment mode" />
       <app-select [control]="c('direction')" label="Booking Type" [options]="directionOptions" placeholder="Forward and reverse" />
 
@@ -56,6 +59,7 @@ const STATUSES: SelectOption[] = ([
 export class ShipmentFilter {
   private readonly fb = inject(FormBuilder);
   private readonly masters = inject(MasterDataService);
+  private readonly businessCustomers = inject(BusinessCustomerService);
   readonly changed = output<ShipmentSearchRequest>();
   /** Set by ShipmentList for a branch-scoped viewer — the list already fixes
    *  bookingBranchId to their own branch, so the picker would just be misleading. */
@@ -71,6 +75,8 @@ export class ShipmentFilter {
     this.excludeCancelled() ? STATUSES.filter((s) => s.value !== 'CANCELLED') : STATUSES);
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
+  /** Active business (credit) customers, "Name (CODE)". */
+  protected readonly customerOptions = signal<SelectOption[]>([]);
   /** Reverse = a return pickup: collected from the sender, delivered to the business customer. */
   protected readonly directionOptions: SelectOption[] = [
     { value: 'FORWARD', label: 'Forward only' },
@@ -82,6 +88,7 @@ export class ShipmentFilter {
     bookingBranchId: [null as string | null],
     deliveryBranchId: [null as string | null],
     paymentModeId: [null as string | null],
+    businessCustomerId: [null as string | null],
     direction: [null as string | null],
     dateFrom: [''],
     dateTo: ['']
@@ -90,6 +97,10 @@ export class ShipmentFilter {
   constructor() {
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
+    this.businessCustomers.businessCustomers().subscribe({
+      next: (p) => this.customerOptions.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+      error: () => this.customerOptions.set([])
+    });
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
@@ -104,13 +115,14 @@ export class ShipmentFilter {
       bookingBranchId: v.bookingBranchId || undefined,
       deliveryBranchId: v.deliveryBranchId || undefined,
       paymentModeId: v.paymentModeId || undefined,
+      businessCustomerId: this.customerOptions().some((o) => o.value === v.businessCustomerId) ? v.businessCustomerId : undefined,
       returnPickup: v.direction === 'REVERSE' ? true : v.direction === 'FORWARD' ? false : undefined,
       ...dateKeys
     });
   }
 
   protected clear(): void {
-    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, direction: null, dateFrom: '', dateTo: '' });
+    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, businessCustomerId: null, direction: null, dateFrom: '', dateTo: '' });
     this.changed.emit({});
   }
 }

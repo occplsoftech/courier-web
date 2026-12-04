@@ -164,7 +164,7 @@ export class ShipmentBookingReport implements OnInit {
       ...this.query, ...(size ? { size, page: 0 } : {}),
       status: f.status as unknown as string | undefined,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, returnPickup: f.returnPickup,
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
       ...(search ? { search } : {})
     };
   }

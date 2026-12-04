@@ -616,6 +616,8 @@ export interface ShipmentSearchRequest {
   unassignedDeliveryBranch?: boolean;
   /** true: only reverse shipments (return pickups); false: only forward ones. */
   returnPickup?: boolean;
+  /** Only shipments booked for this business customer. */
+  businessCustomerId?: string;
 }
 
 /** Unpaged aggregates for GET /shipments/summary — the Booking/Delivery Report summary row.
