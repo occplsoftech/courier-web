@@ -555,6 +555,8 @@ export interface ShipmentCheckout {
 
 export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
+  /** Reverse shipment (return pickup): the business customer is the receiver and is billed. */
+  returnPickup?: boolean | null;
   /** Paid bookings only: how the customer pays (default CASH). */
   paymentMethod?: CounterPaymentMethod | null;
   /** UPI_QR: the UPI reference (UTR) from the customer's app, optional. */
@@ -612,6 +614,8 @@ export interface ShipmentSearchRequest {
   /** Load Sheet's own eligibility filter — true for only shipments with no delivery
    *  branch resolved yet. */
   unassignedDeliveryBranch?: boolean;
+  /** true: only reverse shipments (return pickups); false: only forward ones. */
+  returnPickup?: boolean;
 }
 
 /** Unpaged aggregates for GET /shipments/summary — the Booking/Delivery Report summary row.

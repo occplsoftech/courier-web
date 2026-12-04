@@ -144,7 +144,8 @@ export class ShipmentList implements OnInit {
       ...this.query, ...(size ? { size, page: 0 } : {}),
       status: excludingCancelled(f.status) as unknown as string,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId,
+      returnPickup: f.returnPickup
     };
   }
 

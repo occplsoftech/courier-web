@@ -86,7 +86,7 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string
         <tr><th colspan="2">${esc(brand)} CONSIGNMENT NOTE</th></tr>
         <tr><td class="k">ORIGIN</td><td>${esc(origin)}</td></tr>
         <tr><td class="k">DEST.</td><td>${esc(dest)}</td></tr>
-        <tr><td class="k">Mode of payment</td><td>${esc(pay)}</td></tr>
+        <tr><td class="k">Mode of payment</td><td>${esc(pay)}${d.returnPickup ? ' · <b>REVERSE</b>' : ''}</td></tr>
       </table>
       <div class="awb">
         <div class="awb__t">

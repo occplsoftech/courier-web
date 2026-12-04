@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { DomesticCashBooking, ModeRate, actualKg, pricedModes, volumetricKg } from './domestic-cash-booking';
 
@@ -272,6 +272,15 @@ describe('DomesticCashBooking', () => {
     expect(c['roving'](null, 'a', 'a')).toBe(0);
   });
 
+  it('the cash page\'s Reverse shipment switch opens the credit page in reverse mode (billed To Be Billed)', () => {
+    const c = make();
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    expect(c['reverse']()).toBe(false);
+    c['setReverse'](true);
+    expect(nav).toHaveBeenCalledWith(['/shipments/credit'], { queryParams: { reverse: 1 } });
+  });
+
   describe('Credit Shipment', () => {
     const makeCredit = () => {
       TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
@@ -329,6 +338,70 @@ describe('DomesticCashBooking', () => {
       const c = makeCredit();
       expect(c['steps']).toEqual(['Serviceability Check', 'Package Details', 'Mode of Dispatch', 'Shipment Details']);
       expect(c['stepError'](0)).toBe('Select the credit client first.');
+    });
+
+    describe('Reverse shipment', () => {
+      const cust = {
+        id: 'cust-9', displayName: 'Sai Pharma', companyName: 'Sai Pharma Pvt Ltd', mobile: '+91 98900 11122', email: 'ops@sai.test',
+        billingAddressLine1: 'Plot 4', billingAddressLine2: 'MIDC', billingPincode: '411019',
+        addresses: [
+          { id: 'a-pick', status: 'ACTIVE', addressUsage: 'PICKUP', addressLine1: 'Warehouse 1', isDefaultPickup: true, isDefaultDelivery: false },
+          { id: 'a-ret2', status: 'ACTIVE', addressUsage: 'DELIVERY', addressLine1: 'Returns Bay 2', isDefaultPickup: false, isDefaultDelivery: false },
+          { id: 'a-ret', status: 'ACTIVE', addressUsage: 'BOTH', addressLine1: 'Returns Bay 1', landmark: 'Gate 3', isDefaultPickup: false, isDefaultDelivery: true }
+        ]
+      };
+      const makeReverse = () => {
+        TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true }, queryParamMap: { get: (k: string) => k === 'reverse' ? '1' : null } } } });
+        return TestBed.createComponent(DomesticCashBooking).componentInstance as unknown as Record<string, any>;
+      };
+
+      it('opens in reverse mode from ?reverse=1 and fills the client as the receiver, default delivery address first', () => {
+        const c = makeReverse();
+        expect(c['reverse']()).toBe(true);
+        c['fillClientSide'](cust);
+        expect(c['d']()).toMatchObject({ deliveryName: 'Sai Pharma Pvt Ltd', deliveryAddress: 'Returns Bay 1, Gate 3',
+          deliveryContact: '9890011122', deliveryEmail: 'ops@sai.test', pickupName: '', pickupAddress: '' });
+        expect(c['toPincode']()).toBe('411019');
+        expect(c['returnAddresses']().map((a: any) => a.id)).toEqual(['a-ret', 'a-ret2']);
+        c['pickReturnAddress']('a-ret2');
+        expect(c['d']().deliveryAddress).toBe('Returns Bay 2');
+      });
+
+      it('books it as a return pickup, To Be Billed to the client', () => {
+        const c = makeReverse();
+        c['client'].set(cust);
+        c['paymentModeId'].set('pm-tbb');
+        c['modeId'].set('svc-srf');
+        c['toInfo'].set({ state: 'ok', areaId: 'area-1' });
+        c['numPieces'].set(1);
+        c['rows'].set([{ length: null, width: null, height: null, weightGrams: 900, pieces: 1 }]);
+        c['d'].set({ packageDescription: 'Return', packageValue: '500', pickupName: 'Ravi', pickupAddress: 'Kothrud', pickupContact: '9819012345',
+          pickupAltContact: '', pickupEmail: '', deliveryName: 'Sai Pharma', deliveryAddress: 'Returns Bay 1', deliveryContact: '9890011122', deliveryAltContact: '', deliveryEmail: '' });
+        expect(c['buildRequest']()).toMatchObject({ businessCustomerId: 'cust-9', paymentModeId: 'pm-tbb', returnPickup: true,
+          senderName: 'Ravi', receiverName: 'Sai Pharma' });
+      });
+
+      it('switching it off moves the client back to the sender and clears the receiver', () => {
+        const c = makeReverse();
+        c['client'].set(cust);
+        c['fillClientSide'](cust);
+        c['setReverse'](false);
+        expect(c['reverse']()).toBe(false);
+        expect(c['d']()).toMatchObject({ pickupName: 'Sai Pharma Pvt Ltd', pickupAddress: 'Warehouse 1', deliveryName: '', deliveryAddress: '' });
+        expect(c['fromPincode']()).toBe('411019');
+        expect(c['toPincode']()).toBe('');
+        expect(c['buildRequest']().returnPickup).toBeNull();
+      });
+
+      it('the next booking keeps the client as receiver and clears the sender', () => {
+        const c = makeReverse();
+        c['client'].set(cust);
+        c['fillClientSide'](cust);
+        c['d'].update((d: any) => ({ ...d, pickupName: 'Ravi', pickupContact: '9819012345' }));
+        c['continueInscan']();
+        expect(c['d']()).toMatchObject({ pickupName: '', pickupContact: '', deliveryName: 'Sai Pharma Pvt Ltd' });
+        expect(c['toPincode']()).toBe('411019');
+      });
     });
 
     it('books for the client, To Be Billed', () => {
