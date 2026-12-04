@@ -1,4 +1,5 @@
 import { ShipmentActivityCard } from './shipment-activity';
+import { ShipmentChangeHistory } from './shipment-change-history';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -67,7 +68,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   selector: 'app-shipment-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard,
+  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard, ShipmentChangeHistory,
     ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
   template: `
     @if (loading()) {
@@ -323,6 +324,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <p class="empty">Not out for delivery yet.</p>
           }
         </app-card>
+
+        <app-shipment-change-history [shipmentId]="id" [shipmentNumber]="shipment()!.shipmentNumber" />
 
         <app-shipment-activity [shipmentId]="id" [shipmentNumber]="shipment()!.shipmentNumber" />
 

@@ -23,6 +23,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MatDialog } from '@angular/material/dialog';
 import { BulkBookingDateDialog, BulkBookingDateData } from './components/bulk-booking-date-dialog';
 import { ShipmentEditQueue } from './shipment-edit-queue';
+import { rememberForEditTable } from './shipment-edit-table';
 
 /** Today's date in India, yyyy-MM-dd. */
 function todayIst(now: Date = new Date()): string {
@@ -60,7 +61,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
       @if (selected().size) {
         <div class="selbar" role="region" aria-label="Selected shipments">
           <span class="selbar__n"><b>{{ selected().size }}</b> selected</span>
-          <app-button icon="edit_note" (pressed)="editOneByOne()">Edit one by one</app-button>
+          <app-button icon="table_view" (pressed)="editInTable()">Edit in table</app-button>
+          <app-button variant="stroked" icon="edit_note" (pressed)="editOneByOne()">Edit one by one</app-button>
           <app-button variant="stroked" icon="event" (pressed)="changeBookingDate()">Change booking date</app-button>
           <app-button variant="stroked" icon="close" (pressed)="clearSelection()">Clear</app-button>
         </div>
@@ -180,6 +182,12 @@ export class ShipmentList implements OnInit {
     }
     this.editQueue.start(editable.map((s) => ({ id: s.id, number: s.shipmentNumber })));
     this.router.navigate(['/shipments', editable[0].id, 'edit']);
+  }
+
+  /** All selected shipments in one editable table. */
+  editInTable(): void {
+    rememberForEditTable([...this.selected().keys()]);
+    this.router.navigate(['/shipments/edit-table']);
   }
 
   changeBookingDate(): void {
