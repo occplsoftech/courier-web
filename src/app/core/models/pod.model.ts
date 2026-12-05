@@ -107,3 +107,15 @@ export interface BulkPodUploadRow {
   trackingNumber: string | null;
   verification: PodVerification | null;
 }
+
+/** A POD or proof file (image or PDF) office staff attached on the tracking page —
+ *  GET /shipment-movement/{id}/pod-files, newest first. */
+export interface PodFile {
+  id: string;
+  type: 'POD' | 'PROOF';
+  url: string;
+  pdf: boolean;
+  uploadedAt: string;
+  uploadedBy: string | null;
+  uploadedByName: string | null;
+}

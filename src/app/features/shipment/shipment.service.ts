@@ -3,6 +3,7 @@ import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
+import { PodFile } from '@core/models/pod.model';
 import {
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
   ShipmentItem, CreateShipmentRequest, UpdateShipmentRequest, AddShipmentDocumentRequest,
@@ -123,6 +124,25 @@ export class ShipmentService {
   removePod(id: string, reason?: string | null) {
     const q = reason ? `?reason=${encodeURIComponent(reason)}` : '';
     return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod${q}`);
+  }
+
+  /** POD and proof files attached by office staff, newest first. */
+  podFiles(id: string) {
+    return this.api.get<PodFile[]>(`${API.shipmentMovement}/${id}/pod-files`);
+  }
+
+  /** Attaches one POD or proof file (image or PDF) at any status; returns every attached file. */
+  addPodFile(id: string, type: 'POD' | 'PROOF', file: File) {
+    const body = new FormData();
+    body.append('files', file);
+    body.append('type', type);
+    return this.api.post<PodFile[]>(`${API.shipmentMovement}/${id}/pod-files`, body);
+  }
+
+  /** Company admin: hides one attached file (kept for the audit trail). */
+  removePodFile(id: string, fileId: string, reason?: string | null) {
+    const q = reason ? `?reason=${encodeURIComponent(reason)}` : '';
+    return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod-files/${fileId}${q}`);
   }
 
   setForwarderNumber(id: string, forwarderNumber: string) {

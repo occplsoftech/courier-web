@@ -6,8 +6,8 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
-import { forkJoin, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { forkJoin, from, of } from 'rxjs';
+import { catchError, concatMap, map, tap } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -23,9 +23,10 @@ import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentSt
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { AddPodInput, ShipmentPodCard } from './components/shipment-pod-card';
+import { PodFilesUpload, ShipmentPodFilesCard } from './components/shipment-pod-files-card';
 import { BookingSummaryCard } from './components/booking-summary-card';
 import { PodService } from '@core/services/pod.service';
-import { PodVerification, ProofPhoto } from '@core/models/pod.model';
+import { PodFile, PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
@@ -69,7 +70,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard, ShipmentChangeHistory,
-    ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard],
+    ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard, ShipmentPodFilesCard],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -513,6 +514,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                                  [canManage]="canManagePod()" [defaultReceiver]="shipment()!.receiverName" [busy]="podBusy()"
                                  (addPod)="addPod($event)" (removePod)="removePod()" />
 
+          <app-shipment-pod-files-card [files]="podFiles()" [canUpload]="canUploadPodFiles()" [canRemove]="isCompanyLevel()"
+                                       [busy]="podFilesBusy()" (upload)="uploadPodFiles($event)" (remove)="removePodFile($event)" />
+
           <app-shipment-communication-card [shipmentId]="shipment()!.id" />
         </div>
       </div>
@@ -669,6 +673,54 @@ export class ShipmentView implements OnInit {
     return !!st && st !== 'CANCELLED' && st !== 'RETURNED' && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
   });
   readonly podBusy = signal(false);
+
+  /** POD and proof files office staff attach at any status (images or PDF). */
+  readonly podFiles = signal<PodFile[]>([]);
+  readonly podFilesBusy = signal(false);
+  readonly canUploadPodFiles = computed(() => !!this.shipment()
+    && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER, AppRole.BOOKING_OPERATOR]));
+
+  private loadPodFiles(shipmentId: string): void {
+    this.service.podFiles(shipmentId).subscribe({ next: (l) => this.podFiles.set(l ?? []), error: () => undefined });
+  }
+
+  uploadPodFiles(u: PodFilesUpload): void {
+    const s = this.shipment();
+    if (!s || !u.files.length) return;
+    this.podFilesBusy.set(true);
+    let done = 0;
+    from(u.files).pipe(concatMap((f) => this.service.addPodFile(s.id, u.type, f).pipe(tap((l) => { done++; this.podFiles.set(l ?? []); }))))
+      .subscribe({
+        complete: () => {
+          this.podFilesBusy.set(false);
+          const what = u.type === 'PROOF' ? 'proof' : 'POD';
+          this.notify.success(done === 1 ? `${what === 'POD' ? 'POD' : 'Proof'} file uploaded.` : `${done} ${what} files uploaded.`);
+        },
+        error: (e) => {
+          this.podFilesBusy.set(false);
+          this.loadPodFiles(s.id);
+          const msg = e?.error?.message ?? 'Could not upload the file.';
+          this.notify.error(done ? `${done} of ${u.files.length} uploaded. ${msg}` : msg);
+        }
+      });
+  }
+
+  removePodFile(f: PodFile): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.confirmDialog.prompt({
+      title: 'Remove file',
+      message: `Remove this ${f.type === 'PROOF' ? 'proof' : 'POD'} file from ${s.shipmentNumber}? It is kept in the history.`,
+      label: 'Reason', placeholder: 'e.g. wrong file', confirmLabel: 'Remove', danger: true, maxLength: 255
+    }).subscribe((reason) => {
+      if (!reason) return;
+      this.podFilesBusy.set(true);
+      this.service.removePodFile(s.id, f.id, reason).subscribe({
+        next: () => { this.podFilesBusy.set(false); this.notify.success('File removed.'); this.loadPodFiles(s.id); },
+        error: (e) => { this.podFilesBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not remove the file.'); }
+      });
+    });
+  }
 
   addPod(p: AddPodInput): void {
     const s = this.shipment();
@@ -900,6 +952,8 @@ export class ShipmentView implements OnInit {
         this.proofPhotos.set([]);
         if (s.status === 'DELIVERED') this.podService.getLatest(s.id).subscribe({ next: (v) => this.podVerification.set(v), error: () => undefined });
         this.loadProofPhotos(s.id);
+        this.podFiles.set([]);
+        this.loadPodFiles(s.id);
       },
       error: () => { this.shipment.set(null); this.loading.set(false); }
     });
