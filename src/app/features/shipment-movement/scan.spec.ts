@@ -32,6 +32,39 @@ describe('Scan', () => {
     expect(c['boyCtl'].value).toBeNull();   // the box empties when a co-loader takes the run
   });
 
+  it('Generate DRS lists the vendors; a vendor takes the run instead of a delivery boy or co-loader', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const http = TestBed.inject(HttpTestingController);
+    const printDrs = vi.spyOn(c as any, 'printDrs').mockImplementation(() => {});
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    c['branchId'] = 'br1';
+    c['branchNames'].set(new Map([['v1', 'Shree Vendor (SHV)']]));
+    c['vendorOpts'].set([{ value: 'v1', label: 'Shree Vendor (SHV)' }]);
+    c['lists'].set({ out: [], in: [], del: [s('a', { status: 'IN_SCAN' })], drs: [], man: [] });
+    c['tab'].set('del');
+    c['selected'].set(new Set(['a']));
+    c['generateDrs'](true);
+    expect(c['actionError']()).toContain('vendor');          // nobody chosen yet
+    c['pickCoLoader']('cl1');
+    c['drsVendorCtl'].setValue('v1');
+    expect(c['drsCoLoaderId']()).toBe('');
+    c['generateDrs'](true);
+    const req = http.match((r) => r.url.includes('out-for-delivery'));
+    expect(req.length).toBe(1);
+    expect(req[0].request.body).toMatchObject({ deliveryUserId: null, coLoaderId: null, vendorBranchId: 'v1' });
+    req[0].flush({ data: { drsNumber: 'D7', successCount: 1, failureCount: 0, results: [{ reference: 'A', success: true }] } });
+    const run = printDrs.mock.calls[0][0] as any;
+    expect(run.vendorBranchId).toBe('v1');
+    expect(c['deliveryByLabel'](run)).toBe('Shree Vendor (SHV) (vendor)');   // as printed on the DRS
+    c['drsRuns'].set([run, { ...run, drsNumber: 'D8', vendorBranchId: null, deliveryUserId: 'u1' }]);
+    c['drsWho'].set('v:v1');
+    expect(c['drsRows']().map((d: any) => d.drsNumber)).toEqual(['D7']);
+    c['pickBoy']('u1');
+    expect(c['drsVendorId']()).toBe('');
+    open.mockRestore();
+  });
+
   it('Scan → DRS With Forwarder No.: every AWB needs its number, sent with the DRS', () => {
     const c = make();
     const http = TestBed.inject(HttpTestingController);

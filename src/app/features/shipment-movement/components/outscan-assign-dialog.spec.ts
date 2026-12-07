@@ -90,6 +90,18 @@ describe('Assign Outscan Item', () => {
     expect(ofd.request.body).toMatchObject({ shipmentIds: ['a1'], deliveryUserId: null, coLoaderId: 'cl1', vehicleId: 'v1', forwarderNumbers: null });
   });
 
+  it('DRS by a vendor sends the vendor only', () => {
+    const { f, c, http } = setup();
+    f.componentRef.setInput('vendors', [{ value: 'v1', label: 'Shree Vendor' }]);
+    f.detectChanges();
+    expect(c['boyOptions']()).toContainEqual({ value: 'v:v1', label: 'Shree Vendor (vendor)' });
+    c['setCreate']('drs');
+    c['boyCtl'].setValue('v:v1');
+    c['assign']();
+    const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
+    expect(ofd.request.body).toMatchObject({ deliveryUserId: null, coLoaderId: null, vendorBranchId: 'v1' });
+  });
+
   it('DRS With Forwarder No.: same choice as a manifest; every AWB needs its number, sent with the DRS', () => {
     const { f, c, http } = setup();
     c['setCreate']('drs');

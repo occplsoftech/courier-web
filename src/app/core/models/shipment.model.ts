@@ -1019,9 +1019,11 @@ export interface InScanRequest {
  *  use — stamped on every DeliveryAssignment row the call touches. */
 export interface OutForDeliveryRequest {
   shipmentIds: string[];
-  /** The staff delivery boy, or leave it out and give coLoaderId. */
+  /** The staff delivery boy, or leave it out and give coLoaderId or vendorBranchId (exactly one of the three). */
   deliveryUserId?: string | null;
   coLoaderId?: string | null;
+  /** A vendor (Pickup-Delivery Partner branch): named on the DRS only, the parcel stays with its delivery branch. */
+  vendorBranchId?: string | null;
   vehicleId?: string | null;
   fuelCost?: number | null;
   deliveryCharge?: number | null;
@@ -1109,9 +1111,10 @@ export interface TimelineStep {
  *  calendar day), grouped server-side from `DeliveryAssignment` rows. There is no separate
  *  DRS/batch table — see `MEMORY/modules/shipment-movement.md`. Mirrors `DrsSummaryResponse`. */
 export interface DrsSummary {
-  /** Null when a co-loader delivers the run (coLoaderId). */
+  /** Null when a co-loader (coLoaderId) or a vendor (vendorBranchId) delivers the run. */
   deliveryUserId: string | null;
   coLoaderId?: string | null;
+  vendorBranchId?: string | null;
   deliveryBranchId: string;
   runDate: string;
   drsNumber: string | null;

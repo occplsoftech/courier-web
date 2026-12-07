@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,7 +24,7 @@ function create() {
     returnToSender: vi.fn(() => of({})),
     uploadPodFile: vi.fn(() => of({ url: 'https://pod/photo.jpg' }))
   };
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ShipmentMovementService, useValue: movement }] });
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: ShipmentMovementService, useValue: movement }] });
   const fixture = TestBed.createComponent(DeliveryUpdation);
   fixture.detectChanges();
   const c = fixture.componentInstance as any;
@@ -39,6 +41,15 @@ describe('Delivery Updation → Update DRS (as in the old software)', () => {
     expect(el.textContent).toContain('DRS-0042');
     expect(el.textContent).toContain('Manas Bhalerao');
     expect(el.textContent).toContain('View Shipments');
+  });
+
+  it('Selected Person names the co-loader or vendor when no delivery boy takes the run', () => {
+    const { c } = create();
+    c.coLoaders.set(new Map([['cl1', 'Fast Movers']]));
+    c.vendors.set(new Map([['v1', 'Shree Vendor (SHV)']]));
+    expect(c.deliveryBy({ ...DRS, deliveryUserId: null, vendorBranchId: 'v1' })).toBe('Shree Vendor (SHV) (vendor)');
+    expect(c.deliveryBy({ ...DRS, deliveryUserId: null, coLoaderId: 'cl1' })).toBe('Fast Movers (co-loader)');
+    expect(c.deliveryBy(DRS)).toBe('Manas Bhalerao');
   });
 
   it('the dialog has only Shipment No, Status and Remarks, with the old status choices', () => {
