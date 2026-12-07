@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '@env/environment';
 import { PartnerApplicationService } from './partner-application.service';
-import { needsReason, nextStatuses, statusTone } from './partner-application.models';
+import { FRANCHISE_LABELS, FRANCHISE_TYPES, cutoff, needsReason, nextStatuses, statusTone } from './partner-application.models';
 
 const base = `${environment.apiBaseUrl}/partner-applications`;
 const page = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true, hasNext: false };
@@ -65,5 +65,19 @@ describe('partner application statuses', () => {
     expect(needsReason('REJECTED')).toBe(true);
     expect(needsReason('SHORTLISTED')).toBe(false);
     expect(statusTone('APPROVED')).toBe('ok');
+  });
+});
+
+describe('partner application display helpers', () => {
+  it('shows Premium cut-offs as 12-hour times', () => {
+    expect(cutoff('09:05:00')).toBe('9:05 AM');
+    expect(cutoff('15:30:00')).toBe('3:30 PM');
+    expect(cutoff('00:15')).toBe('12:15 AM');
+    expect(cutoff(null)).toBe('—');
+  });
+
+  it('labels all five franchise types', () => {
+    expect(FRANCHISE_TYPES.length).toBe(5);
+    expect(FRANCHISE_TYPES.every((t) => !!FRANCHISE_LABELS[t])).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { apiMessage } from '@features/communication/api-error';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  FRANCHISE_LABELS, FranchiseType, PartnerApplication, PartnerApplicationStatus, STATUSES, STATUS_LABELS, statusTone
+  FRANCHISE_LABELS, FRANCHISE_TYPES, FranchiseType, PartnerApplication, PartnerApplicationStatus, STATUSES, STATUS_LABELS, statusTone
 } from './partner-application.models';
 
 /** Join with us: franchise applications from the website, newest first, with a count per status. */
@@ -107,7 +107,7 @@ export class PartnerApplicationList implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   protected readonly statuses = STATUSES;
   protected readonly statusLabels = STATUS_LABELS;
-  protected readonly types: FranchiseType[] = ['SUPER', 'BOOKING', 'DELIVERY'];
+  protected readonly types: FranchiseType[] = FRANCHISE_TYPES;
   protected readonly typeLabels = FRANCHISE_LABELS;
   protected readonly tone = statusTone;
 

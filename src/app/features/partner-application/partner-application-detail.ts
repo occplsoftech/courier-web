@@ -11,7 +11,7 @@ import { apiMessage } from '@features/communication/api-error';
 import { PartnerApplicationService } from './partner-application.service';
 import {
   FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
-  SERVICE_LABELS, STATUS_LABELS, needsReason, nextStatuses, statusTone
+  SERVICE_LABELS, STATUS_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
 /** One franchise application: the applicant's answers, PIN codes, status change, notes and timeline. */
@@ -52,7 +52,11 @@ import {
               <dl>
                 <dt>Address</dt><dd>{{ a.officeAddress || '—' }}</dd>
                 <dt>PIN code</dt><dd>{{ a.officePincode || '—' }}</dd>
-                <dt>Area</dt><dd>{{ place(a) || '—' }}</dd>
+                <dt>Area</dt><dd>{{ a.officeArea || '—' }}</dd>
+                <dt>Taluka</dt><dd>{{ a.officeTaluka || a.officeCity || '—' }}</dd>
+                <dt>District</dt><dd>{{ a.officeDistrict || '—' }}</dd>
+                <dt>State</dt><dd>{{ a.officeState || '—' }}</dd>
+                <dt>Zone</dt><dd>{{ a.officeZone || '—' }}</dd>
               </dl>
             </app-card>
 
@@ -62,20 +66,38 @@ import {
                 <dt>Business experience</dt><dd>{{ a.businessExperience || '—' }}</dd>
                 <dt>Logistics experience</dt><dd>{{ a.logisticsExperience === null ? '—' : (a.logisticsExperience ? 'Yes' : 'No') }}</dd>
                 <dt>Monthly turnover</dt><dd>{{ a.monthlyTurnover || '—' }}</dd>
+                <dt>Annual income</dt><dd>{{ a.annualIncome || '—' }}</dd>
                 <dt>GST</dt><dd>{{ a.gstNumber || '—' }}</dd>
                 <dt>Udyam</dt><dd>{{ a.udyamNumber || '—' }}</dd>
               </dl>
             </app-card>
 
             <app-card>
+              <h2 class="h2">Office, vehicles &amp; staff</h2>
+              <dl>
+                <dt>Office</dt><dd>{{ yesNo(a.hasOffice) }}@if (a.hasOffice && a.officeAreaSqft) { · {{ a.officeAreaSqft }} sq ft }</dd>
+                <dt>Vehicles</dt><dd>{{ yesNo(a.hasVehicles) }}@if (a.hasVehicles) { · 2-wheelers {{ a.twoWheelers ?? 0 }}, 3-wheelers {{ a.threeWheelers ?? 0 }}, 4-wheelers {{ a.fourWheelers ?? 0 }} }</dd>
+                <dt>Staff now</dt><dd>{{ a.staffCount ?? '—' }}</dd>
+              </dl>
+            </app-card>
+
+            @if (a.reason) {
+              <app-card>
+                <h2 class="h2">Why OCCPL and this franchise type</h2>
+                <p class="reason">{{ a.reason }}</p>
+              </app-card>
+            }
+
+            <app-card>
               <h2 class="h2">PIN codes they can serve ({{ a.pincodes?.length ?? 0 }})</h2>
               <div class="wrap">
                 <table>
-                  <thead><tr><th>PIN</th><th>Area</th><th>District</th><th>State</th><th>Services</th></tr></thead>
+                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Premium cut-offs</th></tr></thead>
                   <tbody>
                     @for (p of a.pincodes ?? []; track p.pincode) {
-                      <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td>
-                        <td>{{ services(p.services) }}</td></tr>
+                      <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.taluka || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td><td>{{ p.zone || '—' }}</td>
+                        <td>{{ services(p.services) }}</td>
+                        <td class="nowrap">@if (p.firstCutoff) { 1st {{ cutoff(p.firstCutoff) }}<br />2nd {{ cutoff(p.secondCutoff) }} } @else { — }</td></tr>
                     }
                   </tbody>
                 </table>
@@ -158,6 +180,8 @@ import {
     .badge[data-tone=warn] { background:var(--warning-bg); color:var(--warning); }
     .badge[data-tone=bad] { background:var(--danger-bg, var(--surface-muted)); color:var(--danger); }
     .badge[data-tone=new] { background:var(--brand-700); color:#fff; }
+    .reason { margin:0; white-space:pre-wrap; font:400 16px var(--font-sans); }
+    .nowrap { white-space:nowrap; }
     .tl { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:14px; }
     .tl li { border-left:3px solid var(--surface-border); padding-left:12px; }
     .tl__what { font:600 16px var(--font-sans); }
@@ -176,6 +200,7 @@ export class PartnerApplicationDetail implements OnInit {
   protected readonly typeLabels = FRANCHISE_LABELS;
   protected readonly tone = statusTone;
   protected readonly reasonNeeded = needsReason;
+  protected readonly cutoff = cutoff;
 
   readonly app = signal<PartnerApplication | null>(null);
   readonly history = signal<PartnerApplicationHistory[] | null>(null);
@@ -199,8 +224,8 @@ export class PartnerApplicationDetail implements OnInit {
     this.loadHistory();
   }
 
-  place(a: PartnerApplication): string {
-    return [a.officeArea, a.officeCity, a.officeDistrict, a.officeState].filter((x, i, all) => !!x && all.indexOf(x) === i).join(', ');
+  yesNo(v: boolean | null | undefined): string {
+    return v === true ? 'Yes' : v === false ? 'No' : '—';
   }
 
   services(s: PartnerService[]): string {
