@@ -84,6 +84,15 @@ describe('Scan', () => {
     expect(printManifest).toHaveBeenCalledTimes(1);
   });
 
+  it('Pending Inscan shows the branch that out-scanned the parcel', () => {
+    const c = make();
+    c['branchNames'].set(new Map([['br-pune', 'PUNE (PUN)']]));
+    c['thcFrom'].set(new Map([['m1', 'br-pune']]));
+    expect(c['outscanFrom']({ manifestId: 'm1' })).toBe('PUNE (PUN)');
+    expect(c['outscanFrom']({ manifestId: null })).toBe('—');
+    expect(c['outscanFrom']({ manifestId: 'unknown' })).toBe('—');
+  });
+
   it('DRS and Manifest lists show FWD No only when a forwarder number was added', () => {
     const f = TestBed.createComponent(Scan);
     const c = f.componentInstance as unknown as Record<string, any>;

@@ -216,7 +216,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                 <th class="cbc"><input type="checkbox" [checked]="allSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
                 <th>Shipment No</th>
                 @if (tab() === 'out') { <th>Booked</th><th>Consignee</th><th>To</th> }
-                @if (tab() === 'in') { <th>From</th><th>THC</th><th>Consignee</th> }
+                @if (tab() === 'in') { <th>Outscan from</th><th>Origin</th><th>THC</th><th>Consignee</th> }
                 @if (tab() === 'del') { <th>Consignee</th><th>To</th><th>Status</th> }
                 <th class="n">Pcs</th><th class="n">Weight</th>
               </tr></thead>
@@ -229,7 +229,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                       <td>{{ bookedAtOf(s) | date: 'd MMM HH:mm' }}</td><td>{{ s.receiverName }}</td>
                       <td>@if (destinationOf(s); as d) { {{ branchName(d) }} } @else { <span class="warn">No route yet</span> }</td>
                     }
-                    @if (tab() === 'in') { <td>{{ s.fromCity || branchName(s.bookingBranchId) }}</td><td>{{ thcOf(s) }}</td><td>{{ s.receiverName }}</td> }
+                    @if (tab() === 'in') { <td>{{ outscanFrom(s) }}</td><td>{{ s.fromCity || branchName(s.bookingBranchId) }}</td><td>{{ thcOf(s) }}</td><td>{{ s.receiverName }}</td> }
                     @if (tab() === 'del') {
                       <td>{{ s.receiverName }}</td><td>{{ s.toCity || '—' }}</td>
                       <td><span class="st" [class.st--out]="s.status === 'OUT_FOR_DELIVERY'">{{ s.status === 'OUT_FOR_DELIVERY' ? 'Out for delivery' : 'Inscanned' }}</span></td>
@@ -521,6 +521,8 @@ export class Scan {
   protected readonly users = signal<Opt[]>([]);
   private readonly branchNames = signal<Map<string, string>>(new Map());
   private readonly thcNumbers = signal<Map<string, string>>(new Map());
+  /** Manifest id → the branch that out-scanned (dispatched) it. */
+  private readonly thcFrom = signal<Map<string, string>>(new Map());
 
   // Outscan
   protected readonly bags = signal('');
@@ -601,6 +603,11 @@ export class Scan {
   protected countOf(t: ScanTab): number { return t === 'drs' ? this.openDrs().length : t === 'man' ? this.sheets().length : this.lists()[t].length; }
   protected branchName(id: string | null | undefined): string { return id ? (this.branchNames().get(id) ?? '—') : '—'; }
   protected thcOf(s: Shipment): string { return (s.manifestId && this.thcNumbers().get(s.manifestId)) || '—'; }
+  /** Pending Inscan: the branch that out-scanned this parcel to us (its THC's dispatching branch). */
+  protected outscanFrom(s: Shipment): string {
+    const from = s.manifestId ? this.thcFrom().get(s.manifestId) : undefined;
+    return from ? this.branchName(from) : '—';
+  }
   protected emptyText(): string {
     const any = this.lists()[this.tab()].length;
     if (any) return 'Nothing matches these filters.';
@@ -648,7 +655,8 @@ export class Scan {
       this.drsRuns.set(drs);
       this.sheets.set(sent);
       this.incoming.set(incoming);
-      this.thcNumbers.set(new Map(thc.map((m) => [m.id, m.manifestNumber])));
+      this.thcNumbers.set(new Map([...incoming, ...thc].map((m) => [m.id, m.manifestNumber])));
+      this.thcFrom.set(new Map([...incoming, ...thc].map((m) => [m.id, m.bookingBranchId])));
       const newestFirst = (a: Shipment, b: Shipment) => (bookedAt(b) ?? '').localeCompare(bookedAt(a) ?? '');
       this.lists.set({
         out: merge(out, outInScan.filter((s) => !s.rto)).sort(newestFirst),
