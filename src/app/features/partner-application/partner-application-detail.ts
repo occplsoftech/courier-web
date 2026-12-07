@@ -97,7 +97,7 @@ import {
                     @for (p of a.pincodes ?? []; track p.pincode) {
                       <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.taluka || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td><td>{{ p.zone || '—' }}</td>
                         <td>{{ services(p.services) }}</td>
-                        <td class="nowrap">@if (p.firstCutoff) { 1st {{ cutoff(p.firstCutoff) }}<br />2nd {{ cutoff(p.secondCutoff) }} } @else { — }</td></tr>
+                        <td class="nowrap">@if (p.firstCutoff) { 1st {{ cutoff(p.firstCutoff) }}@if (p.secondCutoff) {<br />2nd {{ cutoff(p.secondCutoff) }}} } @else { — }</td></tr>
                     }
                   </tbody>
                 </table>
