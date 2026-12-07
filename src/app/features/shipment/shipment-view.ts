@@ -1014,7 +1014,7 @@ export class ShipmentView implements OnInit {
       this.drsUser.set(drs ? dir.get(drs.deliveryUserId) ?? null : null);
 
       const manifests$ = ids.length
-        ? forkJoin(ids.map((id) => this.manifestService.get(id).pipe(catchError(() => of(null)))))
+        ? forkJoin(ids.map((id) => this.manifestService.getQuiet(id).pipe(catchError(() => of(null)))))
         : of([] as (Manifest | null)[]);
       manifests$.subscribe((list) => {
         const manifests = list.filter((m): m is Manifest => !!m);

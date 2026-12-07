@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
-import { ApiService } from '@core/services/api.service';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import {
@@ -18,6 +19,9 @@ export class ManifestService {
 
   create(body: CreateManifestRequest) { return this.api.post<Manifest>(API.manifests, body); }
   get(id: string) { return this.api.get<Manifest>(`${API.manifests}/${id}`); }
+  /** Same as {@link get} but shows no error popup: for a page that just skips a manifest it cannot load
+   *  (e.g. a deleted draft still named in a shipment's history). */
+  getQuiet(id: string) { return this.api.get<Manifest>(`${API.manifests}/${id}`, undefined, new HttpContext().set(SILENT_ERRORS, true)); }
   list(query: PageQuery) { return this.api.page<Manifest>(API.manifests, query); }
   /** Every match, page by page (the server sends at most 100 a page). At most `maxPages` pages. */
   listAll(query: PageQuery, maxPages = 20): Observable<Manifest[]> {
