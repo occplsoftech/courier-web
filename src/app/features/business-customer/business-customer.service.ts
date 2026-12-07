@@ -67,6 +67,9 @@ function structureQuery(customerId: string, s: StructureServices): string {
   return q.toString();
 }
 
+/** One business customer a branch may see. */
+export interface BranchCustomerAssignment { branchId: string; customerId: string; }
+
 function formOf(file: File): FormData { const f = new FormData(); f.append('file', file); return f; }
 
 /** Pricing zones and per-zone rate cards — mirrors the backend endpoints one-to-one. */
@@ -89,6 +92,26 @@ export class BusinessCustomerService {
         return { ...first, content, size: content.length, totalPages: 1, last: true, hasNext: false };
       }));
     }));
+  }
+
+  /** Every BUSINESS customer, active or not, A to Z: for the Branch Customers screen. */
+  allBusinessCustomers(): Observable<Customer[]> {
+    const pageOf = (page: number) => this.api.page<Customer>(API.customers, {
+      page, size: 100, sort: 'displayName,asc', customerType: ['BUSINESS'] as unknown as string
+    });
+    return pageOf(0).pipe(switchMap((first) => first.totalPages > 1
+      ? forkJoin(Array.from({ length: first.totalPages - 1 }, (_, i) => pageOf(i + 1)))
+        .pipe(map((pages) => [first, ...pages].flatMap((p) => p.content)))
+      : of(first.content)));
+  }
+
+  /** Company admin: every branch ↔ business customer assignment. */
+  branchAssignments() { return this.api.get<BranchCustomerAssignment[]>(API.branchCustomers); }
+
+  /** Company admin: the list becomes exactly the business customers this branch may see. */
+  saveBranchCustomers(branchId: string, customerIds: string[]) {
+    return this.api.put<{ branchId: string; added: number; removed: number; customerIds: string[] }>(
+      `${API.branchCustomers}/${branchId}`, { customerIds });
   }
 
   dashboard() { return this.api.get<BusinessDashboard>(API.businessDashboard); }

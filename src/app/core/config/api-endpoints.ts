@@ -26,6 +26,8 @@ export const API = {
   userMenuPermissions: (userId: string) => `/users/${userId}/menu-permissions`,
   branches: '/branches',
   customers: '/customers',
+  /** Company admin: which business customers each branch may see. */
+  branchCustomers: '/branch-customers',
   /** Business Customer pricing: a customer's zones (districts/cities) and per-zone rate cards. */
   pricingZones: '/pricing-zones',
   /** MSRTC bus depot / station master. */
