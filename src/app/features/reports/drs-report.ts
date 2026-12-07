@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { AuthService } from '@core/auth/auth.service';
 import { DrsSummary } from '@core/models/shipment.model';
+import { CoLoaderService } from '@features/manifest/co-loader.service';
 import { TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -49,7 +50,7 @@ import { Lookup } from '@features/users/user.service';
                  (rowClick)="view($event)">
         <ng-template #row let-r>
           <td class="mono">{{ r.drsNumber ?? '—' }}</td>
-          <td>{{ userLabel(r.deliveryUserId) }}</td>
+          <td>{{ deliveryBy(r) }}</td>
           <td class="mono">{{ userContact(r.deliveryUserId) }}</td>
           <td>{{ branchLabel(r.deliveryBranchId) }}</td>
           <td>{{ r.runDate }}</td>
@@ -76,6 +77,7 @@ export class DrsReport implements OnInit {
   private readonly router = inject(Router);
   private readonly masters = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
+  private readonly coLoaderService = inject(CoLoaderService);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
@@ -90,12 +92,13 @@ export class DrsReport implements OnInit {
     this.pendingOnly() ? this.rows().filter((r) => r.pendingCount > 0) : this.rows());
 
   private readonly branches = signal<Map<string, string>>(new Map());
+  private readonly coLoaders = signal<Map<string, string>>(new Map());
   private readonly users = signal<Map<string, string>>(new Map());
   private readonly userContacts = signal<Map<string, { name: string; mobile: string }>>(new Map());
 
   protected readonly columns: TableColumn<DrsSummary>[] = [
     { key: 'drsNumber', header: 'DRS No.', width: '120px' },
-    { key: 'deliveryUserId', header: 'Employee' },
+    { key: 'deliveryUserId', header: 'Delivery by' },
     { key: 'deliveryUserContact', header: 'Contact No.', width: '130px' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'runDate', header: 'Date', width: '130px' },
@@ -110,6 +113,7 @@ export class DrsReport implements OnInit {
       this.branches.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
     this.movementService.userOptions().subscribe((list: Lookup[]) =>
       this.users.set(new Map(list.map((u) => [u.id, u.label]))));
+    this.coLoaderService.list(true).subscribe({ next: (c) => this.coLoaders.set(new Map(c.map((x) => [x.id, x.name]))), error: () => undefined });
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));
     this.load();
   }
@@ -126,11 +130,19 @@ export class DrsReport implements OnInit {
   onTo(e: Event): void { this.to.set((e.target as HTMLInputElement).value); this.load(); }
   onPendingOnly(e: Event): void { this.pendingOnly.set((e.target as HTMLInputElement).checked); }
 
-  protected userLabel(id: string): string { return this.users().get(id) ?? id; }
+  /** Who takes the run out: the delivery boy, or the co-loader or vendor named on it. */
+  protected deliveryBy(r: DrsSummary): string {
+    if (r.coLoaderId) return `${this.coLoaders().get(r.coLoaderId) ?? '—'} (co-loader)`;
+    if (r.vendorBranchId) return `${this.branches().get(r.vendorBranchId) ?? '—'} (vendor)`;
+    return (r.deliveryUserId && this.users().get(r.deliveryUserId)) || '—';
+  }
   protected branchLabel(id: string): string { return this.branches().get(id) ?? id; }
   protected userContact(id: string): string { return this.userContacts().get(id)?.mobile ?? '—'; }
 
   view(r: DrsSummary): void {
-    this.router.navigate(['/reports/drs', r.deliveryUserId, r.deliveryBranchId, r.runDate], { queryParams: r.drsNumber ? { drs: r.drsNumber } : {} });
+    // "-": no delivery boy on the run; the co-loader or vendor goes in the query instead.
+    this.router.navigate(['/reports/drs', r.deliveryUserId ?? '-', r.deliveryBranchId, r.runDate], { queryParams: {
+      ...(r.drsNumber ? { drs: r.drsNumber } : {}), ...(r.coLoaderId ? { coLoader: r.coLoaderId } : {}),
+      ...(r.vendorBranchId ? { vendor: r.vendorBranchId } : {}) } });
   }
 }

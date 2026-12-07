@@ -260,10 +260,11 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
               @if (delAction() === 'drs') {
                 @if (!selectedInscanned().length) { <p class="err">Select inscanned parcels to put on a DRS.</p> }
                 @else {
-                  <!-- As on the earlier portal: a staff delivery boy OR a co-loader delivers the run (one of the two), plus the vehicle. -->
+                  <!-- As on the earlier portal: a staff delivery boy OR a co-loader OR a vendor delivers the run (one of them), plus the vehicle. -->
                   <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
                   <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
-                  <p class="hint">Pick a delivery boy <b>or</b> a co-loader.</p>
+                  <div class="f" id="sc-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendorOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select vendor" /></div>
+                  <p class="hint">Pick a delivery boy, a co-loader <b>or</b> a vendor. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
                       <option value="" [selected]="!drsVehicleId()">Optional</option>
@@ -337,7 +338,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
       }
       @if (assignOpen()) {
         <app-outscan-assign-dialog [pending]="lists().out" [preselected]="selectedIds()" [defaultBranchId]="outDestination()" [branches]="branchOptions()"
-          [hubIds]="hubIds()" [coLoaders]="coLoaderOpts()" [vehicles]="vehicles()" [users]="users()" [myBranchId]="branchId!" [notAddedBefore]="notAdded()"
+          [hubIds]="hubIds()" [coLoaders]="coLoaderOpts()" [vendors]="vendorOpts()" [vehicles]="vehicles()" [users]="users()" [myBranchId]="branchId!" [notAddedBefore]="notAdded()"
           (done)="onAssigned($event)" (closed)="assignOpen.set(false)" />
       }
       @if (lastDone(); as d) {
@@ -532,8 +533,9 @@ export class Scan {
   protected readonly deliveryUserId = signal('');
   protected readonly drsVehicleId = signal('');
   protected readonly drsCoLoaderId = signal('');
-  /** One or the other delivers the run: choosing a delivery boy clears the co-loader, and back. */
-  protected pickBoy(v: string): void { this.deliveryUserId.set(v); if (v) this.drsCoLoaderId.set(''); }
+  protected readonly drsVendorId = signal('');
+  /** One of the three delivers the run: choosing a delivery boy, co-loader or vendor clears the other two. */
+  protected pickBoy(v: string): void { this.deliveryUserId.set(v); if (v) { this.drsCoLoaderId.set(''); this.drsVendorId.set(''); } }
   /** Delivery Boy search box: only a name picked from the list sets the delivery boy. */
   protected readonly boyCtl = new FormControl<string | null>(null);
   private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
@@ -547,10 +549,13 @@ export class Scan {
     if (id && shown !== id) this.boyCtl.setValue(id, { emitEvent: false });
     else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
   });
-  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) this.deliveryUserId.set(''); }
+  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) { this.deliveryUserId.set(''); this.drsVendorId.set(''); } }
+  protected pickVendor(v: string): void { this.drsVendorId.set(v); if (v) { this.deliveryUserId.set(''); this.drsCoLoaderId.set(''); } }
   /** The DRS co-loader dropdown: picking one clears the delivery boy (one or the other delivers the run). */
   protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
   private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickCoLoader(v ?? ''));
+  protected readonly drsVendorCtl = controlFor(this.drsVendorId);
+  private readonly drsVendorPicked = this.drsVendorCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickVendor(v ?? ''));
   protected readonly delivered = signal(true);
   protected readonly receivedBy = signal('');
   protected readonly reason = signal('');
@@ -588,6 +593,9 @@ export class Scan {
     this.masters.branchDirectory().subscribe((list) => {
       this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
       this.branchTypes.set(new Map(list.map((b) => [b.id, String(b.branchType ?? '')])));
+      this.vendorOpts.set(list.filter((b) => b.id !== this.branchId && b.branchType === 'PICKUP_DELIVERY_PARTNER')
+        .sort((a, b) => a.branchName.localeCompare(b.branchName))
+        .map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
       this.branchOptions.set(list
         .filter((b) => b.id !== this.branchId && b.branchType !== 'PICKUP_DELIVERY_PARTNER')
         .sort((a, b) => (a.branchType === 'HUB' ? 0 : 1) - (b.branchType === 'HUB' ? 0 : 1) || a.branchName.localeCompare(b.branchName))
@@ -713,6 +721,8 @@ export class Scan {
   protected readonly selectedIds = computed(() => [...this.selected()]);
   protected readonly hubIds = computed(() => [...this.branchTypes().entries()].filter(([, t]) => t === 'HUB').map(([id]) => id));
   protected readonly coLoaderOpts = signal<Opt[]>([]);
+  /** Vendors: the company's active Pickup-Delivery Partner branches. */
+  protected readonly vendorOpts = signal<Opt[]>([]);
   protected openAssign(): void {
     if (!this.lists().out.length) { this.actionError.set('No parcels are pending outscan at this branch.'); return; }
     this.actionError.set(null);
@@ -761,17 +771,19 @@ export class Scan {
   protected readonly drsRuns = signal<DrsSummary[]>([]);
   protected readonly drsWho = signal('');
   protected readonly drsWhoCtl = controlFor(this.drsWho);
-  /** Delivery Boy filter: staff and co-loaders in one list (type-to-search once it is long). */
+  /** Delivery Boy filter: staff, co-loaders and vendors in one list (type-to-search once it is long). */
   protected readonly whoOpts = computed(() => [
     ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
-    ...this.coLoaderOpts().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' }))]);
+    ...this.coLoaderOpts().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' })),
+    ...this.vendorOpts().map((o) => ({ value: 'v:' + o.value, label: o.label + ' (vendor)' }))]);
   /** Open runs only: a DRS whose shipments are all delivered (nothing pending) leaves this screen (owner, 2026-12-02). */
   protected readonly openDrs = computed(() => this.drsRuns().filter((d) => d.pendingCount > 0));
   protected readonly drsRows = computed(() => {
     const who = this.drsWho();
     if (!who) return this.openDrs();
     const id = who.slice(2);
-    return this.openDrs().filter((d) => who.startsWith('u:') ? d.deliveryUserId === id : d.coLoaderId === id);
+    return this.openDrs().filter((d) => who.startsWith('u:') ? d.deliveryUserId === id
+      : who.startsWith('v:') ? d.vendorBranchId === id : d.coLoaderId === id);
   });
   /** Cards shown per page on the DRS and Manifest tabs: 20, then 20 more on scrolling to the bottom. */
   protected readonly cardsShown = signal(CARD_PAGE);
@@ -798,7 +810,7 @@ export class Scan {
   private readonly payModes = signal<{ names: Map<string, string>; toPay: Set<string> }>({ names: new Map(), toPay: new Set() });
   protected readonly drsEditing = signal<DrsSummary | null>(null);
   protected isSet = (v: unknown) => !!v;
-  protected drsKey(d: DrsSummary): string { return `${d.drsNumber}|${d.runDate}|${d.deliveryUserId ?? d.coLoaderId}`; }
+  protected drsKey(d: DrsSummary): string { return `${d.drsNumber}|${d.runDate}|${d.deliveryUserId ?? d.coLoaderId ?? d.vendorBranchId}`; }
   protected vehicleLabel(id: string | null | undefined): string { return id ? (this.vehicles().find((v) => v.value === id)?.label ?? '') : ''; }
   protected userLabel(id: string | null | undefined): string { return id ? (this.users().find((u) => u.value === id)?.label ?? '') : ''; }
   /** How many rows carry a forwarder number: the FWD No column shows only when one was added. */
@@ -861,6 +873,7 @@ export class Scan {
   protected coLoaderName(id: string | null | undefined): string { return id ? (this.coLoaderOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected deliveryByLabel(d: DrsSummary): string {
     if (d.coLoaderId) return this.coLoaderName(d.coLoaderId) + ' (co-loader)';
+    if (d.vendorBranchId) return this.branchName(d.vendorBranchId) + ' (vendor)';
     return this.users().find((u) => u.value === d.deliveryUserId)?.label ?? '—';
   }
   /** Letterhead, To-Pay payment modes and service names for the DRS / manifest prints (cached after the first print). */
@@ -989,7 +1002,7 @@ export class Scan {
   /** Generate DRS: the selected inscanned parcels go out with the delivery boy. */
   protected generateDrs(print = true): void {
     const rows = this.selectedInscanned();
-    if (!this.deliveryUserId() && !this.drsCoLoaderId()) { this.actionError.set('Select the delivery boy or the co-loader.'); return; }
+    if (!this.deliveryUserId() && !this.drsCoLoaderId() && !this.drsVendorId()) { this.actionError.set('Select the delivery boy, the co-loader or the vendor.'); return; }
     let forwarderNumbers: Record<string, string> | null = null;
     if (this.drsWithFwd()) {
       const missing = rows.filter((s) => !this.drsFwdOf(s.id));
@@ -1000,7 +1013,7 @@ export class Scan {
     this.busy.set(true);
     this.actionError.set(null);
     this.movement.outForDelivery({ shipmentIds: rows.map((s) => s.id), deliveryUserId: this.deliveryUserId() || null,
-      coLoaderId: this.drsCoLoaderId() || null, vehicleId: this.drsVehicleId() || null, forwarderNumbers }).subscribe({
+      coLoaderId: this.drsCoLoaderId() || null, vendorBranchId: this.drsVendorId() || null, vehicleId: this.drsVehicleId() || null, forwarderNumbers }).subscribe({
       next: (r) => {
         this.busy.set(false);
         if (r.successCount) this.drsFwd.set({});
@@ -1008,7 +1021,8 @@ export class Scan {
         if (r.successCount) this.lastDone.set({ text: `DRS ${r.drsNumber ?? ''} created for ${r.successCount} parcel(s).`.replace("DRS  ", "DRS "), link: '/reports/drs', linkLabel: 'Open DRS to print' });
         this.afterAction(!r.failureCount);
         if (print && r.successCount && r.drsNumber) {
-          this.printDrs(newDrs(r.drsNumber, this.deliveryUserId() || null, this.drsCoLoaderId() || null, this.branchId!, r.successCount), printWindow);
+          this.printDrs(newDrs(r.drsNumber, this.deliveryUserId() || null, this.drsCoLoaderId() || null, this.branchId!, r.successCount,
+            this.drsVendorId() || null), printWindow);
         } else {
           printWindow?.close();
         }

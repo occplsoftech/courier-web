@@ -23,7 +23,7 @@ export type AssignCreate = 'manifest' | 'drs';
  * "Assign Outscan Item" (Scan → Pending Outscan → ASSIGN). Create one of:
  *  - Manifest (default): Branch, Co-Loader, Bags, optional own vehicle/driver; "With / Without Forwarder No." —
  *    with, every AWB needs the co-loader's own number (typed or scanned), saved on the shipment and printed.
- *  - DRS: Delivery Boy (staff or co-loader), optional vehicle — a local delivery run; the same "With / Without
+ *  - DRS: Delivery Boy (staff, co-loader or vendor), optional vehicle — a local delivery run; the same "With / Without
  *    Forwarder No." choice as a manifest.
  * AWBs are scanned (barcode gun, typing or the camera). Layout (owner, 2026-12-02): the details on the left; on the right
  * the scan box, then "Scanned but issue" (every scan that could not go on, with why and when) above "Scanned" (the
@@ -35,10 +35,10 @@ export interface AssignDone { text: string; manifest?: Manifest; drs?: DrsSummar
 
 /** Today's run as a DRS summary, enough to load and print the DRS just created. */
 export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoaderId: string | null, branchId: string,
-                       count: number): DrsSummary {
+                       count: number, vendorBranchId: string | null = null): DrsSummary {
   const d = new Date();
   const runDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { deliveryUserId, coLoaderId, deliveryBranchId: branchId, runDate, drsNumber, shipmentCount: count, deliveredCount: 0,
+  return { deliveryUserId, coLoaderId, vendorBranchId, deliveryBranchId: branchId, runDate, drsNumber, shipmentCount: count, deliveredCount: 0,
     pendingCount: count };
 }
 
@@ -69,7 +69,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <div id="as-coloader"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <label class="f"><span class="f__l">Bags</span><input class="in" id="as-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
             } @else {
-              <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy *" [options]="boyOptions()" placeholder="Type a delivery boy or co-loader" /></div>
+              <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy / Co-Loader / Vendor *" [options]="boyOptions()" placeholder="Type a name" /></div>
             }
           </section>
 
@@ -251,6 +251,7 @@ export class OutscanAssignDialog implements OnInit {
   readonly branches = input<Opt[]>([]);
   readonly hubIds = input<string[]>([]);
   readonly coLoaders = input<Opt[]>([]);
+  readonly vendors = input<Opt[]>([]);
   readonly vehicles = input<Opt[]>([]);
   readonly users = input<Opt[]>([]);
   readonly myBranchId = input.required<string>();
@@ -275,10 +276,11 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly vehicleCtl = controlFor(this.vehicleId);
   protected readonly driverCtl = controlFor(this.driverId);
   protected readonly deliveryBy = signal('');
-  /** Delivery Boy search: staff ("u:") and co-loaders ("c:") in one list; only a picked entry counts. */
+  /** Delivery Boy search: staff ("u:"), co-loaders ("c:") and vendors ("v:") in one list; only a picked entry counts. */
   protected readonly boyOptions = computed<Opt[]>(() => [
     ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
-    ...this.coLoaders().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' }))
+    ...this.coLoaders().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' })),
+    ...this.vendors().map((o) => ({ value: 'v:' + o.value, label: o.label + ' (vendor)' }))
   ]);
   protected readonly boyCtl = new FormControl<string | null>(null);
   private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) =>
@@ -481,7 +483,7 @@ export class OutscanAssignDialog implements OnInit {
       return;
     }
     const who = this.deliveryBy();
-    if (!who) { this.error.set('Select the delivery boy or co-loader.'); return; }
+    if (!who) { this.error.set('Select the delivery boy, co-loader or vendor.'); return; }
     let drsForwarderNumbers: Record<string, string> | null = null;
     if (this.withFwd()) {
       const missing = rows.filter((s) => !this.fwdOf(s.id));
@@ -491,7 +493,7 @@ export class OutscanAssignDialog implements OnInit {
     const printWindow = print ? openPrintWindow() : null;   // at the click; filled once the DRS exists
     this.busy.set(true);
     this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId: who.startsWith('u:') ? who.slice(2) : null,
-      coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null,
+      coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vendorBranchId: who.startsWith('v:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null,
       forwarderNumbers: drsForwarderNumbers }).subscribe({
       next: (r) => {
         this.busy.set(false);
@@ -501,7 +503,8 @@ export class OutscanAssignDialog implements OnInit {
           const deliveryUserId = who.startsWith('u:') ? who.slice(2) : null;
           const coLoaderId = who.startsWith('c:') ? who.slice(2) : null;
           this.done.emit({ text: `${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`,
-            drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount) : undefined,
+            drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount,
+              who.startsWith('v:') ? who.slice(2) : null) : undefined,
             printWindow, print });
         } else {
           printWindow?.close();

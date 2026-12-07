@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { DrsDetail } from '@core/models/shipment.model';
+import { CoLoaderService } from '@features/manifest/co-loader.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -29,7 +30,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
           @if (detail(); as d) {
             <p class="text-caption">
               @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
-              {{ userLabel(d.deliveryUserId) }} ({{ userContact(d.deliveryUserId) }}) · {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
+              {{ deliveryBy() }} · {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
             </p>
           }
         </div>
@@ -101,6 +102,11 @@ export class DrsDetailPage implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly masters = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
+  private readonly coLoaderService = inject(CoLoaderService);
+  /** The co-loader or vendor who takes the run out, when it is not a delivery boy. */
+  private readonly coLoaderId = this.route.snapshot.queryParamMap.get('coLoader');
+  private readonly vendorId = this.route.snapshot.queryParamMap.get('vendor');
+  private readonly coLoaders = signal<Map<string, string>>(new Map());
 
   protected readonly loading = signal(true);
   protected readonly detail = signal<DrsDetail | null>(null);
@@ -122,18 +128,25 @@ export class DrsDetailPage implements OnInit {
       this.branches.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
     this.movementService.userOptions().subscribe((list) =>
       this.users.set(new Map(list.map((u) => [u.id, u.label]))));
+    if (this.coLoaderId) {
+      this.coLoaderService.list(true).subscribe({ next: (c) => this.coLoaders.set(new Map(c.map((x) => [x.id, x.name]))), error: () => undefined });
+    }
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));
 
     const { deliveryUserId, deliveryBranchId, runDate } = this.route.snapshot.params;
     const drsNumber = this.route.snapshot.queryParamMap.get('drs');
-    this.movementService.drsDetail(deliveryUserId, deliveryBranchId, runDate, null, drsNumber).subscribe({
+    this.movementService.drsDetail(deliveryUserId === '-' ? null : deliveryUserId, deliveryBranchId, runDate, this.coLoaderId, drsNumber).subscribe({
       next: (d) => { this.detail.set(d); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Could not load this DRS run.'); }
     });
   }
 
-  protected userLabel(id: string): string { return this.users().get(id) ?? id; }
-  protected userContact(id: string): string { return this.userContacts().get(id)?.mobile ?? '—'; }
+  protected deliveryBy(): string {
+    if (this.coLoaderId) return `${this.coLoaders().get(this.coLoaderId) ?? '—'} (co-loader)`;
+    if (this.vendorId) return `${this.branches().get(this.vendorId) ?? '—'} (vendor)`;
+    const id = this.detail()?.deliveryUserId;
+    return id ? `${this.users().get(id) ?? id} (${this.userContacts().get(id)?.mobile ?? '—'})` : '—';
+  }
   protected branchLabel(id: string): string { return this.branches().get(id) ?? id; }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 

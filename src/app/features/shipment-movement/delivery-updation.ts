@@ -12,6 +12,8 @@ import {
 } from '@core/models/shipment.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { CoLoaderService } from '@features/manifest/co-loader.service';
+import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from './shipment-movement.service';
 
 /** The office override rules, shared by the single dialog and the bulk DRS dialog. */
@@ -149,7 +151,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
                     <tr (click)="openDrs(d)">
                       <td class="awb">{{ d.drsNumber || '—' }}</td>
                       <td>{{ d.runDate | date: 'dd-MM-yyyy' }}</td>
-                      <td>{{ personName(d.deliveryUserId) }}</td>
+                      <td>{{ deliveryBy(d) }}</td>
                       <td><app-button variant="stroked" (pressed)="openDrs(d)" (click)="$event.stopPropagation()">View Shipments</app-button></td>
                     </tr>
                   }
@@ -372,6 +374,8 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
 })
 export class DeliveryUpdation implements OnInit {
   private readonly movement = inject(ShipmentMovementService);
+  private readonly coLoaderService = inject(CoLoaderService);
+  private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
 
@@ -387,6 +391,8 @@ export class DeliveryUpdation implements OnInit {
   protected readonly delivered = signal<Page<DeliveryUpdationRow> | null>(null);
   protected readonly drsList = signal<DrsSummary[] | null>(null);
   protected readonly people = signal<Map<string, string>>(new Map());
+  protected readonly coLoaders = signal<Map<string, string>>(new Map());
+  protected readonly vendors = signal<Map<string, string>>(new Map());
   protected readonly current = signal<DeliveryUpdationRow | null>(null);
   protected readonly drs = signal<DrsDetail | null>(null);
   protected readonly drsLines = signal<DrsLine[]>([]);
@@ -408,11 +414,13 @@ export class DeliveryUpdation implements OnInit {
   protected readonly drsShown = computed(() => {
     const q = this.search().trim().toLowerCase();
     const list = this.drsList() ?? [];
-    return q ? list.filter((d) => (d.drsNumber ?? '').toLowerCase().includes(q) || this.personName(d.deliveryUserId).toLowerCase().includes(q)) : list;
+    return q ? list.filter((d) => (d.drsNumber ?? '').toLowerCase().includes(q) || this.deliveryBy(d).toLowerCase().includes(q)) : list;
   });
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Delivery Updation' }]);
+    this.coLoaderService.list(true).subscribe({ next: (c) => this.coLoaders.set(new Map(c.map((x) => [x.id, x.name]))), error: () => undefined });
+    this.masters.branchDirectory().subscribe({ next: (b) => this.vendors.set(new Map(b.map((x) => [x.id, `${x.branchName} (${x.branchCode})`]))), error: () => undefined });
     this.movement.userOptions().subscribe({ next: (u) => this.people.set(new Map(u.map((x) => [x.id, x.label]))), error: () => undefined });
     this.loadList(0);
     this.loadCounts();
@@ -461,6 +469,12 @@ export class DeliveryUpdation implements OnInit {
     });
   }
 
+  /** Who takes the run out: the delivery boy, or the co-loader or vendor named on it. */
+  protected deliveryBy(d: DrsSummary): string {
+    if (d.coLoaderId) return `${this.coLoaders().get(d.coLoaderId) ?? '—'} (co-loader)`;
+    if (d.vendorBranchId) return `${this.vendors().get(d.vendorBranchId) ?? '—'} (vendor)`;
+    return this.personName(d.deliveryUserId);
+  }
   protected personName(id: string | null): string { return (id && this.people().get(id)) || '—'; }
 
   protected statusText(s: string | null): string {
