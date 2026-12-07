@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '@env/environment';
+import { SILENT_ERRORS } from '@core/services/api.service';
 import { ManifestService } from './manifest.service';
 
 describe('ManifestService', () => {
@@ -33,5 +34,12 @@ describe('ManifestService', () => {
     const request = http.expectOne(`${base}/manifests/mft-1/shipments`);
     expect(request.request.method).toBe('GET');
     request.flush({ success: true, data: [] });
+  });
+
+  it('getQuiet loads a manifest without an error popup (deleted drafts named in a shipment history)', () => {
+    service.getQuiet('mft-9').subscribe({ error: () => undefined });
+    const request = http.expectOne(`${base}/manifests/mft-9`);
+    expect(request.request.context.get(SILENT_ERRORS)).toBe(true);
+    request.flush({ success: false, message: 'Manifest not found: mft-9' }, { status: 404, statusText: 'Not Found' });
   });
 });
