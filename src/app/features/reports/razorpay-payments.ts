@@ -17,12 +17,32 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from '@features/shipment/components/razorpay-qr-dialog';
 import { monthStartIst } from './mis-report';
+import { MisColumnFilterButton } from './mis-column-filter';
+import { MisColumn, MisColumnFilter } from './mis-report.service';
 import { todayIst } from './user-performance-report';
 import {
   GATEWAY_STATUS_LABELS, RazorpayPaymentResult, RazorpayPaymentRow, RazorpayPaymentsService
 } from './razorpay-payments.service';
 
 type StatusFilter = '' | 'PENDING' | 'PAID';
+
+/** The list's columns, in order; each heading filters as in Excel (keys as the backend's RazorpayBookingPayments.COLUMNS). */
+const COLUMNS: MisColumn[] = [
+  { key: 'bookingDate', header: 'Booking Date', type: 'date' },
+  { key: 'shipmentNumber', header: 'Shipment No', type: 'text' },
+  { key: 'branchName', header: 'Branch', type: 'text' },
+  { key: 'bookedBy', header: 'Booked by', type: 'text' },
+  { key: 'senderName', header: 'Sender', type: 'text' },
+  { key: 'receiverName', header: 'Receiver', type: 'text' },
+  { key: 'toCity', header: 'To City', type: 'text' },
+  { key: 'amount', header: 'Amount', type: 'money' },
+  { key: 'paymentStatus', header: 'Payment', type: 'text' },
+  { key: 'gatewayStatus', header: 'Razorpay Status', type: 'text' },
+  { key: 'gatewayPaymentId', header: 'Razorpay Payment ID', type: 'text' },
+  { key: 'paidAmount', header: 'Paid Amount', type: 'money' },
+  { key: 'paidAt', header: 'Paid At', type: 'datetime' },
+  { key: 'status', header: 'Shipment Status', type: 'text' }
+];
 const PAGE_SIZE = 50;
 
 /**
@@ -34,7 +54,7 @@ const PAGE_SIZE = 50;
   selector: 'app-razorpay-payments',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, UiButton, UiPagination],
+  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, UiButton, UiPagination, MisColumnFilterButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -62,6 +82,9 @@ const PAGE_SIZE = 50;
           <label class="dfld">To <input type="date" aria-label="To" [value]="to()" [min]="from()" (change)="to.set(val($event)); reload()" /></label>
           <label class="dfld"><input type="search" aria-label="Search" placeholder="Shipment no, sender, payment id"
                  [value]="q()" (change)="q.set(val($event)); reload()" /></label>
+          @if (filterCount()) {
+            <app-button variant="stroked" icon="filter_alt_off" (pressed)="clearColumnFilters()">Clear {{ filterCount() }} column filter{{ filterCount() > 1 ? 's' : '' }}</app-button>
+          }
           <app-button variant="stroked" icon="download" [disabled]="!rows().length" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
@@ -83,9 +106,11 @@ const PAGE_SIZE = 50;
         <table>
           <thead>
             <tr>
-              <th>Booking Date</th><th>Shipment No</th><th>Branch</th><th>Booked by</th><th>Sender</th><th>Receiver</th>
-              <th>To City</th><th class="num">Amount</th><th>Payment</th><th>Razorpay Status</th><th>Razorpay Payment ID</th>
-              <th class="num">Paid Amount</th><th>Paid At</th><th>Shipment Status</th><th></th>
+              @for (c of columns; track c.key) {
+                <th [class.num]="c.type === 'money'">{{ c.header }}<app-mis-column-filter [column]="c" [filter]="columnFilters()[c.key] ?? null"
+                    [load]="valuesOf(c)" [format]="valueText(c)" (changed)="onColumnFilter(c, $event)" /></th>
+              }
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -175,6 +200,9 @@ export class RazorpayPayments implements OnInit {
   protected readonly branchId = signal('');
   protected readonly q = signal('');
   protected readonly loading = signal(false);
+  protected readonly columns = COLUMNS;
+  protected readonly columnFilters = signal<Partial<Record<string, MisColumnFilter>>>({});
+  protected readonly filterCount = computed(() => Object.keys(this.columnFilters()).length);
   protected readonly checking = signal<string | null>(null);
   protected readonly result = signal<RazorpayPaymentResult | null>(null);
   protected readonly rows = computed(() => this.result()?.content ?? []);
@@ -206,13 +234,43 @@ export class RazorpayPayments implements OnInit {
 
   load(page: number): void {
     this.loading.set(true);
-    this.service.search({ status: this.status() || null, from: this.from(), to: this.to(), branchId: this.branchId() || null,
-      q: this.q().trim() || null, page, size: PAGE_SIZE })
+    this.service.search({ ...this.query(), page, size: PAGE_SIZE })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => { this.result.set(r); this.loading.set(false); },
         error: (e) => { this.loading.set(false); this.notify.error(e?.error?.message ?? 'Could not load Razorpay payments.'); }
       });
+  }
+
+  private query() {
+    return { status: this.status() || null, from: this.from(), to: this.to(), branchId: this.branchId() || null,
+      q: this.q().trim() || null, columns: this.columnFilters() };
+  }
+
+  protected valuesOf(c: MisColumn) {
+    return (contains: string) => this.service.values(this.query(), c.key, contains);
+  }
+
+  /** A filter value written as the cells show it. */
+  protected valueText(c: MisColumn) {
+    return (v: string): string => {
+      if (c.key === 'gatewayStatus') return GATEWAY_STATUS_LABELS[v as keyof typeof GATEWAY_STATUS_LABELS] ?? v;
+      if (c.key === 'paymentStatus') return v === 'PAID' ? 'Paid' : v === 'PENDING' ? 'Pending' : v;
+      if (c.type === 'date' || c.type === 'datetime') return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('-') : v;
+      if (c.type === 'money') return Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return v;
+    };
+  }
+
+  protected onColumnFilter(c: MisColumn, f: MisColumnFilter | null): void {
+    const { [c.key]: _, ...rest } = this.columnFilters();
+    this.columnFilters.set(f ? { ...rest, [c.key]: f } : rest);
+    this.reload();
+  }
+
+  protected clearColumnFilters(): void {
+    this.columnFilters.set({});
+    this.reload();
   }
 
   /** Asks Razorpay again (the payment endpoint checks a pending one first), then refreshes the list. */

@@ -43,9 +43,10 @@ function setup(companyWide: boolean) {
 describe('RazorpayPayments', () => {
   it('lists this month\'s Razorpay bookings, paid and pending, with their Razorpay status', () => {
     const { fixture, http, el } = setup(true);
-    const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay'));
-    expect(req.request.params.get('from')).toBe(monthStartIst());
-    expect(req.request.params.has('status')).toBe(false);
+    const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search'));
+    expect(req.request.body.from).toBe(monthStartIst());
+    expect(req.request.body.status).toBeUndefined();
+    expect(req.request.body.columns).toBeUndefined();
     req.flush({ success: true, data: result([
       row(),
       row({ paymentId: 'p2', shipmentId: 's2', shipmentNumber: 'PNQ-000102', status: 'PAID', gatewayStatus: 'PAID',
@@ -66,22 +67,43 @@ describe('RazorpayPayments', () => {
 
   it('filters by status from the Pending card', () => {
     const { fixture, http, el } = setup(false);
-    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay')).flush({ success: true, data: result([row()]) });
+    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search')).flush({ success: true, data: result([row()]) });
     fixture.detectChanges();
     expect(el.querySelector('[aria-label="Branch"]')).toBeNull();
     (el.querySelector('.stat--warn') as HTMLButtonElement).click();
-    const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay'));
-    expect(req.request.params.get('status')).toBe('PENDING');
+    const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search'));
+    expect(req.request.body.status).toBe('PENDING');
     req.flush({ success: true, data: result([row()]) });
   });
 
   it('Check asks Razorpay for the shipment\'s payment and reloads the list', () => {
     const { fixture, http, el } = setup(true);
-    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay')).flush({ success: true, data: result([row()]) });
+    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search')).flush({ success: true, data: result([row()]) });
     fixture.detectChanges();
     (el.querySelector('[aria-label="Check Razorpay status of PNQ-000101"]') as HTMLButtonElement).click();
     http.expectOne((r) => r.url.endsWith('/shipments/s1/payment')).flush({ success: true, data: { status: 'PAID' } });
-    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay')).flush({ success: true, data: result([]) });
+    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search')).flush({ success: true, data: result([]) });
     http.verify();
+  });
+
+  it('every heading filters as in Excel: values come from the server, the chosen ones go with the search', async () => {
+    const { fixture, http, el } = setup(true);
+    http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search')).flush({ success: true, data: result([row()]) });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('app-mis-column-filter').length).toBe(14);
+    (el.querySelector('[aria-label="Filter Razorpay Status"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 5));
+    const vreq = http.expectOne((r) => r.url.includes('/shipment-payments/razorpay/values/gatewayStatus'));
+    vreq.flush({ success: true, data: { values: [{ value: 'QR_EXPIRED', count: 3 }, { value: 'QR_OPEN', count: 1 }], more: false } });
+    fixture.detectChanges();
+    const panel = document.querySelector('[role="dialog"][aria-label="Filter Razorpay Status"]') as HTMLElement;
+    expect(panel.textContent).toContain('QR expired');
+    const boxes = () => Array.from(panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    boxes()[0].click(); fixture.detectChanges();
+    boxes()[1].click(); fixture.detectChanges();
+    (panel.querySelector('.act--main') as HTMLButtonElement).click();
+    const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search'));
+    expect(req.request.body.columns.gatewayStatus).toEqual({ contains: '', exclude: false, values: ['QR_EXPIRED'] });
+    req.flush({ success: true, data: result([row()]) });
   });
 });

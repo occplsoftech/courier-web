@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
+import { MisColumnFilter, MisColumnValues } from './mis-report.service';
 
 export type RazorpayGatewayStatus = 'PAID' | 'QR_OPEN' | 'QR_EXPIRED' | 'CHECKOUT_OPENED' | 'NOT_STARTED';
 
@@ -35,6 +36,8 @@ export interface RazorpayPaymentResult {
 
 export interface RazorpayPaymentQuery {
   status?: 'PENDING' | 'PAID' | null; from?: string | null; to?: string | null; branchId?: string | null; q?: string | null;
+  /** Filters set on the headings, by column key; left out when there are none. */
+  columns?: Partial<Record<string, MisColumnFilter>>;
   page?: number; size?: number;
 }
 
@@ -47,9 +50,25 @@ export const GATEWAY_STATUS_LABELS: Record<RazorpayGatewayStatus, string> = {
 export class RazorpayPaymentsService {
   private readonly api = inject(ApiService);
 
+  /** POST: the heading filters do not fit a query string. */
   search(q: RazorpayPaymentQuery) {
-    const params: Record<string, string | number> = {};
-    for (const [k, v] of Object.entries(q)) if (v !== null && v !== undefined && v !== '') params[k] = v as string | number;
-    return this.api.get<RazorpayPaymentResult>('/shipment-payments/razorpay', params);
+    return this.api.post<RazorpayPaymentResult>('/shipment-payments/razorpay/search', clean(q));
   }
+
+  /** A column's values with counts for its heading filter, over the rows the other filters leave. */
+  values(q: RazorpayPaymentQuery, column: string, contains: string) {
+    const path = `/shipment-payments/razorpay/values/${encodeURIComponent(column)}` + (contains ? `?contains=${encodeURIComponent(contains)}` : '');
+    const { columns, ...rest } = q;
+    return this.api.post<MisColumnValues>(path, clean({ ...rest, columns }));
+  }
+}
+
+function clean(q: RazorpayPaymentQuery): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(q)) {
+    if (v === null || v === undefined || v === '') continue;
+    if (k === 'columns' && !Object.keys(v as object).length) continue;
+    out[k] = v;
+  }
+  return out;
 }
