@@ -274,6 +274,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'shipment-booking-report', title: 'Shipment Booking Report', icon: 'summarize', route: '/shipments/booking-report', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
       // The old software's shipment export, brought in as live shipments (company admins).
       { id: 'import-old-shipments', title: 'Import Old Shipments', icon: 'upload_file', route: '/shipments/import-old', roles: COMPANY_ONLY },
+      // The old software's export compared with our shipments: statuses moved on, not found, to review (company admins).
+      { id: 'old-status-check', title: 'Old Software Status Check', icon: 'fact_check', route: '/shipments/old-status-check', roles: COMPANY_ONLY },
     ]
   },
 
