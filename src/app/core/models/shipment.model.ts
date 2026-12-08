@@ -555,8 +555,14 @@ export interface ShipmentCheckout {
   payment: ShipmentPayment;
 }
 
+/** How a shipment was booked: one of the booking screens, or something the system booked itself. */
+export type BookingScreen = 'SHIPMENT_BOOKING' | 'BUSINESS_BOOKING' | 'MSRTC' | 'QUICK' | 'CASH' | 'CREDIT';
+export type BookedVia = BookingScreen | 'BULK' | 'PORTAL' | 'PARTNER_API' | 'OLD_SOFTWARE';
+
 export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
+  /** The booking screen it is booked on, so Edit opens the same one. */
+  bookedVia?: BookingScreen | null;
   /** Reverse shipment (return pickup): the business customer is the receiver and is billed. */
   returnPickup?: boolean | null;
   /** Paid bookings only: how the customer pays (default CASH). */
@@ -590,10 +596,71 @@ export interface CreateShipmentRequest extends ShipmentFields {
   ucode?: string | null;
 }
 
-/** Body of PUT /shipments/{id} — mirrors backend `UpdateShipmentRequest`. `bookingBranchId`
- *  is absent — immutable once booked. Carries `version`. */
+/** Body of PUT /shipments/{id} — mirrors backend `UpdateShipmentRequest`. Carries `version`. */
 export interface UpdateShipmentRequest extends ShipmentFields {
   version: number;
+  /** Sent by a booking screen opened for editing; `otherCharges` is then the typed amount only. */
+  form?: ShipmentEditFormRequest | null;
+}
+
+/** The fields only a booking screen edits — mirrors backend `UpdateShipmentRequest.Form`. */
+export interface ShipmentEditFormRequest {
+  /** Blank keeps the number; null keeps the branch. */
+  shipmentNumber?: string | null;
+  bookingBranchId?: string | null;
+  /** null: no credit client. */
+  businessCustomerId: string | null;
+  codAmount: number | null;
+  ucode: string | null;
+  returnPickup: boolean;
+  /** null keeps the Charges Master lines already on the shipment. */
+  additionalCharges: { code: string; amount: number | null }[] | null;
+  /** null charges the calculated amount. */
+  finalAmount: number | null;
+  finalAmountReason: string | null;
+  paymentMethod: CounterPaymentMethod | null;
+  paymentReference: string | null;
+  /** null keeps the crossing route, false removes it, true sets it. */
+  crossing: boolean | null;
+  crossingBranchIds: string[] | null;
+  crossingCharge: number | null;
+  /** MSRTC only; null keeps it. */
+  deliveryBranchId: string | null;
+}
+
+/** Fields of a booking that an edit may have to leave alone. */
+export type EditLock = 'shipmentNumber' | 'bookingBranchId' | 'businessCustomerId' | 'paymentModeId' | 'paymentMethod' | 'codAmount'
+  | 'charges' | 'finalAmount' | 'amount' | 'crossing' | 'deliveryBranchId' | 'ewayBill';
+
+/** GET /shipments/{id}/edit-form — what a booking screen needs, beyond the shipment, to show it for editing. */
+export interface ShipmentEditForm {
+  screen: BookingScreen;
+  bookedVia?: BookedVia | null;
+  /** Its price was agreed outside the rate card (portal, old software), so an edit does not re-price it. */
+  priceKept: boolean;
+  /** Field -> why it cannot be changed. */
+  locks: Partial<Record<EditLock, string>>;
+  warnings: string[];
+  businessCustomerId?: string | null;
+  businessCustomerName?: string | null;
+  chargeLines: { code: string; amount: number }[];
+  typedOtherCharges: number;
+  netAmount?: number | null;
+  /** The calculated amount, when the final amount was typed. */
+  systemNetAmount?: number | null;
+  finalAmountReason?: string | null;
+  odaCharge?: number | null;
+  doorDeliveryCharge?: number | null;
+  appointmentDeliveryCharge?: number | null;
+  ratePerKgOverride?: number | null;
+  appliedFreightFactor?: number | null;
+  paymentMethod?: CounterPaymentMethod | null;
+  paymentStatus?: 'PENDING' | 'PAID' | null;
+  paymentReference?: string | null;
+  crossingBranchIds: string[];
+  crossingCharge?: number | null;
+  ewayBillStatus?: EwayBillStatus | null;
+  ewayBill?: EwayBillBookingRequest | null;
 }
 
 /** Advanced-filter criteria for GET /shipments. All optional; merged into the page query. */

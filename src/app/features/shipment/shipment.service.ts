@@ -6,7 +6,7 @@ import { PageQuery } from '@core/models/page.model';
 import { PodFile } from '@core/models/pod.model';
 import {
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
-  ShipmentItem, CreateShipmentRequest, UpdateShipmentRequest, AddShipmentDocumentRequest,
+  ShipmentItem, CreateShipmentRequest, ShipmentEditForm, UpdateShipmentRequest, AddShipmentDocumentRequest,
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
   BranchCommissionSummary, BranchPerformanceSummary, VendorAuditRow, BulkTrackResponse, PaymentModeChange,
   ForwardOptions, ForwardResult, ResolveForwardResult, ServiceabilityCheck, BulkForwardOptionsRow, BulkForwardResultRow,
@@ -123,6 +123,8 @@ export class ShipmentService {
   confirmPaymentCheckout(id: string, body: { gatewayOrderId: string; paymentReference: string; signature: string }) {
     return this.api.post<ShipmentPayment>(`${API.shipments}/${id}/payment/confirm`, body);
   }
+  /** Which booking screen edits this shipment, and what it needs beyond the shipment itself. */
+  editForm(id: string) { return this.api.get<ShipmentEditForm>(`${API.shipments}/${id}/edit-form`); }
   update(id: string, body: UpdateShipmentRequest) {
     return this.api.put<ShipmentResponse>(`${API.shipments}/${id}`, body);
   }

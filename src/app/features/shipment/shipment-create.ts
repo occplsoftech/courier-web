@@ -1,5 +1,5 @@
 import { daysFor } from './delivery-days';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -25,7 +25,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { Customer, CustomerAddress } from '@core/models/customer.model';
 import {
-  ShipmentItemRequest, CreateShipmentRequest, PricingResponse, DeliveryType, DELIVERY_TYPES
+  ShipmentItemRequest, CreateShipmentRequest, EditLock, EwayBillBookingRequest, PricingResponse, DeliveryType, DELIVERY_TYPES, ShipmentResponse
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
@@ -36,6 +36,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { CounterPaymentMethod } from '@core/models/shipment.model';
 import { CounterPayment } from './components/counter-payment';
 import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './components/razorpay-qr-dialog';
+import { EditLockNote, SHIPMENT_EDIT, samePriceInputs } from './shipment-edit-context';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { PickupService } from '@features/pdp/pickup.service';
@@ -67,6 +68,8 @@ type FreightOutcome =
  * Customer module lookup, matching the reference screen's own Parties block. Pickup/
  * delivery pincode are typed alongside the branches, feeding the Pricing Engine
  * directly, since there is no longer an address record to resolve one from.
+ *
+ * <p>With {@link SHIPMENT_EDIT} it shows a saved shipment, and its button saves the changes to it instead of booking.
  */
 /** One service's price for the booking's destination, for the service cards (freight/GST as the summary works them out). */
 interface ServiceRate {
@@ -78,9 +81,10 @@ interface ServiceRate {
   selector: 'app-shipment-create',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton, CounterPayment],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton, CounterPayment, EditLockNote],
   template: `
     <div class="page">
+      @if (!edit) {
       <header class="page__head" data-tour="booking-head">
         <div><h1 class="text-h1">{{ isMsrtc ? 'MSRTC Shipment Booking' : isBusinessBooking ? 'Business Customer Booking' : 'New Shipment' }}</h1><p class="text-caption">{{ isBusinessBooking && !selectedBusinessCustomer() ? 'Select the business customer first — the booking form opens once you do.' : 'Fill in the booking — the summary prices it as you go, or speak it.' }}</p></div>
         <div class="page__head-actions">
@@ -88,6 +92,7 @@ interface ServiceRate {
           <app-button variant="stroked" (pressed)="cancel()">Cancel</app-button>
         </div>
       </header>
+      }
       @if (voiceSummary(); as vs) {
         <p class="voice-banner">{{ vs }}</p>
       }
@@ -97,6 +102,7 @@ interface ServiceRate {
           <div class="bizbook__panel">
             <app-autocomplete [control]="businessCustomerCtl" label="Business Customer" [options]="businessCustomerOptions()"
               placeholder="Search business customer by name or code…" />
+            <app-edit-lock field="businessCustomerId" />
             @if (businessPickupOptions().length > 1) {
               <app-select [control]="businessPickupCtl" label="Pickup Address" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
             }
@@ -106,7 +112,7 @@ interface ServiceRate {
           </div>
         </app-card>
       }
-      @if (!isBusinessBooking || selectedBusinessCustomer()) {
+      @if (!isBusinessBooking || edit || selectedBusinessCustomer()) {
       <div class="lr">
         <div class="lr__main">
           <app-card title="Booking Details" [subtitle]="'Booking from ' + myBranchLabel()">
@@ -115,6 +121,7 @@ interface ServiceRate {
                 <input class="fld__i" type="date" [formControl]="c('bookingDate')" /></label>
               @if (isMsrtc) {
                 <app-select [control]="c('msrtcDeliveryBranchId')" label="To Branch" [options]="branchOptions()" placeholder="Select the delivery branch" />
+                <app-edit-lock field="deliveryBranchId" />
               }
               @if (!isMsrtc) {
               <label class="fld"><span class="fld__l">Destination Pincode</span>
@@ -143,31 +150,35 @@ interface ServiceRate {
                 <app-select [control]="c('packageTypeId')" label="Package Type" [options]="packageTypeOptions()" [allowEmpty]="true" emptyLabel="Not set" placeholder="Not set" />
                 <p class="hint">Your zone tariff prices by package type (Non Document unless you change it).</p>
               </div>
-              <label class="fld"><span class="fld__l">Shipment No. (optional)</span>
-                <input class="fld__i" [formControl]="c('manualShipmentNumber')" placeholder="Leave blank to auto-generate" maxlength="30" /></label>
+              <label class="fld"><span class="fld__l">Shipment No.{{ edit ? '' : ' (optional)' }}</span>
+                <input class="fld__i" [formControl]="c('manualShipmentNumber')" [placeholder]="edit ? 'Blank keeps the number' : 'Leave blank to auto-generate'" maxlength="30" />
+                <app-edit-lock field="shipmentNumber" /></label>
             </div>
             <div class="spacer"></div>
             @if (isMsrtc) {
-              <app-bus-crossing-editor [fromBranchId]="myBranchId" [toBranchId]="msrtcDeliveryBranchId()"
-                [(value)]="busCrossing" [(incomplete)]="busCrossingIncomplete" />
+              @if (savedBusCrossing() !== undefined) {
+              <app-bus-crossing-editor [fromBranchId]="myBranchId" [toBranchId]="msrtcDeliveryBranchId()" [initial]="savedBusCrossing() ?? null"
+                [suggest]="!edit" [(value)]="busCrossing" [(incomplete)]="busCrossingIncomplete" />
+              }
             }
             @if (!isMsrtc) {
             <label class="chk">
               <input type="checkbox" [formControl]="c('crossing')" />
               <span>Route through a crossing branch/hub</span>
             </label>
+            <app-edit-lock field="crossing" />
             }
             @if (c('crossing').value) {
               <div class="crossing-hops">
                 @for (ctrl of crossingBranchArray.controls; track $index) {
                   <div class="crossing-hop">
                     <app-autocomplete [control]="asControl(ctrl)" [label]="'Crossing Branch ' + ($index + 1)" [options]="crossingBranchOptions()" placeholder="Search crossing branch…" />
-                    @if (crossingBranchArray.length > 1) {
+                    @if (crossingBranchArray.length > 1 && !lock('crossing')) {
                       <button type="button" class="crossing-hop__remove" (click)="removeCrossingBranch($index)" aria-label="Remove this hop">✕</button>
                     }
                   </div>
                 }
-                <app-button variant="stroked" (pressed)="addCrossingBranch()">+ Add another crossing branch</app-button>
+                <app-button variant="stroked" [disabled]="!!lock('crossing')" (pressed)="addCrossingBranch()">+ Add another crossing branch</app-button>
               </div>
               <div class="spacer"></div>
               <div class="grid3">
@@ -203,7 +214,7 @@ interface ServiceRate {
                 </div>
                 @if (c('deliveryType').value === 'DOOR') {
                   <label class="fld pref-box__sub"><span class="fld__l">Door Delivery Charge</span>
-                    <input class="fld__i" type="number" min="0" step="0.01" [value]="doorDeliveryCharge()"
+                    <input class="fld__i" type="number" min="0" step="0.01" [value]="doorDeliveryCharge()" [disabled]="!!lock('charges')"
                       (input)="doorDeliveryCharge.set($any($event.target).valueAsNumber || 0)" /></label>
                 }
               </div>
@@ -220,7 +231,7 @@ interface ServiceRate {
                     <label class="fld"><span class="fld__l">Time Slot</span>
                       <input class="fld__i" [formControl]="c('appointmentTimeSlot')" placeholder="e.g. 1:00-2:00" maxlength="20" /></label>
                     <label class="fld"><span class="fld__l">Appointment Charge <span class="hint">(no GST)</span></span>
-                      <input class="fld__i" type="number" min="0" step="0.01" [value]="appointmentDeliveryCharge()"
+                      <input class="fld__i" type="number" min="0" step="0.01" [value]="appointmentDeliveryCharge()" [disabled]="!!lock('charges')"
                         (input)="appointmentDeliveryCharge.set($any($event.target).valueAsNumber || 0)" /></label>
                   </div>
                 } @else {
@@ -234,6 +245,7 @@ interface ServiceRate {
                   <span>FOV Applicable</span>
                 </label>
                 <p class="hint pref-box__note">0.2% of Invoice Value (or Declared Value), minimum ₹100, added to charges automatically.</p>
+                <app-edit-lock field="charges" />
               </div>
             </div>
           </app-card>
@@ -241,13 +253,14 @@ interface ServiceRate {
           <app-card title="Parties">
             @if (!isBusinessBooking) {
             <label class="chk bizbook">
-              <input type="checkbox" [checked]="businessMode()" (change)="toggleBusinessMode($any($event.target).checked)" />
+              <input type="checkbox" [checked]="businessMode()" [disabled]="!!lock('businessCustomerId')" (change)="toggleBusinessMode($any($event.target).checked)" />
               <span>Business Customer booking</span>
             </label>
             @if (businessMode()) {
               <div class="bizbook__panel">
                 <app-autocomplete [control]="businessCustomerCtl" label="Business Customer" [options]="businessCustomerOptions()"
                   placeholder="Search business customer by name or code…" />
+                <app-edit-lock field="businessCustomerId" />
                 @if (businessPickupOptions().length > 1) {
                   <app-select [control]="businessPickupCtl" label="Pickup Address" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
                 }
@@ -354,6 +367,7 @@ interface ServiceRate {
               </div>
             </div>
 
+            <app-edit-lock field="ewayBill" />
             @if (!ewayBillOpen()) {
               <div class="spacer"></div>
               <app-button variant="stroked" (pressed)="addEwayBill()">+ Add E-Way Bill</app-button>
@@ -389,7 +403,7 @@ interface ServiceRate {
                 <input #ewayBillFile type="file" accept=".pdf,.jpg,.jpeg,.png" hidden (change)="onEwayBillFile($event)" />
               </div>
               <div class="spacer"></div>
-              <app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button>
+              @if (!edit?.form?.ewayBill) { <app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button> }
             }
             @if (ewayBillReason(); as reason) {
               <div class="spacer"></div>
@@ -407,8 +421,11 @@ interface ServiceRate {
                   </button>
                 </div>
               } @else {
+                @if (edit?.shipment?.shipmentImageUrl; as saved) {
+                  <div class="img__preview"><img [src]="saved" alt="Saved shipment photo" /></div>
+                }
                 <button type="button" class="img__btn" (click)="imageFile.click()">
-                  <mat-icon>add_a_photo</mat-icon> Choose photo
+                  <mat-icon>add_a_photo</mat-icon> {{ edit?.shipment?.shipmentImageUrl ? 'Replace photo' : 'Choose photo' }}
                 </button>
               }
               <input #imageFile type="file" accept="image/*" hidden (change)="onImageFile($event)" />
@@ -508,7 +525,7 @@ interface ServiceRate {
                     }
                   </span>
                   <input class="factor-input" type="number" step="0.01" [min]="f.ratePerKg"
-                         [value]="ratePerKgOverride() ?? f.ratePerKg"
+                         [value]="ratePerKgOverride() ?? f.ratePerKg" [disabled]="!!lock('charges')"
                          (input)="onRatePerKgInput($event)" />
                 </div>
               } @else if (freightFactorApplicable()) {
@@ -552,22 +569,29 @@ interface ServiceRate {
                   toPayCharge: toPayCharge(),
                   codCharge: codFee(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
-                }" [editable]="true" (netAmountChange)="onManualNetAmountChange($event)"
+                }" [editable]="!lock('charges')" (netAmountChange)="onManualNetAmountChange($event)"
                   (otherChargesChange)="otherCharges.set($event)"
                   (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
+                @if (edit && manualNetAmount() !== null) {
+                  <label class="fld"><span class="fld__l">Reason for changing the amount</span>
+                    <input class="fld__i" data-amount-reason maxlength="255" [value]="amountReason()" (input)="amountReason.set($any($event.target).value)" /></label>
+                }
               }
             </div>
 
             <div class="sum__paymode">
               <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Select a payment mode" />
+              <app-edit-lock field="paymentModeId" />
               @if (isCod()) {
                 <label class="fld"><span class="fld__l">COD Collection Amount (₹)</span>
-                  <input class="fld__i" type="number" min="1" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="What the rider collects" /></label>
+                  <input class="fld__i" type="number" min="1" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="What the rider collects" /></label>
                 <p class="hint">The rider collects this from the consignee for the shipper. COD charge {{ codPercent }}%, minimum ₹{{ codMin }}.</p>
               }
-              @if (isPaidMode()) {
+              @if (isPaidMode() && lock('paymentMethod')) {
+                <p class="hint">Customer paid by {{ ({ RAZORPAY: 'Razorpay', CASH: 'Cash', UPI_QR: 'UPI QR' })[payMethod()] }}. <app-edit-lock field="paymentMethod" /></p>
+              } @else if (isPaidMode()) {
                 <app-counter-payment [amount]="manualNetAmount() ?? computedNetAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
                   [note]="'Courier booking'" [(method)]="payMethod" [(reference)]="payRef" />
               }
@@ -580,13 +604,13 @@ interface ServiceRate {
               <p class="err">{{ reason }}</p>
             }
             <div class="sum__cta">
-              <app-button icon="check" [loading]="submitting()"
+              <app-button [icon]="edit ? 'save' : 'check'" [loading]="submitting() || !!edit?.saving()"
                 [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
                   || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
                   || !c('declaredValue').value || (isMsrtc && !msrtcDeliveryBranchId()) || busCrossingIncomplete()
                   || areaService().state === 'off' || areaService().state === 'checking'
-                  || (isPaidMode() && payMethod() === 'UPI_QR' && !upiId())"
-                (pressed)="book()">Book Shipment</app-button>
+                  || (isPaidMode() && payMethod() === 'UPI_QR' && !upiId() && edit?.form?.paymentMethod !== 'UPI_QR')"
+                (pressed)="book()">{{ edit ? edit.saveLabel() : 'Book Shipment' }}</app-button>
             </div>
           </div>
           }
@@ -735,6 +759,9 @@ interface ServiceRate {
   `]
 })
 export class ShipmentCreate implements OnInit {
+  /** Set when this screen edits a saved shipment instead of booking. */
+  protected readonly edit = inject(SHIPMENT_EDIT, { optional: true });
+  protected lock(field: EditLock): string | null { return this.edit?.form.locks[field] ?? null; }
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(ShipmentService);
   private readonly ewayBillService = inject(EwayBillService);
@@ -755,19 +782,21 @@ export class ShipmentCreate implements OnInit {
   /** The signed-in user's own branch — Booking Branch is not a picker here, a booking
    *  desk books from its own branch, not a chosen one. `null` for a user with no branch
    *  of their own (e.g. COMPANY_ADMIN), handled as a hard stop, not a silent fallback. */
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  private readonly ownBranchId = this.auth.user()?.branchId ?? null;
+  /** An edit books from the shipment's own branch. */
+  protected get myBranchId(): string | null { return this.edit ? this.edit.branchId() : this.ownBranchId; }
   private readonly route = inject(ActivatedRoute);
   private readonly pickupService = inject(PickupService);
   /** `?pickupId=` — this booking is for a collected Pickup Request; it is linked back once booked. */
   private readonly pickupId = this.route.snapshot.queryParamMap.get('pickupId');
   /** The MSRTC Shipment Booking route reuses this screen; everything MSRTC-only below is
    *  gated on this, so the standard booking behaves exactly as before. */
-  protected readonly isMsrtc = this.route.snapshot.data['flowType'] === 'MSRTC';
+  protected readonly isMsrtc = this.edit ? this.edit.form.screen === 'MSRTC' : this.route.snapshot.data['flowType'] === 'MSRTC';
   /** Operations > Business Customer Booking: the customer is chosen first, then the normal booking form opens. */
-  protected readonly isBusinessBooking = this.route.snapshot.data['businessBooking'] === true;
+  protected readonly isBusinessBooking = this.edit ? this.edit.form.screen === 'BUSINESS_BOOKING' : this.route.snapshot.data['businessBooking'] === true;
   /** MSRTC only: how the destination is chosen — a pincode (its mapped branch is looked up)
    *  or a branch picked directly (its own pincode drives pricing). */
-  protected readonly destMode = signal<'PINCODE' | 'BRANCH'>(this.route.snapshot.data['flowType'] === 'MSRTC' ? 'BRANCH' : 'PINCODE');
+  protected readonly destMode = signal<'PINCODE' | 'BRANCH'>(this.isMsrtc ? 'BRANCH' : 'PINCODE');
   /** MSRTC only: the branch mapped to the typed destination pincode, if any. */
   protected readonly pincodeBranch = signal<{ id: string; name: string } | null>(null);
   private readonly pincodeBranchLookup = signal<'idle' | 'loading' | 'none'>('idle');
@@ -777,6 +806,8 @@ export class ShipmentCreate implements OnInit {
   /** MSRTC only: the delivery branch this booking will carry, whichever way it was chosen. */
   protected readonly busCrossing = signal<BusCrossingPick | null>(null);
   protected readonly busCrossingIncomplete = signal(false);
+  /** An MSRTC edit: the bus crossing on the shipment, null for none; undefined until it is known. */
+  protected readonly savedBusCrossing = signal<BusCrossingPick | null | undefined>(this.edit ? undefined : null);
   private readonly busDepotService = inject(BusDepotService);
   protected readonly msrtcDeliveryBranchId = computed(() =>
     this.destMode() === 'BRANCH' ? this.msrtcPickedBranch() : (this.pincodeBranch()?.id ?? null));
@@ -870,6 +901,9 @@ export class ShipmentCreate implements OnInit {
    *  Bounded by {@link netAmountMaxDecreasePercent}/{@link netAmountMaxIncreasePercent} —
    *  see {@link onManualNetAmountChange}. */
   protected readonly manualNetAmount = signal<number | null>(null);
+
+  /** An edit saves the typed Net Amount (within the booking limits), so it needs a reason. */
+  protected readonly amountReason = signal('');
 
   /** A Paid booking: the customer pays at the counter by Razorpay QR, cash or the company's UPI QR. */
   protected isPaidMode(): boolean {
@@ -1079,7 +1113,107 @@ export class ShipmentCreate implements OnInit {
    *  decided later, at Load Sheet, not at booking. */
   protected readonly crossingBranchOptions = computed(() => this.branchOptions());
 
+  constructor() {
+    // An edit's booking branch is picked above this screen: its names and the price follow it.
+    if (!this.edit) return;
+    let last = this.edit.branchId();
+    effect(() => {
+      const id = this.edit!.branchId();
+      if (id === last) return;
+      last = id;
+      untracked(() => {
+        this.c('bookingBranchId').setValue(id);
+        this.showBranch();
+        // It cannot be booked and crossed through the same branch: the crossing must be picked again.
+        for (const ctrl of this.crossingBranchArray.controls) if (ctrl.value && ctrl.value === id) ctrl.setValue(null);
+        this.schedulePricing();
+        this.scheduleFreightCalc();
+      });
+    });
+  }
+
+  private allBranches: SelectOption[] = [];
+  private branchCities = new Map<string, string | null>();
+  /** The booking branch's own name and city; it is not a branch to cross or deliver to. */
+  private showBranch(): void {
+    this.myBranchName.set(this.allBranches.find((opt) => opt.value === this.myBranchId)?.label ?? null);
+    this.branchOptions.set(this.allBranches.filter((opt) => opt.value !== this.myBranchId));
+    this.myBranchCity.set(this.branchCities.get(this.myBranchId ?? '') ?? null);
+  }
+
+  /** Fills every field from the saved shipment. Runs before anything listens to the form, so no default overwrites it. */
+  private fillFromSaved(): void {
+    const { shipment: s, form: f } = this.edit!;
+    this.form.patchValue({
+      msrtcDeliveryBranchId: s.deliveryBranchId ?? null, manualShipmentNumber: s.shipmentNumber,
+      pickupPincode: s.pickupPincode, deliveryPincode: s.deliveryPincode, destinationPincode: s.deliveryPincode, destinationAreaId: s.destinationAreaId ?? null,
+      senderName: s.senderName, senderAddress: s.senderAddress, senderContact: s.senderContact,
+      receiverName: s.receiverName, receiverAddress: s.receiverAddress, receiverContact: s.receiverContact,
+      serviceTypeId: s.serviceTypeId, packageTypeId: s.packageTypeId ?? null, paymentModeId: s.paymentModeId, bookingDate: s.bookingDate,
+      numberOfPackages: s.numberOfPackages, declaredValue: s.declaredValue ?? null, remarks: s.remarks ?? '',
+      crossing: f.crossingBranchIds.length > 0, crossingCharge: f.crossingCharge ?? null,
+      appointmentDelivery: s.appointmentDelivery, appointmentDate: s.appointmentDate ?? null, appointmentTimeSlot: s.appointmentTimeSlot ?? '',
+      insuranceApplicable: s.insuranceApplicable, deliveryType: s.deliveryType, invoiceValue: s.invoiceValue ?? null
+    });
+    f.crossingBranchIds.forEach((id) => this.crossingBranchArray.push(this.fb.control(id as string | null, Validators.required)));
+    this.msrtcPickedBranch.set(s.deliveryBranchId ?? null);
+    this.voiceItems.set(savedItems(s));
+    this.otherCharges.set(f.typedOtherCharges);
+    this.doorDeliveryCharge.set(f.doorDeliveryCharge ?? 0);
+    this.appointmentDeliveryCharge.set(f.appointmentDeliveryCharge ?? 0);
+    this.codAmount.set(s.codAmount ?? 0);
+    this.payMethod.set(f.paymentMethod ?? 'CASH');
+    this.payRef.set(f.paymentReference ?? '');
+    if (f.ewayBill) {
+      this.ewayBillOpen.set(true);
+      this.form.patchValue({ ewayBillInvoiceNumber: f.ewayBill.invoiceNumber ?? '', ewayBillInvoiceDate: f.ewayBill.invoiceDate ?? '',
+        ewayBillConsignorGstin: f.ewayBill.consignorGstin ?? '', ewayBillConsigneeGstin: f.ewayBill.consigneeGstin ?? '', ewayBillRemarks: f.ewayBill.remarks ?? '' });
+    }
+    if (f.businessCustomerId) {
+      this.businessMode.set(true);
+      this.selectedBusinessCustomer.set(f.businessCustomerId);
+      this.businessCustomerOptions.set([{ value: f.businessCustomerId, label: f.businessCustomerName ?? 'Saved customer' }]);
+      this.businessCustomerCtl.setValue(f.businessCustomerId);
+    }
+    this.c('bookingDate').enable();
+    const locked: [EditLock, string[]][] = [['shipmentNumber', ['manualShipmentNumber']], ['paymentModeId', ['paymentModeId']], ['deliveryBranchId', ['msrtcDeliveryBranchId']],
+      ['charges', ['insuranceApplicable']], ['crossing', ['crossing', 'crossingBranchIds', 'crossingCharge']],
+      ['ewayBill', ['ewayBillInvoiceNumber', 'ewayBillInvoiceDate', 'ewayBillConsignorGstin', 'ewayBillConsigneeGstin', 'ewayBillRemarks']]];
+    for (const [field, controls] of locked) if (this.lock(field)) controls.forEach((name) => this.form.get(name)!.disable());
+    if (this.lock('businessCustomerId')) { this.businessCustomerCtl.disable(); this.businessPickupCtl.disable(); }
+    if (this.isMsrtc) {
+      this.busDepotService.shipmentCrossing(s.id).pipe(catchError(() => of(null))).subscribe((b) =>
+        this.savedBusCrossing.set(b ? { fromDepotId: b.from.id, toDepotId: b.to.id, stops: b.stops.map((x) => x.id) } : null));
+    }
+  }
+
+  /** Re-pricing cleared the typed figures; they are due back once priced, if this is still what was saved. */
+  private typedDue = true;
+  /** Once the saved shipment is priced: the figures typed on it, over the calculated ones. Changing what prices it clears them,
+   *  as on a booking. */
+  private restoreTyped(): void {
+    const p = this.pricing();
+    const fr = this.freightCalc();
+    if (!this.edit || !this.typedDue || !p || !fr) return;
+    const { form: f, shipment: s } = this.edit;
+    this.typedDue = false;
+    const v = this.form.getRawValue();
+    if (!samePriceInputs(s, f, { ...v, destinationAreaId: s.destinationAreaId ? v.destinationAreaId : null, items: this.items(),
+      businessCustomerId: this.selectedBusinessCustomer() || null } as CreateShipmentRequest, v.bookingBranchId, v.bookingDate)) return;
+    if (f.ratePerKgOverride != null) this.ratePerKgOverride.set(f.ratePerKgOverride);
+    if (f.odaCharge != null && Math.abs(f.odaCharge - (fr.odaCharge ?? 0)) >= 0.005) this.odaChargeOverride.set(f.odaCharge);
+    if (f.appliedFreightFactor != null && p.appliedFreightFactor != null && f.appliedFreightFactor > p.appliedFreightFactor) {
+      this.freightFactorOverride.set(f.appliedFreightFactor);
+      this.pricingTrigger$.next();
+    }
+    if (f.systemNetAmount != null && f.finalAmountReason && f.netAmount != null) {
+      this.manualNetAmount.set(f.netAmount);
+      this.amountReason.set(f.finalAmountReason);
+    }
+  }
+
   ngOnInit(): void {
+    if (this.edit) this.fillFromSaved();
     if (this.pickupId) {
       // Booking for a collected Pickup Request: prefill the consignor, pincode and what was actually collected.
       const q = this.route.snapshot.queryParamMap;
@@ -1107,7 +1241,7 @@ export class ShipmentCreate implements OnInit {
           widthCm: null, heightCm: null, declaredValue: value > 0 ? value : null, fragile: false, dangerousGoods: false }]);
       }
     }
-    this.breadcrumb.set(this.isBusinessBooking
+    if (!this.edit) this.breadcrumb.set(this.isBusinessBooking
       ? [{ label: 'Operations' }, { label: 'Business Customer Booking' }]
       : [{ label: 'Shipments', route: '/shipments' }, { label: 'New' }]);
     this.settings.get().subscribe((d) => {
@@ -1115,7 +1249,7 @@ export class ShipmentCreate implements OnInit {
       if (shipment?.toPayCharge != null) this.toPayChargeSetting.set(Number(shipment.toPayCharge));
       if (shipment?.defaultAppointmentDeliveryCharge != null) {
         this.defaultAppointmentDeliveryCharge.set(Number(shipment.defaultAppointmentDeliveryCharge));
-        if (this.c('appointmentDelivery').value) {
+        if (this.c('appointmentDelivery').value && !this.edit) {
           this.appointmentDeliveryCharge.set(this.defaultAppointmentDeliveryCharge());
         }
       }
@@ -1146,20 +1280,21 @@ export class ShipmentCreate implements OnInit {
     // Bill" themselves. Never auto-closes it once opened, even if the value drops back
     // down, since the desk may already be partway through filling it in.
     this.c('invoiceValue').valueChanges.subscribe(() => {
-      if (this.ewayBillMandatory()) this.ewayBillOpen.set(true);
+      if (this.ewayBillMandatory() && Number(this.c('invoiceValue').value) !== this.edit?.shipment.invoiceValue) this.ewayBillOpen.set(true);
     });
     // Crossing Branch's own picker (branchOptions) excludes the caller's own booking
     // branch — a shipment cannot be booked and crossed through the same branch.
     this.masters.options('branches').subscribe((o) => {
-      this.myBranchName.set(o.find((opt) => opt.value === this.myBranchId)?.label ?? null);
-      this.branchOptions.set(o.filter((opt) => opt.value !== this.myBranchId));
+      this.allBranches = o;
+      this.showBranch();
     });
     this.masters.branchDirectory().subscribe((list) => {
       if (this.isMsrtc) {
         this.branchPostalCodes = new Map(list.filter((b) => !!b.postalCode).map((b) => [b.id, b.postalCode]));
       }
+      this.branchCities = new Map(list.map((b) => [b.id, b.city ?? null]));
       const mine = list.find((b) => b.id === this.myBranchId);
-      if (mine?.postalCode && !this.form.get('pickupPincode')?.value) {
+      if (mine?.postalCode && !this.edit && !this.form.get('pickupPincode')?.value) {
         this.form.get('pickupPincode')?.setValue(mine.postalCode);
       }
       if (mine?.city) this.myBranchCity.set(mine.city);
@@ -1217,7 +1352,9 @@ export class ShipmentCreate implements OnInit {
           value: r.areaId,
           label: r.areaName ? `${r.areaName}${r.cityName ? ', ' + r.cityName : ''}` : r.areaId
         })));
-        const primary = rows.find((r) => r.primary);
+        const s = this.edit?.shipment;
+        const saved = s?.destinationAreaId && this.c('destinationPincode').value?.trim() === s.deliveryPincode ? s.destinationAreaId : null;
+        const primary = rows.find((r) => r.areaId === saved) ?? rows.find((r) => r.primary);
         if (primary) this.c('destinationAreaId').setValue(primary.areaId);
       }
       // The Pricing Engine reads `deliveryPincode`, not `destinationPincode` — synced here
@@ -1273,7 +1410,7 @@ export class ShipmentCreate implements OnInit {
       this.packageTypeOptions.set(o);
       // Non Document by default, so the zone tariff prices the booking straight away; staff can switch to Document.
       const nonDoc = o.find((opt) => /NON[\s-]?DOC/i.test(opt.label));
-      if (nonDoc && !this.form.get('packageTypeId')?.value) this.form.get('packageTypeId')?.setValue(nonDoc.value);
+      if (nonDoc && !this.edit && !this.form.get('packageTypeId')?.value) this.form.get('packageTypeId')?.setValue(nonDoc.value);
     });
     this.masters.serviceTypeDirectory().subscribe((rows) => {
       this.serviceTypeDeliveryDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays])));
@@ -1285,7 +1422,7 @@ export class ShipmentCreate implements OnInit {
     merge(this.c('serviceTypeId').valueChanges, this.c('bookingDate').valueChanges)
       .subscribe(() => this.updateDeliveryPreview());
     this.initBusinessBooking();
-    if (this.isBusinessBooking) this.toggleBusinessMode(true);
+    if (this.isBusinessBooking || this.businessMode()) this.toggleBusinessMode(true);
     this.masters.options('payment-modes').subscribe((o) => {
       this.paymentModeOptions.set(o);
       const paid = o.find((opt) => opt.label.endsWith('(PAID)'));
@@ -1315,6 +1452,12 @@ export class ShipmentCreate implements OnInit {
       if (this.selectedBusinessCustomer()) this.scheduleFreightCalc();
     });
 
+    if (this.edit) {
+      this.c('bookingDate').valueChanges.subscribe(() => this.scheduleFreightCalc());
+      this.destinationPincodeQuery$.next(this.edit.shipment.deliveryPincode ?? '');
+      this.updateDeliveryPreview();
+    }
+
     this.serviceRatesTrigger$.pipe(
       debounceTime(600),
       distinctUntilChanged(),
@@ -1331,6 +1474,7 @@ export class ShipmentCreate implements OnInit {
         this.freightCalc.set(outcome.data);
         this.freightCalcError.set(null);
         this.applyZoneExtraCharges(outcome.data.customerExtraCharges ?? 0);
+        this.restoreTyped();
       } else {
         this.freightCalc.set(null);
         this.freightCalcError.set(outcome.message);
@@ -1357,6 +1501,7 @@ export class ShipmentCreate implements OnInit {
           this.matchedFreightFactor.set(null);
           this.freightFactorOverride.set(null);
         }
+        this.restoreTyped();
       } else {
         this.pricing.set(null);
         this.pricingError.set(outcome.message);
@@ -1400,10 +1545,14 @@ export class ShipmentCreate implements OnInit {
       this.scheduleFreightCalc();
       return;
     }
-    if (!this.businessCustomerOptions().length) {
+    // An edit starts with the saved customer alone; it stays in the list even when it is another branch's.
+    if (this.businessCustomerOptions().length <= (this.edit ? 1 : 0)) {
+      const saved = this.businessCustomerOptions();
       this.businessCustomerService.businessCustomers().subscribe({
-        next: (p) => this.businessCustomerOptions.set(
-          p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+        next: (p) => {
+          const all = p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }));
+          this.businessCustomerOptions.set([...saved.filter((o) => !all.some((a) => a.value === o.value)), ...all]);
+        },
         error: () => this.notify.error('Could not load business customers.')
       });
     }
@@ -1776,6 +1925,10 @@ export class ShipmentCreate implements OnInit {
    *  issued automatically by the provider once the shipment books. */
   protected ewayBillReason(): string | null {
     if (!this.ewayBillMandatory()) return null;
+    const s = this.edit?.shipment;
+    // As the server: a bill on file, or an invoice value that is not changed, needs nothing more.
+    if (s && !this.edit!.form.ewayBill && !this.ewayBillOpen() && Number(this.c('invoiceValue').value) === s.invoiceValue) return null;
+    if (this.lock('ewayBill')) return null;
     if (!this.ewayBillOpen()) {
       return 'E-Way Bill is mandatory because invoice value exceeds the configured threshold — add one below.';
     }
@@ -1917,6 +2070,7 @@ export class ShipmentCreate implements OnInit {
   }
 
   private schedulePricing(): void {
+    this.typedDue = true;
     this.pricing.set(null);
     this.pricingError.set(null);
     this.manualNetAmount.set(null);
@@ -1937,6 +2091,7 @@ export class ShipmentCreate implements OnInit {
   }
 
   private scheduleFreightCalc(): void {
+    this.typedDue = true;
     this.freightCalc.set(null);
     this.freightCalcError.set(null);
     this.manualNetAmount.set(null);
@@ -1946,7 +2101,7 @@ export class ShipmentCreate implements OnInit {
     // The rates strip does not depend on the chosen service, so picking one does not re-price every service.
     const v = this.form.getRawValue();
     this.serviceRatesTrigger$.next([v.bookingBranchId, v.deliveryPincode, v.destinationAreaId, this.weight().chargeable, v.packageTypeId,
-      this.selectedBusinessCustomer(), v.declaredValue, v.numberOfPackages].join('|'));
+      this.selectedBusinessCustomer(), v.declaredValue, v.numberOfPackages, v.bookingDate].join('|'));
   }
 
   /** A service other than the chosen one has a rate for this destination. */
@@ -2065,12 +2220,16 @@ export class ShipmentCreate implements OnInit {
   protected book(): void {
     const p = this.pricing();
     const f = this.freightCalc();
-    if (!p || !f || this.form.invalid || this.ewayBillReason() !== null) return;
+    if (!p || !f || this.form.invalid || this.edit?.saving() || this.ewayBillReason() !== null) return;
     if (this.areaService().state === 'off') {
       this.notify.error(this.areaService().message ?? 'Service unavailable for this area.');
       return;
     }
     const v = this.form.getRawValue();
+    if (this.isBusinessBooking && !this.selectedBusinessCustomer()) {
+      this.notify.error('Select the business customer.');
+      return;
+    }
     if (this.isMsrtc && !this.msrtcDeliveryBranchId()) {
       this.notify.error('Choose the delivery branch.');
       return;
@@ -2081,7 +2240,7 @@ export class ShipmentCreate implements OnInit {
     }
 
     const body: CreateShipmentRequest = {
-      bookingBranchId: v.bookingBranchId, manualShipmentNumber: v.manualShipmentNumber?.trim() || null,
+      bookedVia: this.isMsrtc ? 'MSRTC' : this.isBusinessBooking ? 'BUSINESS_BOOKING' : 'SHIPMENT_BOOKING', bookingBranchId: v.bookingBranchId, manualShipmentNumber: v.manualShipmentNumber?.trim() || null,
       pickupPincode: v.pickupPincode, deliveryPincode: v.deliveryPincode,
       senderName: v.senderName, senderAddress: v.senderAddress, senderContact: v.senderContact,
       receiverName: v.receiverName, receiverAddress: v.receiverAddress, receiverContact: v.receiverContact,
@@ -2119,6 +2278,7 @@ export class ShipmentCreate implements OnInit {
       } : null
     };
 
+    if (this.edit) { this.saveEdit(body); return; }
     this.submitting.set(true);
     this.service.create(body).subscribe({
       next: (s) => {
@@ -2256,8 +2416,66 @@ export class ShipmentCreate implements OnInit {
     });
   }
 
+  /** The same body for a saved shipment, with what only an edit changes. */
+  private saveEdit(body: CreateShipmentRequest): void {
+    const { shipment: s, form: f } = this.edit!;
+    const typed = this.manualNetAmount();
+    if (typed !== null && !this.amountReason().trim()) { this.notify.error('Enter the reason for changing the amount.'); return; }
+    const crossing = this.busCrossing();
+    const hadCrossing = this.savedBusCrossing();
+    const image = this.selectedImageFile();
+    const ewayBillFile = this.selectedEwayBillFile();
+    this.edit!.save({
+      body: {
+        ...body, finalAmount: typed === null ? null : Math.round(typed * 100) / 100, finalAmountReason: typed === null ? null : this.amountReason().trim(),
+        // An MSRTC shipment crosses by bus depots, saved on their own below.
+        crossing: this.isMsrtc ? undefined : !!body.crossing,
+        numberOfPackages: body.numberOfPackages === pieces(savedItems(s)) ? s.numberOfPackages : body.numberOfPackages,
+        ewayBill: this.lock('ewayBill') ? null : changedEwayBill(body.ewayBill, f.ewayBill),
+        ...(this.lock('paymentMethod') ? { paymentMethod: f.paymentMethod ?? null, paymentReference: f.paymentReference ?? null } : {})
+      },
+      amount: typed ?? this.computedNetAmount(),
+      afterSave: (saved) => {
+        if (ewayBillFile && saved.ewayBill?.id) {
+          this.ewayBillService.upload(saved.ewayBill.id, ewayBillFile).subscribe({
+            error: () => this.notify.error(`Shipment ${saved.shipmentNumber} updated, but the E-Way Bill document could not be uploaded.`) });
+        }
+        if (image) {
+          this.service.uploadImage(saved.id, image).subscribe({
+            error: () => this.notify.error(`Shipment ${saved.shipmentNumber} updated, but the photo could not be uploaded.`) });
+        }
+        if (this.isMsrtc && JSON.stringify(crossing) !== JSON.stringify(hadCrossing ?? null)) {
+          const change: Observable<unknown> = crossing ? this.busDepotService.setShipmentCrossing(saved.id, crossing) : this.busDepotService.clearShipmentCrossing(saved.id);
+          change.subscribe({ error: () => this.notify.error(`Shipment ${saved.shipmentNumber} updated, but its crossing could not be saved. Change it from the shipment.`) });
+        }
+      }
+    });
+  }
+
   private labelOf(options: SelectOption[], value: string | null): string {
     if (!value) return '—';
     return options.find((o) => o.value === value)?.label ?? '—';
   }
+}
+
+/** The saved parcels for the item grid. Its values add up to the declared value, so a value saved only on the shipment goes on the first. */
+export function savedItems(s: ShipmentResponse): ShipmentItemRequest[] {
+  const items: ShipmentItemRequest[] = s.items.length
+    ? s.items.map((i) => ({ itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm, widthCm: i.widthCm, heightCm: i.heightCm,
+      declaredValue: i.declaredValue, fragile: i.fragile, dangerousGoods: i.dangerousGoods }))
+    : [{ itemName: 'Package', quantity: s.numberOfPackages, weight: s.actualWeight }];
+  const rest = items.slice(1).reduce((sum, i) => sum + (i.declaredValue ?? 0), 0);
+  const first = Math.round(((s.declaredValue ?? 0) - rest) * 100) / 100;
+  if (first > 0) items[0] = { ...items[0], declaredValue: first };
+  return items;
+}
+
+function pieces(items: ShipmentItemRequest[]): number { return items.reduce((n, i) => n + (i.quantity || 1), 0); }
+
+/** The E-Way Bill details to send with an edit: none when they are as saved; else the saved ones with what was typed. */
+export function changedEwayBill(typed: EwayBillBookingRequest | null | undefined, saved: EwayBillBookingRequest | null | undefined): EwayBillBookingRequest | null {
+  if (!typed) return null;
+  if (!saved) return typed;
+  const keys = ['invoiceNumber', 'invoiceDate', 'consignorGstin', 'consigneeGstin', 'remarks'] as const;
+  return keys.every((k) => (typed[k] || null) === (saved[k] || null)) ? null : { ...saved, ...typed, documentType: saved.documentType ?? typed.documentType };
 }

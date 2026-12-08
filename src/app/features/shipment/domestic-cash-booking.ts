@@ -17,7 +17,8 @@ import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { CreateShipmentRequest, ShipmentItemRequest } from '@core/models/shipment.model';
+import { CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
+import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
 import { ShipmentService } from './shipment.service';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -34,7 +35,11 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
 const DEFAULT_VOLUMETRIC_DIVISOR = 5000;
 
 /** One row of "pieces of the same size"; weight is per piece, in grams (as the desk is used to). */
-export interface SizeRow { length: number | null; width: number | null; height: number | null; weightGrams: number | null; pieces: number; }
+export interface SizeRow {
+  length: number | null; width: number | null; height: number | null; weightGrams: number | null; pieces: number;
+  /** On an edit: the saved parcel this row came from. */
+  saved?: ShipmentItem;
+}
 
 /** One service (mode of dispatch) priced for this booking. */
 export interface ModeRate {
@@ -80,7 +85,6 @@ export function volumetricKg(rows: SizeRow[], divisor?: number | null): number {
 const VIEW_KEY = 'cs.domesticBooking.view';
 
 const STEPS = ['Serviceability Check', 'Package Details', 'Mode of Dispatch', 'Shipment Details', 'Payment'] as const;
-const PHONE = /^\d{10}$/;
 const PINCODE = /^\d{6}$/;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -90,14 +94,16 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * then an invoice preview), on this app's own services: pincode/area lookup, the
  * serviceability check, District Level Freight per service, and POST /shipments.
  * The single-page Shipment Booking (`shipment-create.ts`) stays as it is.
+ * With {@link SHIPMENT_EDIT} it shows a saved shipment, and its last button saves the changes to it instead of booking.
  */
 @Component({
   selector: 'app-domestic-cash-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, NgTemplateOutlet, UpperCasePipe, MatIconModule, UiButton, CounterPayment],
+  imports: [DecimalPipe, NgTemplateOutlet, UpperCasePipe, MatIconModule, UiButton, CounterPayment, EditLockNote],
   template: `
     <div class="page" (keydown)="onKey($event)">
+      @if (!edit) {
       <header class="page__head">
         <div>
           <h1 class="text-h1">{{ credit ? (reverse() ? 'Reverse Shipment' : 'Credit Shipment') : 'Domestic (CASH) Shipment' }}</h1>
@@ -106,6 +112,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
             : view() === 'steps' ? 'Book step by step: check the pincodes, enter the packages, pick the mode, fill the addresses, take payment.' : 'Every section on one page; the summary on the right prices it as you go.' }}</p>
         </div>
       </header>
+      }
 
       <div class="viewbar" role="radiogroup" aria-label="Page view" data-nav-skip>
         <button type="button" role="radio" class="viewbar__opt" [class.viewbar__opt--on]="view() === 'steps'" [attr.aria-checked]="view() === 'steps'" [attr.tabindex]="view() === 'steps' ? 0 : -1" (click)="setView('steps')">
@@ -116,7 +123,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
         </button>
       </div>
 
-      @if (!ownBranchId && bookingBranches().length) {
+      @if (!edit && !ownBranchId && bookingBranches().length) {
         <label class="f f--narrow bbranch"><span class="f__l">Booking branch</span>
           <select class="f__i" aria-label="Booking branch" [value]="pickedBranchId() ?? ''" (change)="pickBookingBranch(val($event))">
             @for (b of bookingBranches(); track b.id) { <option [value]="b.id">{{ b.label }}</option> }
@@ -124,14 +131,14 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
         </label>
       }
 
-      @if (credit) {
+      @if (credit || edit) {
         <section class="card client" [class.client--set]="!!client()">
-          <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>{{ reverse() ? 'Credit Client (Receiver)' : 'Credit Client' }}
-            @if (client(); as cl) { <span class="sec__aside">{{ cl.customerCode }} · billed as To Be Billed</span> }</h2>
+          <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!client()">@if (client()) { <mat-icon>check</mat-icon> } @else { <mat-icon>business</mat-icon> }</span>{{ reverse() ? 'Credit Client (Receiver)' : credit ? 'Credit Client' : 'Customer (Optional)' }}
+            @if (client(); as cl) { <span class="sec__aside">{{ cl.customerCode }} {{ edit ? '' : '· billed as To Be Billed' }}</span> }</h2>
           <div class="cb">
             <input class="f__i cb__i" role="combobox" aria-label="Credit client" aria-autocomplete="list" [attr.aria-expanded]="clientListOpen()"
-                   aria-controls="client-list" placeholder="Type the client's name or code…" autocomplete="off"
-                   [value]="clientQuery()" (input)="onClientQuery($event)" (focus)="clientListOpen.set(true)" (blur)="closeClientList()"
+                   aria-controls="client-list" [attr.placeholder]="credit ? 'Type the client’s name or code…' : 'None. Type a business customer’s name or code…'" autocomplete="off"
+                   [value]="clientQuery()" [disabled]="!!lock('businessCustomerId')" (input)="onClientQuery($event)" (focus)="clientListOpen.set(true)" (blur)="closeClientList()"
                    (keydown)="onClientKey($event)" data-client-input />
             @if (clientListOpen() && clientMatches().length) {
               <ul class="cb__list" id="client-list" role="listbox">
@@ -143,6 +150,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
             }
             @if (clientListOpen() && clientQuery() && !clientMatches().length) { <p class="f__err">No business customer matches “{{ clientQuery() }}”.</p> }
           </div>
+          <app-edit-lock field="businessCustomerId" />
           @if (client(); as cl) {
             <p class="client__meta">{{ cl.displayName }} · {{ cl.mobile }}@if (cl.billingCity) { · {{ cl.billingCity }} }</p>
             @if (reverse() && returnAddresses().length > 1) {
@@ -188,11 +196,12 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               @if (chosen(); as m) {
                 <div class="chosen">
                   <span>Selected Mode of Shipment: <strong>{{ m.label }}</strong></span>
-                  @if (showRates()) { <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
+                  @if (showRates() && !kept) { <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                   <span>Time to Deliver: <strong>{{ m.days != null ? m.days + ' days' : 'N/A' }}</strong></span>
                 </div>
               }
               <ng-container [ngTemplateOutlet]="tDetails" />
+              @if (edit && credit) { <ng-container [ngTemplateOutlet]="tBilling" /> }
             }
             @case (4) {
               <h2 class="card__title">Payment Method</h2>
@@ -203,7 +212,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
           <div class="nav">
             <app-button data-nav-skip variant="text" icon="arrow_back" [disabled]="active() === 0 || busy()" (pressed)="back()">Back</app-button>
             <span class="nav__sp"></span>
-            <app-button [loading]="busy()" (pressed)="next()">{{ active() === steps.length - 1 ? (credit ? 'Book Shipment' : 'Finish and Preview') : 'Next' }}</app-button>
+            <app-button [loading]="busy() || !!edit?.saving()" (pressed)="next()">{{ active() === steps.length - 1 ? (edit ? edit.saveLabel() : credit ? 'Book Shipment' : 'Finish and Preview') : 'Next' }}</app-button>
           </div>
         </section>
       </div>
@@ -242,7 +251,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
               @if (chosen(); as m) {
-                @if (showRates()) {
+                @if (showRates() && !kept) {
                 <div class="sum__row"><span>Freight</span><span>₹{{ m.freight | number: '1.2-2' }}</span></div>
                 @if (m.oda) { <div class="sum__row"><span>ODA</span><span>₹{{ m.oda | number: '1.2-2' }}</span></div> }
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
@@ -255,13 +264,18 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
               }
-              @if (showRates()) {
+              @if (showRates() && !kept) {
                 @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
                 <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
               }
             </div>
           </section>
-          @if (credit) {
+          @if (edit && credit) {
+            <section class="card">
+              <h2 class="sec">Billing</h2>
+              <ng-container [ngTemplateOutlet]="tBilling" />
+            </section>
+          } @else if (credit) {
             <section class="card">
               <h2 class="sec">Billing</h2>
               <p class="client__meta">{{ client() ? (reverse() ? 'Reverse shipment to ' + client()!.displayName + '. ' : '') + 'Billed to ' + client()!.displayName + ' (To Be Billed). Nothing is collected at the counter.' : 'Pick the credit client at the top.' }}</p>
@@ -272,7 +286,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <ng-container [ngTemplateOutlet]="tPay" />
             </section>
           }
-          <app-button icon="check" [loading]="busy()" (pressed)="previewAll()">{{ credit ? 'Book Shipment' : 'Preview &amp; Book' }}</app-button>
+          <app-button [icon]="edit ? 'save' : 'check'" [loading]="busy() || !!edit?.saving()" (pressed)="previewAll()">{{ edit ? edit.saveLabel() : credit ? 'Book Shipment' : 'Preview & Book' }}</app-button>
         </aside>
       </div>
       }
@@ -287,15 +301,18 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                     </button>
                   }
                 </div>
+ @if (!edit || credit) {
                 <button type="button" class="seg__opt seg__opt--rev" data-reverse [attr.aria-pressed]="reverse()" [class.seg__opt--on]="reverse()"
                         title="Reverse shipment: the credit (TBB) client receives it; you enter the sender it is collected from"
                         (click)="setReverse(!reverse())">
                   <mat-icon>keyboard_return</mat-icon> Reverse Shipment
                 </button>
+                }
               </div>
               <div class="grid2">
-                <label class="f"><span class="f__l">Shipment No (Optional)</span>
-                  <input class="f__i" [value]="awbNumber()" (input)="awbNumber.set(val($event))" placeholder="Auto-generated if left blank" /></label>
+                <label class="f"><span class="f__l">Shipment No{{ edit ? '' : ' (Optional)' }}</span>
+                  <input class="f__i" data-awb [value]="awbNumber()" [disabled]="!!lock('shipmentNumber')" (input)="awbNumber.set(val($event))" [placeholder]="edit ? 'Blank keeps the number' : 'Auto-generated if left blank'" />
+                  <app-edit-lock field="shipmentNumber" /></label>
                 <label class="f"><span class="f__l">Reference ID</span>
                   <input class="f__i" [value]="referenceId()" (input)="referenceId.set(val($event))" /></label>
                 <label class="f"><span class="f__l">Consignor (Sender) Pin code</span>
@@ -369,7 +386,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                       @if (m.total === null) {
                         <span class="mode__err">{{ m.error }}</span>
                       } @else {
-                        @if (showRates()) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
+                        @if (showRates() && !kept) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                         <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ m.chargeable | number: '1.3-3' }} kg</span>
                         <span class="mode__meta">Time to Deliver: {{ m.days != null ? m.days + ' day' + (m.days === 1 ? '' : 's') : 'N/A' }}</span>
                         @if (cargoNote(m)) { <span class="mode__note">You can ship up to {{ cargoMin }} kg for this same amount.</span> }
@@ -388,30 +405,31 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <label class="f f--narrow"><span class="f__l">U Code <small class="muted">(optional)</small></span>
                 <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
               <label class="fov">
-                <input type="checkbox" [checked]="fovOn()" (change)="fovOn.set($any($event.target).checked)" />
+                <input type="checkbox" [checked]="fovOn()" [disabled]="!!lock('charges')" (change)="fovOn.set($any($event.target).checked)" />
                 <span>Risk cover (FOV) @if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
-                @if (fovOn() && showRates()) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
+                @if (fovOn() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
+              <app-edit-lock field="charges" />
               @if (credit && codModeId()) {
                 <label class="fov">
-                  <input type="checkbox" [checked]="isCod()" (change)="setCreditCod($any($event.target).checked)" />
+                  <input type="checkbox" [checked]="isCod()" [disabled]="!!lock('paymentModeId')" (change)="setCreditCod($any($event.target).checked)" />
                   <span>Cash on Delivery (COD) <small class="muted">· freight billed to the client; the rider collects the COD amount</small></span>
                 </label>
                 @if (isCod()) { <ng-container [ngTemplateOutlet]="tCod" /> }
               }
-              @if (chargeLines()?.length) {
+              @if (chargeLines()?.length && !kept) {
                 <div class="xc">
                   <h3 class="party__title">Additional Charges <small class="muted">· {{ chargeSource() }} Tick what applies.</small></h3>
                   @for (l of chargeLines()!; track l.code) {
                     @if (l.code !== 'COD' || isCod()) {
                       <div class="xc__row">
-                        <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" (change)="toggleCharge(l.code, $any($event.target).checked)" />
+                        <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" [disabled]="!!lock('charges')" (change)="toggleCharge(l.code, $any($event.target).checked)" />
                           <strong>{{ l.name }}</strong></label>
                         @if (showRates()) {
                         <span class="xc__how">{{ describeCharge(l) }}@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
                         @if (l.code === 'COD') { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
                         @else {
-                          <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code)" [value]="chargeAmount(l)"
+                          <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code) || !!lock('charges')" [value]="chargeAmount(l)"
                                  (input)="setChargeAmount(l.code, $event)" [attr.aria-label]="l.name + ' amount'" />
                         }
                         }
@@ -425,7 +443,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   <div>
                     <h3 class="party__title">{{ side.title }}</h3>
                     <label class="f"><span class="f__l">Name</span><input class="f__i" [value]="d()[side.key + 'Name']" (input)="setD(side.key + 'Name', $event)" /></label>
-                    <label class="f"><span class="f__l">{{ side.title.split(' ')[0] }} Address</span><input class="f__i" [value]="d()[side.key + 'Address']" (input)="setD(side.key + 'Address', $event)" /></label>
+                    <label class="f"><span class="f__l">{{ side.title.split(' ')[0] }} Address</span><input class="f__i" [value]="oneLine(d()[side.key + 'Address'])" (input)="setD(side.key + 'Address', $event)" /></label>
                     <div class="grid2">
                       <label class="f"><span class="f__l">Pin code</span><input class="f__i" readonly [value]="side.key === 'pickup' ? fromPincode() : toPincode()" /></label>
                       <label class="f"><span class="f__l">Zone</span><input class="f__i" readonly [value]="(side.key === 'pickup' ? fromInfo() : toInfo()).zone || 'Not set'" /></label>
@@ -451,11 +469,11 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               </div>
       </ng-template>
 
-      <ng-template #tPay>
-              @if (!credit && chosen()) {
+      <ng-template #tAmount>
+              @if (amountOn() && chosen()) {
                 <div class="amt">
                   <label class="f f--narrow"><span class="f__l">Final Amount (₹)</span>
-                    <input class="f__i amt__i" type="text" inputmode="decimal" autocomplete="off" data-final-amount
+                    <input class="f__i amt__i" type="text" inputmode="decimal" autocomplete="off" data-final-amount [disabled]="!!lock('finalAmount')"
                            [class.f__i--bad]="!!amountError() && !amountError()!.startsWith('Enter the reason')"
                            [value]="amountText() ?? systemAmount()" (input)="setEditedAmount($event)" /></label>
                   <p class="amt__hint">System amount ₹{{ systemAmount() | number: '1.0-0' }} · allowed ₹{{ amountMin() | number: '1.0-2' }} – ₹{{ amountMax() | number: '1.0-2' }}
@@ -465,19 +483,36 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                       <input class="f__i" maxlength="255" data-amount-reason [class.f__i--bad]="amountError()?.startsWith('Enter the reason')"
                              [value]="amountReason()" (input)="amountReason.set(val($event))" /></label>
                   }
+                  <app-edit-lock field="finalAmount" />
                   @if (amountError(); as ae) { <span class="f__err">{{ ae }}</span> }
                 </div>
               }
+      </ng-template>
+
+      <ng-template #tBilling>
+              <label class="f"><span class="f__l">Payment Mode</span>
+                <select class="f__i" data-edit-paymode [disabled]="!!lock('paymentModeId')" [value]="paymentModeId() ?? ''" (change)="paymentModeId.set(val($event))">
+                  @for (p of paymentOptions(); track p.value) { <option [value]="p.value" [selected]="p.value === paymentModeId()">{{ p.label }}</option> }
+                </select>
+                <app-edit-lock field="paymentModeId" /></label>
+              <ng-container [ngTemplateOutlet]="tAmount" />
+      </ng-template>
+
+      <ng-template #tPay>
+              <ng-container [ngTemplateOutlet]="tAmount" />
               <div class="pay" role="radiogroup" aria-label="Payment method">
                 @for (p of paymentOptions(); track p.value) {
                   <button type="button" class="mode mode--row" role="radio" [attr.aria-checked]="paymentModeId() === p.value" [attr.tabindex]="roving(paymentModeId(), p.value + '', paymentOptions()[0]?.value + '')"
-                          [class.mode--on]="paymentModeId() === p.value" (click)="paymentModeId.set(p.value + '')">
+                          [class.mode--on]="paymentModeId() === p.value" [disabled]="!!lock('paymentModeId')" (click)="paymentModeId.set(p.value + '')">
                     <span class="mode__radio"></span><span class="mode__name">{{ p.label }}</span>
                   </button>
                 }
               </div>
+              <app-edit-lock field="paymentModeId" />
               @if (isCod()) { <ng-container [ngTemplateOutlet]="tCod" /> }
-              @if (isPaidMode()) {
+              @if (isPaidMode() && lock('paymentMethod')) {
+                <p class="client__meta">Customer paid by {{ payMethodLabel() }}. <app-edit-lock field="paymentMethod" /></p>
+              } @else if (isPaidMode() && !kept) {
                 <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
                   [note]="'Courier ' + (awbNumber().trim() || 'booking')" [(method)]="payMethod" [(reference)]="payRef" />
               }
@@ -485,8 +520,9 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
       <ng-template #tCod>
               <label class="f f--narrow cod"><span class="f__l">COD Collection Amount (₹)</span>
-                <input class="f__i" inputmode="numeric" [value]="codAmount()" (input)="setCodAmount($event)" /></label>
-              <p class="cod__hint">The rider collects this from the consignee for the shipper.@if (showRates()) { COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}}</p>
+                <input class="f__i" inputmode="numeric" data-cod [value]="codAmount()" [disabled]="!!lock('codAmount')" (input)="setCodAmount($event)" />
+                <app-edit-lock field="codAmount" /></label>
+              <p class="cod__hint">The rider collects this from the consignee for the shipper.@if (showRates() && !kept) { COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}}</p>
       </ng-template>
 
       @if (weightAsk()) {
@@ -710,6 +746,11 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
   `]
 })
 export class DomesticCashBooking implements OnInit {
+  /** Set when this screen edits a saved shipment instead of booking. */
+  protected readonly edit = inject(SHIPMENT_EDIT, { optional: true });
+  /** An edit that leaves the price as it is (booked in the portal or the old software): nothing is priced here. */
+  protected readonly kept = !!this.edit?.form.priceKept;
+  protected lock(field: EditLock): string | null { return this.edit?.form.locks[field] ?? null; }
   private readonly auth = inject(AuthService);
   /** Prices on screen: always on a cash booking; on Credit Shipment only for a company admin (owner, 2026-11-30) —
    *  branch users book a credit client without seeing the client's rates. */
@@ -729,12 +770,13 @@ export class DomesticCashBooking implements OnInit {
   private readonly businessCustomers = inject(BusinessCustomerService);
   private readonly chargeMaster = inject(BookingChargeService);
   /** Credit Shipment: same booking, for a business customer picked first, priced from their rate card and billed to them. */
-  protected readonly credit = !!this.route.snapshot.data['credit'];
+  protected readonly credit = this.edit ? this.edit.form.screen === 'CREDIT' : !!this.route.snapshot.data['credit'];
   protected readonly steps: readonly string[] = this.credit ? STEPS.slice(0, 4) : STEPS;
   protected readonly client = signal<CustomerResponse | null>(null);
   /** Reverse shipment (return pickup): the credit client is the receiver and is billed; the sender is typed in.
    *  Only on the credit page; the cash page's switch opens it there, since a reverse booking is billed To Be Billed. */
-  protected readonly reverse = signal(this.credit && this.route.snapshot.queryParamMap?.get('reverse') === '1');
+  protected readonly reverse = signal(this.credit && (this.edit ? !!this.edit.shipment.returnPickup
+    : this.route.snapshot.queryParamMap?.get('reverse') === '1'));
   /** The client's active delivery addresses (default delivery first), for a reverse shipment. */
   protected readonly returnAddresses = signal<CustomerAddress[]>([]);
   protected readonly returnAddressId = signal('');
@@ -763,15 +805,15 @@ export class DomesticCashBooking implements OnInit {
   protected readonly bookingBranches = signal<{ id: string; label: string; postalCode: string }[]>([]);
   protected readonly pickedBranchId = signal<string | null>(null);
   /** The branch the shipment is booked from and priced at: the user's own, else the one picked on this page. */
-  private get branchId(): string | null { return this.ownBranchId ?? this.pickedBranchId(); }
+  private get branchId(): string | null { return this.edit ? this.edit.branchId() : this.ownBranchId ?? this.pickedBranchId(); }
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
   protected readonly weightAsk = signal(false);
 
-  /** Step-by-step wizard or everything on one page; remembered per browser. */
-  protected readonly view = signal<'steps' | 'single'>(readView());
+  /** Step-by-step wizard or everything on one page; remembered per browser. An edit opens on one page. */
+  protected readonly view = signal<'steps' | 'single'>(this.edit ? 'single' : readView());
   protected readonly active = signal(0);
   protected readonly busy = signal(false);
   protected readonly previewOpen = signal(false);
@@ -881,6 +923,7 @@ export class DomesticCashBooking implements OnInit {
     const el = e.target as HTMLInputElement;
     el.value = el.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 9);
     const v = el.value === '' ? 0 : Number(el.value);
+    this.chargeAmountEdits.update((n) => n + 1);
     this.chargePicks.update((p) => ({ ...p, [code]: { ...p[code], amount: Number.isFinite(v) ? v : 0 } }));
   }
   /** The ticked charges other than COD, with their amounts (0 left out). */
@@ -904,11 +947,31 @@ export class DomesticCashBooking implements OnInit {
         if (seq !== this.chargeSeq) return;
         // An older server answered a bare list; the current one {lines, settings}.
         const lines = Array.isArray(q) ? q as unknown as ChargeQuoteLine[] : q?.lines ?? [];
-        this.chargeLines.set(lines);
+        this.chargeLines.set(this.withSavedCharges(lines));
         this.modeSettings.set(Array.isArray(q) ? null : q?.settings ?? null);
       },
       error: () => { if (seq === this.chargeSeq) { this.chargeLines.set(null); this.modeSettings.set(null); } }
     });
+  }
+  private savedChargesChecked = false;
+  /** On an edit: a ticked charge no longer in the Charges Master is still offered, and one saved at the master's own amount
+   *  keeps following it when the weight or pieces change. */
+  private withSavedCharges(lines: ChargeQuoteLine[]): ChargeQuoteLine[] {
+    if (!this.edit) return lines;
+    const saved = this.edit.form.chargeLines;
+    if (!this.savedChargesChecked) {
+      this.savedChargesChecked = true;
+      this.chargePicks.update((p) => {
+        const next = { ...p };
+        for (const l of lines) {
+          if (next[l.code]?.amount != null && Math.abs(next[l.code].amount! - l.amount) < 0.005) next[l.code] = { on: next[l.code].on };
+        }
+        return next;
+      });
+    }
+    return [...lines, ...saved.filter((x) => x.code !== 'COD' && !lines.some((l) => l.code === x.code)).map((x): ChargeQuoteLine => ({
+      code: x.code as BookingChargeCode, name: x.code.charAt(0) + x.code.slice(1).toLowerCase().replace(/_/g, ' '), calc: 'FIXED', value: x.amount,
+      minAmount: null, amount: x.amount, customerRate: false }))];
   }
   /** What goes to the server: every ticked charge (COD only on COD), or nothing on a server without the master. */
   private additionalCharges(): { code: BookingChargeCode; amount: number | null }[] | undefined {
@@ -933,6 +996,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly fovGst = computed(() => Math.round((this.fov() + this.codFee() + this.pickedTotal() + this.fuel()) * this.gstPercent()) / 100);
   /** What the shipper pays on a mode: its rate plus FOV, the COD charge, the ticked charges and fuel, with their GST. */
   protected totalOf(m: ModeRate): number {
+    if (this.kept) return this.edit!.form.netAmount ?? 0;
     return Math.round(m.freight + m.oda + m.extras + m.gst + this.fov() + this.codFee() + this.pickedTotal() + this.fuel() + this.fovGst());
   }
   protected setCodAmount(e: Event): void {
@@ -946,7 +1010,7 @@ export class DomesticCashBooking implements OnInit {
     this.paymentModeId.set(on ? this.codModeId() : tbb ? String(tbb.value) : null);
   }
   private codError(): string | null {
-    return this.isCod() && !(Number(this.codAmount()) > 0) ? 'Enter the COD collection amount.' : null;
+    return this.isCod() && !this.kept && !(Number(this.codAmount()) > 0) ? 'Enter the COD collection amount.' : null;
   }
   protected readonly cargoMin = CARGO_MIN_KG;
   protected cargoNote(m: ModeRate): boolean { return !!m.cargo && m.chargeable < CARGO_MIN_KG; }
@@ -983,9 +1047,11 @@ export class DomesticCashBooking implements OnInit {
   /** How far the final amount may go below / above the system's (Settings → Finance, the server's same limits). */
   protected readonly amountMaxDown = signal(10);
   protected readonly amountMaxUp = signal(50);
+  /** Where the final amount can be typed: a cash booking, and an edit by someone who sees the rates. */
+  protected readonly amountOn = computed(() => !this.kept && (!this.credit || (!!this.edit && this.showRates())));
   protected readonly amountEdited = computed(() => {
     const v = this.editedAmount();
-    return !this.credit && v !== null && (Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
+    return !this.kept && (!this.credit || !!this.edit) && v !== null && (Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
   });
   protected readonly amountMin = computed(() => Math.ceil(this.systemAmount() * (100 - this.amountMaxDown())) / 100);
   protected readonly amountMax = computed(() => Math.floor(this.systemAmount() * (100 + this.amountMaxUp())) / 100);
@@ -1009,9 +1075,29 @@ export class DomesticCashBooking implements OnInit {
     this.editedAmount.set(v === '' ? 0 : /^\d*\.?\d*$/.test(v) ? Number(v) : NaN);
   }
   protected resetAmount(): void { this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); }
+  /** An edit: the final amount agreed before, on the same calculated amount. The server keeps it without a new check. */
+  private amountAsSaved(): boolean {
+    const f = this.edit?.form;
+    return !!f && f.systemNetAmount != null && this.editedAmount() === f.netAmount && this.priceInputs() === this.savedPriceInputs
+      && this.amountReason().trim() !== '';
+  }
+  /** What the person editing can change that prices the shipment. */
+  private readonly priceInputs = computed(() => {
+    if (!this.edit) return '';
+    const to = this.toInfo();
+    const s = this.edit.shipment;
+    // The saved area counts while its pincode is still being looked up; a shipment saved without one gets the primary area.
+    const area = this.toPincode() !== s.deliveryPincode ? to.areaId : !s.destinationAreaId ? null : to.state === 'loading' ? s.destinationAreaId : to.areaId ?? s.destinationAreaId;
+    const parcels = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : this.rows().map((r) => [r.length, r.width, r.height, r.weightGrams, r.pieces]);
+    return JSON.stringify([this.branchId, this.edit.bookingDate(), this.fromPincode(), this.toPincode(), area,
+      this.itemType(), this.numPieces(), parcels, this.modeId(), this.paymentModeId(), this.client()?.id, this.fovOn(), this.codAmount(),
+      this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits()]);
+  });
+  private readonly chargeAmountEdits = signal(0);
+  private savedPriceInputs = '';
   /** Why the typed final amount cannot be booked, or null. */
   protected amountError(): string | null {
-    if (!this.amountEdited()) return null;
+    if (!this.amountEdited() || this.amountAsSaved()) return null;
     const v = this.editedAmount() ?? 0;
     const typed = (this.amountText() ?? String(v)).trim();
     if (typed === '') return 'Enter the final amount, or press "Use system amount".';
@@ -1026,6 +1112,7 @@ export class DomesticCashBooking implements OnInit {
   private readonly dialog = inject(MatDialog);
 
   constructor() {
+    if (this.edit) this.fillFromSaved();
     // A credit client's All Modes settings (their CFT prices every mode); none on a cash booking.
     effect(() => {
       const id = this.client()?.id ?? null;
@@ -1042,15 +1129,22 @@ export class DomesticCashBooking implements OnInit {
       untracked(() => this.loadChargeLines(m));
     });
     // A new price (mode, weight, FOV, COD…) clears a final amount typed against the old one.
+    // On an edit only a change made here does, not the price arriving for the first time.
     let lastSystem = 0;
+    let lastInputs = this.savedPriceInputs;
     effect(() => {
+      if (this.edit) {
+        const inputs = this.priceInputs();
+        if (inputs !== lastInputs) { lastInputs = inputs; untracked(() => this.resetAmount()); }
+        return;
+      }
       const sys = this.systemAmount();
       if (sys !== lastSystem) { lastSystem = sys; if (this.editedAmount() !== null) { this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); } }
     });
     // Single page: re-price every mode whenever what prices it changes (debounced).
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
-      if (this.view() !== 'single') return;
+      if (this.view() !== 'single' && !this.edit) return;
       const ready = !this.stepError(0) && !this.stepError(1);
       const key = this.ratesKeyNow(ready);
       if (!ready || key === this.ratesKey) return;
@@ -1060,25 +1154,82 @@ export class DomesticCashBooking implements OnInit {
     this.destroyRef.onDestroy(() => clearTimeout(timer));
   }
 
+  /** Fills every field from the saved shipment, without the client's record overwriting the parties. */
+  private fillFromSaved(): void {
+    const { shipment: s, form: f, charge, document } = this.edit!;
+    const r = splitRemarks(s.remarks);
+    const codes = new Set(f.chargeLines.map((l) => l.code));
+    this.itemType.set(document ? 'DOCUMENT' : 'PARCEL');
+    this.awbNumber.set(s.shipmentNumber);
+    this.referenceId.set(r.referenceId);
+    this.fromPincode.set(s.pickupPincode ?? '');
+    this.toPincode.set(s.deliveryPincode ?? '');
+    this.numPieces.set(savedPieces(s));
+    this.docWeightGrams.set(grams(s.actualWeight));
+    if (s.items.length) {
+      this.rows.set(s.items.map((i) => ({ length: i.lengthCm ?? null, width: i.widthCm ?? null, height: i.heightCm ?? null,
+        weightGrams: grams(i.weight / (i.quantity || 1)), pieces: i.quantity || 1, saved: i })));
+    } else {
+      this.rows.set([{ length: null, width: null, height: null, weightGrams: grams(s.actualWeight / (s.numberOfPackages || 1)), pieces: s.numberOfPackages || 1 }]);
+    }
+    this.modeId.set(s.serviceTypeId);
+    this.fovOn.set(s.insuranceApplicable);
+    this.paymentModeId.set(s.paymentModeId);
+    this.codAmount.set(s.codAmount ? String(s.codAmount) : '');
+    this.chargePicks.set({ ...Object.fromEntries(f.chargeLines.filter((l) => l.code !== 'COD').map((l) => [l.code, { on: true, amount: l.amount }])),
+      ...(s.codAmount ? { COD: { on: codes.has('COD') || !!charge?.codCharge } } : {}) });
+    this.payMethod.set(f.paymentMethod ?? 'CASH');
+    this.payRef.set(f.paymentReference ?? '');
+    this.d.set({ packageDescription: savedDescription(s.items), packageValue: s.declaredValue ? String(s.declaredValue) : '', ucode: s.ucode ?? '',
+      pickupName: s.senderName, pickupAddress: s.senderAddress, pickupContact: s.senderContact, pickupAltContact: r.pickupAltContact, pickupEmail: r.pickupEmail,
+      deliveryName: s.receiverName, deliveryAddress: s.receiverAddress, deliveryContact: s.receiverContact, deliveryAltContact: r.deliveryAltContact,
+      deliveryEmail: r.deliveryEmail });
+    if (f.systemNetAmount != null && f.finalAmountReason && f.netAmount != null) {
+      this.editedAmount.set(f.netAmount);
+      this.amountText.set(String(f.netAmount));
+      this.amountReason.set(f.finalAmountReason);
+    }
+    if (f.businessCustomerId) {
+      // Until its record is in (and for good when it is another branch's client): enough to save it unchanged.
+      this.client.set({ id: f.businessCustomerId, displayName: f.businessCustomerName ?? 'Saved client', customerCode: '', mobile: '', addresses: [] } as unknown as CustomerResponse);
+      this.clientQuery.set(f.businessCustomerName ?? 'Saved client');
+    }
+    this.savedPriceInputs = this.priceInputs();
+  }
+
   private ratesKey = '';
   /** What the rates depend on; a change re-prices every mode. */
   private ratesKeyNow(ready = true): string {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
     return [ready, this.branchId, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
-      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir].join('|');
+      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir,
+      ...(this.edit ? [this.edit.bookingDate()] : [])].join('|');
   }
   private ratesSeq = 0;
 
   protected setView(v: 'steps' | 'single'): void {
     this.view.set(v);
+    if (this.edit) return;
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable: the choice lasts this visit only */ }
   }
 
   ngOnInit(): void {
-    this.focusLater();
-    this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: this.credit ? (this.reverse() ? 'Reverse Shipment' : 'Credit Shipment') : 'Domestic (CASH) Shipment' }]);
-    if (this.credit) {
+    if (this.edit) {
+      this.lookup('from', this.fromPincode());
+      this.lookup('to', this.toPincode());
+      const id = this.client()?.id;
+      if (id) {
+        this.customers.get(id).subscribe({ next: (c) => { if (this.client()?.id === id) {
+          this.client.set(c);
+          this.clientQuery.set(`${c.displayName} (${c.customerCode})`);
+        } }, error: () => undefined });
+      }
+    } else {
+      this.focusLater();
+      this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: this.credit ? (this.reverse() ? 'Reverse Shipment' : 'Credit Shipment') : 'Domestic (CASH) Shipment' }]);
+    }
+    if (this.credit || this.edit) {
       this.businessCustomers.businessCustomers().subscribe({
         next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
         error: () => this.notify.error('Could not load the credit clients.')
@@ -1113,6 +1264,7 @@ export class DomesticCashBooking implements OnInit {
       },
       error: () => { /* keep the default; the server's figure is what books */ }
     });
+    if (this.edit) return; // its own branch and sender pincode
     this.masters.branchDirectory().subscribe((list) => {
       if (!this.ownBranchId) {
         const active = list.filter((b) => b.status === 'ACTIVE')
@@ -1178,14 +1330,27 @@ export class DomesticCashBooking implements OnInit {
         return forkJoin({ areas: this.masters.pincodeAreas(match.id), zone: zone$ }).pipe(
           switchMap(({ areas, zone }) => {
             const sorted = [...areas].sort((a, b) => Number(b.primary) - Number(a.primary));
-            const area = sorted.find((a) => a.primary) ?? sorted[0];
+            const area = sorted.find((a) => a.areaId === this.savedAreaId(side, code)) ?? sorted.find((a) => a.primary) ?? sorted[0];
             if (!area) return of<PincodeInfo>({ state: 'error', zone, message: 'No area is set up for this pincode.' });
             return this.resolveArea(side, code, area, zone, sorted);
           })
         );
       }),
       catchError(() => of<PincodeInfo>({ state: 'error', message: 'Could not check this pincode.' }))
-    ).subscribe((r) => { if (seq === this.lookupSeq[side]) info.set(r); });
+    ).subscribe((r) => { if (seq === this.lookupSeq[side]) info.set(this.keepSavedPlace(side, code, r)); });
+  }
+
+  private savedAreaId(side: 'from' | 'to', code: string): string | null {
+    const s = this.edit?.shipment;
+    return s && side === 'to' && code === s.deliveryPincode ? s.destinationAreaId ?? null : null;
+  }
+
+  /** An edit does not stop on a saved pincode that is no longer on file or served: the shipment is already booked there. */
+  private keepSavedPlace(side: 'from' | 'to', code: string, r: PincodeInfo): PincodeInfo {
+    const s = this.edit?.shipment;
+    if (!s || r.state !== 'error' || code !== (side === 'from' ? s.pickupPincode : s.deliveryPincode)) return r;
+    if (side === 'to' && r.areaId && s.destinationAreaId && r.areaId !== s.destinationAreaId) return r;
+    return { ...r, state: 'ok', city: r.city ?? (side === 'from' ? s.fromCity : s.toCity), areaId: r.areaId ?? this.savedAreaId(side, code), message: undefined };
   }
 
   /** The chosen Area's city and district and, for the destination, whether delivery reaches it. */
@@ -1211,7 +1376,7 @@ export class DomesticCashBooking implements OnInit {
     const seq = ++this.lookupSeq.to;
     this.toInfo.set({ ...cur, state: 'loading', areaId: area.areaId, areaName: area.areaName });
     this.resolveArea('to', this.toPincode(), area, cur.zone ?? null, cur.areas ?? [])
-      .subscribe((r) => { if (seq === this.lookupSeq.to) this.toInfo.set(r); });
+      .subscribe((r) => { if (seq === this.lookupSeq.to) this.toInfo.set(this.keepSavedPlace('to', this.toPincode(), r)); });
   }
 
   /** "Zone PUNE · Area Kothrud · City Pune": what a pincode resolved to, under its field. */
@@ -1387,7 +1552,7 @@ export class DomesticCashBooking implements OnInit {
         this.busy.set(true);
         this.shipments.list({ page: 0, size: 5, search: awb }).pipe(catchError(() => of(null))).subscribe((page) => {
           this.busy.set(false);
-          if (page?.content.some((s) => s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
+          if (page?.content.some((s) => s.id !== this.edit?.shipment.id && s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
             this.notify.error('Shipment No already exists. Please use a different Shipment No.');
             return;
           }
@@ -1407,17 +1572,32 @@ export class DomesticCashBooking implements OnInit {
     }
   }
 
+  /** A shipment that keeps its price may have been imported with a pincode (or none) this page would not take. */
+  private savedPin(side: 'from' | 'to'): boolean {
+    const s = this.edit?.shipment;
+    return this.kept && (side === 'from' ? this.fromPincode() === (s!.pickupPincode ?? '') : this.toPincode() === (s!.deliveryPincode ?? ''));
+  }
+  /** Shipments from elsewhere can lack a value this page asks for: what was empty or zero when opened may stay so. */
+  private savedBlank(key: string): boolean {
+    const s = this.edit?.shipment;
+    return this.kept && !({ packageValue: s!.declaredValue, pickupName: s!.senderName, pickupAddress: s!.senderAddress, pickupContact: s!.senderContact,
+      deliveryName: s!.receiverName, deliveryAddress: s!.receiverAddress, deliveryContact: s!.receiverContact } as Record<string, unknown>)[key];
+  }
+
   /** Why the given step cannot move on yet, or null. */
   stepError(step: number): string | null {
     switch (step) {
       case 0:
         if (this.credit && !this.client()) return 'Select the credit client first.';
+        if (this.edit && this.clientTyped && (this.credit || this.clientQuery().trim())) {
+          return this.credit ? 'Pick the credit client from the list.' : 'Pick the customer from the list, or clear the name.';
+        }
         if (!this.itemType()) return 'Please select an Item Type.';
-        if (!PINCODE.test(this.fromPincode())) return 'Enter the 6-digit consignor (sender) pincode.';
-        if (!PINCODE.test(this.toPincode())) return 'Enter the 6-digit consignee (receiver) pincode.';
+        if (!PINCODE.test(this.fromPincode()) && !this.savedPin('from')) return 'Enter the 6-digit consignor (sender) pincode.';
+        if (!PINCODE.test(this.toPincode()) && !this.savedPin('to')) return 'Enter the 6-digit consignee (receiver) pincode.';
         if (this.fromInfo().state === 'loading' || this.toInfo().state === 'loading') return 'Still checking the pincodes — try again in a moment.';
         if (this.fromInfo().state === 'error') return this.fromInfo().message ?? 'Pickup pincode is not serviceable.';
-        if (this.toInfo().state !== 'ok') return this.toInfo().message ?? 'Pincode is not serviceable.';
+        if (this.toInfo().state !== 'ok' && !this.savedPin('to')) return this.toInfo().message ?? 'Pincode is not serviceable.';
         if (!this.branchId) return 'Pick the booking branch at the top of the page.';
         return null;
       case 1: {
@@ -1435,18 +1615,22 @@ export class DomesticCashBooking implements OnInit {
         const required: [string, string][] = [['packageDescription', 'Package Description'], ['packageValue', 'Package Value'],
           ['pickupName', 'Pickup Name'], ['pickupAddress', 'Pickup Address'], ['pickupContact', 'Pickup Contact Number'],
           ['deliveryName', 'Delivery Name'], ['deliveryAddress', 'Delivery Address'], ['deliveryContact', 'Delivery Contact Number']];
-        const missing = required.find(([k]) => !d[k]?.trim());
+        const missing = required.find(([k]) => !d[k]?.trim() && !this.savedBlank(k));
         if (missing) return `${missing[1]} is required.`;
-        if (!(Number(d['packageValue']) > 0)) return 'Package Value must be more than zero.';
+        if (!(Number(d['packageValue']) > 0) && !this.savedBlank('packageValue')) return 'Package Value must be more than zero.';
         const phones: [string, string][] = [['pickupContact', 'Pickup Contact Number'], ['pickupAltContact', 'Alternate Pickup Contact Number'],
           ['deliveryContact', 'Delivery Contact Number'], ['deliveryAltContact', 'Alternate Delivery Contact Number']];
-        const bad = phones.find(([k]) => d[k] && !PHONE.test(d[k]));
+        const s = this.edit?.shipment;
+        const remarks = splitRemarks(s?.remarks);
+        const savedPhone: Record<string, string | undefined> = { pickupContact: s?.senderContact, deliveryContact: s?.receiverContact,
+          pickupAltContact: remarks.pickupAltContact, deliveryAltContact: remarks.deliveryAltContact };
+        const bad = phones.find(([k]) => d[k] && !contactOk(d[k], savedPhone[k]));
         if (bad) return `${bad[1]} must be exactly 10 digits.`;
-        return this.credit ? this.codError() : null;
+        return this.credit ? this.codError() ?? (this.edit ? this.amountError() : null) : null;
       }
       case 4:
         if (this.amountError()) return this.amountError();
-        if (this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiId()) {
+        if (this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiId() && this.edit?.form.paymentMethod !== 'UPI_QR') {
           return 'No company UPI ID yet: choose Razorpay or Cash, or ask the company admin to add it in Settings.';
         }
         if (this.paymentModeId()) return this.codError();
@@ -1459,6 +1643,7 @@ export class DomesticCashBooking implements OnInit {
   /** The package type the zone tariff prices by: Document or Non Document. */
   private packageTypeId(): string | null {
     const doc = this.itemType() === 'DOCUMENT';
+    if (this.edit && doc === this.edit.document && (this.kept || this.edit.shipment.packageTypeId)) return this.edit.shipment.packageTypeId ?? null;
     const opt = this.packageTypeOptions().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
     return opt ? String(opt.value) : null;
   }
@@ -1467,6 +1652,7 @@ export class DomesticCashBooking implements OnInit {
   private loadRates(): void {
     const services = this.serviceOptions();
     const areaId = this.toInfo().areaId;
+    if (this.kept) { this.modes.set(this.keptModes()); return; }
     if (!services.length || !areaId || !this.branchId) { this.modes.set([]); return; }
     this.ratesLoading.set(true);
     const seq = ++this.ratesSeq;
@@ -1480,7 +1666,7 @@ export class DomesticCashBooking implements OnInit {
         chargeableWeight: chargeable, businessCustomerId: this.client()?.id ?? null,
         declaredValue: Number(this.d()['packageValue']) || null,
         serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(),
-        numberOfPackages: this.numPieces() || 1, bookingDate: null,
+        numberOfPackages: this.numPieces() || 1, bookingDate: this.edit?.bookingDate() ?? null,
         // A credit client's card prices from the sender's pincode, wherever the booking is made.
         originPincode: /^\d{6}$/.test(this.fromPincode()) ? this.fromPincode() : null
       }, { silent: true }).pipe(
@@ -1497,7 +1683,7 @@ export class DomesticCashBooking implements OnInit {
           error: e?.error?.message ?? 'No rate for this destination.', freight: 0, oda: 0, extras: 0, gst: 0, estimate: 0, days, chargeable }))
       );
     });
-    forkJoin(calls).subscribe((rates) => {
+    forkJoin(calls).pipe(map((rates) => this.withSavedPrice(rates))).subscribe((rates) => {
       if (seq !== this.ratesSeq) return; // a newer request is on its way
       this.ratesLoading.set(false);
       // Step by step: the rates arrive after the step opened, so put the cursor on them now.
@@ -1508,6 +1694,68 @@ export class DomesticCashBooking implements OnInit {
       this.noRates.set(rates.length > 0 && !this.modes().length);
       if (!this.chosen()) this.modeId.set(null);
     });
+  }
+
+  /** Every service at the saved amount: a kept price does not depend on the service. */
+  private keptModes(): ModeRate[] {
+    const net = this.edit!.form.netAmount ?? 0;
+    return this.serviceOptions().map((svc) => ({ serviceTypeId: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), total: net, freight: net, oda: 0,
+      extras: 0, gst: 0, estimate: net, days: this.deliveryDays().get(String(svc.value)) ?? null, chargeable: this.weightsFor(String(svc.value)).chargeable }));
+  }
+
+  /** Other Charges typed on the saved shipment on top of its rate card's own, kept on every mode; null until first priced. */
+  private typedOther: number | null = null;
+  /** On an edit: the saved shipment's typed rate per kg (on its own service) and typed Other Charges are part of the price. */
+  private withSavedPrice(rates: ModeRate[]): ModeRate[] {
+    if (!this.edit) return rates;
+    const { form: f, shipment: s } = this.edit;
+    this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.serviceTypeId === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
+    return rates.map((r) => {
+      if (r.total === null) return r;
+      const freight = r.serviceTypeId === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * r.chargeable * 100) / 100 : r.freight;
+      const extras = r.extras + this.typedOther!;
+      const gst = Math.round((freight + r.oda + extras) * this.gstPercent()) / 100;
+      return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda + extras + gst) };
+    });
+  }
+
+  /** The parcels of an edit: each keeps its saved name, value and flags unless the description, value or rows were changed. */
+  private editItems(items: ShipmentItemRequest[]): ShipmentItemRequest[] {
+    const { shipment: s, document } = this.edit!;
+    const doc = this.itemType() === 'DOCUMENT';
+    const sameName = this.d()['packageDescription'] === savedDescription(s.items);
+    const value = Number(this.d()['packageValue']) || null;
+    if (doc && document && sameName && value === (s.declaredValue || null) && this.docWeightGrams() === grams(s.actualWeight)
+      && this.numPieces() === savedPieces(s)) {
+      return s.items.map(toItemRequest);
+    }
+    const saved = doc ? [s.items.length === 1 ? s.items[0] : undefined] : this.rows().map((r) => r.saved);
+    const sameValues = value === (s.declaredValue || null) && saved.length === s.items.length && saved.every((i) => !!i);
+    return items.map((i, n) => {
+      const was = saved[n];
+      return was ? { ...i, itemName: sameName ? was.itemName : i.itemName, declaredValue: sameValues ? was.declaredValue ?? null : i.declaredValue,
+        fragile: was.fragile, dangerousGoods: was.dangerousGoods } : i;
+    });
+  }
+
+  /** The same body for a saved shipment; what this page does not show stays as saved. */
+  buildEdit(): CreateShipmentRequest {
+    const body = this.buildRequest();
+    const { shipment: s, form: f, remarks, document } = this.edit!;
+    const doc = this.itemType() === 'DOCUMENT';
+    const d = this.d();
+    const saved = splitRemarks(s.remarks);
+    const now = { referenceId: this.referenceId(), pickupAltContact: d['pickupAltContact'], deliveryAltContact: d['deliveryAltContact'], pickupEmail: d['pickupEmail'],
+      deliveryEmail: d['deliveryEmail'], rest: remarks() };
+    return {
+      ...body, items: this.editItems(body.items!),
+      numberOfPackages: this.numPieces() === savedPieces(s) ? s.numberOfPackages : this.numPieces(),
+      remarks: JSON.stringify(now) === JSON.stringify(saved) ? s.remarks ?? null : joinRemarks(now) || null,
+      ...(doc === document ? {} : { shipmentType: doc ? 'DOCUMENT' as const : 'NON_DOCUMENT' as const }),
+      ...(this.kept ? { otherCharges: undefined, additionalCharges: undefined, paymentMethod: null, paymentReference: null, codAmount: Number(this.codAmount()) || null }
+        : { otherCharges: this.chosen()?.extras || null }),
+      ...(this.lock('paymentMethod') ? { paymentMethod: f.paymentMethod ?? null, paymentReference: f.paymentReference ?? null } : {})
+    };
   }
 
   /** The POST /shipments body for what the wizard holds. */
@@ -1531,7 +1779,7 @@ export class DomesticCashBooking implements OnInit {
       d['deliveryEmail'].trim() && `Delivery email: ${d['deliveryEmail'].trim()}`
     ].filter(Boolean).join(' · ');
     return {
-      bookingBranchId: this.branchId!, manualShipmentNumber: this.awbNumber().trim() || null,
+      bookedVia: this.credit ? 'CREDIT' : 'CASH', bookingBranchId: this.branchId!, manualShipmentNumber: this.awbNumber().trim() || null,
       pickupPincode: this.fromPincode(), deliveryPincode: this.toPincode(), destinationAreaId: this.toInfo().areaId ?? null,
       senderName: d['pickupName'].trim(), senderAddress: d['pickupAddress'].trim(), senderContact: d['pickupContact'],
       receiverName: d['deliveryName'].trim(), receiverAddress: d['deliveryAddress'].trim(), receiverContact: d['deliveryContact'],
@@ -1563,7 +1811,7 @@ export class DomesticCashBooking implements OnInit {
     this.busy.set(true);
     this.shipments.list({ page: 0, size: 5, search: awb }).pipe(catchError(() => of(null))).subscribe((page) => {
       this.busy.set(false);
-      if (page?.content.some((s) => s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
+      if (page?.content.some((s) => s.id !== this.edit?.shipment.id && s.shipmentNumber?.toUpperCase() === awb.toUpperCase())) {
         this.notify.error('Shipment No already exists. Please use a different Shipment No.');
         return;
       }
@@ -1573,7 +1821,7 @@ export class DomesticCashBooking implements OnInit {
 
   /** Cash: the invoice preview, then Confirm. Credit: book straight away, as the earlier portal's Book Shipment did. */
   private finish(): void {
-    if (this.credit) {
+    if (this.credit || this.edit) {
       const error = this.stepError(4);
       if (error) { this.notify.error(error); return; }
       this.confirm();
@@ -1582,11 +1830,20 @@ export class DomesticCashBooking implements OnInit {
     }
   }
 
+  /** A saved address of several lines, for a one-line box (the browser would join the lines without a space). */
+  protected oneLine(v: string | undefined): string { return (v ?? '').replace(/\s*\n\s*/g, ' '); }
+
   // ---------- credit client ----------
+  /** A name typed over the saved one and not picked yet: an edit must not save the old customer behind it. */
+  private clientTyped = false;
+
   protected onClientQuery(e: Event): void {
     this.clientQuery.set(this.val(e));
+    this.clientTyped = true;
     this.clientHi.set(0);
     this.clientListOpen.set(true);
+    // A cash shipment needs no business customer: clearing the name takes the saved one off.
+    if (!this.credit && !this.clientQuery().trim()) this.client.set(null);
   }
 
   protected closeClientList(): void {
@@ -1603,7 +1860,7 @@ export class DomesticCashBooking implements OnInit {
     } else if (e.key === 'Enter') {
       const o = this.clientMatches()[this.clientHi()];
       if (this.clientListOpen() && o && o.value !== this.client()?.id) this.pickClient(String(o.value));
-      else if (!this.client()) { e.preventDefault(); e.stopPropagation(); }
+      else if (this.credit && !this.client()) { e.preventDefault(); e.stopPropagation(); }
     } else if (e.key === 'Escape') {
       this.clientListOpen.set(false);
     }
@@ -1618,8 +1875,10 @@ export class DomesticCashBooking implements OnInit {
     this.customers.get(id).subscribe({
       next: (cust) => {
         this.client.set(cust);
+        this.clientTyped = false;
         this.modes.set([]);
-        this.modeId.set(null);
+        // An edit keeps the mode it was booked on, where the new client has a rate for it.
+        if (!this.edit) this.modeId.set(null);
         this.fillClientSide(cust);
       },
       error: () => this.notify.error('Could not load that client.')
@@ -1734,6 +1993,10 @@ export class DomesticCashBooking implements OnInit {
         return;
       }
     }
+    if (this.edit) {
+      if (!this.edit.saving()) this.edit.save({ body: this.buildEdit(), amount: this.finalAmount() });
+      return;
+    }
     this.busy.set(true);
     this.shipments.create(this.buildRequest()).subscribe({
       next: (s) => {
@@ -1760,6 +2023,19 @@ export class DomesticCashBooking implements OnInit {
       }
     });
   }
+}
+
+/** Kilograms in grams, as the page types weight; three decimals so a weight split over pieces adds up again. */
+function grams(kg: number): number { return Math.round(kg * 1_000_000) / 1000; }
+
+/** The Package Description of saved parcels: their names, each once. */
+function savedDescription(items: ShipmentItem[]): string { return [...new Set(items.map((i) => i.itemName))].join(', '); }
+
+function savedPieces(s: ShipmentResponse): number { return s.items.reduce((n, i) => n + (i.quantity || 1), 0) || s.numberOfPackages || 1; }
+
+function toItemRequest(i: ShipmentItem): ShipmentItemRequest {
+  return { itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm, widthCm: i.widthCm, heightCm: i.heightCm,
+    declaredValue: i.declaredValue, fragile: i.fragile, dangerousGoods: i.dangerousGoods };
 }
 
 function readView(): 'steps' | 'single' {

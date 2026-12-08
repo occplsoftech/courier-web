@@ -216,8 +216,25 @@ export class BusCrossingEditor implements OnInit {
     this.fillFromRoute(r);
   }
 
+  /** The branches the depots below were last matched to; null until first matched, so a saved crossing opens as it was saved. */
+  private branches: { from: string | null; to: string | null } | null = null;
+
+  /** A changed branch: its old depot is no longer on offer, so it must not stay selected unseen. A lone depot takes its place. */
+  private dropOldDepots(from: boolean, to: boolean): void {
+    for (const [changed, ctl, options] of [[from, this.fromCtl, this.fromOptions], [to, this.toCtl, this.toOptions]] as const) {
+      if (!changed || !ctl.value || options().some((o) => o.value === ctl.value)) continue;
+      const left = options();
+      ctl.setValue(left.length === 1 ? left[0].value : null);
+      // The depot now at one end cannot be a crossing point as well.
+      for (const stop of this.stopCtls()) if (stop.value && stop.value === ctl.value) stop.setValue(null);
+    }
+  }
+
   /** Booking branches changed: offer every saved crossing for them (one alone is applied), else preselect a lone depot per side. */
   private onBranchesChanged(from: string | null, to: string | null): void {
+    const before = this.branches;
+    this.branches = { from, to };
+    if (before) this.dropOldDepots(!!before.from && before.from !== from, !!before.to && before.to !== to);
     if (!from || !to || !this.suggest()) return;
     this.service.crossingLookup({ fromBranchId: from, toBranchId: to }).subscribe({
       next: (list) => {

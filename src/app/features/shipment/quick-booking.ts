@@ -6,7 +6,7 @@ import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
-import { CreateShipmentRequest } from '@core/models/shipment.model';
+import { CreateShipmentRequest, EditLock } from '@core/models/shipment.model';
 import { CustomerResponse } from '@core/models/customer.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -19,6 +19,7 @@ import { PincodeAreaRow } from '@core/models/master.model';
 import { SettingsService } from '@features/settings/settings.service';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
+import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
 import { ShipmentService } from './shipment.service';
 
 /** The fields of a Quick Booking, as typed (weight in grams, as the desk is used to). */
@@ -91,15 +92,17 @@ function readDone(): BookingRow[] {
  * pincode, parcel type: locked for every parcel) and This parcel (pieces, weight, AWB, value, consignee). Every field has a
  * lock; locked fields keep their value for the next parcel. Once the destination and weight are in, every service is priced
  * for the client and shown as a card (as on Credit Booking), the cheapest selected by default; Book Shipment books it To Be Billed on the service picked,
- * then clears the unlocked fields.
+ * then clears the unlocked fields. With {@link SHIPMENT_EDIT} it shows a saved shipment instead and saves the changes to it:
+ * no field locks and no session list.
  */
 @Component({
   selector: 'app-quick-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, DecimalPipe, MatIconModule, UiButton],
+  imports: [NgTemplateOutlet, DecimalPipe, MatIconModule, UiButton, EditLockNote],
   template: `
     <div class="qi" (keydown)="onKey($event)">
+      @if (!edit) {
       <header class="page__head qi__head">
         <div>
           <h1 class="text-h1">Quick Booking</h1>
@@ -110,17 +113,18 @@ function readDone(): BookingRow[] {
           <div class="stat"><strong>{{ totalKg() | number: '1.0-1' }} kg</strong><span>total weight</span></div>
         </div>
       </header>
+      }
 
       <div class="qi__body">
         <section class="card batch" aria-label="Batch">
-          <div class="batch__head"><h2 class="sec"><mat-icon>lock</mat-icon>Batch</h2><span class="text-caption">kept for every parcel</span></div>
+          <div class="batch__head"><h2 class="sec">@if (!edit) { <mat-icon>lock</mat-icon>Batch } @else { Client }</h2>@if (!edit) { <span class="text-caption">kept for every parcel</span> }</div>
           <div class="f">
             <label class="f__l" for="qi-clientId">Credit Client <b class="req">*</b></label>
             <div class="row">
               <div class="cb">
                 <input class="f__i" id="qi-clientId" data-qi role="combobox" aria-autocomplete="list" aria-controls="qi-client-list"
                        [attr.aria-expanded]="clientListOpen()" placeholder="Type the client's name or code…" autocomplete="off"
-                       [value]="clientQuery()" (input)="onClientQuery($event)" (focus)="openClientList($event)" (blur)="closeClientList()"
+                       [value]="clientQuery()" [disabled]="!!lockReason('clientId')" (input)="onClientQuery($event)" (focus)="openClientList($event)" (blur)="closeClientList()"
                        (keydown)="onClientKey($event)" />
                 @if (clientListOpen() && clientMatches().length) {
                   <ul class="cb__list" id="qi-client-list" role="listbox">
@@ -133,6 +137,7 @@ function readDone(): BookingRow[] {
               </div>
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'clientId' }" />
             </div>
+            <app-edit-lock field="businessCustomerId" />
             @if (clientListOpen() && clientQuery() && !clientMatches().length) { <span class="f__err">No credit client matches “{{ clientQuery() }}”.</span> }
           </div>
           <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consignorName', label: 'Consignor Name', req: true }" />
@@ -150,14 +155,14 @@ function readDone(): BookingRow[] {
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'parcelType' }" />
             </div>
           </div>
-          @if (lockedCount()) { <button type="button" class="unlock" (click)="unlockAll()"><mat-icon>lock_open</mat-icon>Unlock all</button> }
+          @if (!edit && lockedCount()) { <button type="button" class="unlock" (click)="unlockAll()"><mat-icon>lock_open</mat-icon>Unlock all</button> }
         </section>
 
         <section class="card" aria-label="This parcel">
           <h2 class="sec">This parcel</h2>
           <div class="grid3">
             <!-- Shipment No first: the number on the parcel is the first thing keyed in. -->
-            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: edit ? 'Empty keeps the number' : 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
           </div>
@@ -212,12 +217,13 @@ function readDone(): BookingRow[] {
           </div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="actions">
-            <span class="text-caption">Enter → next field · Ctrl+Enter → Generate</span>
-            <app-button icon="bolt" [loading]="busy()" (pressed)="generate()">Book Shipment</app-button>
+            <span class="text-caption">Enter → next field · Ctrl+Enter → {{ edit ? 'Save' : 'Generate' }}</span>
+            <app-button [icon]="edit ? 'save' : 'bolt'" [loading]="busy() || !!edit?.saving()" (pressed)="generate()">{{ edit ? edit.saveLabel() : 'Book Shipment' }}</app-button>
           </div>
         </section>
       </div>
 
+      @if (!edit) {
       <section class="card">
         <h2 class="sec">Booked this session</h2>
         @if (!done().length) {
@@ -243,6 +249,7 @@ function readDone(): BookingRow[] {
           </p>
         }
       </section>
+      }
     </div>
 
     @if (success(); as s) {
@@ -265,7 +272,7 @@ function readDone(): BookingRow[] {
               <textarea class="f__i f__ta" [id]="'qi-' + k" data-qi rows="2" [value]="val(k)" autocomplete="off"
                         [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)"></textarea>
             } @else {
-              <input class="f__i" [class.f__i--big]="big" [id]="'qi-' + k" data-qi [value]="val(k)" autocomplete="off"
+              <input class="f__i" [class.f__i--big]="big" [id]="'qi-' + k" data-qi [value]="val(k)" autocomplete="off" [disabled]="!!lockReason(k)"
                      [attr.inputmode]="isDigits(k) ? 'numeric' : null" [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)" />
             }
             @if (pin?.state === 'loading') { <span class="f__adorn f__adorn--muted">…</span> }
@@ -277,15 +284,18 @@ function readDone(): BookingRow[] {
         @if (pin && placeLine(pin); as pl) { <span class="f__place">{{ pl }}</span> }
         @if (pin?.state === 'error') { <span class="f__err">{{ pin.message }}</span> }
         @if (err) { <span class="f__err">{{ err }}</span> }
+        @if (k === 'awbNumber') { <app-edit-lock field="shipmentNumber" /> }
       </div>
     </ng-template>
 
     <ng-template #lockBtn let-k="k">
+      @if (!edit) {
       <button type="button" class="lock" [class.lock--on]="isLocked(k)" (click)="toggleLock(k)" tabindex="-1"
               [attr.aria-pressed]="isLocked(k)" [attr.title]="isLocked(k) ? 'Locked: kept for the next parcel. Click to unlock.' : 'Lock: keep for the next parcel'"
               [attr.aria-label]="(isLocked(k) ? 'Unlock ' : 'Lock ') + k">
         <mat-icon>{{ isLocked(k) ? 'lock' : 'lock_open' }}</mat-icon>
       </button>
+      }
     </ng-template>
   `,
   styles: [`
@@ -380,6 +390,8 @@ function readDone(): BookingRow[] {
   `]
 })
 export class QuickBooking {
+  /** Set when this screen edits a saved shipment instead of booking. */
+  protected readonly edit = inject(SHIPMENT_EDIT, { optional: true });
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly business = inject(BusinessCustomerService);
   private readonly customers = inject(CustomerService);
@@ -398,7 +410,7 @@ export class QuickBooking {
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
     { value: 'PARCEL' as const, label: 'Parcel', icon: 'inventory_2' }
   ];
-  private readonly saved = readLocked();
+  private readonly saved = this.edit ? { locks: {} as Locks, values: this.savedFields() } : readLocked();
   protected readonly v = signal<QuickBookingFields>({ ...EMPTY, ...this.saved.values });
   protected readonly locks = signal<Locks>(this.saved.locks);
   protected readonly clients = signal<SelectOption[]>([]);
@@ -460,9 +472,10 @@ export class QuickBooking {
     const s = this.v();
     const to = this.to();
     const pkg = this.packageTypeId();
+    const edited = this.edit ? [this.edit.branchId(), this.edit.bookingDate()] : [];
     if (!s.clientId || to.state !== 'ok' || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
       || !this.services().length) return null;
-    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length]);
+    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length, ...edited]);
   });
   private rateTimer: ReturnType<typeof setTimeout> | undefined;
   private rateSeq = 0;
@@ -471,9 +484,11 @@ export class QuickBooking {
   private seq = { from: 0, to: 0 };
 
   constructor() {
-    this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: 'Quick Booking' }]);
-    effect(() => writeLocked(this.locks(), this.v()));
-    effect(() => { try { sessionStorage.setItem(DONE_KEY, JSON.stringify(this.done())); } catch { /* this visit only */ } });
+    if (!this.edit) {
+      this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: 'Quick Booking' }]);
+      effect(() => writeLocked(this.locks(), this.v()));
+      effect(() => { try { sessionStorage.setItem(DONE_KEY, JSON.stringify(this.done())); } catch { /* this visit only */ } });
+    }
     this.business.businessCustomers().subscribe({
       next: (p) => {
         this.clients.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` })));
@@ -508,8 +523,29 @@ export class QuickBooking {
     if (s.clientId) this.loadClient(s.clientId, false);
     if (s.fromPincode) this.lookup('from', s.fromPincode);
     if (s.toPincode) this.lookup('to', s.toPincode);
-    setTimeout(() => this.focusFirstOpen());
+    if (!this.edit) setTimeout(() => this.focusFirstOpen());
   }
+
+  /** The saved shipment as this screen's fields. */
+  private savedFields(): Partial<QuickBookingFields> {
+    const { shipment: s, form: f, document } = this.edit!;
+    const item = s.items[0];
+    return {
+      clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: document ? 'DOCUMENT' : 'PARCEL',
+      pieces: String(item?.quantity ?? s.numberOfPackages), weightGrams: String(Math.round((item?.weight ?? s.actualWeight) * 1000)),
+      awbNumber: s.shipmentNumber, declaredValue: s.declaredValue == null ? '' : String(s.declaredValue), consigneeName: s.receiverName,
+      toPincode: s.deliveryPincode ?? '', consigneeAddress: s.receiverAddress, consigneePhone: s.receiverContact, serviceTypeId: s.serviceTypeId
+    };
+  }
+
+  /** Why a field cannot be changed on this shipment; null when it can. */
+  protected lockReason(k: string): string | null {
+    const field = ({ clientId: 'businessCustomerId', awbNumber: 'shipmentNumber' } as Record<string, EditLock>)[k];
+    return (field && this.edit?.form.locks[field]) ?? null;
+  }
+
+  /** The branch it is booked from and priced at: the shipment's on an edit, else the user's own. */
+  private get bookingBranchId(): string | null { return this.edit ? this.edit.branchId() : this.branchId; }
 
   protected val(k: string): string { return String(this.v()[k as Field] ?? ''); }
   protected isLocked(k: string): boolean { return !!this.locks()[k as Field]; }
@@ -528,7 +564,10 @@ export class QuickBooking {
     if (k === 'awbNumber') this.checkAwb(el.value.trim());
   }
 
-  private clientLabel(id: string): string { return this.clients().find((o) => o.value === id)?.label ?? ''; }
+  private clientLabel(id: string): string {
+    const f = this.edit?.form;
+    return this.clients().find((o) => o.value === id)?.label ?? (f && id && id === f.businessCustomerId ? f.businessCustomerName ?? 'Saved client' : '');
+  }
 
   protected onClientQuery(e: Event): void {
     const q = (e.target as HTMLInputElement).value;
@@ -591,7 +630,8 @@ export class QuickBooking {
         this.v.update((s) => ({ ...s, consignorName: c.contactPerson || c.displayName || s.consignorName, fromPincode: pin || s.fromPincode }));
         if (pin) this.lookup('from', pin);
       },
-      error: () => this.error.set('Could not load this client.')
+      // The saved client can be another branch's: the shipment still shows and saves without its record.
+      error: () => { if (id !== this.edit?.form.businessCustomerId) this.error.set('Could not load this client.'); }
     });
   }
 
@@ -618,7 +658,7 @@ export class QuickBooking {
     if (!awb) return;
     this.awbTimer = setTimeout(() => {
       this.shipments.list({ page: 0, size: 5, search: awb }).subscribe({
-        next: (p) => { if (this.v().awbNumber.trim() === awb) this.awbTaken.set(p.content.some((s) => s.shipmentNumber?.toUpperCase() === awb.toUpperCase())); },
+        next: (p) => { if (this.v().awbNumber.trim() === awb) this.awbTaken.set(p.content.some((s) => s.id !== this.edit?.shipment.id && s.shipmentNumber?.toUpperCase() === awb.toUpperCase())); },
         error: () => undefined
       });
     }, 1200);
@@ -639,13 +679,26 @@ export class QuickBooking {
           map((r) => r.zone?.code ?? masterZone), catchError(() => of(masterZone)));
         return forkJoin({ areas: this.masters.pincodeAreas(String(match['id'])), zone: zone$ }).pipe(switchMap(({ areas, zone }): Observable<PinInfo> => {
           const sorted = [...areas].sort((a, b) => Number(b.primary) - Number(a.primary));
-          const area = sorted.find((a) => a.primary) ?? sorted[0];
+          const area = sorted.find((a) => a.areaId === this.savedAreaId(side, code)) ?? sorted.find((a) => a.primary) ?? sorted[0];
           if (!area) return of({ state: 'error', zone, message: 'No area is set up for this pincode.' });
           return this.resolveArea(side, code, area, zone, sorted);
         }));
       }),
       catchError(() => of<PinInfo>({ state: 'error', message: 'Could not check this pincode.' }))
-    ).subscribe((r) => { if (seq === this.seq[side]) info.set(r); });
+    ).subscribe((r) => { if (seq === this.seq[side]) info.set(this.keepSavedPlace(side, code, r)); });
+  }
+
+  private savedAreaId(side: 'from' | 'to', code: string): string | null {
+    const s = this.edit?.shipment;
+    return s && side === 'to' && code === s.deliveryPincode ? s.destinationAreaId ?? null : null;
+  }
+
+  /** An edit does not stop on a saved pincode that is no longer on file or served: the shipment is already booked there. */
+  private keepSavedPlace(side: 'from' | 'to', code: string, r: PinInfo): PinInfo {
+    const s = this.edit?.shipment;
+    if (!s || r.state !== 'error' || code !== (side === 'from' ? s.pickupPincode : s.deliveryPincode)) return r;
+    if (side === 'to' && r.areaId && r.areaId !== s.destinationAreaId) return r;
+    return { ...r, state: 'ok', city: r.city ?? (side === 'from' ? s.fromCity : s.toCity), areaId: r.areaId ?? this.savedAreaId(side, code), message: undefined };
   }
 
   private resolveArea(side: 'from' | 'to', code: string, area: PincodeAreaRow, zone: string | null, areas: PincodeAreaRow[]): Observable<PinInfo> {
@@ -653,7 +706,7 @@ export class QuickBooking {
     if (side === 'from') {
       return of({ ...base, state: 'ok', city: area.cityName });
     }
-    return this.shipments.checkServiceability(code, area.areaId, this.branchId).pipe(
+    return this.shipments.checkServiceability(code, area.areaId, this.bookingBranchId).pipe(
       catchError(() => of(null)),
       map((svc): PinInfo => svc && !svc.serviceable
         ? { ...base, state: 'error', city: svc.cityName ?? area.cityName, message: svc.message ?? 'Currently Delivery service is not available in this area.' }
@@ -668,7 +721,7 @@ export class QuickBooking {
     const seq = ++this.seq.to;
     this.to.set({ ...cur, state: 'loading', areaId: area.areaId, areaName: area.areaName });
     this.resolveArea('to', this.v().toPincode, area, cur.zone ?? null, cur.areas ?? [])
-      .subscribe((r) => { if (seq === this.seq.to) this.to.set(r); });
+      .subscribe((r) => { if (seq === this.seq.to) this.to.set(this.keepSavedPlace('to', this.v().toPincode, r)); });
   }
 
   /** "Zone PUNE · Area Kothrud · City Pune" under a pincode field. */
@@ -690,7 +743,7 @@ export class QuickBooking {
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
-    if (!/^\d{10}$/.test(s.consigneePhone)) return 'Consignee Phone Number must be 10 digits.';
+    if (!contactOk(s.consigneePhone, this.edit?.shipment.receiverContact)) return 'Consignee Phone Number must be 10 digits.';
     if (!(Number(s.declaredValue) > 0)) return 'Declared Value is required.';
     if (this.ratesLoading() || (this.rateKey() && !this.rates())) return 'Getting the rates… try again in a moment.';
     if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
@@ -704,6 +757,7 @@ export class QuickBooking {
 
   private packageTypeId(): string | null {
     const doc = this.v().parcelType === 'DOCUMENT';
+    if (this.edit?.shipment.packageTypeId && doc === this.edit.document) return this.edit.shipment.packageTypeId;
     const opt = this.packageTypes().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
     return opt ? String(opt.value) : null;
   }
@@ -717,7 +771,7 @@ export class QuickBooking {
     const senderAddress = [c?.billingAddressLine1, c?.billingAddressLine2, c?.billingCity].filter((x) => !!x?.trim()).join(', ')
       || `${this.from().city ?? ''} ${s.fromPincode}`.trim();
     return {
-      bookingBranchId: this.branchId!, manualShipmentNumber: s.awbNumber.trim() || null,
+      bookedVia: 'QUICK', bookingBranchId: this.bookingBranchId!, manualShipmentNumber: s.awbNumber.trim() || null,
       pickupPincode: s.fromPincode, deliveryPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
       senderName: s.consignorName.trim(), senderAddress, senderContact: (c?.mobile ?? '').replace(/\D/g, '').slice(-10),
       receiverName: s.consigneeName.trim(), receiverAddress: s.consigneeAddress.trim(), receiverContact: s.consigneePhone,
@@ -728,16 +782,59 @@ export class QuickBooking {
     } as CreateShipmentRequest;
   }
 
+  /** The same body for a saved shipment: what this screen does not show (the sender's address and mobile, the payment mode,
+   *  the parcel's size) stays as saved, unless another client is picked. */
+  buildEdit(): CreateShipmentRequest {
+    const { shipment: s, form: f, remarks, document } = this.edit!;
+    const body = this.buildRequest(this.v().serviceTypeId);
+    const sameClient = this.v().clientId === f.businessCustomerId;
+    const item = s.items[0];
+    const doc = this.v().parcelType === 'DOCUMENT';
+    const extras = (this.rates() ?? []).find((r) => r.id === this.v().serviceTypeId)?.extras;
+    return {
+      ...body, remarks: remarks().trim() || null, paymentModeId: s.paymentModeId,
+      ...(sameClient ? { senderAddress: s.senderAddress, senderContact: s.senderContact } : {}),
+      ...(doc === document ? {} : { shipmentType: doc ? 'DOCUMENT' as const : 'NON_DOCUMENT' as const }),
+      ...(extras == null ? {} : { otherCharges: extras || null }),
+      items: [{ ...body.items![0], ...(item ? { itemName: doc === document ? item.itemName : body.items![0].itemName, lengthCm: item.lengthCm, widthCm: item.widthCm,
+        heightCm: item.heightCm, fragile: item.fragile, dangerousGoods: item.dangerousGoods } : {}) }]
+    };
+  }
+
+  /** Other Charges typed on the saved shipment on top of its rate card's own, kept on every service; null until first priced. */
+  private typedOther: number | null = null;
+
+  /** Saved shipment: its typed rate per kg and typed Other Charges belong in the price too. */
+  private withSaved(rates: QbRate[]): QbRate[] {
+    if (!this.edit) return rates;
+    const { form: f, shipment: s } = this.edit;
+    this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.id === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
+    return rates.map((r) => {
+      if (r.estimate == null) return r;
+      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg() * 100) / 100 : r.freight!;
+      const extras = r.extras! + this.typedOther!;
+      const gst = Math.round((freight + r.oda! + extras) * this.gst()) / 100;
+      return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
+    });
+  }
+
+  /** The weight typed; on an edit of an unchanged parcel the saved chargeable weight (its size may make it higher). */
+  private chargeableKg(): number {
+    const kg = Math.round(Number(this.v().weightGrams)) / 1000;
+    const s = this.edit?.shipment;
+    return s && kg === s.items[0]?.weight && Number(this.v().pieces) === s.items[0]?.quantity ? s.chargeableWeight : kg;
+  }
+
   /** Prices every service for this parcel, one freight call each; a service without a rate says why. */
   private priceServices(seq: number): void {
     const s = this.v();
-    if (!this.branchId) return;
-    const kg = Math.round(Number(s.weightGrams)) / 1000;
+    if (!this.bookingBranchId) return;
+    const kg = this.chargeableKg();
     this.ratesLoading.set(true);
     const calls = this.services().map((svc) => this.freight.calculate({
-      bookingBranchId: this.branchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
+      bookingBranchId: this.bookingBranchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
       chargeableWeight: kg, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
-      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: null
+      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: this.edit?.bookingDate() ?? null
     }, { silent: true }).pipe(
       map((d): QbRate => {
         const freight = Number(d.baseFreight ?? 0), oda = Number(d.odaCharge ?? 0), extras = Number(d.customerExtraCharges ?? 0);
@@ -751,13 +848,13 @@ export class QuickBooking {
         error: e?.error?.message ?? 'No rate for this destination.' }))));
     (calls.length ? forkJoin(calls) : of([] as QbRate[])).subscribe((rates) => {
       if (seq !== this.rateSeq) return;
-      this.rates.set(rates);
+      this.rates.set(this.withSaved(rates));
       this.ratesLoading.set(false);
       // The first card (the cheapest) is selected by default; a picked service with a rate here stays. A locked service
       // with no rate here stays too, so missing() says why instead of switching it silently.
       const id = this.v().serviceTypeId;
       const has = this.availableRates().some((r) => r.id === id);
-      if (!has && !(id && this.isLocked('serviceTypeId'))) this.set('serviceTypeId', this.availableRates()[0]?.id ?? '');
+      if (!has && !(id && (this.edit || this.isLocked('serviceTypeId')))) this.set('serviceTypeId', this.availableRates()[0]?.id ?? '');
     });
   }
 
@@ -795,6 +892,7 @@ export class QuickBooking {
     if (this.busy()) return;
     const miss = this.missing();
     if (miss) { this.error.set(miss); return; }
+    if (this.edit) { this.saveEdit(); return; }
     if (!this.branchId) { this.error.set('Your user has no booking branch.'); return; }
     if (!this.tbbModeId) { this.error.set('The payment-mode list has no To Be Billed (TBB) mode — add it under Masters.'); return; }
     if (!this.client()?.mobile) { this.error.set('This client has no mobile number on file — add it to the client first.'); return; }
@@ -817,6 +915,16 @@ export class QuickBooking {
         this.error.set(e instanceof HttpErrorResponse ? (e.error?.message ?? 'There was an error performing the quick booking.') : e.message);
       }
     });
+  }
+
+  private saveEdit(): void {
+    if (this.edit!.saving()) return;
+    if (this.v().clientId !== this.edit!.form.businessCustomerId && !this.client()?.mobile) {
+      this.error.set('This client has no mobile number on file — add it to the client first.');
+      return;
+    }
+    this.error.set(null);
+    this.edit!.save({ body: this.buildEdit() });
   }
 
   /** Enter or Escape on the success message goes straight to the next parcel. */
