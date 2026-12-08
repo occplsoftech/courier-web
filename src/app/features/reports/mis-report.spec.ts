@@ -94,6 +94,17 @@ describe('MisReport', () => {
     expect(req.request.params.get('from')).toBe(req.request.params.get('to'));
   });
 
+  it('shows the server\'s reason when a range is refused', async () => {
+    const { c, http, fixture, el } = setup(true);
+    http.expectOne((r) => r.url.endsWith('/mis-reports/mis')).flush({ success: true, data: table() });
+    c.onDate('from', { target: { value: '2024-01-01' } } as unknown as Event);
+    http.expectOne((r) => r.url.endsWith('/mis-reports/mis'))
+      .flush({ success: false, message: 'Choose at most 366 days at a time.' }, { status: 422, statusText: 'Unprocessable' });
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Choose at most 366 days');
+  });
+
   it('downloads the sheet as Excel', () => {
     const { c, http } = setup(true);
     http.expectOne((r) => r.url.endsWith('/mis-reports/mis')).flush({ success: true, data: table() });

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
@@ -119,6 +120,10 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
         </div>
       </section>
 
+      @if (problem(); as msg) {
+        <div class="problem" role="alert"><mat-icon>error_outline</mat-icon><span>{{ msg }}</span></div>
+      }
+
       <div class="stats" aria-label="Totals">
         <div class="stat"><span class="stat__icon"><mat-icon>inventory_2</mat-icon></span>
           <span><span class="stat__l">Shipments</span><span class="stat__v">{{ sum()?.shipments ?? '—' }}</span></span></div>
@@ -200,6 +205,8 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
       font:600 14px var(--font-sans); color:var(--brand-600); }
     .reset mat-icon { font-size:18px; width:18px; height:18px; }
 
+    .problem { display:flex; gap:10px; align-items:center; padding:12px 16px; border-radius:var(--r-card);
+      background:var(--danger-subtle, #fdecef); color:var(--danger-strong, #9b1c31); font:600 15px var(--font-sans); }
     .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; }
     .stat { display:flex; gap:12px; align-items:center; padding:14px 18px; background:var(--surface);
       border:1px solid var(--surface-border); border-radius:var(--r-card); box-shadow:var(--shadow-clay-sm); }
@@ -249,8 +256,8 @@ export class MisReport implements OnInit {
   protected readonly sizes = [25, 50, 100, 200];
   protected readonly skeleton = [0, 1, 2, 3, 4, 5];
   protected readonly today = todayIst();
-  /** The company admin, finance and accounts pick any branch; everyone else is held to their own branch by the backend. */
-  protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.ACCOUNTS]);
+  /** The company admin and finance pick any branch (as on User Performance); everyone else is held to their own branch by the backend. */
+  protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
 
   readonly branchCtrl = new FormControl<string | null>(null);
   readonly customerCtrl = new FormControl<string | null>(null);
@@ -269,6 +276,8 @@ export class MisReport implements OnInit {
   readonly table = signal<MisTable | null>(null);
   readonly loading = signal(false);
   readonly exporting = signal(false);
+  /** Why the last load or export failed, in the server's words (e.g. more than a year chosen). */
+  readonly problem = signal<string | null>(null);
   readonly branches = signal<SelectOption[]>([]);
   readonly customers = signal<SelectOption[]>([]);
 
@@ -359,10 +368,15 @@ export class MisReport implements OnInit {
 
   private load(): void {
     this.loading.set(true);
+    this.problem.set(null);
     const kind = this.kind();
     this.svc.page(kind, this.query(), this.page(), this.size()).subscribe({
       next: (t) => { if (kind === this.kind()) this.table.set(t); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      error: (err: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.table.set(null);
+        void reason(err).then((m) => this.problem.set(m ?? 'The report could not be loaded. Please try again.'));
+      }
     });
   }
 
@@ -379,11 +393,21 @@ export class MisReport implements OnInit {
         URL.revokeObjectURL(url);
         this.exporting.set(false);
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         this.exporting.set(false);
-        this.notify.error('The Excel file could not be made. Try a shorter date range or one branch.');
+        void reason(err).then((m) => this.notify.error(m ?? 'The Excel file could not be made. Try a shorter date range or one branch.'));
       }
     });
+  }
+}
+
+/** The server's own message for a failed request — also when the body came back as a Blob (the Excel download). */
+export async function reason(err: HttpErrorResponse): Promise<string | null> {
+  try {
+    const body = err?.error instanceof Blob ? JSON.parse(await err.error.text()) : err?.error;
+    return typeof body?.message === 'string' && body.message ? body.message : null;
+  } catch {
+    return null;
   }
 }
 
