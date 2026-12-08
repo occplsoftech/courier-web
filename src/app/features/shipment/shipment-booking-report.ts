@@ -173,11 +173,11 @@ export class ShipmentBookingReport implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     const search = this.searchText().trim();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       status: f.status as unknown as string | undefined,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
       bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
@@ -242,20 +242,23 @@ export class ShipmentBookingReport implements OnInit {
     });
   }
 
+  /** Every shipment the filters match, not only the page on screen. */
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    this.service.exportAll(this.buildQuery()).subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L × B × H (cm)',
+    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
       'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
       'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
-      this.branchLabel(r.bookingBranchId), r.numberOfPackages, boxSizes(r), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
+      this.branchLabel(r.bookingBranchId), r.numberOfPackages,
+      // Plain characters: Excel garbles × and – in a CSV.
+      boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
       r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
