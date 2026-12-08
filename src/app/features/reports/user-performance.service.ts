@@ -79,7 +79,12 @@ export interface CashHandover {
   voidedBy: string | null; voidedByName: string | null; voidedAt: string | null; voidReason: string | null;
   /** Handed to this colleague of the branch (V230), who approves or rejects it; null = the branch desk. */
   toUserId?: string | null; toUserName?: string | null;
+  /** The shipment whose pending payment this cash settles (V232): approving it marks that payment Paid. */
+  shipmentNumber?: string | null;
 }
+
+/** What is due on a shipment whose payment is pending (V232). */
+export interface ShipmentDue { shipmentNumber: string; amount: number; }
 
 /** Someone cash can be handed to. */
 export interface HandoverRecipient { userId: string; name: string; }
@@ -90,6 +95,8 @@ export interface SubmitCashHandoverRequest {
   kind?: CashHandoverKind; category?: ExpenseCategory | null;
   /** Hand it to this user of the branch (they approve it); omit for the branch desk. */
   toUserId?: string | null;
+  /** A shipment of the branch whose payment is pending; approving the handover marks it Paid (V232). */
+  shipmentNumber?: string | null;
 }
 
 export interface PerformanceQuery {
@@ -132,6 +139,11 @@ export class UserPerformanceService {
   }
 
   /** Who the signed-in user can hand cash to: the branch's active users, themselves left out. */
+  /** The amount due on a shipment whose payment is pending; an error says why it cannot be named (V232). */
+  shipmentDue(branchId: string | null, shipmentNumber: string) {
+    return this.api.get<ShipmentDue>(`${this.handovers}/shipment-due`, clean({ branchId, shipmentNumber }));
+  }
+
   handoverRecipients(branchId: string | null) {
     return this.api.get<HandoverRecipient[]>(`${this.handovers}/recipients`, clean({ branchId }));
   }
