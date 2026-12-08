@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -8,7 +8,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import {
   CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
-  SubmitCashHandoverRequest, UserPerformanceService
+  HandoverRecipient, SubmitCashHandoverRequest, UserPerformanceService
 } from './user-performance.service';
 
 export interface CashHandoverDialogData {
@@ -44,8 +44,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
           The accounts desk or a company admin approves it; then it comes off your outstanding cash.</p>
       } @else {
         <h2 class="text-h2">Hand over cash</h2>
-        <p class="text-caption">You hold ₹{{ data.outstanding | number: '1.2-2' }} not yet handed over. Attach proof — your
-          branch manager or the accounts desk approves it after checking.</p>
+        <p class="text-caption">You hold ₹{{ data.outstanding | number: '1.2-2' }} not yet handed over.
+          @if (toColleague()) { {{ toName() }} approves it once they have the cash; it then moves from your outstanding cash to theirs. }
+          @else { Attach proof — your branch manager or the accounts desk approves it after checking. }</p>
       }
       <form [formGroup]="form" (ngSubmit)="save()" class="md__form">
         <label class="amt">
@@ -68,6 +69,15 @@ const MAX_BYTES = 10 * 1024 * 1024;
               @for (b of data.branchOptions; track b.value) { <option [value]="b.value">{{ b.label }}</option> }
             </select>
             @if (invalid('branchId')) { <span class="fld__err">Choose the branch.</span> }
+          </label>
+        }
+        @if (!expense) {
+          <label class="fld">
+            <span class="fld__l">Hand over to</span>
+            <select formControlName="toUserId" aria-label="Hand over to" data-to-user>
+              <option value="">Branch desk (manager / accounts approve)</option>
+              @for (u of recipients(); track u.userId) { <option [value]="u.userId">{{ u.name }}</option> }
+            </select>
           </label>
         }
         <div class="row2">
@@ -99,7 +109,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
         }
 
         <div class="proof">
-          <span class="fld__l">{{ expense ? 'Bill photo' : 'Proof image' }}@if (!expense) {<i>*</i>}</span>
+          <span class="fld__l">{{ expense ? 'Bill photo' : 'Proof image' }}@if (proofRequired()) {<i>*</i>}</span>
           <span class="text-caption">{{ proofHint() }}</span>
           <label class="proof__pick" [class.proof__pick--err]="proofError()">
             <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" [attr.aria-label]="expense ? 'Bill photo' : 'Proof image'"
@@ -151,7 +161,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
     @media (max-width: 520px) { .row2 { grid-template-columns:1fr; } }
   `]
 })
-export class CashHandoverDialog implements OnDestroy {
+export class CashHandoverDialog implements OnInit, OnDestroy {
   readonly ref = inject(MatDialogRef<CashHandoverDialog>);
   readonly data = inject<CashHandoverDialogData>(MAT_DIALOG_DATA);
   private readonly fb = inject(FormBuilder);
@@ -178,8 +188,11 @@ export class CashHandoverDialog implements OnDestroy {
     mode: ['CASH' as CashHandoverMode, Validators.required],
     handoverDate: [this.data.today, Validators.required],
     reference: ['', Validators.maxLength(100)],
-    remarks: ['', Validators.maxLength(500)]
+    remarks: ['', Validators.maxLength(500)],
+    toUserId: ['']
   });
+  /** Colleagues of the branch the cash can be handed to (V230). */
+  protected readonly recipients = signal<HandoverRecipient[]>([]);
 
   private readonly values = signal(this.form.getRawValue());
   protected readonly overOutstanding = computed(() => {
@@ -187,8 +200,13 @@ export class CashHandoverDialog implements OnDestroy {
     return amount > 0 && amount > this.data.outstanding + 0.005;
   });
   protected readonly otherChosen = computed(() => this.values().category === 'OTHER');
+  /** Handed to a colleague: they confirm it themselves, so no proof is needed. */
+  protected readonly toColleague = computed(() => !this.expense && !!this.values().toUserId);
+  protected readonly toName = computed(() => this.recipients().find((u) => u.userId === this.values().toUserId)?.name ?? 'They');
+  protected readonly proofRequired = computed(() => !this.expense && !this.toColleague());
   protected readonly proofHint = computed(() => {
     if (this.expense) return 'Optional: a photo of the bill or receipt, when there is one.';
+    if (this.toColleague()) return 'Optional: they confirm the cash themselves.';
     const mode = this.values().mode as CashHandoverMode;
     return mode === 'BANK_DEPOSIT' ? 'Photo of the stamped deposit slip.'
       : mode === 'UPI' ? 'Screenshot of the UPI payment showing the UTR.'
@@ -202,6 +220,11 @@ export class CashHandoverDialog implements OnDestroy {
       this.c('remarks').setValidators(this.expense && v === 'OTHER' ? [Validators.required, Validators.maxLength(500)] : Validators.maxLength(500));
       this.c('remarks').updateValueAndValidity({ emitEvent: false });
     });
+  }
+
+  ngOnInit(): void {
+    if (this.expense) return;
+    this.service.handoverRecipients(this.data.branchId).subscribe({ next: (list) => this.recipients.set(list), error: () => this.recipients.set([]) });
   }
 
   ngOnDestroy(): void { this.revokePreview(); }
@@ -236,8 +259,9 @@ export class CashHandoverDialog implements OnDestroy {
   save(): void {
     if (this.busy()) return;
     const proof = this.file();
-    if (!this.expense && !proof && !this.proofError()) this.proofError.set('Attach a proof image before sending.');
-    if (this.form.invalid || (!this.expense && !proof)) { this.form.markAllAsTouched(); return; }
+    const needsProof = this.proofRequired();
+    if (needsProof && !proof && !this.proofError()) this.proofError.set('Attach a proof image before sending.');
+    if (this.form.invalid || (needsProof && !proof)) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     this.busy.set(true);
     // The bill photo is optional for an expense: upload only when one was chosen.
@@ -259,7 +283,8 @@ export class CashHandoverDialog implements OnDestroy {
           handoverDate: v.handoverDate || null,
           reference: v.reference?.trim() || null,
           remarks: v.remarks?.trim() || null,
-          proofImageUrl: uploaded!.url
+          proofImageUrl: uploaded?.url ?? null,
+          toUserId: v.toUserId || null
         };
         return this.service.submitHandover(body);
       })
