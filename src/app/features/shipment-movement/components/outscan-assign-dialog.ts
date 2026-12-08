@@ -96,7 +96,8 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
         <main class="main">
           <div class="scan">
             <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
-              <input id="as-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
+              <!-- scanBox.value: a barcode gun types and presses Enter before a redraw, so [value] alone never sees a change to clear. -->
+              <input #scanBox id="as-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); scanBox.value = ''; $event.preventDefault()"
                      (paste)="onPaste($event)" placeholder="Scan or type shipment no, Enter to add" autocomplete="off" aria-label="Shipment No" /></div>
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>CAMERA</button>
           </div>

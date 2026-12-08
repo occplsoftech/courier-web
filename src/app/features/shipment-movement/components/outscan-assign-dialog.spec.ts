@@ -45,6 +45,23 @@ describe('Assign Outscan Item', () => {
     expect(c['totalWt']()).toBe(4.5);
   });
 
+  it('the scan box is empty after every scan, so two quick scans are two shipments', () => {
+    const { f, c } = setup();
+    f.componentRef.setInput('preselected', []);
+    c['pickedIds'].set([]);
+    f.detectChanges();
+    const box = f.nativeElement.querySelector('#as-awb') as HTMLInputElement;
+    // A barcode gun types and presses Enter before the page redraws.
+    const gun = (v: string) => { box.value += v; box.dispatchEvent(new Event('input')); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); };
+    gun('A1');
+    expect(box.value).toBe('');
+    gun('B2');
+    expect(box.value).toBe('');
+    expect(c['pickedIds']()).toEqual(['a1', 'b2']);
+    f.detectChanges();
+    expect(box.value).toBe('');
+  });
+
   it('Manifest without forwarder no.: saves a draft (Created) with co-loader and bags; nothing is dispatched', () => {
     const { c, http } = setup();
     c['assign']();

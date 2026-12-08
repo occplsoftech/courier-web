@@ -171,7 +171,8 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
           <div class="bar">
             <div class="scanbox">
               <mat-icon>qr_code_scanner</mat-icon>
-              <input id="sc-scan" [value]="scanText()" (input)="scanText.set($any($event.target).value)" (keydown.enter)="scanOne()"
+              <!-- scanBox.value: a barcode gun types and presses Enter before a redraw, so [value] alone never sees a change to clear. -->
+              <input #scanBox id="sc-scan" [value]="scanText()" (input)="scanText.set($any($event.target).value)" (keydown.enter)="scanOne(); scanBox.value = ''"
                      [placeholder]="tab() === 'in' ? 'Scan shipment no to receive…' : 'Scan or type shipment no, Enter to select…'" autocomplete="off" />
             </div>
             @if (tab() === 'out') {

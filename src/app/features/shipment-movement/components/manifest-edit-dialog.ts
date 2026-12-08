@@ -46,7 +46,8 @@ export interface Opt { value: string; label: string; }
           </div>
           <div class="scan">
             <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
-              <input id="me-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
+              <!-- scanBox.value: a barcode gun types and presses Enter before a redraw, so [value] alone never sees a change to clear. -->
+              <input #scanBox id="me-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); scanBox.value = ''; $event.preventDefault()"
                      placeholder="Scan or type shipment no to add to this manifest" autocomplete="off" /></div>
             <button type="button" class="scanbtn" (click)="openCamera(null)"><mat-icon>photo_camera</mat-icon>SCAN</button>
           </div>

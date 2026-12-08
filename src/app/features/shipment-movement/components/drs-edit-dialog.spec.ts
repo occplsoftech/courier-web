@@ -18,7 +18,7 @@ describe('Edit DRS', () => {
     det.flush({ data: { drsNumber: 'DRS000009', shipments: [
       { shipmentId: 'a1', shipmentNumber: 'A1', trackingNumber: 'TA', status: 'OUT_FOR_DELIVERY' },
       { shipmentId: 'b2', shipmentNumber: 'B2', trackingNumber: 'TB', status: 'DELIVERED' }] } });
-    return { c: f.componentInstance as unknown as Record<string, any>, http };
+    return { f, c: f.componentInstance as unknown as Record<string, any>, http };
   };
 
   it('adds a Pending Delivery (inscanned) parcel to the same DRS; refuses one already on it or not pending here', () => {
@@ -30,6 +30,16 @@ describe('Edit DRS', () => {
     c['addAwb']('t3');
     const add = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/drs/DRS000009/shipments'));
     expect(add.request.body).toEqual({ shipmentIds: ['c3'] });
+  });
+
+  it('the scan box is empty after a scan', () => {
+    const { f } = setup();
+    f.detectChanges();
+    const box = f.nativeElement.querySelector('#de-awb') as HTMLInputElement;
+    // A barcode gun types and presses Enter before the page redraws.
+    const gun = (v: string) => { box.value += v; box.dispatchEvent(new Event('input')); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); };
+    gun('C3');
+    expect(box.value).toBe('');
   });
 
   it('takes an undelivered parcel off the run', () => {

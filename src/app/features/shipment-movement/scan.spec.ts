@@ -16,6 +16,24 @@ describe('Scan', () => {
     expect(destinationOf({ nextLocationId: null, deliveryBranchId: null })).toBeNull();
   });
 
+  it('the scan box is empty after every scan, so two quick scans are two shipments', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    f.detectChanges();
+    c['loading'].set(false);
+    c['lists'].set({ out: [s('a'), s('b')], in: [], del: [], drs: [], man: [] });
+    c['tab'].set('out');
+    f.detectChanges();
+    const box = f.nativeElement.querySelector('#sc-scan') as HTMLInputElement;
+    // A barcode gun types and presses Enter before the page redraws.
+    const gun = (v: string) => { box.value += v; box.dispatchEvent(new Event('input')); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); };
+    gun('A');
+    expect(box.value).toBe('');
+    gun('B');
+    expect(box.value).toBe('');
+    expect([...c['selected']()]).toEqual(['a', 'b']);
+  });
+
   it('DRS Delivery Boy is a search box: only a name picked from the list sets the delivery boy', () => {
     const f = TestBed.createComponent(Scan);
     const c = f.componentInstance as unknown as Record<string, any>;
