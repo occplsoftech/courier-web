@@ -118,6 +118,8 @@ export interface Shipment {
   /** Courier partner the hub forwarded it to, and that partner's AWB; null when not forwarded. */
   forwardProvider?: string | null;
   forwardAwb?: string | null;
+  /** Box sizes (GET /shipments only); absent when no size was entered. */
+  boxes?: { quantity: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }[] | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */
   serviceTypeId?: string | null;
   deliveryPincode?: string | null;

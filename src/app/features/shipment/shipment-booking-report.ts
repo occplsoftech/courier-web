@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { Router } from '@angular/router';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -26,16 +26,23 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
   return out;
 }
 
+/** "30 × 20 × 10" per box size, with "(2)" after it when there are several such boxes; a side not entered is "–". */
+export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
+  return (s.boxes ?? []).map((b) => [b.lengthCm, b.widthCm, b.heightCm].map((v) => v ?? '–').join(' × ')
+    + (b.quantity > 1 ? ` (${b.quantity})` : '')).join(', ');
+}
+
 /**
  * OCCPL Operation › Shipment Booking report: per booked shipment only the AWB, the forwarder number (if any), the
  * booking details and the delivery details, with Delivery Challan, Shipment Copy and Print Label on each row.
+ * Only the shipment number opens the shipment; a click elsewhere on the row does nothing.
  * A branch user sees their own branch's bookings.
  */
 @Component({
   selector: 'app-shipment-booking-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiTable, UiPagination, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, RouterLink, UiTable, UiPagination, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -54,12 +61,15 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+                 (sortChange)="onSort($event)">
         <ng-template #row let-s>
-          <td><span class="mono awb" data-awb>{{ s.shipmentNumber }}</span>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
+          <td><a class="mono awb" data-awb [routerLink]="['/shipments', s.id]">{{ s.shipmentNumber }}</a>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
           <td data-forwarder>{{ forwarders(s).join(' / ') || '—' }}</td>
           <td>{{ s.bookingDate | date: 'dd-MM-yyyy' }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
+          <td class="num" data-qty>{{ s.numberOfPackages ?? '—' }}</td>
+          <td data-boxes>{{ sizes(s) || '—' }}</td>
+          <td class="num" data-weight>{{ s.actualWeight != null ? (s.actualWeight | number: '1.3-3') : '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.senderContact }}</td>
           <td>{{ s.fromCity || '—' }}</td>
@@ -71,7 +81,7 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
           <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
           <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd-MM-yyyy h:mm a') : '—' }}</td>
-          <td (click)="$event.stopPropagation()">
+          <td>
             <div class="acts">
               <app-button variant="stroked" icon="receipt" [loading]="busy() === s.id + ':challan'" data-delivery-challan
                           (pressed)="printChallan(s)">Delivery Challan</app-button>
@@ -103,6 +113,8 @@ export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardA
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
     .mono { font:600 15px var(--font-mono, ui-monospace); }
     .awb { color:var(--brand-600); }
+    .awb:hover { text-decoration:underline; }
+    .num { text-align:right; }
     td { white-space:nowrap; }
     .acts { display:flex; gap:6px; flex-wrap:nowrap; }
   `]
@@ -113,7 +125,6 @@ export class ShipmentBookingReport implements OnInit {
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
@@ -132,6 +143,9 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'forwarderNumber', header: 'Forwarder No.' },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
+    { key: 'numberOfPackages', header: 'Qty', align: 'right' },
+    { key: 'boxes', header: 'L × B × H (cm)' },
+    { key: 'actualWeight', header: 'Actual Wt. (kg)', align: 'right' },
     { key: 'senderName', header: 'Sender' },
     { key: 'senderContact', header: 'Sender Mobile' },
     { key: 'fromCity', header: 'Origin' },
@@ -188,9 +202,8 @@ export class ShipmentBookingReport implements OnInit {
     this.load();
   }
 
-  view(s: Shipment): void { this.router.navigate(['/shipments', s.id]); }
-
   protected forwarders(s: Shipment): string[] { return forwarderNumbers(s); }
+  protected sizes(s: Shipment): string { return boxSizes(s); }
   protected branchLabel(id: string | null | undefined): string {
     return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
   }
@@ -236,13 +249,14 @@ export class ShipmentBookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Sender', 'Sender Mobile', 'Origin',
+    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L × B × H (cm)',
+      'Actual Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
       'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
-      this.branchLabel(r.bookingBranchId), r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
+      this.branchLabel(r.bookingBranchId), r.numberOfPackages, boxSizes(r), r.actualWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
       r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
-    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }

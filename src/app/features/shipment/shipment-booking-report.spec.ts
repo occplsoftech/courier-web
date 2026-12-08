@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
-import { ShipmentBookingReport, forwarderNumbers } from './shipment-booking-report';
+import { ShipmentBookingReport, boxSizes, forwarderNumbers } from './shipment-booking-report';
 import { ShipmentPrintService } from './shipment-print.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 
@@ -13,6 +13,12 @@ describe('Shipment Booking report', () => {
     expect(forwarderNumbers({ forwardAwb: '1490811', forwardProvider: 'DELHIVERY', forwarderNumber: 'CL-7' }))
       .toEqual(['1490811 (DELHIVERY)', 'CL-7']);
     expect(forwarderNumbers({ forwardAwb: null, forwardProvider: null, forwarderNumber: null })).toEqual([]);
+  });
+
+  it('writes each box size, with the count when there are several', () => {
+    expect(boxSizes({ boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }, { quantity: 1, lengthCm: 12.5, heightCm: 5 }] }))
+      .toBe('30 × 20 × 10 (2), 12.5 × – × 5');
+    expect(boxSizes({})).toBe('');
   });
 
   it('shows AWB, forwarder, booking and delivery details, and prints the shipment copy and label per row', () => {
@@ -27,7 +33,7 @@ describe('Shipment Booking report', () => {
       bookingBranchId: 'b1', senderName: 'Asha', senderContact: '9800000001', fromCity: 'PUNE', pickupPincode: '411030',
       receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryPincode: '400001',
       forwardAwb: '1490811', forwardProvider: 'DELHIVERY', forwarderNumber: null, status: 'BOOKED', paymentModeId: 'pm',
-      deliveryType: 'DOOR', chargeableWeight: 1, netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
+      deliveryType: 'DOOR', chargeableWeight: 1, numberOfPackages: 2, actualWeight: 1.5, boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }], netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
       branchCommissionOnOtherAmount: null, companyCommissionOnBasicFreight: null, version: 0 };
     http.expectOne((r) => r.url.includes('/shipments'))
       .flush({ data: { content: [row], page: 0, size: 20, totalElements: 1, totalPages: 1 } });
@@ -35,7 +41,16 @@ describe('Shipment Booking report', () => {
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('[data-awb]')?.textContent).toContain('BC0001-000009');
     expect(el.querySelector('[data-forwarder]')?.textContent).toContain('1490811 (DELHIVERY)');
-    expect(el.querySelectorAll('thead th').length).toBeGreaterThanOrEqual(16);
+    expect(el.querySelectorAll('thead th').length).toBe(el.querySelectorAll('tbody tr:first-child td').length);
+    expect(el.querySelector('[data-qty]')?.textContent).toBe('2');
+    expect(el.querySelector('[data-boxes]')?.textContent).toBe('30 × 20 × 10 (2)');
+    expect(el.querySelector('[data-weight]')?.textContent).toBe('1.500');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    (el.querySelector('[data-qty]') as HTMLElement).click();
+    expect(navigate).not.toHaveBeenCalled();
+    (el.querySelector('[data-awb]') as HTMLElement).click();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-awb]')?.getAttribute('href')).toBe('/shipments/s1');
     expect(el.textContent).toContain('411030');
     expect(el.textContent).toContain('HO PUNE');
     expect(el.textContent).toContain('MUMBAI');
