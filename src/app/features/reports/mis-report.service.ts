@@ -18,7 +18,7 @@ export interface MisTable {
 
 export interface MisQuery {
   from: string; to: string; branchId?: string | null; businessCustomerId?: string | null; includeCancelled?: boolean;
-  /** Filters set on the headings, by column key (Shipment Report only); left out when there are none. */
+  /** Filters set on the headings, by column key (any sheet); left out when there are none. */
   columns?: Partial<Record<string, MisColumnFilter>>;
 }
 

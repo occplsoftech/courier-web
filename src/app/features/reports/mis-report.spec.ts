@@ -51,7 +51,7 @@ describe('MisReport', () => {
     expect(req.request.params.has('includeCancelled')).toBe(false);
     req.flush({ success: true, data: table() });
     fixture.detectChanges();
-    const heads = Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim());
+    const heads = Array.from(el.querySelectorAll('th')).map((t) => t.firstChild!.textContent!.trim());
     expect(heads).toEqual(['AWB.No', 'Booking date', 'Amount', 'Eway No']);
     const cells = Array.from(el.querySelectorAll('tbody td')).map((t) => t.textContent!.trim());
     expect(cells).toEqual(['BC0001-000001', '04-12-2026', '₹1,850.50', '—']);
@@ -152,6 +152,19 @@ describe('MisReport', () => {
 
     (el.querySelector('[data-clear-columns]') as HTMLButtonElement).click();
     http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/mis-reports/shipment'));
+  });
+
+  it('MIS and Account MIS filter from their headings too; SrNo has no filter', () => {
+    const { http, fixture, el } = setup(true, 'ACCOUNT');
+    const data = table({ report: 'ACCOUNT', columns: [{ key: 'date', header: 'Booking Date', type: 'date' },
+      { key: 'srNo', header: 'SrNo', type: 'int' }, { key: 'state', header: 'State', type: 'text' }],
+      rows: [{ date: '2026-12-01', srNo: 1, state: 'MAHARASHTRA' }] });
+    http.expectOne((r) => r.url.endsWith('/mis-reports/account')).flush({ success: true, data });
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('thead th')).map((th) => th.firstChild?.textContent?.trim())).toEqual(['Booking Date', 'SrNo', 'State']);
+    expect(el.querySelector('[aria-label="Filter Booking Date"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Filter State"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Filter SrNo"]')).toBeNull();
   });
 
   it('an answer overtaken by a newer request is dropped', () => {
