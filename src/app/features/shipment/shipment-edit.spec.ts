@@ -1,0 +1,234 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { signal } from '@angular/core';
+import { AuthService } from '@core/auth/auth.service';
+import { ShipmentEditForm, ShipmentResponse } from '@core/models/shipment.model';
+import { DomesticCashBooking } from './domestic-cash-booking';
+import { QuickBooking, readLocked } from './quick-booking';
+import { ShipmentCreate, changedEwayBill, savedItems } from './shipment-create';
+import { ShipmentEdit } from './shipment-edit';
+import { EditSave, SHIPMENT_EDIT, ShipmentEditContext } from './shipment-edit-context';
+
+const shipment = (over: Partial<ShipmentResponse> = {}) => ({
+  id: 's1', shipmentNumber: 'PUN-1', bookingBranchId: 'b9', bookingDate: '2026-12-01', pickupPincode: '411001', deliveryPincode: '400001', destinationAreaId: 'a2',
+  senderName: 'Ravi', senderAddress: 'FC Road', senderContact: '+91 98220 12345', receiverName: 'Anita', receiverAddress: 'Marine Drive', receiverContact: '9819098765',
+  serviceTypeId: 'svc', packageTypeId: 'nd', paymentModeId: 'tbb', shipmentType: 'NON_DOCUMENT', declaredValue: 500, numberOfPackages: 3, actualWeight: 1.5,
+  volumetricWeight: 0, chargeableWeight: 1.5, items: [{ itemName: 'Books', quantity: 3, weight: 1, declaredValue: 400, fragile: true, dangerousGoods: false },
+    { itemName: 'Pens', quantity: 1, weight: 0.5, declaredValue: 100, fragile: false, dangerousGoods: false }],
+  remarks: 'Ref: R-9 · Call first', appointmentDelivery: false, insuranceApplicable: true, deliveryType: 'DOOR', status: 'BOOKED', version: 4, ewayBillRequired: false, ...over
+}) as unknown as ShipmentResponse;
+const form = (over: Partial<ShipmentEditForm> = {}): ShipmentEditForm => ({ screen: 'CREDIT', priceKept: false, locks: {}, warnings: [], businessCustomerId: 'c1',
+  businessCustomerName: 'Sai Pharma', chargeLines: [], typedOtherCharges: 0, netAmount: 300, crossingBranchIds: [], ...over });
+
+function context(s: ShipmentResponse, f: ShipmentEditForm) {
+  const saved: EditSave[] = [];
+  const ctx: ShipmentEditContext = { shipment: s, form: f, charge: null, document: false, branchId: signal(s.bookingBranchId), bookingDate: signal(s.bookingDate),
+    remarks: signal('Call first'), saving: signal(false), saveLabel: signal('Save Changes'), save: (e) => saved.push(e) };
+  return { ctx, saved };
+}
+const providers = [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNoopAnimations()];
+
+describe('Cash and Credit Booking editing a saved shipment', () => {
+  const make = (s: ShipmentResponse, f: ShipmentEditForm) => {
+    const { ctx, saved } = context(s, f);
+    TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: ctx }] });
+    const fx = TestBed.createComponent(DomesticCashBooking);
+    fx.detectChanges();
+    return { fx, el: fx.nativeElement as HTMLElement, c: fx.componentInstance as unknown as Record<string, any>, saved };
+  };
+
+  it('opens filled with the saved values on one page, and sends them back unchanged', () => {
+    const { c, el } = make(shipment(), form());
+    expect(c['view']()).toBe('single');
+    expect(c['credit']).toBe(true);
+    expect(el.querySelector('h1')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('[data-awb]')!.value).toBe('PUN-1');
+    expect(el.textContent).toContain('Save Changes');
+    expect(el.textContent).not.toContain('Book Shipment');
+    c['toInfo'].set({ state: 'ok', areaId: 'a2' });
+    const b = c['buildEdit']();
+    expect(b).toMatchObject({ bookingBranchId: 'b9', senderContact: '+91 98220 12345', remarks: 'Ref: R-9 · Call first', numberOfPackages: 3, businessCustomerId: 'c1',
+      packageTypeId: 'nd', paymentModeId: 'tbb', insuranceApplicable: true });
+    expect(b.items.map((i: any) => [i.itemName, i.quantity, i.weight, i.declaredValue, i.fragile])).toEqual([['Books', 3, 1, 400, true], ['Pens', 1, 0.5, 100, false]]);
+  });
+
+  it('does not let the first price clear a typed final amount, but a change here does', () => {
+    const { c, fx } = make(shipment({ paymentModeId: 'paid' }), form({ screen: 'CASH', businessCustomerId: null, systemNetAmount: 320, finalAmountReason: 'Agreed' }));
+    c['modes'].set([{ serviceTypeId: 'svc', label: 'Surface', total: 271, freight: 271, oda: 0, extras: 0, gst: 0, estimate: 271, days: 2, chargeable: 1.5 }]);
+    fx.detectChanges();
+    expect(c['editedAmount']()).toBe(300);
+    expect(c['amountReason']()).toBe('Agreed');
+    c['rows'].update((r: any[]) => r.map((x) => ({ ...x, weightGrams: 900 })));
+    fx.detectChanges();
+    expect(c['editedAmount']()).toBeNull();
+  });
+
+  it('keeps a typed rate per kg and typed Other Charges in the price', () => {
+    const { c } = make(shipment(), form({ typedOtherCharges: 50, ratePerKgOverride: 100 }));
+    const rate = (id: string) => ({ serviceTypeId: id, label: id, total: 90, freight: 90, oda: 0, extras: 30, gst: 0, estimate: 120, days: null, chargeable: 1.5 });
+    const [saved, other] = c['withSavedPrice']([rate('svc'), rate('air')]);
+    expect([saved.freight, saved.extras]).toEqual([150, 50]);
+    expect([other.freight, other.extras]).toEqual([90, 50]);
+  });
+
+  it('shows a kept price on every service without asking for rates', () => {
+    const { c } = make(shipment(), form({ priceKept: true, locks: { charges: 'Imported from the old software: its price is kept.' } }));
+    c['serviceOptions'].set([{ value: 'svc', label: 'Surface (S)' }, { value: 'air', label: 'Air (A)' }]);
+    c['loadRates']();
+    expect(c['modes']().length).toBe(2);
+    expect(c['systemAmount']()).toBe(300);
+    TestBed.inject(HttpTestingController).expectNone((r) => r.url.includes('freight'));
+  });
+
+  it('changes the customer on Cash too: pick one, or clear the name for none', () => {
+    const { c, el, fx } = make(shipment({ paymentModeId: 'paid' }), form({ screen: 'CASH', businessCustomerId: 'c1' }));
+    const input = el.querySelector<HTMLInputElement>('[data-client-input]')!;
+    const type = (v: string) => { input.value = v; input.dispatchEvent(new Event('input')); fx.detectChanges(); };
+    expect(input.value).toBe('Sai Pharma');
+    type('Orb');
+    expect(c['stepError'](0)).toBe('Pick the customer from the list, or clear the name.');
+    c['pickClient']('c2');
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/customers/c2'))
+      .flush({ success: true, data: { id: 'c2', displayName: 'Orbit', customerCode: 'ORB', mobile: '9811100002', addresses: [] } });
+    expect(c['client']().id).toBe('c2');
+    expect(c['modeId']()).toBe('svc');
+    expect(c['buildEdit']().businessCustomerId).toBe('c2');
+    type('');
+    expect(c['stepError'](0)).not.toContain('Pick the customer');
+    expect(c['buildEdit']().businessCustomerId).toBeNull();
+  });
+
+  it('shows a locked field disabled, with the reason', () => {
+    const { el } = make(shipment(), form({ locks: { shipmentNumber: 'Only the company admin can change this.' } }));
+    expect(el.querySelector<HTMLInputElement>('[data-awb]')!.disabled).toBe(true);
+    expect(el.querySelector('[data-lock="shipmentNumber"]')!.textContent).toContain('Only the company admin can change this.');
+  });
+});
+
+describe('Quick Booking editing a saved shipment', () => {
+  it('fills the fields, leaves the batch locks of this tab alone and keeps the sender as saved', () => {
+    sessionStorage.clear();
+    const s = shipment({ items: [{ itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 10, fragile: false, dangerousGoods: false }], remarks: 'Quick Booking' });
+    const { ctx, saved } = context(s, form({ screen: 'QUICK' }));
+    TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: ctx }] });
+    const fx = TestBed.createComponent(QuickBooking);
+    fx.detectChanges();
+    const c = fx.componentInstance as unknown as Record<string, any>;
+    expect(c['v']()).toMatchObject({ clientId: 'c1', awbNumber: 'PUN-1', pieces: '2', weightGrams: '1500', consigneeName: 'Anita', serviceTypeId: 'svc' });
+    expect((fx.nativeElement as HTMLElement).querySelector('.lock')).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    expect(readLocked().values).toEqual({});
+    c['from'].set({ state: 'ok' });
+    c['to'].set({ state: 'ok', areaId: 'a2' });
+    c['services'].set([{ value: 'svc', label: 'Surface' }]);
+    c['rates'].set([{ id: 'svc', label: 'Surface', estimate: 300, extras: 0 }]);
+    c['set']('consigneeName', 'Anita K');
+    c['generate']();
+    expect(c['error']()).toBeNull();
+    expect(saved[0].body).toMatchObject({ receiverName: 'Anita K', senderAddress: 'FC Road', senderContact: '+91 98220 12345', paymentModeId: 'tbb', remarks: 'Call first' });
+    expect(saved[0].body.items![0]).toMatchObject({ itemName: 'Parcel', lengthCm: 10, weight: 1.5, quantity: 2 });
+    sessionStorage.clear();
+  });
+});
+
+describe('Shipment Booking editing a saved shipment', () => {
+  it('fills the form from the shipment, with its own branch, date and crossing', () => {
+    const { ctx } = context(shipment({ appointmentDelivery: true, appointmentDate: '2026-12-09', appointmentTimeSlot: '1-2' }),
+      form({ screen: 'SHIPMENT_BOOKING', businessCustomerId: null, typedOtherCharges: 25, appointmentDeliveryCharge: 70, crossingBranchIds: ['x1', 'x2'], crossingCharge: 15,
+        locks: { paymentModeId: 'Already paid by Razorpay.' } }));
+    TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: ctx }] });
+    const fx = TestBed.createComponent(ShipmentCreate);
+    fx.detectChanges();
+    const c = fx.componentInstance as unknown as Record<string, any>;
+    const v = c['form'].getRawValue();
+    expect(v).toMatchObject({ bookingBranchId: 'b9', bookingDate: '2026-12-01', manualShipmentNumber: 'PUN-1', serviceTypeId: 'svc', crossing: true, crossingBranchIds: ['x1', 'x2'],
+      crossingCharge: 15, appointmentDate: '2026-12-09', declaredValue: 500 });
+    expect(c['otherCharges']()).toBe(25);
+    expect(c['appointmentDeliveryCharge']()).toBe(70);
+    expect(c['c']('paymentModeId').disabled).toBe(true);
+    expect(c['c']('bookingDate').enabled).toBe(true);
+  });
+
+  it('puts a value saved only on the shipment on the first parcel, so the total stays', () => {
+    const items = savedItems(shipment({ items: [{ itemName: 'A', quantity: 1, weight: 1 }, { itemName: 'B', quantity: 1, weight: 1, declaredValue: 100 }] as any }));
+    expect(items.map((i) => i.declaredValue)).toEqual([400, 100]);
+  });
+
+  it('sends the E-Way Bill only when its details changed', () => {
+    const bill = { invoiceNumber: 'INV1', invoiceDate: '2026-12-01', documentType: 'CHALLAN', transporterId: 'T' };
+    expect(changedEwayBill({ invoiceNumber: 'INV1', invoiceDate: '2026-12-01', documentType: 'INVOICE' }, bill)).toBeNull();
+    expect(changedEwayBill({ invoiceNumber: 'INV2', invoiceDate: '2026-12-01', documentType: 'INVOICE' }, bill))
+      .toMatchObject({ invoiceNumber: 'INV2', documentType: 'CHALLAN', transporterId: 'T' });
+  });
+});
+
+describe('ShipmentEdit', () => {
+  const setup = async (s: ShipmentResponse, f: ShipmentEditForm, roles = ['COMPANY_ADMIN']) => {
+    const params = convertToParamMap({ id: 's1' });
+    TestBed.configureTestingModule({ providers: [...providers,
+      { provide: ActivatedRoute, useValue: { paramMap: of(params), snapshot: { paramMap: params, queryParamMap: convertToParamMap({}), data: {} } } }] });
+    const auth = TestBed.inject(AuthService);
+    vi.spyOn(auth, 'hasAnyRole').mockImplementation((r) => r.some((x) => roles.includes(x as string)));
+    const fx = TestBed.createComponent(ShipmentEdit);
+    fx.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const c = fx.componentInstance as unknown as Record<string, any>;
+    const flush = (end: string, data: unknown) => http.match((r) => r.url.endsWith(end)).forEach((r) => r.flush({ success: true, data }));
+    const open = async () => {
+      flush('/shipments/s1', s); flush('/edit-form', f); flush('/charges', null);
+      http.match((r) => r.url.includes('package-types')).forEach((r) => r.flush({ success: true, data: { content: [], totalPages: 1, totalElements: 0 } }));
+      await vi.waitFor(() => expect(c['loading']()).toBe(false));
+      fx.detectChanges();
+    };
+    await open();
+    return { fx, el: fx.nativeElement as HTMLElement, http, c, open };
+  };
+
+  it.each([['QUICK', 'app-quick-booking'], ['CASH', 'app-domestic-cash-booking'], ['CREDIT', 'app-domestic-cash-booking'],
+    ['SHIPMENT_BOOKING', 'app-shipment-create'], ['BUSINESS_BOOKING', 'app-shipment-create'], ['MSRTC', 'app-shipment-create']] as const)('opens %s on its own booking screen', async (screen, tag) => {
+    const { el } = await setup(shipment(), form({ screen }));
+    expect(el.querySelector('h1')!.textContent).toContain('Editing shipment');
+    expect(el.querySelector('[data-edit-number]')!.textContent).toBe('PUN-1');
+    expect(el.querySelector(tag)).not.toBeNull();
+  });
+
+  it('updates the shipment with its version, never books a new one, and opens it', async () => {
+    const { c, http } = await setup(shipment(), form());
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' }, amount: 300 });
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/shipments/s1'));
+    expect(put.request.body).toMatchObject({ version: 4, form: { bookingBranchId: 'b9', businessCustomerId: 'c1' } });
+    put.flush({ success: true, data: shipment() });
+    http.expectNone((r) => r.method === 'POST' && r.url.endsWith('/shipments'));
+    expect(go).toHaveBeenCalledWith(['/shipments', 's1']);
+  });
+
+  it('loads the shipment again when someone else changed it first', async () => {
+    const { c, http, open } = await setup(shipment(), form());
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' }, amount: 300 });
+    http.expectOne((r) => r.method === 'PUT').flush({ success: false, errorCode: 'CONCURRENT_MODIFICATION' }, { status: 409, statusText: 'Conflict' });
+    expect(c['loading']()).toBe(true);
+    await open();
+    expect(c['shipment']().shipmentNumber).toBe('PUN-1');
+  });
+
+  it('a kept price needs a reason for another amount', async () => {
+    const { c, http } = await setup(shipment(), form({ priceKept: true }));
+    c['keptAmount'].set('350');
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' } });
+    http.expectNone((r) => r.method === 'PUT');
+    c['keptReason'].set('Corrected');
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' } });
+    expect(http.expectOne((r) => r.method === 'PUT').request.body.form).toMatchObject({ finalAmount: 350, finalAmountReason: 'Corrected' });
+  });
+
+  it('tells branch staff that only the company admin edits after BOOKED', async () => {
+    const { el } = await setup(shipment({ status: 'IN_TRANSIT' as any }), form(), ['BRANCH_MANAGER']);
+    expect(el.textContent).toContain('After BOOKED only the company admin can edit it.');
+    expect(el.querySelector('app-domestic-cash-booking')).toBeNull();
+  });
+});

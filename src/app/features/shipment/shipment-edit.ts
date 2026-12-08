@@ -1,44 +1,61 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { AuthService } from '@core/auth/auth.service';
+import { ChangeDetectionStrategy, Component, Injector, OnInit, Type, computed, inject, signal } from '@angular/core';
+import { DecimalPipe, NgComponentOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ManifestService } from '@features/manifest/manifest.service';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Subscription, catchError, forkJoin, from, map, of, switchMap } from 'rxjs';
+import { AuthService } from '@core/auth/auth.service';
+import { BookingScreen, ShipmentEditForm, ShipmentResponse, UpdateShipmentRequest } from '@core/models/shipment.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
+import { ManifestService } from '@features/manifest/manifest.service';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { SettingsService } from '@features/settings/settings.service';
-import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
-import {
-  ShipmentResponse, ShipmentItemRequest, ShipmentType, SHIPMENT_TYPES, UpdateShipmentRequest,
-  DeliveryType, DELIVERY_TYPES
-} from '@core/models/shipment.model';
-import { ItemEntryGrid } from './components/item-entry-grid';
-import { ShipmentService } from './shipment.service';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './components/razorpay-qr-dialog';
+import { EditLockNote, EditSave, SHIPMENT_EDIT, ShipmentEditContext, moneyMayChange, splitRemarks, toUpdateRequest } from './shipment-edit-context';
 import { QueuePosition, ShipmentEditQueue } from './shipment-edit-queue';
+import { ShipmentService } from './shipment.service';
 
-const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
+const SCREEN_NAMES: Record<BookingScreen, string> = {
+  SHIPMENT_BOOKING: 'Shipment Booking', BUSINESS_BOOKING: 'Business Customer Booking', MSRTC: 'MSRTC Shipment Booking',
+  QUICK: 'Quick Booking', CASH: 'Domestic (CASH) Shipment', CREDIT: 'Credit Shipment'
+};
+
+function loadScreen(screen: BookingScreen): Promise<Type<unknown>> {
+  switch (screen) {
+    case 'QUICK': return import('./quick-booking').then((m) => m.QuickBooking);
+    case 'CASH': case 'CREDIT': return import('./domestic-cash-booking').then((m) => m.DomesticCashBooking);
+    default: return import('./shipment-create').then((m) => m.ShipmentCreate);
+  }
+}
 
 /**
- * Edit Shipment — full replacement, while the shipment is still `BOOKED`, or at any status
- * short of cancelled for the company admin (the backend refuses otherwise; after booking
- * the payment mode is locked). Booking Branch is immutable once booked, shown read-only;
- * everything else UpdateShipmentRequest carries is editable, including the plain-text
- * Consignor/Consignee fields (no Customer module lookup). Saving re-prices the booking
- * server-side — this page does not run its own preview, unlike Create's wizard.
+ * Edit Shipment — opens the shipment on the screen it was booked on (Shipment Booking, Business Customer Booking, MSRTC,
+ * Quick, Cash or Credit), filled with what is saved, and saves what that screen would book as a change to this shipment.
+ * This page loads it, shows what no booking screen has (booking branch, and the date and remarks where the screen lacks
+ * them), the fields that stay locked and the warnings, and does the saving: `version`, the edit queue and the manifest return.
  */
 @Component({
   selector: 'app-shipment-edit',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiSelect, UiButton, UiCard, UiLoader, ItemEntryGrid],
+  imports: [DecimalPipe, NgComponentOutlet, MatIconModule, UiButton, UiCard, UiLoader, EditLockNote],
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Edit Shipment</h1><p class="text-caption">{{ isAdmin ? 'Company admin: any status but cancelled. Saving re-prices it; a booking paid from the wallet is debited or credited the difference.' : 'Only while the shipment is still BOOKED.' }}</p></div>
+        <div>
+          <h1 class="text-h1">Editing shipment @if (shipment(); as s) { <span data-edit-number>{{ s.shipmentNumber }}</span> }</h1>
+          @if (form(); as f) {
+            <p class="text-caption" data-edit-screen>{{ screenName(f) }} · status {{ shipment()!.status }}{{ showAmount() ? ' · saved amount ₹' + (f.netAmount | number: '1.2-2') : '' }}.
+              {{ f.priceKept ? 'Its price is kept.' : 'Saving works out the charges again.' }}</p>
+          }
+        </div>
+        <app-button variant="stroked" icon="close" (pressed)="cancel()">Cancel</app-button>
       </header>
       @if (queue(); as q) {
         <div class="queue" role="status">
@@ -53,118 +70,43 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
 
       @if (loading()) {
         <app-loader [minHeight]="280" caption="Loading…" />
-      } @else if (!shipment()) {
-        <app-card><p class="empty">Shipment not found, outside your scope, or no longer editable.</p></app-card>
+      } @else if (loadError(); as e) {
+        <app-card><p class="empty" role="alert">{{ e }}</p></app-card>
       } @else {
-        <div class="ef">
-          <app-card title="Booking Branch">
-            <div class="grid2">
-              <div class="stat"><span class="stat__l">Booking Branch</span><span class="stat__v">{{ branchLabel(shipment()!.bookingBranchId) }}</span><span class="stat__h">Immutable once booked</span></div>
-              <label class="fld"><span class="fld__l">From Pincode</span>
-                <input class="fld__i" [formControl]="c('pickupPincode')" placeholder="e.g. 411001" maxlength="10" /></label>
-              <label class="fld"><span class="fld__l">To Pincode</span>
-                <input class="fld__i" [formControl]="c('deliveryPincode')" placeholder="e.g. 400008" maxlength="10" /></label>
+        @if (form(); as f) {
+          @if (f.warnings.length) {
+            <div class="warn" role="note" data-edit-warnings>
+              <mat-icon>warning</mat-icon>
+              <ul>@for (w of f.warnings; track w) { <li>{{ w }}</li> }</ul>
             </div>
-          </app-card>
-
-          <div class="parties">
-            <div class="party party--sender">
-              <div class="party__title">Consignor (Sender)</div>
-              <label class="fld"><span class="fld__l">Name</span>
-                <input class="fld__i" [formControl]="c('senderName')" placeholder="Sender's full name" maxlength="150" /></label>
-              <div class="spacer"></div>
-              <label class="fld"><span class="fld__l">Address</span>
-                <textarea class="ta" rows="2" [formControl]="c('senderAddress')" placeholder="Pickup address" maxlength="500"></textarea></label>
-              <div class="spacer"></div>
-              <label class="fld"><span class="fld__l">Contact Number</span>
-                <input class="fld__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile number" maxlength="20" /></label>
-            </div>
-
-            <div class="party party--receiver">
-              <div class="party__title">Consignee (Receiver)</div>
-              <label class="fld"><span class="fld__l">Name</span>
-                <input class="fld__i" [formControl]="c('receiverName')" placeholder="Receiver's full name" maxlength="150" /></label>
-              <div class="spacer"></div>
-              <label class="fld"><span class="fld__l">Address</span>
-                <textarea class="ta" rows="2" [formControl]="c('receiverAddress')" placeholder="Delivery address" maxlength="500"></textarea></label>
-              <div class="spacer"></div>
-              <label class="fld"><span class="fld__l">Contact Number</span>
-                <input class="fld__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile number" maxlength="20" /></label>
-            </div>
-          </div>
-
-          <app-card title="Package Details">
-            <div class="grid3">
-              <app-select [control]="c('serviceTypeId')" label="Service Type" [options]="serviceTypeOptions()" placeholder="Select a service type" />
-              <app-select [control]="c('packageTypeId')" label="Package Type" [options]="packageTypeOptions()" placeholder="Select a package type" />
-              <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Select a payment mode" />
-              <app-select [control]="c('shipmentType')" label="Shipment Type" [options]="typeOptions" />
-              <label class="fld"><span class="fld__l">Booking Date</span>
-                <input class="fld__i" type="date" [formControl]="c('bookingDate')" /></label>
-              <label class="fld"><span class="fld__l">Number of Packages</span>
-                <input class="fld__i" type="number" min="1" [formControl]="c('numberOfPackages')" /></label>
-              <label class="fld"><span class="fld__l">Declared Value</span>
-                <input class="fld__i" type="number" [value]="c('declaredValue').value ?? 0" readonly title="Sum of every item's own Value below" /></label>
-              @if (isAdmin) {
-                <label class="fld"><span class="fld__l">Other Charges</span>
-                  <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('otherCharges')" /></label>
-              }
-            </div>
-            <div class="spacer"></div>
-            <div class="fld"><span class="fld__l">Delivery Type</span>
-              <div class="radio-row">
-                @for (type of deliveryTypes; track type) {
-                  <label class="radio">
-                    <input type="radio" name="deliveryType" [value]="type" [formControl]="c('deliveryType')" />
-                    <span>{{ type === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</span>
-                  </label>
-                }
-              </div>
-            </div>
-            @if (c('deliveryType').value === 'DOOR') {
-              <div class="spacer"></div>
-              <label class="fld fld--sm"><span class="fld__l">Door Delivery Charge</span>
-                <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('doorDeliveryCharge')" /></label>
-            }
-            <div class="spacer"></div>
-            <label class="chk">
-              <input type="checkbox" [formControl]="c('appointmentDelivery')" />
-              <span>Appointment Delivery</span>
-            </label>
-            @if (c('appointmentDelivery').value) {
-              <div class="spacer"></div>
-              <div class="grid3">
-                <label class="fld"><span class="fld__l">Appointment Date</span>
-                  <input class="fld__i" type="date" [formControl]="c('appointmentDate')" /></label>
-                <label class="fld"><span class="fld__l">Time Slot</span>
-                  <input class="fld__i" [formControl]="c('appointmentTimeSlot')" placeholder="e.g. 1:00-2:00" maxlength="20" /></label>
-                <label class="fld"><span class="fld__l">Appointment Delivery Charge <span class="fld__h">(no GST)</span></span>
-                  <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('appointmentDeliveryCharge')" /></label>
-              </div>
-            }
-            <div class="spacer"></div>
-            <label class="chk">
-              <input type="checkbox" [formControl]="c('insuranceApplicable')" />
-              <span>FOV Applicable <span class="fld__h">(2% of Invoice Value)</span></span>
-            </label>
-          </app-card>
-
-          <app-card title="Items">
-            <app-item-entry-grid [initial]="hydrateItems()" [volumetricDivisor]="volumetricDivisor()" (itemsChange)="onItems($event)" (weightChange)="weight.set($event)" />
-          </app-card>
-
-          <app-card title="Remarks">
-            <textarea class="ta" rows="2" [formControl]="c('remarks')" maxlength="500"></textarea>
-          </app-card>
-
-          @if (appointmentDeliveryReason(); as reason) {
-            <p class="err">{{ reason }}</p>
           }
-          <div class="ef__bar">
-            <app-button variant="stroked" (pressed)="cancel()">Cancel</app-button>
-            <app-button icon="save" [loading]="saving()" [disabled]="!canSave()" (pressed)="save()">{{ queue()?.next ? 'Save & next' : 'Save Changes' }}</app-button>
-          </div>
-        </div>
+          @if (f.locks.amount; as reason) { <p class="warn warn--lock" data-lock="amount"><mat-icon>lock</mat-icon>{{ reason }}</p> }
+
+          <section class="top" aria-label="Booking">
+            <label class="fld"><span class="fld__l">Booking Branch</span>
+              <select class="fld__i" data-edit-branch [disabled]="!!f.locks.bookingBranchId" [value]="branchId()" (change)="branchId.set(val($event))">
+                @for (b of branchOptions(); track b.value) { <option [value]="b.value" [selected]="b.value === branchId()">{{ b.label }}</option> }
+              </select>
+              <app-edit-lock field="bookingBranchId" [locks]="f.locks" />
+            </label>
+            @if (!ownDate(f)) {
+              <label class="fld"><span class="fld__l">Booking Date</span>
+                <input class="fld__i" type="date" data-edit-date [value]="bookingDate()" (input)="bookingDate.set(val($event))" /></label>
+              <label class="fld fld--wide"><span class="fld__l">Remarks</span>
+                <input class="fld__i" data-edit-remarks maxlength="500" [value]="remarks()" (input)="remarks.set(val($event))" /></label>
+            }
+            @if (f.priceKept) {
+              <label class="fld"><span class="fld__l">Final Amount (₹)</span>
+                <input class="fld__i" inputmode="decimal" data-kept-amount [disabled]="!!f.locks.finalAmount" [value]="keptAmount()" (input)="keptAmount.set(val($event))" />
+                <app-edit-lock field="finalAmount" [locks]="f.locks" /></label>
+              @if (keptChanged()) {
+                <label class="fld fld--wide"><span class="fld__l">Reason for changing the amount</span>
+                  <input class="fld__i" maxlength="255" data-kept-reason [value]="keptReason()" (input)="keptReason.set(val($event))" /></label>
+              }
+            }
+          </section>
+        }
+        <ng-container *ngComponentOutlet="screen(); injector: screenInjector()" />
       }
     </div>
   `,
@@ -172,173 +114,74 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
     .queue { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px;
       margin-bottom:12px; background:var(--surface); border:1px solid var(--surface-border); border-left:4px solid var(--brand-600);
       border-radius:var(--r-card); font:400 17px var(--font-sans); color:var(--content-fg); }
-    .queue .mono { font:600 16px var(--font-mono, ui-monospace); }
+    .mono { font-family:var(--font-mono, ui-monospace); }
     .queue__next { margin-left:10px; color:var(--content-muted); }
     .queue__acts { display:flex; gap:8px; }
-    .ef { display:flex; flex-direction:column; gap:16px; }
-    .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; }
-    .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 20px; }
-    .parties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
-    .party { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); padding:16px; }
-    .party--sender { border-top:3px solid var(--info); }
-    .party--receiver { border-top:3px solid var(--brand-600); }
-    .party__title { font:700 14px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; margin-bottom:12px; }
-    .party--sender .party__title { color:var(--info); }
-    .party--receiver .party__title { color:var(--brand-600); }
-    @media (max-width:700px){ .parties { grid-template-columns:1fr; } }
-    .fld { display:flex; flex-direction:column; gap:6px; }
+    .warn { display:flex; align-items:flex-start; gap:10px; margin:0 0 12px; padding:12px 14px; border-radius:var(--r-field);
+      border:1px solid var(--warning, #b45309); background:var(--surface); font:500 16px var(--font-sans); color:var(--content-fg); }
+    .warn mat-icon { flex:none; color:var(--warning, #b45309); }
+    .warn ul { margin:0; padding-left:18px; }
+    .warn--lock { border-color:var(--surface-border); }
+    .warn--lock mat-icon { color:var(--content-muted); }
+    .top { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px 20px; padding:16px; margin-bottom:16px;
+      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-card); }
+    .fld { display:flex; flex-direction:column; gap:6px; min-width:0; }
     .fld__l { font:500 16px var(--font-sans); color:var(--content-fg); }
-    .fld__h { font:400 14px var(--font-sans); color:var(--content-muted); }
-    .chk { display:flex; gap:10px; align-items:flex-start; font:400 17px var(--font-sans); color:var(--content-fg); cursor:pointer; }
-    .chk input { margin-top:3px; width:16px; height:16px; accent-color:var(--brand-600); }
-    .radio-row { display:flex; gap:16px; align-items:center; }
-    .radio { display:flex; gap:6px; align-items:center; font:400 17px var(--font-sans); color:var(--content-fg); cursor:pointer; }
-    .radio input { width:16px; height:16px; accent-color:var(--brand-600); }
-    .fld__i { height:42px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
+    .fld__i { width:100%; box-sizing:border-box; height:42px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 17px var(--font-sans); color:var(--content-fg); }
-    .ta { width:100%; padding:10px 12px; background:var(--surface); border:1px solid var(--surface-border);
-      border-radius:var(--r-field); font:400 17px var(--font-sans); color:var(--content-fg); resize:vertical; }
-    .stat { display:flex; flex-direction:column; gap:6px; justify-content:center; }
-    .stat__l { font:500 16px var(--font-sans); color:var(--content-fg); }
-    .stat__v { font:600 17px var(--font-sans); color:var(--content-fg); }
-    .stat__h { font:400 15px var(--font-sans); color:var(--content-muted); }
-    .spacer { height:14px; }
-    .ef__bar { position:sticky; bottom:0; display:flex; align-items:center; justify-content:flex-end;
-      gap:10px; padding:14px 16px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
+    .fld__i:disabled { background:var(--surface-muted); color:var(--content-muted); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
-    .err { font:500 16px var(--font-sans); color:var(--danger); padding:10px 12px; background:var(--danger-bg); border-radius:var(--r-field); margin:0; }
-    @media (max-width:760px){ .grid2, .grid3 { grid-template-columns:1fr; } }
   `]
 })
 export class ShipmentEdit implements OnInit {
-  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  /** Charges are admin-only after booking — see ShipmentServiceImpl.update. */
-  protected readonly isAdmin = this.auth.hasAnyRole(['COMPANY_ADMIN']);
-  private readonly editQueue = inject(ShipmentEditQueue);
-  /** Set while walking shipments picked on the list ("Edit one by one"). */
-  protected readonly queue = signal<QueuePosition | null>(null);
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
-  private readonly settings = inject(SettingsService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
+  private readonly dialogs = inject(DialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly manifests = inject(ManifestService);
+  private readonly editQueue = inject(ShipmentEditQueue);
+  private readonly injector = inject(Injector);
 
-  protected readonly typeOptions = TYPE_OPTIONS;
-  protected readonly deliveryTypes = DELIVERY_TYPES;
-
+  /** Set while walking shipments picked on the list ("Edit one by one"). */
+  protected readonly queue = signal<QueuePosition | null>(null);
   readonly loading = signal(true);
+  readonly loadError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly shipment = signal<ShipmentResponse | null>(null);
+  readonly form = signal<ShipmentEditForm | null>(null);
+  protected readonly screen = signal<Type<unknown> | null>(null);
+  protected readonly screenInjector = signal<Injector | undefined>(undefined);
 
-  readonly branchOptions = signal<SelectOption[]>([]);
-  readonly serviceTypeOptions = signal<SelectOption[]>([]);
-  readonly packageTypeOptions = signal<SelectOption[]>([]);
-  readonly paymentModeOptions = signal<SelectOption[]>([]);
-
-  /** Hydrates ItemEntryGrid exactly once when the shipment loads — a separate signal from
-   *  `items` (which the grid writes back into) so the two-way flow can't loop. */
-  readonly hydrateItems = signal<ShipmentItemRequest[] | null>(null);
-  readonly items = signal<ShipmentItemRequest[]>([]);
-  readonly weight = signal({ actual: 0, volumetric: 0, chargeable: 0 });
-  /** Service Type id -> its volumetric divisor; the item grid divides L×W×H by the chosen one. */
-  private readonly serviceTypeDivisors = signal<Map<string, number | null>>(new Map());
-  private readonly chosenServiceTypeId = signal<string | null>(null);
-  protected readonly volumetricDivisor = computed(() =>
-    this.serviceTypeDivisors().get(this.chosenServiceTypeId() ?? '') ?? null);
-  /** Company Settings → Shipment → default chargeable weight, for any new row added
-   *  while editing. */
-  /** Company Settings → Shipment → default appointment delivery charge, prefilled onto
-   *  `appointmentDeliveryCharge` when the checkbox is checked. */
-  protected readonly defaultAppointmentDeliveryCharge = signal<number>(1000);
-
-  private id = '';
-
-  protected readonly form: FormGroup = this.fb.group({
-    pickupPincode: ['', Validators.maxLength(10)],
-    deliveryPincode: ['', Validators.maxLength(10)],
-    senderName: ['', [Validators.required, Validators.maxLength(150)]],
-    senderAddress: ['', [Validators.required, Validators.maxLength(500)]],
-    senderContact: ['', [Validators.required, Validators.maxLength(20)]],
-    receiverName: ['', [Validators.required, Validators.maxLength(150)]],
-    receiverAddress: ['', [Validators.required, Validators.maxLength(500)]],
-    receiverContact: ['', [Validators.required, Validators.maxLength(20)]],
-    serviceTypeId: [null as string | null, Validators.required],
-    packageTypeId: [null as string | null, Validators.required],
-    paymentModeId: [null as string | null, Validators.required],
-    shipmentType: ['NON_DOCUMENT' as ShipmentType],
-    bookingDate: [''],
-    numberOfPackages: [1],
-    declaredValue: [null as number | null],
-    otherCharges: [null as number | null],
-    remarks: ['', Validators.maxLength(500)],
-    appointmentDelivery: [false],
-    appointmentDate: [null as string | null],
-    appointmentTimeSlot: ['', Validators.maxLength(20)],
-    appointmentDeliveryCharge: [null as number | null],
-    insuranceApplicable: [false],
-    deliveryType: ['DOOR' as DeliveryType],
-    doorDeliveryCharge: [null as number | null]
+  protected readonly branchOptions = signal<SelectOption[]>([]);
+  protected readonly branchId = signal('');
+  protected readonly bookingDate = signal('');
+  protected readonly remarks = signal('');
+  /** A shipment that keeps its price: the final amount as typed, and why it differs. */
+  protected readonly keptAmount = signal('');
+  protected readonly keptReason = signal('');
+  protected readonly keptChanged = computed(() => Math.abs(Number(this.keptAmount()) - (this.form()?.netAmount ?? 0)) >= 0.005
+    || !this.keptAmount().trim());
+  /** Branch staff book Credit and Quick shipments without seeing the client's rates. */
+  protected readonly showAmount = computed(() => {
+    const f = this.form();
+    return f?.netAmount != null && (this.auth.hasAnyRole(['COMPANY_ADMIN']) || !['CREDIT', 'QUICK'].includes(f.screen));
   });
 
-  /**
-   * A plain method, not `computed()` — it reads `FormControl.value`, which a `computed()`
-   * cannot track. Called from the template on every change detection run, so it never
-   * goes stale; see `ShipmentCreate.readyToPrice` for the same reasoning.
-   */
-  canSave(): boolean {
-    const v = this.form.getRawValue();
-    return !!(
-      v.serviceTypeId && v.packageTypeId && v.paymentModeId
-      && v.senderName && v.senderAddress && v.senderContact
-      && v.receiverName && v.receiverAddress && v.receiverContact
-      && this.items().length > 0 && this.weight().chargeable > 0
-      && !!v.declaredValue
-      && this.appointmentDeliveryReason() === null
-    );
-  }
+  private id = '';
+  private loadSub?: Subscription;
+
+  protected val(e: Event): string { return (e.target as HTMLInputElement).value; }
+  protected screenName(f: ShipmentEditForm): string { return SCREEN_NAMES[f.screen]; }
+  /** Shipment Booking has its own Booking Date and Remarks. */
+  protected ownDate(f: ShipmentEditForm): boolean { return ['SHIPMENT_BOOKING', 'BUSINESS_BOOKING', 'MSRTC'].includes(f.screen); }
 
   ngOnInit(): void {
-    this.id = this.route.snapshot.paramMap.get('id') ?? '';
-    this.queue.set(this.editQueue.position(this.id));
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
-    this.masters.options('service-types').subscribe((o) => this.serviceTypeOptions.set(o));
-    this.masters.serviceTypeDirectory().subscribe((rows) =>
-      this.serviceTypeDivisors.set(new Map(rows.map((r) => [r.id, r.volumetricDivisor ?? null]))));
-    this.chosenServiceTypeId.set(this.form.get('serviceTypeId')?.value ?? null);
-    this.form.get('serviceTypeId')?.valueChanges.subscribe((v) => this.chosenServiceTypeId.set(v ?? null));
-    this.masters.options('package-types').subscribe((o) => this.packageTypeOptions.set(o));
-    this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
-    this.settings.get().subscribe((d) => {
-      const shipment = (d as { shipment?: { defaultAppointmentDeliveryCharge?: number } })?.shipment;
-      if (shipment?.defaultAppointmentDeliveryCharge != null) {
-        this.defaultAppointmentDeliveryCharge.set(Number(shipment.defaultAppointmentDeliveryCharge));
-      }
-    });
-    // Checking Appointment Delivery prefills the company's configured default charge when
-    // no charge is set yet; unchecking clears its date/slot/charge — same "hidden stale
-    // value never submits" rule as `ShipmentCreate`.
-    this.form.get('appointmentDelivery')?.valueChanges.subscribe((on) => {
-      if (on) {
-        if (!this.form.get('appointmentDeliveryCharge')?.value) {
-          this.form.get('appointmentDeliveryCharge')?.setValue(this.defaultAppointmentDeliveryCharge());
-        }
-      } else {
-        this.form.get('appointmentDate')?.setValue(null);
-        this.form.get('appointmentTimeSlot')?.setValue('');
-        this.form.get('appointmentDeliveryCharge')?.setValue(null);
-      }
-    });
-    // Picking Office Delivery clears the Door Delivery Charge, same rule — it never
-    // charges extra, and a stale figure must never ride along in the payload.
-    this.form.get('deliveryType')?.valueChanges.subscribe((type) => {
-      if (type !== 'DOOR') {
-        this.form.get('doorDeliveryCharge')?.setValue(null);
-      }
-    });
     // Edit one by one reuses this page for the next shipment: reload whenever the id in the address changes.
     this.route.paramMap.subscribe((p) => {
       const id = p.get('id') ?? '';
@@ -347,6 +190,117 @@ export class ShipmentEdit implements OnInit {
       this.queue.set(this.editQueue.position(id));
       this.load();
     });
+  }
+
+  private load(): void {
+    this.loadSub?.unsubscribe();
+    this.loading.set(true);
+    this.loadError.set(null);
+    this.shipment.set(null);
+    this.form.set(null);
+    this.screen.set(null);
+    this.loadSub = forkJoin({
+      s: this.service.get(this.id), f: this.service.editForm(this.id),
+      charge: this.service.charges(this.id).pipe(catchError(() => of(null))),
+      packageTypes: this.masters.options('package-types').pipe(catchError(() => of([] as SelectOption[])))
+    }).pipe(switchMap((r) => from(loadScreen(r.f.screen)).pipe(map((screen) => ({ ...r, screen }))))).subscribe({
+      next: ({ s, f, charge, packageTypes, screen }) => {
+        this.loading.set(false);
+        if (s.status === 'CANCELLED' || (s.status !== 'BOOKED' && !this.auth.hasAnyRole(['COMPANY_ADMIN']))) {
+          this.loadError.set(s.status === 'CANCELLED' ? `Shipment ${s.shipmentNumber} is cancelled and cannot be edited.`
+            : `Shipment ${s.shipmentNumber} is ${s.status}. After BOOKED only the company admin can edit it.`);
+          return;
+        }
+        this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: s.shipmentNumber, route: `/shipments/${this.id}` }, { label: 'Edit' }]);
+        this.branchId.set(s.bookingBranchId);
+        this.bookingDate.set(s.bookingDate);
+        this.remarks.set(f.screen === 'CASH' || f.screen === 'CREDIT' ? splitRemarks(s.remarks).rest : s.remarks ?? '');
+        this.keptAmount.set(f.netAmount == null ? '' : String(f.netAmount));
+        this.keptReason.set('');
+        const label = packageTypes.find((o) => o.value === s.packageTypeId)?.label ?? '';
+        const context: ShipmentEditContext = {
+          shipment: s, form: f, charge, document: label ? /^\s*doc/i.test(label) && !/non/i.test(label) : s.shipmentType === 'DOCUMENT',
+          branchId: this.branchId, bookingDate: this.bookingDate, remarks: this.remarks, saving: this.saving,
+          saveLabel: computed(() => this.queue()?.next ? 'Save & next' : 'Save Changes'), save: (edit) => this.save(edit)
+        };
+        this.shipment.set(s);
+        this.form.set(f);
+        this.screenInjector.set(Injector.create({ providers: [{ provide: SHIPMENT_EDIT, useValue: context }], parent: this.injector }));
+        this.screen.set(screen);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.loadError.set(e?.status === 404 ? 'Shipment not found, or outside your scope.' : e?.error?.message ?? 'Could not open this shipment for editing.');
+      }
+    });
+  }
+
+  /** Saves what the booking screen holds as a change to this shipment, after the warnings are confirmed where money may change. */
+  private save(edit: EditSave): void {
+    const s = this.shipment();
+    const f = this.form();
+    if (!s || !f || this.saving()) return;
+    if (!edit.body.bookingDate && !this.bookingDate()) { this.notify.error('Enter the booking date.'); return; }
+    let kept: { amount: number; reason: string } | null = null;
+    if (f.priceKept && this.keptChanged()) {
+      const amount = Number(this.keptAmount());
+      if (!/^\d+(\.\d{1,2})?$/.test(this.keptAmount().trim()) || !(amount > 0)) { this.notify.error('Enter a final amount above 0, e.g. 850 or 850.50.'); return; }
+      if (!this.keptReason().trim()) { this.notify.error('Enter the reason for changing the amount.'); return; }
+      kept = { amount, reason: this.keptReason().trim() };
+    }
+    const context = { shipment: s, form: f, branchId: this.branchId, bookingDate: this.bookingDate };
+    const body = toUpdateRequest(context, edit.body, kept);
+    if (!f.warnings.length || !moneyMayChange(context, edit, body)) { this.send(body, edit); return; }
+    this.dialogs.confirm({ title: 'Save these changes?', message: f.warnings.join(' '), confirmLabel: 'Save', danger: true })
+      .subscribe((ok) => { if (ok) this.send(body, edit); });
+  }
+
+  private send(body: UpdateShipmentRequest, edit: EditSave): void {
+    const f = this.form()!;
+    this.saving.set(true);
+    this.service.update(this.id, body).subscribe({
+      next: (saved) => {
+        edit.afterSave?.(saved);
+        // Changed to Razorpay here: take the payment now, as booking does.
+        if (body.form?.paymentMethod === 'RAZORPAY' && f.paymentMethod !== 'RAZORPAY') {
+          this.dialog.open<RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult>(RazorpayQrDialog,
+            { data: { shipmentId: saved.id, shipmentNumber: saved.shipmentNumber }, disableClose: true, autoFocus: false })
+            .afterClosed().subscribe(() => this.saved(saved));
+          return;
+        }
+        this.saved(saved);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.saving.set(false);
+        if (err.status === 409 && err.error?.errorCode !== 'CONCURRENT_MODIFICATION') {
+          // A duplicate (e.g. a mobile number already on another record): say so, keep what was typed.
+          this.notify.error(err.error?.message ?? 'This conflicts with an existing record.');
+        } else if (err.status === 409) { this.notify.error('This shipment changed since you opened it. Reloading the latest version.'); this.load(); }
+        else if (err.status >= 400 && err.status < 500) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
+        else this.notify.error('Could not update the shipment.');
+      }
+    });
+  }
+
+  private saved(saved: ShipmentResponse): void {
+    // Opened from a draft manifest's Qty / Wt: the AWB goes back onto that manifest, then back to Scan → Manifest.
+    const manifestId = this.route.snapshot.queryParamMap.get('manifest');
+    if (manifestId) {
+      this.manifests.addShipments(manifestId, [this.id]).subscribe({
+        next: () => { this.saving.set(false); this.notify.success('Shipment updated and put back on the manifest.');
+          this.router.navigate(['/movement/scan'], { queryParams: { tab: 'man' } }); },
+        error: (e: HttpErrorResponse) => { this.saving.set(false);
+          this.notify.error(`Shipment updated, but it could not go back on the manifest: ${e.error?.message ?? 'refused'}. Add it from Scan → Manifest → Edit.`);
+          this.router.navigate(['/movement/scan'], { queryParams: { tab: 'man' } }); }
+      });
+      return;
+    }
+    this.saving.set(false);
+    if (this.queue()) { this.advance(true); return; }
+    const before = this.shipment();
+    const reprint = before && (before.shipmentNumber !== saved.shipmentNumber || before.bookingBranchId !== saved.bookingBranchId);
+    this.notify.success(`Shipment ${saved.shipmentNumber} updated.${reprint ? ' Print its label again.' : ''}`);
+    this.router.navigate(['/shipments', this.id]);
   }
 
   /** Next shipment of the queue, or back to the list when this was the last one. */
@@ -367,122 +321,6 @@ export class ShipmentEdit implements OnInit {
   skip(): void { this.advance(false); }
 
   stopQueue(): void { this.editQueue.clear(); this.queue.set(null); this.router.navigate(['/shipments']); }
-
-  /** Null once nothing blocks saving; otherwise the reason — mirrors
-   *  `ShipmentCreate.appointmentDeliveryReason`, UX only, the backend re-checks it. */
-  appointmentDeliveryReason(): string | null {
-    const v = this.form.getRawValue();
-    if (!v.appointmentDelivery) return null;
-    if (!v.appointmentDate) return 'Pick an appointment delivery date.';
-    if (!(v.appointmentTimeSlot ?? '').trim()) return 'Enter an appointment delivery time slot.';
-    return null;
-  }
-
-  protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
-  branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id; }
-
-  /** Declared Value is the sum of every item's own Value, not typed separately — matches
-   *  Shipment Booking's own rule (direct request: never typed twice, never diverges from
-   *  the items). This screen has no Invoice Value field to also mirror. */
-  protected onItems(items: ShipmentItemRequest[]): void {
-    this.items.set(items);
-    const total = items.reduce((sum, i) => sum + (i.declaredValue ?? 0), 0);
-    this.c('declaredValue').setValue(total > 0 ? total : null);
-  }
-
-  private load(): void {
-    this.loading.set(true);
-    this.service.get(this.id).subscribe({
-      next: (s) => {
-        this.shipment.set(s);
-        this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: s.shipmentNumber, route: `/shipments/${this.id}` }, { label: 'Edit' }]);
-        this.form.patchValue({
-          pickupPincode: s.pickupPincode, deliveryPincode: s.deliveryPincode,
-          senderName: s.senderName, senderAddress: s.senderAddress, senderContact: s.senderContact,
-          receiverName: s.receiverName, receiverAddress: s.receiverAddress, receiverContact: s.receiverContact,
-          serviceTypeId: s.serviceTypeId, packageTypeId: s.packageTypeId,
-          paymentModeId: s.paymentModeId, shipmentType: s.shipmentType, bookingDate: s.bookingDate,
-          numberOfPackages: s.numberOfPackages, declaredValue: s.declaredValue, remarks: s.remarks ?? '',
-          appointmentDelivery: s.appointmentDelivery, appointmentDate: s.appointmentDate ?? null,
-          appointmentTimeSlot: s.appointmentTimeSlot ?? '', insuranceApplicable: s.insuranceApplicable,
-          deliveryType: s.deliveryType
-        });
-        // After booking the payment mode stays as booked (the delivery side's money follows it).
-        if (s.status === 'BOOKED') this.c('paymentModeId').enable(); else this.c('paymentModeId').disable();
-        this.hydrateItems.set(s.items.map((i) => ({
-          itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm,
-          widthCm: i.widthCm, heightCm: i.heightCm, declaredValue: i.declaredValue,
-          fragile: i.fragile, dangerousGoods: i.dangerousGoods
-        })));
-        // Other Charges lives on the persisted charge row, not ShipmentResponse itself —
-        // fetched separately so an edit doesn't silently reset it to zero on save.
-        this.service.charges(this.id).subscribe({
-          next: (c) => this.form.patchValue({
-            otherCharges: c.otherCharges || null,
-            appointmentDeliveryCharge: c.appointmentDeliveryCharge || null,
-            doorDeliveryCharge: c.doorDeliveryCharge || null
-          }),
-          error: () => {}
-        });
-        this.loading.set(false);
-      },
-      error: () => { this.shipment.set(null); this.loading.set(false); }
-    });
-  }
-
-  save(): void {
-    const s = this.shipment();
-    if (!s || !this.canSave()) return;
-    const v = this.form.getRawValue();
-
-    const body: UpdateShipmentRequest = {
-      version: s.version,
-      pickupPincode: v.pickupPincode, deliveryPincode: v.deliveryPincode,
-      senderName: v.senderName, senderAddress: v.senderAddress, senderContact: v.senderContact,
-      receiverName: v.receiverName, receiverAddress: v.receiverAddress, receiverContact: v.receiverContact,
-      serviceTypeId: v.serviceTypeId, packageTypeId: v.packageTypeId, paymentModeId: v.paymentModeId,
-      shipmentType: v.shipmentType, bookingDate: v.bookingDate || null,
-      declaredValue: v.declaredValue || null, numberOfPackages: v.numberOfPackages || 1,
-      remarks: v.remarks || null, otherCharges: v.otherCharges || null, items: this.items(),
-      appointmentDelivery: v.appointmentDelivery || null,
-      appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,
-      appointmentTimeSlot: v.appointmentDelivery ? (v.appointmentTimeSlot?.trim() || null) : null,
-      appointmentDeliveryCharge: v.appointmentDelivery ? (v.appointmentDeliveryCharge || null) : null,
-      insuranceApplicable: v.insuranceApplicable || null,
-      deliveryType: v.deliveryType,
-      doorDeliveryCharge: v.deliveryType === 'DOOR' ? (v.doorDeliveryCharge || null) : null
-    };
-
-    this.saving.set(true);
-    this.service.update(this.id, body).subscribe({
-      next: () => {
-        // Opened from a draft manifest's Qty / Wt: the AWB goes back onto that manifest, then back to Scan → Manifest.
-        const manifestId = this.route.snapshot.queryParamMap.get('manifest');
-        if (manifestId) {
-          this.manifests.addShipments(manifestId, [this.id]).subscribe({
-            next: () => { this.saving.set(false); this.notify.success('Shipment updated and put back on the manifest.');
-              this.router.navigate(['/movement/scan'], { queryParams: { tab: 'man' } }); },
-            error: (e: HttpErrorResponse) => { this.saving.set(false);
-              this.notify.error(`Shipment updated, but it could not go back on the manifest: ${e.error?.message ?? 'refused'}. Add it from Scan → Manifest → Edit.`);
-              this.router.navigate(['/movement/scan'], { queryParams: { tab: 'man' } }); }
-          });
-          return;
-        }
-        this.saving.set(false);
-        if (this.queue()) { this.advance(true); return; }
-        this.notify.success('Shipment updated.'); this.router.navigate(['/shipments', this.id]);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.saving.set(false);
-        if (err.status === 409 && err.error?.errorCode !== 'CONCURRENT_MODIFICATION') {
-          // A duplicate (e.g. a mobile number already on another record): say so, keep what was typed.
-          this.notify.error(err.error?.message ?? 'This conflicts with an existing record.');
-        } else if (err.status === 409) { this.notify.error('This shipment changed since you opened it. Reloading the latest version.'); this.load(); }
-        else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the shipment.');
-      }
-    });
-  }
 
   cancel(): void {
     const manifestId = this.route.snapshot.queryParamMap.get('manifest');
