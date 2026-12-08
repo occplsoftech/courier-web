@@ -404,6 +404,17 @@ export const NAVIGATION: NavNode[] = [
     ]
   },
 
+  // The company's MIS workbook, one entry per sheet, exported with the workbook's own headings. Any staff role; the API
+  // holds a branch user to their own branch.
+  {
+    id: 'mis', title: 'MIS', icon: 'table_view', order: 6.9,
+    children: [
+      { id: 'mis-mis', title: 'MIS', icon: 'table_rows', route: '/mis/mis', companyStaff: true },
+      { id: 'mis-account', title: 'Account MIS', icon: 'account_balance', route: '/mis/account', companyStaff: true },
+      { id: 'mis-shipment', title: 'Shipment Report', icon: 'local_shipping', route: '/mis/shipment', companyStaff: true }
+    ]
+  },
+
   {
     id: 'reports', title: 'Reports', icon: 'insights', order: 7,
     children: [
