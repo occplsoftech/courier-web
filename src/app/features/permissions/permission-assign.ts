@@ -27,6 +27,8 @@ import { Observable, of, switchMap } from 'rxjs';
 import { PermissionMatrix } from './components/permission-matrix';
 import { PermissionToggle } from './components/module-permission-card';
 import { PermissionService } from './permission.service';
+import { sidebarMenuItems } from './sidebar-menu-tree.util';
+import { NAVIGATION } from '@core/navigation/navigation.config';
 
 type ViewMode = 'tree' | 'matrix';
 
@@ -165,7 +167,13 @@ export class PermissionAssign implements OnInit {
   readonly saving = signal(false);
   readonly view = signal<ViewMode>('tree');
   private readonly term = signal('');
-  private readonly menuItems = signal<MenuItemNode[]>([]);
+  /** The database menu list: only used for each page's permission module; the tree itself is the sidebar. */
+  private readonly dbMenuItems = signal<MenuItemNode[]>([]);
+  /** Every sidebar page, new ones included (see sidebarMenuItems). */
+  private readonly menuItems = computed<MenuItemNode[]>(() => {
+    const moduleByCode = new Map(this.grantable().map((p) => [p.permissionCode, p.module]));
+    return sidebarMenuItems(NAVIGATION, this.dbMenuItems(), (code) => moduleByCode.get(code) ?? null);
+  });
 
   readonly roleOptions = computed<SelectOption[]>(() =>
     this.roles().map((r) => ({ value: r.id, label: `${r.roleName} (${r.roleCode})` })));
@@ -261,7 +269,7 @@ export class PermissionAssign implements OnInit {
       error: () => this.loadingCatalogue.set(false)
     });
     this.service.menuTree().subscribe({
-      next: (items) => { this.menuItems.set(items); this.loadingMenuTree.set(false); },
+      next: (items) => { this.dbMenuItems.set(items); this.loadingMenuTree.set(false); },
       error: () => this.loadingMenuTree.set(false)
     });
 
