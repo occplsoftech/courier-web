@@ -8,9 +8,10 @@ import { GlobalSearch } from './global-search';
 import { NotificationMenu } from './notification-menu';
 import { UserMenu } from './user-menu';
 import { AiAssistantButton } from './ai-assistant-button';
+import { AttendanceButton } from '@features/attendance/attendance-button';
 
 /**
- * Top bar: sidebar toggle · company brand · breadcrumb · global search · theme switch ·
+ * Top bar: sidebar toggle · company brand · breadcrumb · global search · attendance · theme switch ·
  * AI assistant · notifications · user profile menu. Composed from small reusable
  * components. The AI assistant sits right next to notifications (not on any one page)
  * since it's a global command router, not a dashboard-specific tool.
@@ -19,7 +20,7 @@ import { AiAssistantButton } from './ai-assistant-button';
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, Breadcrumb, GlobalSearch, NotificationMenu, UserMenu, AiAssistantButton],
+  imports: [MatIconModule, Breadcrumb, GlobalSearch, NotificationMenu, UserMenu, AiAssistantButton, AttendanceButton],
   template: `
     <header class="hd">
       <div class="hd__left">
@@ -40,6 +41,7 @@ import { AiAssistantButton } from './ai-assistant-button';
 
       <div class="hd__right">
         <app-global-search />
+        <app-attendance-button />
         <button class="hd__icon-btn" (click)="theme.toggle()" [attr.aria-label]="theme.mode() === 'dark' ? 'Light mode' : 'Dark mode'">
           <mat-icon>{{ theme.mode() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
         </button>

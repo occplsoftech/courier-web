@@ -9,6 +9,7 @@ import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
+import { UserShiftCard } from '@features/attendance/attendance-settings';
 import { UserForm } from './components/user-form';
 import { Lookup, UserService } from './user.service';
 
@@ -17,7 +18,7 @@ import { Lookup, UserService } from './user.service';
   selector: 'app-user-edit',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiLoader, UserForm],
+  imports: [UiCard, UiLoader, UserForm, UserShiftCard],
   template: `
     <div class="page">
       <header class="page__head">
@@ -28,12 +29,13 @@ import { Lookup, UserService } from './user.service';
       } @else if (!user()) {
         <app-card><p class="empty">User not found or outside your scope.</p></app-card>
       } @else {
+        <app-user-shift class="shift" [userId]="user()!.id" />
         <app-user-form mode="edit" [user]="user()" [departments]="departments()" [branches]="branches()" [hubs]="hubs()"
                        [managers]="managers()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
       }
     </div>
   `,
-  styles: [`.empty{ font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }`]
+  styles: [`.empty{ font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; } .shift{ display:block; margin-bottom:16px; }`]
 })
 export class UserEdit implements OnInit {
   private readonly service = inject(UserService);

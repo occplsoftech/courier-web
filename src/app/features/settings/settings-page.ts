@@ -5,6 +5,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
+import { AttendanceSettingsCard } from '@features/attendance/attendance-settings';
 import { SettingsService } from './settings.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { LogoPicker } from '@features/customer/components/logo-picker';
@@ -74,7 +75,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
   selector: 'app-settings-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiCard, UiLoader, LogoPicker],
+  imports: [MatIconModule, UiCard, UiLoader, LogoPicker, AttendanceSettingsCard],
   template: `
     <div class="page">
       <header class="page__head"><div><h1 class="text-h1">Company Settings</h1><p class="text-caption">Configure how the platform behaves for your company.</p></div></header>
@@ -86,6 +87,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
             <app-logo-picker label="Company logo" [current]="logo()" (picked)="saveLogo($event)" />
             @if (logoSaving()) { <p class="text-caption">Saving…</p> }
           </app-card>
+          <app-attendance-settings />
           @for (s of sections; track s.key) {
             <app-card [title]="s.title" [subtitle]="s.desc">
               @if (editableSections.has(s.key)) {
