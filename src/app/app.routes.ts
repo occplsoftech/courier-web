@@ -404,6 +404,11 @@ export const routes: Routes = [
       },
       // Which couriers business customers see (13.2): a list per branch and per customer. Company admin and branch managers
       // (the backend limits a branch manager to their own branch and its customers).
+      // Which business customers each branch may see; company admin only.
+      {
+        path: 'business-customer/branch-customers', title: 'Branch Customers', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/business-customer/branch-customers').then((m) => m.BranchCustomers)
+      },
       {
         path: 'business-customer/courier-access', title: 'Courier Access', canActivate: [roleGuard],
         data: { roles: [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER] },
