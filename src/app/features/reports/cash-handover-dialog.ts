@@ -8,7 +8,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import {
   CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
-  HandoverRecipient, SubmitCashHandoverRequest, UserPerformanceService
+  HandoverRecipient, ShipmentDue, SubmitCashHandoverRequest, UserPerformanceService
 } from './user-performance.service';
 
 export interface CashHandoverDialogData {
@@ -104,6 +104,20 @@ const MAX_BYTES = 10 * 1024 * 1024;
           </label>
         </div>
         @if (!expense) {
+          <label class="fld">
+            <span class="fld__l">Shipment no.</span>
+            <div class="shp">
+              <input formControlName="shipmentNumber" aria-label="Shipment number" data-shipment
+                     placeholder="Optional — for a shipment whose payment is pending" (blur)="checkShipment()"
+                     (keydown.enter)="$event.preventDefault(); checkShipment()" />
+              @if (dueChecking()) { <span class="text-caption">Checking…</span> }
+            </div>
+            @if (due()) {
+              <span class="fld__ok" data-shipment-due>₹{{ due()!.amount | number: '1.2-2' }} due on {{ due()!.shipmentNumber }} —
+                marked <b>Paid</b> once this handover is approved.</span>
+            }
+            @if (dueError()) { <span class="fld__err" data-shipment-error>{{ dueError() }}</span> }
+          </label>
           <app-input [control]="c('reference')" label="Reference" [maxLength]="100"
                      [placeholder]="form.value.mode === 'CASH' ? 'Optional' : 'Deposit slip no. / UPI UTR'" />
         }
@@ -145,6 +159,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
     .fld select, .fld input { height:46px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
     .fld__err { font:500 15px var(--font-sans); color:var(--danger); }
+    .fld__ok { font:500 15px var(--font-sans); color:var(--success, #047857); }
     .fld__warn { font:500 15px var(--font-sans); color:var(--warning, #b45309); }
     .amt__wrap { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; background:var(--surface);
       border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -189,8 +204,14 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
     handoverDate: [this.data.today, Validators.required],
     reference: ['', Validators.maxLength(100)],
     remarks: ['', Validators.maxLength(500)],
-    toUserId: ['']
+    toUserId: [''],
+    shipmentNumber: ['', Validators.maxLength(40)]
   });
+  /** The shipment named, checked with the server (V232); null until checked. */
+  protected readonly due = signal<ShipmentDue | null>(null);
+  protected readonly dueError = signal<string | null>(null);
+  protected readonly dueChecking = signal(false);
+  private checkedNumber = '';
   /** Colleagues of the branch the cash can be handed to (V230). */
   protected readonly recipients = signal<HandoverRecipient[]>([]);
 
@@ -229,6 +250,30 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
 
   ngOnDestroy(): void { this.revokePreview(); }
 
+  /** Looks up the shipment named: what is due, or why it cannot be settled here. Raises the amount to cover it. */
+  checkShipment(): void {
+    const number = String(this.form.getRawValue().shipmentNumber ?? '').trim().toUpperCase();
+    if (number === this.checkedNumber) return;
+    this.checkedNumber = number;
+    this.due.set(null);
+    this.dueError.set(null);
+    if (!number) return;
+    this.dueChecking.set(true);
+    this.service.shipmentDue(this.form.getRawValue().branchId || this.data.branchId, number).subscribe({
+      next: (d) => {
+        if (this.checkedNumber !== number) return;
+        this.dueChecking.set(false);
+        this.due.set(d);
+        if (!(Number(this.form.getRawValue().amount) >= d.amount)) this.c('amount').setValue(d.amount);
+      },
+      error: (e) => {
+        if (this.checkedNumber !== number) return;
+        this.dueChecking.set(false);
+        this.dueError.set(e?.error?.message ?? 'Could not find that shipment.');
+      }
+    });
+  }
+
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
   protected invalid(name: string): boolean { const ct = this.c(name); return ct.invalid && (ct.touched || ct.dirty); }
 
@@ -262,6 +307,11 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
     const needsProof = this.proofRequired();
     if (needsProof && !proof && !this.proofError()) this.proofError.set('Attach a proof image before sending.');
     if (this.form.invalid || (needsProof && !proof)) { this.form.markAllAsTouched(); return; }
+    if (!this.expense && String(this.form.getRawValue().shipmentNumber ?? '').trim() && !this.due()) {
+      this.checkShipment();
+      if (!this.dueError()) this.dueError.set('Wait for the shipment to be checked, then send again.');
+      return;
+    }
     const v = this.form.getRawValue();
     this.busy.set(true);
     // The bill photo is optional for an expense: upload only when one was chosen.
@@ -284,7 +334,8 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
           reference: v.reference?.trim() || null,
           remarks: v.remarks?.trim() || null,
           proofImageUrl: uploaded?.url ?? null,
-          toUserId: v.toUserId || null
+          toUserId: v.toUserId || null,
+          shipmentNumber: this.due()?.shipmentNumber ?? null
         };
         return this.service.submitHandover(body);
       })

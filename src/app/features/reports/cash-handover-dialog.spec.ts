@@ -37,7 +37,8 @@ describe('CashHandoverDialog', () => {
     upload.flush({ success: true, data: { url: 'https://files.example/slip.jpg' } });
     const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
     expect(submit.request.body).toEqual({ branchId: null, amount: 400, mode: 'CASH', handoverDate: '2026-11-28',
-      reference: null, remarks: null, proofImageUrl: 'https://files.example/slip.jpg', toUserId: null });
+      reference: null, remarks: null, proofImageUrl: 'https://files.example/slip.jpg', toUserId: null,
+      shipmentNumber: null });
     submit.flush({ success: true, data: { id: 'h1', status: 'PENDING' } });
     expect(close).toHaveBeenCalledWith({ id: 'h1', status: 'PENDING' });
   });
@@ -86,6 +87,43 @@ describe('CashHandoverDialog', () => {
     expect(submit.request.body).toMatchObject({ amount: 400, mode: 'CASH', toUserId: 'u2', proofImageUrl: null });
     submit.flush({ success: true, data: { id: 'h2', status: 'PENDING' } });
     expect(close).toHaveBeenCalledWith({ id: 'h2', status: 'PENDING' });
+  });
+
+  it('Shipment no.: checks what is due, raises the amount to cover it, and sends it (marked Paid on approval)', () => {
+    const { fixture, close, http, el } = create({ outstanding: 100 });
+    const ship = el.querySelector<HTMLInputElement>('[data-shipment]')!;
+    ship.value = ' bc0001-000033 ';
+    ship.dispatchEvent(new Event('input'));
+    ship.dispatchEvent(new Event('blur'));
+    const check = http.expectOne((r) => r.url.endsWith('/cash-handovers/shipment-due'));
+    expect(check.request.params.get('shipmentNumber')).toBe('BC0001-000033');
+    check.flush({ success: true, data: { shipmentNumber: 'BC0001-000033', amount: 250 } });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-shipment-due]')?.textContent).toContain('₹250.00 due on BC0001-000033');
+    expect(Number(el.querySelector<HTMLInputElement>('input[aria-label="Amount"]')!.value)).toBe(250);
+
+    choose(el, new File([new Uint8Array([1])], 'cash.jpg', { type: 'image/jpeg' }));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    http.expectOne((r) => r.url.endsWith('/cash-handovers/upload-proof')).flush({ success: true, data: { url: 'u' } });
+    const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
+    expect(submit.request.body).toMatchObject({ amount: 250, shipmentNumber: 'BC0001-000033' });
+    submit.flush({ success: true, data: { id: 'h3', status: 'PENDING' } });
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('Shipment no.: shows why it cannot be used and sends nothing', () => {
+    const { fixture, http, el } = create();
+    const ship = el.querySelector<HTMLInputElement>('[data-shipment]')!;
+    ship.value = 'BC0001-000034';
+    ship.dispatchEvent(new Event('input'));
+    ship.dispatchEvent(new Event('blur'));
+    http.expectOne((r) => r.url.endsWith('/cash-handovers/shipment-due'))
+      .flush({ success: false, message: 'Shipment BC0001-000034 is already paid.' }, { status: 422, statusText: 'Unprocessable' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-shipment-error]')?.textContent).toContain('already paid');
+    choose(el, new File([new Uint8Array([1])], 'cash.jpg', { type: 'image/jpeg' }));
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    http.expectNone((r) => r.url.endsWith('/branch-wallet/cash-handovers') || r.url.endsWith('/upload-proof'));
   });
 
   it('refuses a file that is not an image', () => {
