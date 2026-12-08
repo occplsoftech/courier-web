@@ -37,7 +37,7 @@ describe('CashHandoverDialog', () => {
     upload.flush({ success: true, data: { url: 'https://files.example/slip.jpg' } });
     const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
     expect(submit.request.body).toEqual({ branchId: null, amount: 400, mode: 'CASH', handoverDate: '2026-11-28',
-      reference: null, remarks: null, proofImageUrl: 'https://files.example/slip.jpg' });
+      reference: null, remarks: null, proofImageUrl: 'https://files.example/slip.jpg', toUserId: null });
     submit.flush({ success: true, data: { id: 'h1', status: 'PENDING' } });
     expect(close).toHaveBeenCalledWith({ id: 'h1', status: 'PENDING' });
   });
@@ -48,7 +48,7 @@ describe('CashHandoverDialog', () => {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
     expect(el.textContent).toContain('Choose the branch.');
-    http.expectNone(() => true);
+    http.expectNone((r) => !r.url.endsWith('/cash-handovers/recipients'));
 
     const branch = el.querySelector<HTMLSelectElement>('select[aria-label="Branch"]')!;
     branch.value = 'b1';
@@ -64,7 +64,28 @@ describe('CashHandoverDialog', () => {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
     expect(el.textContent).toContain('Attach a proof image');
-    http.expectNone(() => true);
+    http.expectNone((r) => !r.url.endsWith('/cash-handovers/recipients'));
+  });
+
+  it('Hand over to a colleague: picked from the branch users, no proof needed; sent with toUserId', () => {
+    const { fixture, close, http, el } = create();
+    http.expectOne((r) => r.url.endsWith('/cash-handovers/recipients'))
+      .flush({ success: true, data: [{ userId: 'u2', name: 'Sham Patil' }, { userId: 'u3', name: 'Asha More' }] });
+    fixture.detectChanges();
+    const to = el.querySelector<HTMLSelectElement>('[data-to-user]')!;
+    expect(Array.from(to.options).map((o) => o.textContent?.trim())).toEqual(
+      ['Branch desk (manager / accounts approve)', 'Sham Patil', 'Asha More']);
+    to.value = 'u2';
+    to.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Sham Patil approves it once they have the cash');
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+
+    http.expectNone((r) => r.url.endsWith('/upload-proof'));                 // no proof needed
+    const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
+    expect(submit.request.body).toMatchObject({ amount: 400, mode: 'CASH', toUserId: 'u2', proofImageUrl: null });
+    submit.flush({ success: true, data: { id: 'h2', status: 'PENDING' } });
+    expect(close).toHaveBeenCalledWith({ id: 'h2', status: 'PENDING' });
   });
 
   it('refuses a file that is not an image', () => {
@@ -115,6 +136,6 @@ describe('CashHandoverDialog', () => {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
     expect(el.textContent).toContain('Write what the money was spent on');
-    http.expectNone(() => true);
+    http.expectNone((r) => !r.url.endsWith('/cash-handovers/recipients'));
   });
 });

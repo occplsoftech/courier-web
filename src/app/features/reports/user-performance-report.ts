@@ -200,7 +200,7 @@ export function todayIst(now: Date = new Date()): string {
           <h2 class="text-h3">Waiting for approval</h2>
           <p class="text-caption">{{ report()?.canApproveHandover
             ? 'Check the proof and that the money reached you (or, for an expense, that it was spent for the branch), then approve. Approved amounts come off what that user still holds.'
-            : 'Your handovers and expenses not checked yet.' }}</p>
+            : 'Your handovers and expenses not checked yet, and cash handed to you: approve it once you have the money.' }}</p>
           @if (!pending().length) { <p class="muted">Nothing is waiting.</p> }
           <div class="cards">
             @for (h of pending(); track h.id) {
@@ -214,7 +214,7 @@ export function todayIst(now: Date = new Date()): string {
                 }
                 <div class="card__body">
                   <strong class="card__amt">{{ money(h.amount) }}</strong>
-                  <span>{{ h.userName }} · {{ kindLabel(h) }}</span>
+                  <span>{{ h.userName }}@if (h.toUserName) { → {{ h.toUserName }} } · {{ kindLabel(h) }}</span>
                   <span class="muted">{{ h.handoverDate | date: 'd MMM y' }}@if (h.reference) { · Ref {{ h.reference }} }</span>
                   @if (h.remarks) { <span class="muted">{{ h.remarks }}</span> }
                   <span class="muted">Sent {{ h.submittedAt | date: 'd MMM, h:mm a' }}</span>
@@ -240,7 +240,7 @@ export function todayIst(now: Date = new Date()): string {
               @for (h of handovers(); track h.id) {
                 <tr [class.void]="h.status === 'VOIDED' || h.status === 'REJECTED'">
                   <td>{{ h.handoverDate | date: 'd MMM y' }}</td>
-                  <td>{{ h.userName }}</td>
+                  <td>{{ h.userName }}@if (h.toUserName) { <span class="muted">→ {{ h.toUserName }}</span> }</td>
                   <td class="num strong">{{ money(h.amount) }}</td>
                   <td>{{ kindLabel(h) }}</td>
                   <td>@if (h.reference) { {{ h.reference }} }@if (h.remarks) { <span class="muted">{{ h.reference ? ' · ' : '' }}{{ h.remarks }}</span> }@if (!h.reference && !h.remarks) { — }</td>
@@ -531,10 +531,13 @@ export class UserPerformanceReport implements OnInit {
   /** Approve / reject: never your own; an expense only by a company admin, finance or the accounts desk. */
   protected canDecide(h: CashHandover): boolean {
     if (h.userId === this.selfId) return false;
+    // Handed to a colleague (V230): only they decide.
+    if (h.toUserId) return h.toUserId === this.selfId;
     return this.isExpense(h) ? !!this.report()?.canApproveExpense : !!this.report()?.canApproveHandover;
   }
 
   protected canVoid(h: CashHandover): boolean {
+    if (h.toUserId) return h.status === 'APPROVED' && (h.decidedBy === this.selfId || this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]));
     return !!(this.isExpense(h) ? this.report()?.canApproveExpense : this.report()?.canApproveHandover)
       && (h.decidedBy === this.selfId || this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]));
   }

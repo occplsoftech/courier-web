@@ -77,12 +77,19 @@ export interface CashHandover {
   kind?: CashHandoverKind; category?: ExpenseCategory | null; categoryLabel?: string | null;
   decidedBy: string | null; decidedByName: string | null; decidedAt: string | null; decisionRemarks: string | null;
   voidedBy: string | null; voidedByName: string | null; voidedAt: string | null; voidReason: string | null;
+  /** Handed to this colleague of the branch (V230), who approves or rejects it; null = the branch desk. */
+  toUserId?: string | null; toUserName?: string | null;
 }
+
+/** Someone cash can be handed to. */
+export interface HandoverRecipient { userId: string; name: string; }
 
 export interface SubmitCashHandoverRequest {
   branchId?: string | null; amount: number; mode?: CashHandoverMode | null;
   reference?: string | null; remarks?: string | null; handoverDate?: string | null; proofImageUrl?: string | null;
   kind?: CashHandoverKind; category?: ExpenseCategory | null;
+  /** Hand it to this user of the branch (they approve it); omit for the branch desk. */
+  toUserId?: string | null;
 }
 
 export interface PerformanceQuery {
@@ -122,6 +129,11 @@ export class UserPerformanceService {
     const body = new FormData();
     body.append('file', file);
     return this.api.post<{ url: string }>(`${this.handovers}/upload-proof`, body);
+  }
+
+  /** Who the signed-in user can hand cash to: the branch's active users, themselves left out. */
+  handoverRecipients(branchId: string | null) {
+    return this.api.get<HandoverRecipient[]>(`${this.handovers}/recipients`, clean({ branchId }));
   }
 
   submitHandover(body: SubmitCashHandoverRequest) {

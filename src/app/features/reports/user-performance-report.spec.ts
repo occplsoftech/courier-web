@@ -73,6 +73,21 @@ function flushReport(http: HttpTestingController, data: UserPerformanceResult, p
 }
 
 describe('UserPerformanceReport', () => {
+  it('cash handed to a colleague: only that colleague may approve or reject it', () => {
+    const { fixture } = create([AppRole.BOOKING_OPERATOR]);
+    const c = fixture.componentInstance as unknown as { canDecide: (h: CashHandover) => boolean };
+    expect(c.canDecide(handover({ userId: 'u-ravi', toUserId: ME, toUserName: 'Me' }))).toBe(true);
+    expect(c.canDecide(handover({ userId: 'u-ravi', toUserId: 'u-sham', toUserName: 'Sham' }))).toBe(false);
+  });
+
+  it('a branch manager does not decide cash handed to someone else', () => {
+    const { fixture, http } = create([AppRole.BRANCH_MANAGER]);
+    flushReport(http, report());
+    const m = fixture.componentInstance as unknown as { canDecide: (h: CashHandover) => boolean };
+    expect(m.canDecide(handover({ userId: 'u-ravi', toUserId: 'u-sham', toUserName: 'Sham' }))).toBe(false);
+    expect(m.canDecide(handover({ userId: 'u-ravi' }))).toBe(true);   // to the branch desk: the manager decides, as before
+  });
+
   it('a branch manager sees every user, cash in hand, and the wallet reconciliation', () => {
     const { fixture, http, el } = create([AppRole.BRANCH_MANAGER]);
     const req = flushReport(http, report());
