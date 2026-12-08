@@ -24,11 +24,11 @@ import { todayIst } from './user-performance-report';
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
 
 const TABS: ReportTab[] = [
-  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 19,
+  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 21,
     hint: 'One line per shipment — customer, consignee, mode, pay mode, bill, amount, e-way bill, forwarding.' },
-  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 46,
+  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 47,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
-  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 31,
+  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 33,
     hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' }
 ];
 
@@ -160,7 +160,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
           <table [attr.aria-label]="current().label">
             <thead>
               <tr>@for (c of columns(); track c.key) {
-                <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}@if (filterable()) {
+                <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}@if (filterable(c)) {
                   <app-mis-column-filter [column]="c" [filter]="columnFilters()[c.key] ?? null" [load]="valuesOf(c)" [format]="valueText(c)"
                                          (changed)="onColumnFilter(c, $event)" />
                 }</th>
@@ -284,7 +284,8 @@ export class MisReport implements OnInit {
   readonly columnFilters = signal<Partial<Record<string, MisColumnFilter>>>({});
   readonly columnFilterCount = computed(() => Object.keys(this.columnFilters()).length);
   /** Whether the headings carry filters: the Shipment Report's do. */
-  readonly filterable = computed(() => this.kind() === 'SHIPMENT');
+  /** Every heading filters, as in Excel, in all three sheets; SrNo is only the row's place. */
+  filterable(c: MisColumn): boolean { return c.key !== 'srNo'; }
   readonly page = signal(0);
   readonly size = signal(50);
 
