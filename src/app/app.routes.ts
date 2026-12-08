@@ -600,6 +600,11 @@ export const routes: Routes = [
         path: 'mis/shipment', title: 'Shipment Report', canActivate: [companyStaffGuard], data: { misReport: 'SHIPMENT' },
         loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
       },
+      {
+        // Bookings paid or pending on Razorpay; the backend scopes a branch user to their branch.
+        path: 'mis/razorpay', title: 'Razorpay Payments', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/reports/razorpay-payments').then((m) => m.RazorpayPayments)
+      },
       { path: 'mis', redirectTo: 'mis/mis', pathMatch: 'full' },
       { path: 'reports/mis', redirectTo: 'mis/mis', pathMatch: 'full' },
       {
