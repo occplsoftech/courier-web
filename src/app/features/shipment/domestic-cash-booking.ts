@@ -515,6 +515,14 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               } @else if (isPaidMode() && !kept) {
                 <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
                   [note]="'Courier ' + (awbNumber().trim() || 'booking')" [(method)]="payMethod" [(reference)]="payRef" />
+                @if (payMethod() === 'UPI_QR' && !edit) {
+                  <label class="f f--narrow"><span class="f__l">Paid into (company admin) <b class="req">*</b></span>
+                    <select class="f__i" data-upi-admin [value]="upiReceivedBy() ?? ''" (change)="upiReceivedBy.set($any($event.target).value || null)">
+                      <option value="">Choose whose QR/UPI</option>
+                      @for (a of upiAdmins(); track a.userId) { <option [value]="a.userId">{{ a.name }}</option> }
+                    </select></label>
+                  <p class="muted">Not debited from the wallet: it stays as your outstanding cash until that admin approves it.</p>
+                }
               }
       </ng-template>
 
@@ -573,7 +581,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 <tr><td>Description</td><td>{{ d()['packageDescription'] }}</td></tr>
                 <tr><td>Package Value</td><td>₹ {{ d()['packageValue'] }}</td></tr>
                 @if ((d()['ucode'] ?? '').trim(); as u) { <tr><td>U Code</td><td>{{ u }}</td></tr> }
-                <tr><td>Payment</td><td>{{ paymentLabel() }}@if (isPaidMode()) { · {{ payMethodLabel() }} }</td></tr>
+                <tr><td>Payment</td><td>{{ paymentLabel() }}@if (isPaidMode()) { · {{ payMethodLabel() }}@if (payMethod() === 'UPI_QR' && upiAdminName()) { → {{ upiAdminName() }} } }</td></tr>
                 @if (chosen(); as m) {
                   <tr><td>Freight</td><td>₹ {{ m.freight | number: '1.2-2' }}</td></tr>
                   @if (m.oda) { <tr><td>ODA</td><td>₹ {{ m.oda | number: '1.2-2' }}</td></tr> }
@@ -1031,6 +1039,10 @@ export class DomesticCashBooking implements OnInit {
   /** A Paid booking (not credit): the customer pays at the counter by Razorpay QR, cash or the company's UPI QR. */
   protected readonly isPaidMode = computed(() => !this.credit && /\(PAID\)$/i.test(this.paymentLabel()));
   protected readonly payMethod = signal<CounterPaymentMethod>('CASH');
+  /** QR/UPI (V231): the company admin whose QR/UPI the customer paid into, and who can be picked. */
+  protected readonly upiReceivedBy = signal<string | null>(null);
+  protected readonly upiAdmins = signal<{ userId: string; name: string }[]>([]);
+  protected readonly upiAdminName = computed(() => this.upiAdmins().find((a) => a.userId === this.upiReceivedBy())?.name ?? null);
   protected readonly payRef = signal('');
   protected readonly payMethodLabel = computed(() => ({ RAZORPAY: 'Razorpay', CASH: 'Cash', UPI_QR: 'UPI QR' })[this.payMethod()]);
   /** The company's UPI ID (Settings → Finance) for the QR option. */
@@ -1215,6 +1227,10 @@ export class DomesticCashBooking implements OnInit {
   }
 
   ngOnInit(): void {
+    // QR/UPI (V235): the company admins a counter payment can be paid into; Credit bookings never pay at the counter.
+    if (!this.credit && !this.edit) {
+      this.shipments.upiReceivers().subscribe({ next: (list) => this.upiAdmins.set(list), error: () => this.upiAdmins.set([]) });
+    }
     if (this.edit) {
       this.lookup('from', this.fromPincode());
       this.lookup('to', this.toPincode());
@@ -1630,8 +1646,8 @@ export class DomesticCashBooking implements OnInit {
       }
       case 4:
         if (this.amountError()) return this.amountError();
-        if (this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiId() && this.edit?.form.paymentMethod !== 'UPI_QR') {
-          return 'No company UPI ID yet: choose Razorpay or Cash, or ask the company admin to add it in Settings.';
+        if (!this.edit && this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiReceivedBy()) {
+          return 'Choose the company admin whose QR/UPI the customer paid into.';
         }
         if (this.paymentModeId()) return this.codError();
         return this.credit ? 'The payment-mode list has no To Be Billed (TBB) mode — add it under Masters.' : 'Please select a payment method.';
@@ -1793,6 +1809,7 @@ export class DomesticCashBooking implements OnInit {
       returnPickup: this.credit && this.reverse() ? true : null,
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
+      paymentReceivedBy: !this.edit && this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.upiReceivedBy() : null,
       finalAmount: this.amountEdited() ? this.editedAmount() : null,
       finalAmountReason: this.amountEdited() ? this.amountReason().trim() : null
     };

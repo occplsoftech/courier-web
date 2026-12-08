@@ -7,7 +7,7 @@ export type PerformanceMetric = 'BOOKINGS' | 'COUNTER' | 'DELIVERIES' | 'WALLET'
 export type CashHandoverMode = 'CASH' | 'BANK_DEPOSIT' | 'UPI';
 export type CashHandoverStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'VOIDED';
 
-export type CashHandoverKind = 'HANDOVER' | 'EXPENSE';
+export type CashHandoverKind = 'HANDOVER' | 'EXPENSE' | 'UPI_BOOKING';
 export type ExpenseCategory = 'PETROL' | 'REFRESHMENTS' | 'STATIONERY' | 'LOCAL_CONVEYANCE' | 'REPAIRS' | 'UTILITIES' | 'OTHER';
 
 /** What cash in hand may be spent on (V206), in the order shown. */
