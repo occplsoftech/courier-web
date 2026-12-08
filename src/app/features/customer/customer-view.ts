@@ -18,6 +18,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { CustomerSummaryCard } from './components/customer-summary-card';
 import { PortalAccessCard } from './components/portal-access-card';
+import { PortalShipmentBackfillCard } from './components/portal-shipment-backfill-card';
 import { CustomerWalletCard } from './components/customer-wallet-card';
 import { AddressList, AddressAction } from './components/address-list';
 import { AddressFormDialog } from './components/address-form-dialog';
@@ -32,7 +33,7 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
   selector: 'app-customer-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, CustomerSummaryCard, AddressList, PortalAccessCard, CustomerWalletCard, HomeBranchCard],
+  imports: [DatePipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, CustomerSummaryCard, AddressList, PortalAccessCard, CustomerWalletCard, HomeBranchCard, PortalShipmentBackfillCard],
   template: `
     <div class="page">
       @if (loading()) {
@@ -112,6 +113,11 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
 
           @if (can().homeBranch && customer()!.customerType === 'BUSINESS') {
             <app-home-branch-card [customer]="customer()!" (changed)="customer.set($event)" />
+          }
+
+          <!-- TEMPORARY (2026-12): issue shipment numbers for portal bookings left as pickup requests (OCCPL0013). -->
+          @if (can().portalAccess && customer()!.customerType === 'BUSINESS') {
+            <app-portal-shipment-backfill-card [customerId]="customer()!.id" [customerName]="customer()!.displayName" />
           }
 
           @if (can().walletRead && customer()!.customerType === 'BUSINESS') {
