@@ -70,6 +70,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td class="num" data-qty>{{ s.numberOfPackages ?? '—' }}</td>
           <td data-boxes>{{ sizes(s) || '—' }}</td>
           <td class="num" data-weight>{{ s.actualWeight != null ? (s.actualWeight | number: '1.3-3') : '—' }}</td>
+          <td class="num" data-chargeable>{{ s.chargeableWeight != null ? (s.chargeableWeight | number: '1.3-3') : '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.senderContact }}</td>
           <td>{{ s.fromCity || '—' }}</td>
@@ -146,6 +147,7 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'numberOfPackages', header: 'Qty', align: 'right' },
     { key: 'boxes', header: 'L × B × H (cm)' },
     { key: 'actualWeight', header: 'Actual Wt. (kg)', align: 'right' },
+    { key: 'chargeableWeight', header: 'Chargeable Wt. (kg)', align: 'right' },
     { key: 'senderName', header: 'Sender' },
     { key: 'senderContact', header: 'Sender Mobile' },
     { key: 'fromCity', header: 'Origin' },
@@ -250,13 +252,13 @@ export class ShipmentBookingReport implements OnInit {
 
   private download(rows: Shipment[]): void {
     const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L × B × H (cm)',
-      'Actual Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
+      'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
       'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
-      this.branchLabel(r.bookingBranchId), r.numberOfPackages, boxSizes(r), r.actualWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
+      this.branchLabel(r.bookingBranchId), r.numberOfPackages, boxSizes(r), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
       r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
-    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6]);
+    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }

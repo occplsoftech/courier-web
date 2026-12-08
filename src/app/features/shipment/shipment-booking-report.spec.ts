@@ -33,7 +33,7 @@ describe('Shipment Booking report', () => {
       bookingBranchId: 'b1', senderName: 'Asha', senderContact: '9800000001', fromCity: 'PUNE', pickupPincode: '411030',
       receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryPincode: '400001',
       forwardAwb: '1490811', forwardProvider: 'DELHIVERY', forwarderNumber: null, status: 'BOOKED', paymentModeId: 'pm',
-      deliveryType: 'DOOR', chargeableWeight: 1, numberOfPackages: 2, actualWeight: 1.5, boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }], netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
+      deliveryType: 'DOOR', chargeableWeight: 2, numberOfPackages: 2, actualWeight: 1.5, boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }], netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
       branchCommissionOnOtherAmount: null, companyCommissionOnBasicFreight: null, version: 0 };
     http.expectOne((r) => r.url.includes('/shipments'))
       .flush({ data: { content: [row], page: 0, size: 20, totalElements: 1, totalPages: 1 } });
@@ -45,6 +45,7 @@ describe('Shipment Booking report', () => {
     expect(el.querySelector('[data-qty]')?.textContent).toBe('2');
     expect(el.querySelector('[data-boxes]')?.textContent).toBe('30 × 20 × 10 (2)');
     expect(el.querySelector('[data-weight]')?.textContent).toBe('1.500');
+    expect(el.querySelector('[data-chargeable]')?.textContent).toBe('2.000');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     (el.querySelector('[data-qty]') as HTMLElement).click();
     expect(navigate).not.toHaveBeenCalled();
