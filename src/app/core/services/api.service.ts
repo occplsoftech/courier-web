@@ -56,6 +56,11 @@ export class ApiService {
   getBlob(path: string, query?: Record<string, unknown>): Observable<Blob> {
     return this.http.get(this.base + path, { params: toParams(query), responseType: 'blob' });
   }
+
+  /** As `getBlob`, for a request too long for a URL. */
+  postBlob(path: string, body: unknown): Observable<Blob> {
+    return this.http.post(this.base + path, body, { responseType: 'blob' });
+  }
 }
 
 function toParams(query?: Record<string, unknown>): HttpParams {
