@@ -582,11 +582,21 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/branch-report').then((m) => m.BranchReport)
       },
       {
-        // The company's MIS workbook (MIS, Account MIS, Shipment Report): every company staff role; the backend holds a
-        // branch user to their own branch.
-        path: 'reports/mis', title: 'MIS Reports', canActivate: [companyStaffGuard],
+        // The company's MIS workbook, one menu entry per sheet (MIS → MIS / Account MIS / Shipment Report): every company
+        // staff role; the backend holds a branch user to their own branch.
+        path: 'mis/mis', title: 'MIS', canActivate: [companyStaffGuard], data: { misReport: 'MIS' },
         loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
       },
+      {
+        path: 'mis/account', title: 'Account MIS', canActivate: [companyStaffGuard], data: { misReport: 'ACCOUNT' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
+        path: 'mis/shipment', title: 'Shipment Report', canActivate: [companyStaffGuard], data: { misReport: 'SHIPMENT' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      { path: 'mis', redirectTo: 'mis/mis', pathMatch: 'full' },
+      { path: 'reports/mis', redirectTo: 'mis/mis', pathMatch: 'full' },
       {
         // Every company role: managers see their branch's users, anyone else only their own row (backend-scoped).
         path: 'reports/user-performance', title: 'User Performance', canActivate: [companyStaffGuard],

@@ -402,12 +402,20 @@ export const NAVIGATION: NavNode[] = [
     ]
   },
 
+  // The company's MIS workbook, one entry per sheet, exported with the workbook's own headings. Any staff role; the API
+  // holds a branch user to their own branch.
+  {
+    id: 'mis', title: 'MIS', icon: 'table_view', order: 6.9,
+    children: [
+      { id: 'mis-mis', title: 'MIS', icon: 'table_rows', route: '/mis/mis', companyStaff: true },
+      { id: 'mis-account', title: 'Account MIS', icon: 'account_balance', route: '/mis/account', companyStaff: true },
+      { id: 'mis-shipment', title: 'Shipment Report', icon: 'local_shipping', route: '/mis/shipment', companyStaff: true }
+    ]
+  },
+
   {
     id: 'reports', title: 'Reports', icon: 'insights', order: 7,
     children: [
-      // MIS, Account MIS and Shipment Report, exported with the company's own MIS workbook headings. Any staff role; the
-      // API holds a branch user to their own branch.
-      { id: 'mis-reports', title: 'MIS Reports', icon: 'table_view', route: '/reports/mis', companyStaff: true },
       { id: 'booking-report', title: 'Booking Report', icon: 'summarize', route: '/reports/bookings', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'delivery-report', title: 'Delivery Report', icon: 'local_shipping', route: '/reports/deliveries', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'commission-report', title: 'Commission Report', icon: 'payments', route: '/reports/commissions', permission: 'REPORT_READ', roles: SHIPMENT_READERS },

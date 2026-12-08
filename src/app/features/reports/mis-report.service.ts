@@ -8,8 +8,11 @@ export type MisReportKind = 'MIS' | 'ACCOUNT' | 'SHIPMENT';
 export interface MisColumn { key: string; header: string; type: 'text' | 'date' | 'datetime' | 'number' | 'money' | 'int'; }
 
 /** Mirrors backend `StaffMisReportService.Table`. Empty cells are left out of a row. */
+/** Totals over the whole filtered range, not just the page. */
+export interface MisSummary { shipments: number; weight: number; amount: number; gst: number; }
+
 export interface MisTable {
-  report: MisReportKind; columns: MisColumn[]; rows: Record<string, string | number | null>[];
+  report: MisReportKind; columns: MisColumn[]; rows: Record<string, string | number | null>[]; summary?: MisSummary;
   page: number; size: number; totalElements: number; totalPages: number;
 }
 

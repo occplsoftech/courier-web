@@ -1,20 +1,39 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { FormControl } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
+import { Page } from '@core/models/page.model';
+import { ShipmentStatus } from '@core/models/shipment.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
+import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { MisColumn, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
 import { todayIst } from './user-performance-report';
 
-const TABS: { kind: MisReportKind; label: string; hint: string }[] = [
-  { kind: 'MIS', label: 'MIS', hint: 'One line per shipment: customer, consignee, mode, pay mode, bill generated, amount, e-way bill and forwarding.' },
-  { kind: 'ACCOUNT', label: 'Account MIS', hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
-  { kind: 'SHIPMENT', label: 'Shipment Report', hint: 'Pickup and delivery details, parcels, dimensions, delivery person and outscan date.' }
+interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
+
+const TABS: ReportTab[] = [
+  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 19,
+    hint: 'One line per shipment — customer, consignee, mode, pay mode, bill, amount, e-way bill, forwarding.' },
+  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 47,
+    hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
+  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 32,
+    hint: 'Pickup and delivery, parcels and dimensions, delivery person and outscan date.' }
+];
+
+type Preset = 'today' | 'yesterday' | 'last7' | 'month' | 'lastMonth';
+const PRESETS: { id: Preset; label: string }[] = [
+  { id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: 'last7', label: 'Last 7 days' },
+  { id: 'month', label: 'This month' }, { id: 'lastMonth', label: 'Last month' }
 ];
 
 /** First day of the current month (IST), yyyy-MM-dd. */
@@ -22,102 +41,198 @@ export function monthStartIst(now: Date = new Date()): string {
   return todayIst(now).slice(0, 8) + '01';
 }
 
+/** yyyy-MM-dd plus n days (calendar arithmetic, no time zone involved). */
+export function addDays(iso: string, n: number): string {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The From–To range a preset stands for, counted from `today` (IST). */
+export function presetRange(p: Preset, today: string): { from: string; to: string } {
+  switch (p) {
+    case 'today': return { from: today, to: today };
+    case 'yesterday': { const y = addDays(today, -1); return { from: y, to: y }; }
+    case 'last7': return { from: addDays(today, -6), to: today };
+    case 'month': return { from: today.slice(0, 8) + '01', to: today };
+    case 'lastMonth': {
+      const end = addDays(today.slice(0, 8) + '01', -1);
+      return { from: end.slice(0, 8) + '01', to: end };
+    }
+  }
+}
+
+/** Columns that identify the row and stay in view while the table scrolls sideways. */
+const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
+
 /**
- * MIS Reports (`reports/mis`): the company's MIS workbook — MIS, Account MIS and Shipment Report — for any booking-date
+ * The MIS menu (`mis/mis`, `mis/account`, `mis/shipment`): one sheet of the company's MIS workbook per entry, for any booking-date
  * range, a page at a time on screen and the whole range as Excel with the workbook's own column headings. A branch user
- * sees their own branch's shipments (the backend decides); the company admin picks any branch or all of them.
+ * sees their own branch's shipments (the backend decides); the company admin, finance and accounts pick any branch.
  */
 @Component({
   selector: 'app-mis-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiButton],
+  imports: [DecimalPipe, MatIconModule, UiButton, UiPagination, UiSelect, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
-          <h1 class="text-h1">MIS Reports</h1>
-          <p class="text-caption">{{ hint() }}</p>
+          <h1 class="text-h1">{{ current().label }}</h1>
+          <p class="text-caption">{{ current().hint }} Shipments booked {{ companyWide ? 'across the company' : 'at your branch' }}.</p>
         </div>
         <div class="page__actions">
-          <app-button variant="stroked" icon="download" [disabled]="exporting() || !table()?.totalElements" (pressed)="download()">
-            {{ exporting() ? 'Preparing…' : 'Export Excel' }}</app-button>
+          <app-button icon="download" [loading]="exporting()" [disabled]="!table()?.totalElements" (pressed)="download()">
+            Export to Excel</app-button>
         </div>
       </header>
 
-      <nav class="tabs" role="tablist">
-        @for (t of tabs; track t.kind) {
-          <button role="tab" [class.on]="kind() === t.kind" [attr.aria-selected]="kind() === t.kind" (click)="pick(t.kind)">{{ t.label }}</button>
-        }
-      </nav>
+      <section class="app-card filters" aria-label="Filters">
+        <div class="presets">
+          @for (p of presets; track p.id) {
+            <button type="button" class="chip" [class.chip--on]="preset() === p.id" (click)="applyPreset(p.id)">{{ p.label }}</button>
+          }
+        </div>
+        <div class="filters__row">
+          <label class="fld"><span class="fld__label">From</span>
+            <input class="clay-inset fld__input" type="date" aria-label="From" [value]="from()" [max]="to()" (change)="onDate('from', $event)" /></label>
+          <label class="fld"><span class="fld__label">To</span>
+            <input class="clay-inset fld__input" type="date" aria-label="To" [value]="to()" [min]="from()" [max]="today" (change)="onDate('to', $event)" /></label>
+          @if (companyWide) {
+            <div class="fld fld--wide" data-mis-branch>
+              <app-select label="Branch" [control]="branchCtrl" [options]="branches()" [allowEmpty]="true" emptyLabel="All branches"
+                          placeholder="All branches" />
+            </div>
+          }
+          <div class="fld fld--wide" data-mis-customer>
+            <app-select label="Business customer" [control]="customerCtrl" [options]="customers()" [allowEmpty]="true"
+                        emptyLabel="All customers" placeholder="All customers" />
+          </div>
+          <label class="toggle">
+            <input type="checkbox" aria-label="Include cancelled" [checked]="includeCancelled()" (change)="onCancelled($event)" />
+            <span>Include cancelled</span>
+          </label>
+          @if (filtered()) {
+            <button type="button" class="reset" (click)="reset()"><mat-icon>restart_alt</mat-icon> Reset</button>
+          }
+        </div>
+      </section>
 
-      <div class="filters">
-        <label class="dfld">From <input type="date" aria-label="From" [value]="from()" [max]="to()" (change)="onDate('from', $event)" /></label>
-        <label class="dfld">To <input type="date" aria-label="To" [value]="to()" [min]="from()" (change)="onDate('to', $event)" /></label>
-        @if (companyWide) {
-          <label class="dfld">Branch
-            <select aria-label="Branch" [value]="branchId() ?? ''" (change)="onBranch($event)">
-              <option value="">All branches</option>
-              @for (b of branches(); track b.value) { <option [value]="b.value">{{ b.label }}</option> }
+      <div class="stats" aria-label="Totals">
+        <div class="stat"><span class="stat__icon"><mat-icon>inventory_2</mat-icon></span>
+          <span><span class="stat__l">Shipments</span><span class="stat__v">{{ sum()?.shipments ?? '—' }}</span></span></div>
+        <div class="stat"><span class="stat__icon"><mat-icon>scale</mat-icon></span>
+          <span><span class="stat__l">Chargeable weight</span>
+            <span class="stat__v">{{ sum() ? (sum()!.weight | number: '1.0-3') + ' kg' : '—' }}</span></span></div>
+        <div class="stat"><span class="stat__icon"><mat-icon>currency_rupee</mat-icon></span>
+          <span><span class="stat__l">Grand total</span>
+            <span class="stat__v">{{ sum() ? '₹' + (sum()!.amount | number: '1.2-2') : '—' }}</span></span></div>
+        <div class="stat"><span class="stat__icon"><mat-icon>receipt_long</mat-icon></span>
+          <span><span class="stat__l">GST</span>
+            <span class="stat__v">{{ sum() ? '₹' + (sum()!.gst | number: '1.2-2') : '—' }}</span></span></div>
+      </div>
+
+      <section class="app-card grid">
+        <div class="grid__head">
+          <div>
+            <h2 class="text-h3">{{ table()?.totalElements ?? 0 }} shipment(s)</h2>
+            <p class="text-caption">Booked {{ rangeLabel() }} · {{ current().columns }} columns, as in the MIS workbook</p>
+          </div>
+          <label class="size">Rows
+            <select aria-label="Rows per page" [value]="size()" (change)="onSize($event)">
+              @for (n of sizes; track n) { <option [value]="n" [selected]="n === size()">{{ n }}</option> }
             </select>
           </label>
-        }
-        <label class="dfld">Business customer
-          <select aria-label="Business customer" [value]="customerId() ?? ''" (change)="onCustomer($event)">
-            <option value="">All customers</option>
-            @for (c of customers(); track c.value) { <option [value]="c.value">{{ c.label }}</option> }
-          </select>
-        </label>
-        <label class="chk"><input type="checkbox" aria-label="Include cancelled" [checked]="includeCancelled()" (change)="onCancelled($event)" /> Include cancelled</label>
-      </div>
-
-      <p class="text-caption count">
-        @if (loading()) { Loading… } @else if (table(); as t) { {{ t.totalElements }} shipment(s) booked {{ from() }} to {{ to() }} }
-      </p>
-
-      <div class="tbl app-scroll">
-        <table [attr.aria-label]="label()">
-          <thead>
-            <tr>@for (c of columns(); track c.key) { <th [class.num]="isNum(c)">{{ c.header }}</th> }</tr>
-          </thead>
-          <tbody>
-            @if (!loading() && !rows().length) {
-              <tr><td [attr.colspan]="columns().length || 1" class="muted center">No shipments booked on these days.</td></tr>
-            }
-            @for (r of rows(); track $index) {
-              <tr>@for (c of columns(); track c.key) { <td [class.num]="isNum(c)">{{ cell(r, c) }}</td> }</tr>
-            }
-          </tbody>
-        </table>
-      </div>
-
-      @if ((table()?.totalPages ?? 0) > 1) {
-        <div class="pager">
-          <app-button variant="stroked" icon="chevron_left" [disabled]="page() === 0" (pressed)="go(page() - 1)">Previous</app-button>
-          <span>Page {{ page() + 1 }} of {{ table()!.totalPages }}</span>
-          <app-button variant="stroked" icon="chevron_right" [disabled]="page() + 1 >= table()!.totalPages" (pressed)="go(page() + 1)">Next</app-button>
         </div>
-      }
+
+        <div class="tbl app-scroll" [class.tbl--busy]="loading() && rows().length">
+          <table [attr.aria-label]="current().label">
+            <thead>
+              <tr>@for (c of columns(); track c.key) {
+                <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}</th>
+              }</tr>
+            </thead>
+            <tbody>
+              @if (loading() && !rows().length) {
+                @for (i of skeleton; track i) {
+                  <tr class="sk">@for (c of skeletonCols(); track $index) { <td><span class="sk__bar"></span></td> }</tr>
+                }
+              }
+              @for (r of rows(); track $index) {
+                <tr>@for (c of columns(); track c.key) {
+                  <td [class.num]="isNum(c)" [class.key]="isKey(c)" [class.muted]="r[c.key] == null" [attr.title]="long(r, c)">
+                    @if (c.key === 'status' && r[c.key]) { <app-shipment-status-badge [status]="status(r)" /> }
+                    @else { {{ cell(r, c) }} }
+                  </td>
+                }</tr>
+              }
+            </tbody>
+          </table>
+          @if (!loading() && !rows().length) {
+            <div class="empty">
+              <mat-icon>inbox</mat-icon>
+              <strong>No shipments booked {{ rangeLabel() }}</strong>
+              <span class="text-caption">Pick another date range, branch or customer.</span>
+            </div>
+          }
+        </div>
+
+        @if (pageInfo().totalElements > 0) { <app-pagination [page]="pageInfo()" (pageChange)="go($event)" /> }
+      </section>
     </div>
   `,
   styles: [`
-    .page { display: flex; flex-direction: column; gap: 12px; }
-    .page__head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border, #e5e7eb); }
-    .tabs button { background: none; border: 0; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
-    .tabs button.on { border-bottom-color: var(--color-primary, #2563eb); font-weight: 600; }
-    .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-    .dfld { display: flex; flex-direction: column; font-size: 12px; gap: 4px; }
-    .dfld input, .dfld select { height: 34px; padding: 0 8px; min-width: 150px; }
-    .chk { display: flex; gap: 6px; align-items: center; font-size: 13px; height: 34px; }
-    .tbl { overflow: auto; max-height: 65vh; border: 1px solid var(--color-border, #e5e7eb); border-radius: 8px; }
-    table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
-    th, td { padding: 6px 10px; border-bottom: 1px solid var(--color-border, #eef0f3); text-align: left; }
-    th { position: sticky; top: 0; background: var(--color-surface-2, #f8fafc); z-index: 1; }
-    .num { text-align: right; }
-    .muted { color: var(--color-text-muted, #6b7280); }
-    .center { text-align: center; padding: 24px; }
-    .pager { display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+    .filters { padding:16px 18px; display:flex; flex-direction:column; gap:14px; }
+    .presets { display:flex; gap:8px; flex-wrap:wrap; }
+    .chip { font:600 13px var(--font-sans); padding:6px 14px; border-radius:999px; cursor:pointer;
+      border:1px solid var(--surface-border); background:var(--surface); color:var(--content-fg); }
+    .chip:hover { border-color:var(--brand-400); }
+    .chip--on { background:var(--brand-600); border-color:var(--brand-600); color:#fff; }
+    .filters__row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end; }
+    .fld { display:flex; flex-direction:column; gap:6px; min-width:160px; }
+    .fld--wide { flex:1 1 220px; max-width:340px; }
+    .fld__label { font:500 16px var(--font-sans); color:var(--content-fg); }
+    .fld__input { height:44px; padding:0 12px; border:0; font:500 15px var(--font-sans); color:var(--content-fg); }
+    .toggle { display:flex; gap:8px; align-items:center; height:44px; font:500 15px var(--font-sans); cursor:pointer; }
+    .toggle input { width:18px; height:18px; accent-color:var(--brand-600); }
+    .reset { display:flex; gap:4px; align-items:center; height:44px; border:0; background:none; cursor:pointer;
+      font:600 14px var(--font-sans); color:var(--brand-600); }
+    .reset mat-icon { font-size:18px; width:18px; height:18px; }
+
+    .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; }
+    .stat { display:flex; gap:12px; align-items:center; padding:14px 18px; background:var(--surface);
+      border:1px solid var(--surface-border); border-radius:var(--r-card); box-shadow:var(--shadow-clay-sm); }
+    .stat > span:last-child { display:flex; flex-direction:column; gap:2px; }
+    .stat__icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:var(--brand-50); color:var(--brand-600); }
+    .stat__l { font:500 14px var(--font-sans); color:var(--content-muted); }
+    .stat__v { font:700 22px var(--font-sans); color:var(--content-fg); }
+
+    .grid { padding:16px 18px 6px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+    .grid__head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+    .size { display:flex; gap:8px; align-items:center; font:500 14px var(--font-sans); color:var(--content-muted); }
+    .size select { height:34px; padding:0 8px; border-radius:10px; border:1px solid var(--surface-border); background:var(--surface); color:var(--content-fg); }
+    .tbl { overflow:auto; max-height:62vh; border:1px solid var(--surface-border); border-radius:12px; position:relative; transition:opacity .15s ease; }
+    .tbl--busy { opacity:.55; }
+    table { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font:400 14px var(--font-sans); }
+    th, td { padding:10px 14px; white-space:nowrap; border-bottom:1px solid var(--surface-border); max-width:280px;
+      overflow:hidden; text-overflow:ellipsis; text-align:left; }
+    th { position:sticky; top:0; z-index:2; background:var(--surface-muted); font:700 12px var(--font-sans);
+      text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); }
+    tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--surface-muted) 45%, var(--surface)); }
+    tbody tr:hover td { background:var(--brand-50); }
+    td { background:var(--surface); color:var(--content-fg); }
+    .key { position:sticky; left:0; z-index:1; font:600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:var(--brand-600);
+      box-shadow:1px 0 0 var(--surface-border); }
+    th.key { z-index:3; font:700 12px var(--font-sans); color:var(--content-muted); }
+    .num { text-align:right; font-variant-numeric:tabular-nums; }
+    .muted { color:var(--content-muted); }
+    .sk__bar { display:block; height:12px; width:90px; border-radius:6px; background:var(--surface-muted); animation:pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity:.4; } }
+    .empty { display:flex; flex-direction:column; align-items:center; gap:6px; padding:40px 16px; color:var(--content-muted); }
+    .empty mat-icon { font-size:40px; width:40px; height:40px; color:var(--brand-400); }
+    .empty strong { color:var(--content-fg); font:600 16px var(--font-sans); }
+    @media (prefers-reduced-motion: reduce) { .sk__bar { animation:none; } .tbl { transition:none; } }
   `]
 })
 export class MisReport implements OnInit {
@@ -127,19 +242,29 @@ export class MisReport implements OnInit {
   private readonly masters = inject(MasterDataService);
   private readonly businessCustomers = inject(BusinessCustomerService);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly tabs = TABS;
-  /** The company admin and finance pick any branch; everyone else is held to their own branch by the backend. */
+  private readonly route = inject(ActivatedRoute);
+  protected readonly presets = PRESETS;
+  protected readonly sizes = [25, 50, 100, 200];
+  protected readonly skeleton = [0, 1, 2, 3, 4, 5];
+  protected readonly today = todayIst();
+  /** The company admin, finance and accounts pick any branch; everyone else is held to their own branch by the backend. */
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.ACCOUNTS]);
 
-  readonly kind = signal<MisReportKind>('MIS');
+  readonly branchCtrl = new FormControl<string | null>(null);
+  readonly customerCtrl = new FormControl<string | null>(null);
+
+  /** Which sheet this menu entry shows: the route's `misReport` (MIS by default). */
+  readonly kind = signal<MisReportKind>((this.route.snapshot.data['misReport'] as MisReportKind) ?? 'MIS');
   readonly from = signal(monthStartIst());
-  readonly to = signal(todayIst());
+  readonly to = signal(this.today);
+  readonly preset = signal<Preset | null>('month');
   readonly branchId = signal<string | null>(null);
   readonly customerId = signal<string | null>(null);
   readonly includeCancelled = signal(false);
   readonly page = signal(0);
-  readonly size = 50;
+  readonly size = signal(50);
 
   readonly table = signal<MisTable | null>(null);
   readonly loading = signal(false);
@@ -147,34 +272,60 @@ export class MisReport implements OnInit {
   readonly branches = signal<SelectOption[]>([]);
   readonly customers = signal<SelectOption[]>([]);
 
+  readonly current = computed(() => TABS.find((t) => t.kind === this.kind())!);
+  readonly columns = computed<MisColumn[]>(() => this.table()?.columns ?? []);
+  readonly rows = computed(() => this.table()?.rows ?? []);
+  readonly sum = computed(() => this.table()?.summary ?? null);
+  readonly skeletonCols = computed(() => Array.from({ length: Math.min(this.current().columns, 10) }));
+  readonly filtered = computed(() => !!this.branchId() || !!this.customerId() || this.includeCancelled() || this.preset() !== 'month');
+  readonly pageInfo = computed<Page<unknown>>(() => {
+    const t = this.table();
+    const totalPages = t?.totalPages ?? 0;
+    return { content: [], page: this.page(), size: this.size(), totalElements: t?.totalElements ?? 0, totalPages,
+      first: this.page() === 0, last: this.page() + 1 >= totalPages, hasNext: this.page() + 1 < totalPages };
+  });
+
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Reports' }, { label: 'MIS Reports' }]);
+    this.breadcrumb.set([{ label: 'MIS' }, { label: this.current().label }]);
     if (this.companyWide) this.masters.options('branches').subscribe((o) => this.branches.set(o));
     this.businessCustomers.businessCustomers().subscribe({
       next: (p) => this.customers.set(p.content.map((c) => ({ value: c.id, label: c.displayName || c.customerCode }))),
       error: () => this.customers.set([])
     });
+    this.branchCtrl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => { this.branchId.set(v || null); this.reload(); });
+    this.customerCtrl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => { this.customerId.set(v || null); this.reload(); });
     this.load();
   }
 
-  hint(): string { return TABS.find((t) => t.kind === this.kind())!.hint; }
-  label(): string { return TABS.find((t) => t.kind === this.kind())!.label; }
-  columns(): MisColumn[] { return this.table()?.columns ?? []; }
-  rows(): MisTable['rows'] { return this.table()?.rows ?? []; }
   isNum(c: MisColumn): boolean { return c.type === 'money' || c.type === 'number' || c.type === 'int'; }
+  isKey(c: MisColumn): boolean { return KEY_COLUMNS.has(c.key); }
+  status(r: MisTable['rows'][number]): ShipmentStatus { return r['status'] as ShipmentStatus; }
+
+  rangeLabel(): string {
+    const f = fmt(this.from()), t = fmt(this.to());
+    return f === t ? `on ${f}` : `${f} to ${t}`;
+  }
 
   cell(r: MisTable['rows'][number], c: MisColumn): string {
     const v = r[c.key];
     if (v === null || v === undefined || v === '') return '—';
-    if (c.type === 'money') return Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (c.type === 'date') { const [y, m, d] = String(v).slice(0, 10).split('-'); return `${d}-${m}-${y}`; }
+    if (c.type === 'money') return '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (c.type === 'number') return Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+    if (c.type === 'date') return fmt(String(v));
     return String(v);
   }
 
-  pick(kind: MisReportKind): void {
-    if (kind === this.kind()) return;
-    this.kind.set(kind);
-    this.table.set(null);
+  /** The full text as a tooltip where a long cell is cut short. */
+  long(r: MisTable['rows'][number], c: MisColumn): string | null {
+    const v = r[c.key];
+    return typeof v === 'string' && v.length > 30 ? v : null;
+  }
+
+  applyPreset(p: Preset): void {
+    const r = presetRange(p, this.today);
+    this.preset.set(p);
+    this.from.set(r.from);
+    this.to.set(r.to);
     this.reload();
   }
 
@@ -182,13 +333,22 @@ export class MisReport implements OnInit {
     const v = (e.target as HTMLInputElement).value;
     if (!v) return;
     (which === 'from' ? this.from : this.to).set(v);
+    this.preset.set(null);
     this.reload();
   }
 
-  onBranch(e: Event): void { this.branchId.set((e.target as HTMLSelectElement).value || null); this.reload(); }
-  onCustomer(e: Event): void { this.customerId.set((e.target as HTMLSelectElement).value || null); this.reload(); }
   onCancelled(e: Event): void { this.includeCancelled.set((e.target as HTMLInputElement).checked); this.reload(); }
+  onSize(e: Event): void { this.size.set(Number((e.target as HTMLSelectElement).value)); this.reload(); }
   go(page: number): void { this.page.set(page); this.load(); }
+
+  reset(): void {
+    this.includeCancelled.set(false);
+    this.branchCtrl.setValue(null, { emitEvent: false });
+    this.customerCtrl.setValue(null, { emitEvent: false });
+    this.branchId.set(null);
+    this.customerId.set(null);
+    this.applyPreset('month');
+  }
 
   private reload(): void { this.page.set(0); this.load(); }
 
@@ -199,8 +359,9 @@ export class MisReport implements OnInit {
 
   private load(): void {
     this.loading.set(true);
-    this.svc.page(this.kind(), this.query(), this.page(), this.size).subscribe({
-      next: (t) => { this.table.set(t); this.loading.set(false); },
+    const kind = this.kind();
+    this.svc.page(kind, this.query(), this.page(), this.size()).subscribe({
+      next: (t) => { if (kind === this.kind()) this.table.set(t); this.loading.set(false); },
       error: () => this.loading.set(false)
     });
   }
@@ -224,4 +385,10 @@ export class MisReport implements OnInit {
       }
     });
   }
+}
+
+/** yyyy-MM-dd → dd-MM-yyyy, as the MIS workbook writes dates. */
+function fmt(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}-${m}-${y}`;
 }
