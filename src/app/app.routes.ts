@@ -582,6 +582,12 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/branch-report').then((m) => m.BranchReport)
       },
       {
+        // The company's MIS workbook (MIS, Account MIS, Shipment Report): every company staff role; the backend holds a
+        // branch user to their own branch.
+        path: 'reports/mis', title: 'MIS Reports', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
         // Every company role: managers see their branch's users, anyone else only their own row (backend-scoped).
         path: 'reports/user-performance', title: 'User Performance', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)

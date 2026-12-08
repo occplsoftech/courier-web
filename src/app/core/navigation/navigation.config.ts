@@ -405,6 +405,9 @@ export const NAVIGATION: NavNode[] = [
   {
     id: 'reports', title: 'Reports', icon: 'insights', order: 7,
     children: [
+      // MIS, Account MIS and Shipment Report, exported with the company's own MIS workbook headings. Any staff role; the
+      // API holds a branch user to their own branch.
+      { id: 'mis-reports', title: 'MIS Reports', icon: 'table_view', route: '/reports/mis', companyStaff: true },
       { id: 'booking-report', title: 'Booking Report', icon: 'summarize', route: '/reports/bookings', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'delivery-report', title: 'Delivery Report', icon: 'local_shipping', route: '/reports/deliveries', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'commission-report', title: 'Commission Report', icon: 'payments', route: '/reports/commissions', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
