@@ -17,7 +17,7 @@ describe('Edit Manifest (draft)', () => {
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne((r) => r.url.endsWith('/manifests/m1/shipments')).flush({ data: rows });
-    return { c: f.componentInstance as unknown as Record<string, any>, http };
+    return { f, c: f.componentInstance as unknown as Record<string, any>, http };
   };
 
   it('opens With Forwarder No. when an AWB already has one; Dispatch waits for every number', () => {
@@ -38,6 +38,16 @@ describe('Edit Manifest (draft)', () => {
     expect(c['awbError']()).toContain('already on this manifest');
     c['remove']({ id: 'a1' });
     http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/manifests/m1/shipments/a1'));
+  });
+
+  it('the scan box is empty after a scan', () => {
+    const { f } = setup([ship('a1')]);
+    f.detectChanges();
+    const box = f.nativeElement.querySelector('#me-awb') as HTMLInputElement;
+    // A barcode gun types and presses Enter before the page redraws.
+    const gun = (v: string) => { box.value += v; box.dispatchEvent(new Event('input')); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); };
+    gun('C3');
+    expect(box.value).toBe('');
   });
 
   it('Dispatch saves the trip details and numbers, then dispatches with them', () => {

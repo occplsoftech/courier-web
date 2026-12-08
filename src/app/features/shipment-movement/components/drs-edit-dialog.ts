@@ -20,7 +20,8 @@ import { ShipmentMovementService } from '../shipment-movement.service';
         <h2 id="de-title" class="dlg__t">Edit {{ drs().drsNumber }} <small>{{ deliveryBy() }}</small></h2>
         <div class="scan">
           <div class="scan__box"><mat-icon>qr_code_scanner</mat-icon>
-            <input id="de-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); $event.preventDefault()"
+            <!-- scanBox.value: a barcode gun types and presses Enter before a redraw, so [value] alone never sees a change to clear. -->
+            <input #scanBox id="de-awb" [value]="awbText()" (input)="awbText.set($any($event.target).value)" (keydown.enter)="addTyped(); scanBox.value = ''; $event.preventDefault()"
                    placeholder="Scan or type shipment no from Pending Delivery to add to this run" autocomplete="off" /></div>
           <button type="button" class="scanbtn" (click)="openCamera()"><mat-icon>photo_camera</mat-icon>SCAN</button>
         </div>
