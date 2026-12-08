@@ -17,7 +17,8 @@ import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
-import { MisColumn, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
+import { MisColumnFilterButton } from './mis-column-filter';
+import { MisColumn, MisColumnFilter, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
 import { todayIst } from './user-performance-report';
 
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
@@ -25,10 +26,10 @@ interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: st
 const TABS: ReportTab[] = [
   { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 19,
     hint: 'One line per shipment — customer, consignee, mode, pay mode, bill, amount, e-way bill, forwarding.' },
-  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 47,
+  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 46,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
-  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 32,
-    hint: 'Pickup and delivery, parcels and dimensions, delivery person and outscan date.' }
+  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 31,
+    hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' }
 ];
 
 type Preset = 'today' | 'yesterday' | 'last7' | 'month' | 'lastMonth';
@@ -75,7 +76,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
   selector: 'app-mis-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MatIconModule, UiButton, UiPagination, UiSelect, ShipmentStatusBadge],
+  imports: [DecimalPipe, MatIconModule, UiButton, UiPagination, UiSelect, ShipmentStatusBadge, MisColumnFilterButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -142,8 +143,12 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
         <div class="grid__head">
           <div>
             <h2 class="text-h3">{{ table()?.totalElements ?? 0 }} shipment(s)</h2>
-            <p class="text-caption">Booked {{ rangeLabel() }} · {{ current().columns }} columns, as in the MIS workbook</p>
+            <p class="text-caption">Booked {{ rangeLabel() }} · {{ current().columns }} columns</p>
           </div>
+          @if (columnFilterCount(); as n) {
+            <button type="button" class="reset reset--cols" data-clear-columns (click)="clearColumnFilters()">
+              <mat-icon>filter_alt_off</mat-icon> Clear {{ n }} column filter{{ n > 1 ? 's' : '' }}</button>
+          }
           <label class="size">Rows
             <select aria-label="Rows per page" [value]="size()" (change)="onSize($event)">
               @for (n of sizes; track n) { <option [value]="n" [selected]="n === size()">{{ n }}</option> }
@@ -155,7 +160,10 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
           <table [attr.aria-label]="current().label">
             <thead>
               <tr>@for (c of columns(); track c.key) {
-                <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}</th>
+                <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}@if (filterable()) {
+                  <app-mis-column-filter [column]="c" [filter]="columnFilters()[c.key] ?? null" [load]="valuesOf(c)" [format]="valueText(c)"
+                                         (changed)="onColumnFilter(c, $event)" />
+                }</th>
               }</tr>
             </thead>
             <tbody>
@@ -178,7 +186,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
             <div class="empty">
               <mat-icon>inbox</mat-icon>
               <strong>No shipments booked {{ rangeLabel() }}</strong>
-              <span class="text-caption">Pick another date range, branch or customer.</span>
+              <span class="text-caption">{{ columnFilterCount() ? 'Nothing matches the column filters.' : 'Pick another date range, branch or customer.' }}</span>
             </div>
           }
         </div>
@@ -204,6 +212,8 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
     .reset { display:flex; gap:4px; align-items:center; height:44px; border:0; background:none; cursor:pointer;
       font:600 14px var(--font-sans); color:var(--brand-600); }
     .reset mat-icon { font-size:18px; width:18px; height:18px; }
+
+    .reset--cols { height:34px; margin-left:auto; }
 
     .problem { display:flex; gap:10px; align-items:center; padding:12px 16px; border-radius:var(--r-card);
       background:var(--danger-subtle, #fdecef); color:var(--danger-strong, #9b1c31); font:600 15px var(--font-sans); }
@@ -270,6 +280,11 @@ export class MisReport implements OnInit {
   readonly branchId = signal<string | null>(null);
   readonly customerId = signal<string | null>(null);
   readonly includeCancelled = signal(false);
+  /** The filters set on the headings, by column key. */
+  readonly columnFilters = signal<Partial<Record<string, MisColumnFilter>>>({});
+  readonly columnFilterCount = computed(() => Object.keys(this.columnFilters()).length);
+  /** Whether the headings carry filters: the Shipment Report's do. */
+  readonly filterable = computed(() => this.kind() === 'SHIPMENT');
   readonly page = signal(0);
   readonly size = signal(50);
 
@@ -286,7 +301,8 @@ export class MisReport implements OnInit {
   readonly rows = computed(() => this.table()?.rows ?? []);
   readonly sum = computed(() => this.table()?.summary ?? null);
   readonly skeletonCols = computed(() => Array.from({ length: Math.min(this.current().columns, 10) }));
-  readonly filtered = computed(() => !!this.branchId() || !!this.customerId() || this.includeCancelled() || this.preset() !== 'month');
+  readonly filtered = computed(() => !!this.branchId() || !!this.customerId() || this.includeCancelled() || this.preset() !== 'month'
+    || this.columnFilterCount() > 0);
   readonly pageInfo = computed<Page<unknown>>(() => {
     const t = this.table();
     const totalPages = t?.totalPages ?? 0;
@@ -346,6 +362,19 @@ export class MisReport implements OnInit {
     this.reload();
   }
 
+  onColumnFilter(c: MisColumn, f: MisColumnFilter | null): void {
+    const { [c.key]: _, ...rest } = this.columnFilters();
+    this.columnFilters.set(f ? { ...rest, [c.key]: f } : rest);
+    this.reload();
+  }
+
+  clearColumnFilters(): void { this.columnFilters.set({}); this.reload(); }
+
+  valuesOf(c: MisColumn) { return (contains: string) => this.svc.values(this.kind(), this.query(), c.key, contains); }
+
+  /** A value of the column's filter list, written as the cells are (a date and time is listed by its day). */
+  valueText(c: MisColumn) { return (v: string) => (c.type === 'datetime' ? fmt(v) : this.cell({ [c.key]: v }, c)); }
+
   onCancelled(e: Event): void { this.includeCancelled.set((e.target as HTMLInputElement).checked); this.reload(); }
   onSize(e: Event): void { this.size.set(Number((e.target as HTMLSelectElement).value)); this.reload(); }
   go(page: number): void { this.page.set(page); this.load(); }
@@ -356,6 +385,7 @@ export class MisReport implements OnInit {
     this.customerCtrl.setValue(null, { emitEvent: false });
     this.branchId.set(null);
     this.customerId.set(null);
+    this.columnFilters.set({});
     this.applyPreset('month');
   }
 
@@ -363,16 +393,21 @@ export class MisReport implements OnInit {
 
   private query(): MisQuery {
     return { from: this.from(), to: this.to(), branchId: this.branchId(), businessCustomerId: this.customerId(),
-      includeCancelled: this.includeCancelled() };
+      includeCancelled: this.includeCancelled(), ...(this.columnFilterCount() ? { columns: this.columnFilters() } : {}) };
   }
 
+  private request = 0;
+
   private load(): void {
+    // Only the latest request's answer counts: an earlier, slower one must not replace it.
+    const request = ++this.request;
     this.loading.set(true);
     this.problem.set(null);
     const kind = this.kind();
     this.svc.page(kind, this.query(), this.page(), this.size()).subscribe({
-      next: (t) => { if (kind === this.kind()) this.table.set(t); this.loading.set(false); },
+      next: (t) => { if (request !== this.request) return; this.table.set(t); this.loading.set(false); },
       error: (err: HttpErrorResponse) => {
+        if (request !== this.request) return;
         this.loading.set(false);
         this.table.set(null);
         void reason(err).then((m) => this.problem.set(m ?? 'The report could not be loaded. Please try again.'));

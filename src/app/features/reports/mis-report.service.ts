@@ -18,7 +18,14 @@ export interface MisTable {
 
 export interface MisQuery {
   from: string; to: string; branchId?: string | null; businessCustomerId?: string | null; includeCancelled?: boolean;
+  /** Filters set on the headings, by column key (Shipment Report only); left out when there are none. */
+  columns?: Partial<Record<string, MisColumnFilter>>;
 }
+
+/** The cell contains `contains` (when given) and is one of `values` or, with `exclude`, none of them; '' is a blank cell. */
+export interface MisColumnFilter { contains: string; exclude: boolean; values: string[]; }
+
+export interface MisColumnValues { values: { value: string; count: number }[]; more: boolean; }
 
 /** `/api/v1/mis-reports/{report}` and `/export`. The backend scopes a branch user to their own branch. */
 @Injectable({ providedIn: 'root' })
@@ -26,11 +33,18 @@ export class MisReportService {
   private readonly api = inject(ApiService);
 
   page(kind: MisReportKind, q: MisQuery, page: number, size: number): Observable<MisTable> {
-    return this.api.get<MisTable>(`/mis-reports/${kind.toLowerCase()}`, clean({ ...q, page, size }));
+    const path = `/mis-reports/${kind.toLowerCase()}`;
+    return q.columns ? this.api.post<MisTable>(`${path}/search`, { ...q, page, size }) : this.api.get<MisTable>(path, clean({ ...q, page, size }));
   }
 
   export(kind: MisReportKind, q: MisQuery): Observable<Blob> {
-    return this.api.getBlob(`/mis-reports/${kind.toLowerCase()}/export`, clean({ ...q }));
+    const path = `/mis-reports/${kind.toLowerCase()}/export`;
+    return q.columns ? this.api.postBlob(path, q) : this.api.getBlob(path, clean({ ...q }));
+  }
+
+  /** The different values of a column that contain the text, within every other filter. */
+  values(kind: MisReportKind, q: MisQuery, column: string, contains: string): Observable<MisColumnValues> {
+    return this.api.post<MisColumnValues>(`/mis-reports/${kind.toLowerCase()}/values/${column}?q=${encodeURIComponent(contains)}`, q);
   }
 }
 

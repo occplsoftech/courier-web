@@ -116,4 +116,50 @@ describe('MisReport', () => {
     expect(create).toHaveBeenCalled();
     expect(c.exporting()).toBe(false);
   });
+
+  it('filters the Shipment Report from a heading, as Excel does, on screen and in the export', async () => {
+    const { c, http, fixture, el } = setup(true, 'SHIPMENT');
+    const data = table({ report: 'SHIPMENT', columns: [{ key: 'orderId', header: 'Shipment No', type: 'text' },
+      { key: 'pickupCity', header: 'Pickup City', type: 'text' }], rows: [{ orderId: '900001', pickupCity: 'Pune' }] });
+    http.expectOne((r) => r.url.endsWith('/mis-reports/shipment')).flush({ success: true, data });
+    fixture.detectChanges();
+    (el.querySelector('[aria-label="Filter Pickup City"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 5));
+    http.expectOne((r) => r.url.includes('/mis-reports/shipment/values/pickupCity'))
+      .flush({ success: true, data: { values: [{ value: 'Mumbai', count: 2 }, { value: 'Pune', count: 7 }, { value: '', count: 1 }], more: false } });
+    fixture.detectChanges();
+    const panel = document.querySelector('[role="dialog"]')!;
+    const boxes = () => Array.from(panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    expect(panel.textContent).toContain('(Blanks)');
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true, true]);
+    const apply = panel.querySelector('.act--main') as HTMLButtonElement;
+
+    // Untick all, then keep Pune only.
+    boxes()[0].click(); fixture.detectChanges();
+    expect(boxes().map((b) => b.checked)).toEqual([false, false, false, false]);
+    expect(apply.disabled).toBe(true);
+    boxes()[2].click(); fixture.detectChanges();
+    apply.click();
+    const req = http.expectOne((r) => r.url.endsWith('/mis-reports/shipment/search'));
+    const columns = { pickupCity: { contains: '', exclude: false, values: ['Pune'] } };
+    expect(req.request.body).toMatchObject({ columns, page: 0, size: 50 });
+    req.flush({ success: true, data });
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-label="Filter Pickup City (on)"]')).not.toBeNull();
+
+    c.download();
+    expect(http.expectOne((r) => r.url.endsWith('/mis-reports/shipment/export')).request.body).toMatchObject({ columns });
+
+    (el.querySelector('[data-clear-columns]') as HTMLButtonElement).click();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/mis-reports/shipment'));
+  });
+
+  it('an answer overtaken by a newer request is dropped', () => {
+    const { c, http } = setup(true);
+    const first = http.expectOne((r) => r.url.endsWith('/mis-reports/mis'));
+    c.go(1);
+    http.expectOne((r) => r.params.get('page') === '1').flush({ success: true, data: table({ page: 1 }) });
+    first.flush({ success: true, data: table({ page: 0 }) });
+    expect(c.table()!.page).toBe(1);
+  });
 });
