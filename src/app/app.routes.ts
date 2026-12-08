@@ -738,6 +738,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/legacy-import/legacy-shipment-import').then((m) => m.LegacyShipmentImport)
       },
       {
+        path: 'shipments/old-status-check', title: 'Old Software Status Check', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/shipment/old-status-check/old-status-check').then((m) => m.OldStatusCheck)
+      },
+      {
         path: 'shipments/:id', title: 'Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
       },
