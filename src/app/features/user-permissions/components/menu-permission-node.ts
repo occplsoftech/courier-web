@@ -94,7 +94,8 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
   `,
   styles: [`
     .node { list-style:none; }
-    .node__row { display:flex; align-items:center; gap:6px; padding:6px 8px 6px calc(8px + var(--depth) * 22px);
+    /* Wraps: with many permission types the boxes go onto the next line, never over the menu's name. */
+    .node__row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 8px 6px calc(8px + var(--depth) * 22px);
       border-radius:8px; }
     .node__row:hover { background:var(--surface-muted); }
     .node__row--group { font-weight:600; }
@@ -103,9 +104,9 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
       display:grid; place-items:center; color:var(--content-muted); padding:0; }
     .node__chevron mat-icon { font-size:19px; width:19px; height:19px; }
     .node__chevron--spacer { visibility:hidden; }
-    .node__title { flex:1; font:500 16px var(--font-sans); color:var(--content-fg); min-width:0;
+    .node__title { flex:1 0 220px; font:500 16px var(--font-sans); color:var(--content-fg); min-width:220px;
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .node__actions { display:flex; align-items:center; gap:14px; flex:0 1 auto; flex-wrap:wrap; justify-content:flex-end; }
+    .node__actions { display:flex; align-items:center; gap:14px; flex:0 1 auto; max-width:100%; margin-left:auto; flex-wrap:wrap; justify-content:flex-end; }
     .node__action--extra { min-width:0; }
     .node__action { display:flex; align-items:center; gap:2px; font:600 14px var(--font-sans);
       color:var(--content-muted); min-width:70px; position:relative; }
