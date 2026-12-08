@@ -525,6 +525,7 @@ export class UserPerformanceReport implements OnInit {
 
   /** "Petrol / Fuel expense" for an expense, the mode for a handover. */
   protected kindLabel(h: CashHandover): string {
+    if (h.kind === 'UPI_BOOKING') return `QR/UPI booking${h.reference ? ' ' + h.reference : ''}`;
     return this.isExpense(h) ? `${h.categoryLabel ?? 'Other'} expense` : this.modeLabel(h.mode);
   }
 

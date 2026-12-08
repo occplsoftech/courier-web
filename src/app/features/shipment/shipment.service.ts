@@ -35,6 +35,11 @@ export interface BookingDateChange {
 export class ShipmentService {
   private readonly api = inject(ApiService);
 
+  /** Company admins a QR/UPI cash booking can be paid into (V231). */
+  upiReceivers() {
+    return this.api.get<{ userId: string; name: string }[]>(`${API.branchWallet}/cash-handovers/upi-receivers`);
+  }
+
   // ---- reads ------------------------------------------------------------------
   list(query: PageQuery) { return this.api.page<Shipment>(API.shipments, query); }
   /**

@@ -569,6 +569,9 @@ export interface CreateShipmentRequest extends ShipmentFields {
   paymentMethod?: CounterPaymentMethod | null;
   /** UPI_QR: the UPI reference (UTR) from the customer's app, optional. */
   paymentReference?: string | null;
+  /** UPI_QR on a cash booking (V231): the company admin whose QR/UPI the customer paid into. The wallet is then not
+   *  debited; the booking user owes it until that admin approves. */
+  paymentReceivedBy?: string | null;
   /** Domestic (CASH): the final amount (GST included) typed instead of the system's, and why (V192). */
   finalAmount?: number | null;
   finalAmountReason?: string | null;

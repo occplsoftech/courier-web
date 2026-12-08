@@ -74,6 +74,26 @@ describe('DomesticCashBooking', () => {
     expect(body.items.map((i: any) => [i.quantity, i.weight])).toEqual([[2, 1.6], [1, 0.5]]);
   });
 
+  it('QR/UPI: the company admin it was paid into is required and sent; other methods send none', () => {
+    const c = make();
+    c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }]);
+    c['paymentModeId'].set('pm-paid');
+    c['upiAdmins'].set([{ userId: 'adm-1', name: 'Owner' }]);
+    c['payMethod'].set('UPI_QR');
+    expect(c['stepError'](4)).toContain('company admin');
+    c['upiReceivedBy'].set('adm-1');
+    expect(c['stepError'](4)).toBeNull();
+    expect(c['upiAdminName']()).toBe('Owner');
+    c['itemType'].set('PARCEL'); c['fromPincode'].set('411001'); c['toPincode'].set('400001'); c['numPieces'].set(1);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 500, pieces: 1 }]);
+    c['modeId'].set('svc-air');
+    c['d'].set({ packageDescription: 'x', packageValue: '1', pickupName: 'a', pickupAddress: 'b', pickupContact: '9822012345',
+      pickupAltContact: '', pickupEmail: '', deliveryName: 'c', deliveryAddress: 'd', deliveryContact: '9819098765', deliveryAltContact: '', deliveryEmail: '' });
+    expect(c['buildRequest']()).toMatchObject({ paymentMethod: 'UPI_QR', paymentReceivedBy: 'adm-1' });
+    c['payMethod'].set('CASH');
+    expect(c['buildRequest']().paymentReceivedBy).toBeNull();
+  });
+
   it('sends the U Code typed with the package (DLC 2), trimmed; none when blank', () => {
     const c = make();
     c['itemType'].set('PARCEL');
