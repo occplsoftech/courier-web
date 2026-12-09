@@ -373,6 +373,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'wallet-recharge-report', title: 'Recharge Report', icon: 'account_balance_wallet', route: '/finance/branch-wallet/recharge-report', permission: 'WALLET_READ', roles: [...FINANCE, AppRole.BRANCH_MANAGER] },
       // Keeps branch wallets topped up (company credit, paid back from the next recharge). Admin sets, finance reads.
       { id: 'wallet-auto-credit', title: 'Wallet Auto Credit', icon: 'autorenew', route: '/finance/branch-wallet/auto-credit', permission: 'WALLET_READ', roles: FINANCE },
+      // Each staff user's own cash on one page: shipments, handovers, expenses (owner, 2026-12-09).
+      { id: 'my-petty-cash', title: 'My Petty Cash', icon: 'account_balance_wallet', route: '/finance/my-petty-cash', companyStaff: true },
       // Petty Cash (formerly Reports > User Performance): per user of a branch, cash collected, handed over and still
       // outstanding, expenses and handovers. Every company staff user, as its API allows (the API narrows the figures to
       // the user's branch / own row): no permission, and any role name — a company's own custom roles do not match codes.
