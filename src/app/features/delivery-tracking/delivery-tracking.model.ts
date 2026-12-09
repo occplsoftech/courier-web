@@ -13,7 +13,26 @@ export interface LiveStaff {
   currentDrsNumber: string | null;
   deliveredToday: number;
   pendingToday: number;
+  /** Missing from an older server: a delivery person. */
+  kind?: StaffKind;
+  /** Office staff only. */
+  designation?: string | null;
+  placeName?: string | null;
+  /** How the open session was started; WEB means no live position. */
+  inSource?: 'APP' | 'WEB' | null;
+  inLatitude?: number | null;
+  inLongitude?: number | null;
 }
+
+export type StaffKind = 'DELIVERY' | 'STAFF';
+export type KindFilter = 'ALL' | StaffKind;
+
+export const DELIVERY_COLOR = '#1a9d5a';
+export const STAFF_COLOR = '#7c3aed';
+export const STALE_COLOR = '#8a8f98';
+export const WEB_IN_LABEL = 'In on website — no live location';
+
+export function kindOf(s: LiveStaff): StaffKind { return s.kind ?? 'DELIVERY'; }
 
 export interface RoutePoint { at: string; latitude: number; longitude: number; }
 export interface DutySession { startedAt: string; endedAt: string | null; endReason: 'USER' | 'AUTO' | null; }
