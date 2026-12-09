@@ -447,6 +447,26 @@ describe('DomesticCashBooking', () => {
       expect(c['paymentModeId']()).toBe('pm-tbb');
     });
 
+    it('the client\'s own charges and FOV are on without ticking; company-only charges stay a choice', () => {
+      const c = makeCredit();
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      c['chargeLines'].set([
+        { code: 'REVERSE_PICKUP', name: 'Reverse Pick Up Charges', calc: 'FIXED', value: 300, minAmount: null, amount: 300, customerRate: true },
+        { code: 'TO_PAY', name: 'To-Pay Charges', calc: 'FIXED', value: 40, minAmount: null, amount: 40, customerRate: true },
+        { code: 'PICKUP', name: 'Pick up Charges', calc: 'FIXED', value: 100, minAmount: null, amount: 100, customerRate: false }
+      ]);
+      c['modeSettings'].set({ fuelPercent: null, fuelOn: null, fovPercent: 0.2, fovValueLimit: null, fovPercentAbove: null, fovMin: 150,
+        cftSurface: null, cftAir: null, codSlabs: null });
+      expect(c['autoCharge']('REVERSE_PICKUP')).toBe(true);
+      c['toggleCharge']('REVERSE_PICKUP', false);
+      expect(c['chargeOn']('REVERSE_PICKUP')).toBe(true);   // cannot be unticked
+      expect(c['chargeOn']('TO_PAY')).toBe(false);
+      expect(c['chargeOn']('PICKUP')).toBe(false);
+      expect(c['pickedCharges']()).toEqual([{ code: 'REVERSE_PICKUP', name: 'Reverse Pick Up Charges', amount: 300 }]);
+      expect(c['fovApplied']()).toBe(true);
+      expect(c['fov']()).toBe(150);
+    });
+
     it('Continue Inscan keeps the client and sender but clears the shipment', () => {
       const c = makeCredit();
       c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
