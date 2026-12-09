@@ -612,6 +612,11 @@ export const routes: Routes = [
         path: 'finance/petty-cash', title: 'Petty Cash', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)
       },
+      {
+        // The signed-in user's own cash: collected, handed over, spent (owner, 2026-12-09).
+        path: 'finance/my-petty-cash', title: 'My Petty Cash', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/reports/my-petty-cash').then((m) => m.MyPettyCash)
+      },
       // Its old address (bookmarks, notifications already sent); the query (?tab=handovers) is kept.
       { path: 'reports/user-performance', redirectTo: 'finance/petty-cash', pathMatch: 'full' },
       {

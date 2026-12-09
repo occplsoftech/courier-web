@@ -374,6 +374,8 @@ export const NAVIGATION: NavNode[] = [
       // Petty Cash (formerly Reports > User Performance): per user of a branch, cash collected, handed over and still
       // outstanding, expenses and handovers. Every company staff user, as its API allows (the API narrows the figures to
       // the user's branch / own row): no permission, and any role name — a company's own custom roles do not match codes.
+      // Each staff user's own cash on one page: shipments, handovers, expenses (owner, 2026-12-09).
+      { id: 'my-petty-cash', title: 'My Petty Cash', icon: 'account_balance_wallet', route: '/finance/my-petty-cash', companyStaff: true },
       { id: 'user-performance-report', title: 'Petty Cash', icon: 'payments', route: '/finance/petty-cash', companyStaff: true }
     ]
   },
