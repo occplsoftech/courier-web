@@ -142,7 +142,7 @@ describe('NAVIGATION — SUPER_ADMIN excluded from company-side sections', () =>
   });
 });
 
-describe('NAVIGATION — User Performance', () => {
+describe('NAVIGATION — Petty Cash (formerly User Performance)', () => {
   // The page and its API go by role alone (operators see their own row, a branch manager the branch), so the menu
   // does too: a branch manager whose permissions lack REPORT_READ still finds it. Hiding it is the role's menu
   // visibility setting.
@@ -151,5 +151,7 @@ describe('NAVIGATION — User Performance', () => {
     expect(node.permission).toBeUndefined();
     expect(node.roles).toBeUndefined();
     expect(node.companyStaff).toBe(true);
+    expect(node.title).toBe('Petty Cash');
+    expect(node.route).toBe('/finance/petty-cash');
   });
 });

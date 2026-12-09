@@ -609,9 +609,18 @@ export const routes: Routes = [
       { path: 'reports/mis', redirectTo: 'mis/mis', pathMatch: 'full' },
       {
         // Every company role: managers see their branch's users, anyone else only their own row (backend-scoped).
-        path: 'reports/user-performance', title: 'User Performance', canActivate: [companyStaffGuard],
+        path: 'finance/petty-cash', title: 'Petty Cash', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)
       },
+      // Its old address (bookmarks, notifications already sent); the query (?tab=handovers) is kept.
+      { path: 'reports/user-performance', redirectTo: 'finance/petty-cash', pathMatch: 'full' },
+      {
+        // The signed-in user's own cash: collected, handed over, spent (owner, 2026-12-09).
+        path: 'finance/my-petty-cash', title: 'My Petty Cash', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/reports/my-petty-cash').then((m) => m.MyPettyCash)
+      },
+      // Its old address (bookmarks, notifications already sent); the query (?tab=handovers) is kept.
+      { path: 'reports/user-performance', redirectTo: 'finance/petty-cash', pathMatch: 'full' },
       {
         path: 'attendance', title: 'Attendance', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/attendance/attendance-page').then((m) => m.AttendancePage)
@@ -815,7 +824,7 @@ export const routes: Routes = [
       },
       {
         // Branch managers (own branch) and company admins (all): DELIVERY_TRACKING_READ.
-        path: 'delivery-tracking', title: 'Delivery people map', canActivate: [permissionGuard],
+        path: 'delivery-tracking', title: 'Staff map', canActivate: [permissionGuard],
         data: { roles: UPDATERS, permissions: ['DELIVERY_TRACKING_READ'] },
         loadComponent: () => import('@features/delivery-tracking/delivery-tracking').then((m) => m.DeliveryTracking)
       },
@@ -953,6 +962,12 @@ export const routes: Routes = [
         loadComponent: () => import('@features/branch-wallet/wallet-recharge-report').then((m) => m.WalletRechargeReport)
       },
       { path: 'finance/branch-wallet/recharge-attempts', redirectTo: 'finance/branch-wallet/recharge-report', pathMatch: 'full' },
+      {
+        // Company admin sets it; finance users see it (backend-gated the same way).
+        path: 'finance/branch-wallet/auto-credit', title: 'Wallet Auto Credit',
+        canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER] },
+        loadComponent: () => import('@features/branch-wallet/wallet-auto-credit').then((m) => m.WalletAutoCredit)
+      },
       // Follow-up Management. 'new' before ':id', and ':id/edit' before the bare ':id'
       // detail route is unaffected since it's a distinct trailing segment — same
       // convention every other module here uses.

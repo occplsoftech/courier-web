@@ -177,4 +177,58 @@ describe('DeliveryTracking', () => {
     cmp.select('u1');
     http.expectOne(`${base}/u1/route?date=2026-12-03`).flush({ data: { points: [], dutySessions: [], podPoints: [] } });
   });
+
+  const clerk = (over: Record<string, unknown>) => staff({
+    userId: 'c1', name: 'Meena', mobile: null, kind: 'STAFF', designation: 'Accountant', placeName: 'Andheri',
+    inSource: 'APP', currentDrsNumber: null, deliveredToday: 0, pendingToday: 0, ...over
+  });
+  type Pin = { staff: { userId: string }; grey: boolean; label: string; color: string; point: { latitude: number } };
+  const lastPins = () => fake.setPins.mock.calls.at(-1)![0] as Pin[];
+
+  it('All / Delivery / Office filter the list and the pins', () => {
+    const { http, cmp } = create();
+    live(http, [staff({ kind: 'DELIVERY' }), clerk({})]);
+    expect(cmp.shown().map((s) => s.userId)).toEqual(['c1', 'u1']);
+    cmp.pickKind('STAFF');
+    expect(cmp.shown().map((s) => s.userId)).toEqual(['c1']);
+    expect(lastPins().map((p) => p.staff.userId)).toEqual(['c1']);
+    cmp.pickKind('DELIVERY');
+    expect(cmp.shown().map((s) => s.userId)).toEqual(['u1']);
+    expect(lastPins().map((p) => p.staff.userId)).toEqual(['u1']);
+  });
+
+  it('a row from an older server counts as a delivery person', () => {
+    const { http, cmp } = create();
+    live(http, [staff({})]);
+    cmp.pickKind('DELIVERY');
+    expect(cmp.shown().length).toBe(1);
+  });
+
+  it('office staff show designation and In time, no DRS line, in their own colour', () => {
+    const { fixture, http } = create();
+    live(http, [clerk({})]);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain('Accountant · Andheri');
+    expect(text).toMatch(/In since \d\d:\d\d/);
+    expect(text).not.toContain('Delivered 0');
+    expect(lastPins()[0].color).toBe('#7c3aed');
+  });
+
+  it('In on the website: a pin at the In place, marked no live location', () => {
+    const { fixture, http } = create();
+    live(http, [clerk({ inSource: 'WEB', lastPoint: null, lastSeenAt: null, inLatitude: 19.07, inLongitude: 72.87 })]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('In on website — no live location');
+    const pin = lastPins()[0];
+    expect(pin.point.latitude).toBe(19.07);
+    expect(pin.label).toBe('In on website — no live location');
+  });
+
+  it('the page is the Staff map', () => {
+    const { fixture, http } = create();
+    live(http, []);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')!.textContent).toBe('Staff map');
+  });
 });

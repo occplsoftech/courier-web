@@ -96,7 +96,7 @@ describe('UserPerformanceReport', () => {
     expect(req.request.params.has('branchId')).toBe(false);
     fixture.detectChanges();
 
-    expect(el.querySelector('h1')!.textContent).toContain('User Performance');
+    expect(el.querySelector('h1')!.textContent).toContain('Petty Cash');
     const names = Array.from(el.querySelectorAll('tbody td.name')).map((td) => td.textContent!.trim());
     expect(names).toEqual(['Ravi', 'Suresh']);
     expect(el.textContent).toContain('₹1,150.00');
@@ -110,7 +110,7 @@ describe('UserPerformanceReport', () => {
     flushReport(http, report({ teamView: false, canApproveHandover: false, rows: [row({ userId: ME })], reconciliation: null }),
       [handover({ userId: ME, userName: 'Me' })]);
     fixture.detectChanges();
-    expect(el.querySelector('h1')!.textContent).toContain('My Performance');
+    expect(el.querySelector('h1')!.textContent).toContain('My Petty Cash');
     expect(el.querySelector('[aria-label="Branch wallet reconciliation"]')).toBeNull();
     expect(el.querySelector('[aria-label="Debits by"]')).toBeNull();
     expect(el.textContent).toContain('Hand over cash');

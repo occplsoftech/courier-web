@@ -44,7 +44,7 @@ const FULL_DAY_MINUTES = 540;
                 </div>
               } @else {
                 <p class="clock">{{ today()?.out ? hours(att.minutesSoFar()) : day(m.today, { weekday: 'long' }) }}</p>
-                <p class="muted">{{ today()?.out ? 'Out at ' + time(today()!.out!) : day(m.today, { day: 'numeric', month: 'long' }) + ' · Shift starts ' + clock(m.shiftStart) }}</p>
+                <p class="muted">{{ today()?.out ? 'Out at ' + time(today()!.out!) : day(m.today, { day: 'numeric', month: 'long' }) + ' · Shift ' + clock(m.shiftStart) + (m.shiftEnd ? ' to ' + clock(m.shiftEnd) : '') }}</p>
               }
               @if (m.viaDuty) {
                 <p class="note"><mat-icon>smartphone</mat-icon>Start and end duty in the phone app. That is your In and Out.</p>
@@ -85,12 +85,16 @@ const FULL_DAY_MINUTES = 540;
                       @if (x.inPlace) { <span class="muted"> · {{ x.inPlace }}</span> }</p>
                   }
                   @if (d.workedMinutes != null) { <p>{{ hours(d.workedMinutes) }} worked</p> }
+                  @if (d.earlyMinutes) { <p class="late">Left {{ hours(d.earlyMinutes) }} early</p> }
+                  @if (d.overtimeMinutes) { <p>{{ hours(d.overtimeMinutes) }} overtime</p> }
                 </div>
               }
               <div class="sum">
                 <span class="pill P">{{ month().totals.present }} Present</span><span class="pill L">{{ month().totals.late }} Late</span>
                 <span class="pill A">{{ month().totals.absent }} Absent</span><span class="pill W">Weekly off</span>
                 <span class="pill I">{{ hours(month().totals.workedMinutes) }}</span>
+                @if (month().totals.early) { <span class="pill L">{{ month().totals.early }} Left early</span> }
+                @if (month().totals.overtimeMinutes) { <span class="pill I">{{ hours(month().totals.overtimeMinutes) }} overtime</span> }
               </div>
             </div>
           </section>

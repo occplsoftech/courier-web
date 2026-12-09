@@ -14,7 +14,7 @@ describe('toFeedItem', () => {
     expect(submitted.icon).toBe('payments');
     expect(toFeedItem(raw('CASH_HANDOVER_APPROVED')).level).toBe('success');
     expect(toFeedItem(raw('CASH_HANDOVER_REJECTED')).level).toBe('error');
-    expect(toFeedItem(raw('CASH_HANDOVER_VOIDED')).link).toBe('/reports/user-performance?tab=handovers');
+    expect(toFeedItem(raw('CASH_HANDOVER_VOIDED')).link).toBe('/finance/petty-cash?tab=handovers');
   });
 
   it('leaves ticket and follow-up notifications without a link', () => {

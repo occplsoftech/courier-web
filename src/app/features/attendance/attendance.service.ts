@@ -10,28 +10,35 @@ export type DayStatus = 'PRESENT' | 'ABSENT' | 'WEEKLY_OFF' | 'NONE';
 export interface InOut { in: string; out?: string; inPlace?: string; outPlace?: string; notMarkedOut: boolean; }
 export interface AttendanceDay {
   date: string; status: DayStatus; in?: string; out?: string; workedMinutes?: number; lateMinutes?: number;
+  /** Last Out this long before the shift end. */
+  earlyMinutes?: number;
+  /** Last Out this long after the shift end; on a weekly off every hour worked. */
+  overtimeMinutes?: number;
   notMarkedOut: boolean; marks: InOut[];
 }
 export interface MyAttendance {
-  month: string; today: string; shiftStart: string;
+  month: string; today: string; shiftStart: string; shiftEnd: string;
   /** A delivery person: Start and End duty in the phone app are their In and Out. */
   viaDuty: boolean;
   canSeeStaff: boolean;
   open?: { id: string; in: string; inPlace?: string };
-  totals: { present: number; absent: number; late: number; workedMinutes: number };
+  totals: { present: number; absent: number; late: number; workedMinutes: number; early: number; overtimeMinutes: number };
   days: AttendanceDay[];
 }
 export interface AttendanceRow {
   userId: string; date: string; name: string; employeeId?: string; branch?: string; department?: string; status: DayStatus;
-  in?: string; out?: string; workedMinutes?: number; lateMinutes?: number; waitingMinutes?: number; distanceKm?: number;
+  in?: string; out?: string; workedMinutes?: number; lateMinutes?: number; earlyMinutes?: number; overtimeMinutes?: number;
+  waitingMinutes?: number; distanceKm?: number;
   notMarkedOut: boolean; sessions: number;
 }
 export interface AttendanceReport {
-  totals: { present: number; absent: number; late: number; notIn: number; notMarkedOut: number };
+  totals: { present: number; absent: number; late: number; notIn: number; notMarkedOut: number; early: number };
   rows: Page<AttendanceRow>;
 }
 export interface AttendanceQuery { from: string; to: string; branchId?: string; departmentId?: string; search?: string; }
-export interface AttendanceSettings { shiftStart: string; weeklyOff: string[]; }
+export interface AttendanceSettings { shiftStart: string; shiftEnd: string; weeklyOff: string[]; }
+/** One person's own shift. Each empty value = the company's; an empty weekly off list = no weekly off. */
+export interface Shift { shiftStart?: string | null; shiftEnd?: string | null; weeklyOff?: string[] | null; }
 
 const POSITION_WAIT_MS = 15_000;
 
@@ -86,12 +93,12 @@ export class AttendanceService {
   settings(): Observable<AttendanceSettings> { return this.api.get<AttendanceSettings>('/attendance/settings', undefined, this.silent); }
   saveSettings(s: AttendanceSettings): Observable<AttendanceSettings> { return this.api.put<AttendanceSettings>('/attendance/settings', s); }
 
-  /** One person's own shift start; empty = the company's. Not found for vendor and customer logins. */
-  shift(userId: string): Observable<{ shiftStart?: string }> {
-    return this.api.get<{ shiftStart?: string }>(`/attendance/people/${userId}/shift`, undefined, this.silent);
+  /** One person's own shift. Not found for vendor and customer logins. */
+  shift(userId: string): Observable<Shift> {
+    return this.api.get<Shift>(`/attendance/people/${userId}/shift`, undefined, this.silent);
   }
-  saveShift(userId: string, shiftStart: string | null): Observable<unknown> {
-    return this.api.put(`/attendance/people/${userId}/shift`, { shiftStart });
+  saveShift(userId: string, shift: Shift): Observable<Shift> {
+    return this.api.put<Shift>(`/attendance/people/${userId}/shift`, shift);
   }
 
   /** With the place when the browser gives it; a refused or slow location never stops anyone from marking. */
