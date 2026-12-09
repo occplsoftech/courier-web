@@ -609,9 +609,11 @@ export const routes: Routes = [
       { path: 'reports/mis', redirectTo: 'mis/mis', pathMatch: 'full' },
       {
         // Every company role: managers see their branch's users, anyone else only their own row (backend-scoped).
-        path: 'reports/user-performance', title: 'User Performance', canActivate: [companyStaffGuard],
+        path: 'finance/petty-cash', title: 'Petty Cash', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)
       },
+      // Its old address (bookmarks, notifications already sent); the query (?tab=handovers) is kept.
+      { path: 'reports/user-performance', redirectTo: 'finance/petty-cash', pathMatch: 'full' },
       {
         path: 'attendance', title: 'Attendance', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/attendance/attendance-page').then((m) => m.AttendancePage)
