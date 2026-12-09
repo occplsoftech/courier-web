@@ -158,8 +158,24 @@ describe('CashHandoverDialog', () => {
     const submit = http.expectOne((r) => r.url.endsWith('/branch-wallet/cash-handovers'));
     expect(submit.request.body).toEqual({ branchId: null, amount: 100, kind: 'EXPENSE', category: 'PETROL',
       handoverDate: '2026-11-28', remarks: null, proofImageUrl: null });
-    submit.flush({ success: true, data: { id: 'e1', status: 'PENDING', kind: 'EXPENSE' } });
-    expect(close).toHaveBeenCalledWith({ id: 'e1', status: 'PENDING', kind: 'EXPENSE' });
+    submit.flush({ success: true, data: { id: 'e1', status: 'APPROVED', kind: 'EXPENSE' } });
+    expect(close).toHaveBeenCalledWith({ id: 'e1', status: 'APPROVED', kind: 'EXPENSE' });
+  });
+
+  it('Add expense: petrol and tea are approved at once; other categories still go for approval', () => {
+    const { fixture, el } = create({ kind: 'EXPENSE' });
+    const cat = el.querySelector<HTMLSelectElement>('select[aria-label="Spent on"]')!;
+    const submitLabel = () => el.querySelector('button[type="submit"]')!.textContent!.trim();
+    for (const auto of ['PETROL', 'REFRESHMENTS']) {
+      cat.value = auto; cat.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(el.querySelector('[data-auto-approved]')).toBeTruthy();
+      expect(submitLabel()).toContain('Save expense');
+    }
+    cat.value = 'STATIONERY'; cat.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-auto-approved]')).toBeNull();
+    expect(submitLabel()).toContain('Send for approval');
   });
 
   it('Add expense: a category is required, and Other needs a note', () => {

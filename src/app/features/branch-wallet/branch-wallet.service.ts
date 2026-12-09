@@ -5,8 +5,7 @@ import { PageQuery } from '@core/models/page.model';
 import {
   WalletResponse, WalletSummary, WalletTransaction,
   RechargeAttempt, RechargeRequest, RechargeOrderResponse, CreditRequest, DebitRequest,
-  TopupRequest, CreateTopupRequestRequest, DecideTopupRequestRequest
-} from '@core/models/wallet.model';
+  TopupRequest, CreateTopupRequestRequest, DecideTopupRequestRequest, AutoCreditBranch, AutoCreditConfig } from '@core/models/wallet.model';
 
 /**
  * Branch Wallet API — talks to `/api/v1/branch-wallet` via ApiService, mirroring the
@@ -26,6 +25,15 @@ export class BranchWalletService {
     return this.api.get<WalletResponse>(this.base, branchId ? { branchId } : undefined);
   }
   /** Balances plus today's / month's / lifetime credit and debit, and the last recharge. */
+  /** Auto credit (company): credit below / keep at / most a branch may owe. */
+  autoCredit() { return this.api.get<AutoCreditConfig>(`${this.base}/auto-credit`); }
+  saveAutoCredit(body: AutoCreditConfig) { return this.api.put<AutoCreditConfig>(`${this.base}/auto-credit`, body); }
+  autoCreditBranches() { return this.api.get<AutoCreditBranch[]>(`${this.base}/auto-credit/branches`); }
+  /** A branch's own values; null falls back to the company's. */
+  saveAutoCreditBranch(branchId: string, body: { enabled: boolean | null; below: number | null; target: number | null }) {
+    return this.api.put<AutoCreditBranch>(`${this.base}/auto-credit/branches/${branchId}`, body);
+  }
+
   summary(branchId?: string | null) {
     return this.api.get<WalletSummary>(`${this.base}/summary`, branchId ? { branchId } : undefined);
   }
