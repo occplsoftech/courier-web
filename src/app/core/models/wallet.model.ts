@@ -21,12 +21,13 @@ export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 /** Why a transaction happened. The stored form is the three-letter code, shared by both
  *  directions as the backend does — see `SubTransactionType.Direction`. */
 export type SubTransactionType =
-  | 'WRC' | 'SBK' | 'SRF' | 'COD' | 'COM' | 'BST' | 'MCR' | 'MDB' | 'TRI' | 'TRO' | 'ADJ' | 'PNL';
+  | 'WRC' | 'SBK' | 'SRF' | 'COD' | 'COM' | 'BST' | 'MCR' | 'MDB' | 'TRI' | 'TRO' | 'ADJ' | 'PNL' | 'ACR' | 'ACP';
 
 export const SUB_TRANSACTION_LABELS: Record<SubTransactionType, string> = {
   WRC: 'Wallet Recharge', SBK: 'Shipment Booking', SRF: 'Shipment Refund', COD: 'COD Settlement',
   COM: 'Commission', BST: 'Branch Settlement', MCR: 'Manual Credit', MDB: 'Manual Debit',
-  TRI: 'Transfer In', TRO: 'Transfer Out', ADJ: 'Adjustment', PNL: 'Penalty'
+  TRI: 'Transfer In', TRO: 'Transfer Out', ADJ: 'Adjustment', PNL: 'Penalty',
+  ACR: 'Auto Credit', ACP: 'Auto Credit Repayment'
 };
 
 /** The two ways a wallet ever gains money from outside its own operations — what the
@@ -42,7 +43,7 @@ export const CREDIT_SUB_TYPES: SubTransactionType[] = ['WRC', 'SRF', 'COD', 'COM
 /** Reasons that may be filed on a debit — matches `SubTransactionType.debitable()`. */
 export const DEBIT_SUB_TYPES: SubTransactionType[] = ['SBK', 'COD', 'COM', 'BST', 'MDB', 'TRO', 'ADJ', 'PNL'];
 export const TRANSACTION_SUB_TYPES: SubTransactionType[] =
-  ['WRC', 'SBK', 'SRF', 'COD', 'COM', 'BST', 'MCR', 'MDB', 'TRI', 'TRO', 'ADJ', 'PNL'];
+  ['WRC', 'SBK', 'SRF', 'COD', 'COM', 'BST', 'MCR', 'MDB', 'TRI', 'TRO', 'ADJ', 'PNL', 'ACR', 'ACP'];
 
 /** What `referenceId` on a ledger entry points at. */
 export type ReferenceType = 'PAYMENT' | 'SHIPMENT' | 'SETTLEMENT' | 'SYSTEM' | 'MANUAL';
@@ -101,6 +102,8 @@ export interface WalletSummary {
   lastTransactionAt?: string | null;
   lastRechargeAmount?: number | null;
   lastRechargeAt?: string | null;
+  /** Auto credit the branch still owes; its next recharge pays it back first. */
+  autoCreditDue?: number | null;
 }
 
 /** A ledger entry — mirrors backend `WalletTransactionResponse`. `balanceBefore` /
@@ -299,4 +302,15 @@ export function formatMoney(amount: number | null | undefined, currency = 'INR')
   } catch {
     return `${currency} ${n.toFixed(2)}`;
   }
+}
+
+/** Branch wallet auto credit — mirrors backend `WalletAutoCredit.Config`. `maxDue` null: no limit. */
+export interface AutoCreditConfig { enabled: boolean; below: number; target: number; maxDue: number | null; }
+
+/** What applies to one branch wallet — backend `WalletAutoCredit.Rule`. */
+export interface AutoCreditRule { enabled: boolean; below: number; target: number; maxDue: number | null; }
+
+/** A branch's own values (null = the company's), what applies and what it owes — backend `BranchSetting`. */
+export interface AutoCreditBranch {
+  branchId: string; enabled: boolean | null; below: number | null; target: number | null; effective: AutoCreditRule; due: number;
 }
