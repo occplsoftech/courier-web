@@ -34,7 +34,7 @@ export function todayIst(now: Date = new Date()): string {
 }
 
 /**
- * User Performance Report (`reports/user-performance`). Per user of a branch: bookings, counter cash, deliveries,
+ * Petty Cash (`finance/petty-cash`, formerly Reports > User Performance). Per user of a branch: bookings, counter cash, deliveries,
  * cash collected on delivery, branch-wallet debits under their name, cash handed over and still outstanding — with a
  * drill-down behind every figure and a Cash Handovers tab. Scope is the backend's: a company admin / finance user picks
  * a branch, managers see their branch's users, everyone else sees only their own row ("My Performance").
@@ -48,7 +48,7 @@ export function todayIst(now: Date = new Date()): string {
     <div class="page">
       <header class="page__head">
         <div>
-          <h1 class="text-h1">{{ teamView() ? 'User Performance' : 'My Performance' }}</h1>
+          <h1 class="text-h1">{{ teamView() ? 'Petty Cash' : 'My Petty Cash' }}</h1>
           <p class="text-caption">
             {{ teamView() ? 'Bookings, deliveries, cash and wallet debits per user of the branch.' : 'What you booked, delivered and collected.' }}
             @if (report()?.trackingFrom; as tf) { Outstanding cash counted from {{ tf | date: 'd MMM y' }}. }
@@ -394,7 +394,7 @@ export class UserPerformanceReport implements OnInit {
   });
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Reports' }, { label: 'User Performance' }]);
+    this.breadcrumb.set([{ label: 'Finance' }, { label: 'Petty Cash' }]);
     if (this.companyWide) {
       this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     }
@@ -569,7 +569,7 @@ export class UserPerformanceReport implements OnInit {
       r.codCount, r.creditCount, r.counterCash, r.counterOnline, r.counterPending, r.delivered, r.deliveryPending,
       r.failedAttempts, r.successRate ?? '', r.deliveryCash, r.walletDebit, r.walletRefund, r.walletNet, r.commission,
       r.cashCollected, r.openingOutstanding, r.handedOver, r.expenses ?? 0, r.awaitingApproval, r.closingOutstanding]);
-    downloadCsv(`user-performance-${this.from()}-to-${this.to()}.csv`, header, lines,
+    downloadCsv(`petty-cash-${this.from()}-to-${this.to()}.csv`, header, lines,
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
     this.notify.info(`Exported ${lines.length} user row(s).`);
   }
