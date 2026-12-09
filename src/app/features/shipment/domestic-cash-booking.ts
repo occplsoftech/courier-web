@@ -96,6 +96,9 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * The single-page Shipment Booking (`shipment-create.ts`) stays as it is.
  * With {@link SHIPMENT_EDIT} it shows a saved shipment, and its last button saves the changes to it instead of booking.
  */
+/** Charges a credit booking never adds from the client's rates on its own: each has its own rule. */
+const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION'];
+
 @Component({
   selector: 'app-domestic-cash-booking',
   standalone: true,
@@ -255,7 +258,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                 <div class="sum__row"><span>Freight</span><span>₹{{ m.freight | number: '1.2-2' }}</span></div>
                 @if (m.oda) { <div class="sum__row"><span>ODA</span><span>₹{{ m.oda | number: '1.2-2' }}</span></div> }
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
-                @if (fovOn()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
+                @if (fovApplied()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge {{ modeSettings()?.fuelPercent }}%</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
@@ -405,9 +408,10 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
               <label class="f f--narrow"><span class="f__l">U Code <small class="muted">(optional)</small></span>
                 <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
               <label class="fov">
-                <input type="checkbox" [checked]="fovOn()" [disabled]="!!lock('charges')" (change)="fovOn.set($any($event.target).checked)" />
-                <span>Risk cover (FOV) @if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
-                @if (fovOn() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
+                <input type="checkbox" [checked]="fovApplied()" [disabled]="fovAuto() || !!lock('charges')" (change)="fovOn.set($any($event.target).checked)" />
+                <span>Risk cover (FOV) @if (fovAuto()) { <small class="muted">· the client's own FOV, added on every credit booking</small> }
+                  @else if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
+                @if (fovApplied() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
               <app-edit-lock field="charges" />
               @if (credit && codModeId()) {
@@ -423,8 +427,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   @for (l of chargeLines()!; track l.code) {
                     @if (l.code !== 'COD' || isCod()) {
                       <div class="xc__row">
-                        <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" [disabled]="!!lock('charges')" (change)="toggleCharge(l.code, $any($event.target).checked)" />
-                          <strong>{{ l.name }}</strong></label>
+                        <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" [disabled]="autoCharge(l.code) || !!lock('charges')" (change)="toggleCharge(l.code, $any($event.target).checked)" />
+                          <strong>{{ l.name }}</strong>@if (autoCharge(l.code)) { <span class="xc__tag">client rate · auto</span> }</label>
                         @if (showRates()) {
                         <span class="xc__how">{{ describeCharge(l) }}@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
                         @if (l.code === 'COD') { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
@@ -586,7 +590,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
                   <tr><td>Freight</td><td>₹ {{ m.freight | number: '1.2-2' }}</td></tr>
                   @if (m.oda) { <tr><td>ODA</td><td>₹ {{ m.oda | number: '1.2-2' }}</td></tr> }
                   @if (m.extras) { <tr><td>Other Charges</td><td>₹ {{ m.extras | number: '1.2-2' }}</td></tr> }
-                  @if (fovOn()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
+                  @if (fovApplied()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
                   @if (fuel()) { <tr><td>Fuel Surcharge {{ modeSettings()?.fuelPercent }}%</td><td>₹ {{ fuel() | number: '1.2-2' }}</td></tr> }
@@ -879,8 +883,11 @@ export class DomesticCashBooking implements OnInit {
   protected readonly fovPercent = FOV_PERCENT;
   protected readonly fovMin = FOV_MINIMUM;
   /** FOV when ticked: the credit client's own rule (V195) for the chosen mode, else 0.2% of the value, at least ₹100. */
+  /** Credit booking for a client with their own FOV rule: FOV is always on (the server adds it too). */
+  protected readonly fovAuto = computed(() => this.credit && !!this.client() && !this.kept && this.modeSettings()?.fovPercent != null);
+  protected readonly fovApplied = computed(() => this.fovOn() || this.fovAuto());
   protected readonly fov = computed(() => {
-    if (!this.fovOn()) return 0;
+    if (!this.fovApplied()) return 0;
     const value = Number(this.d()['packageValue']) || 0;
     return customerFov(this.modeSettings(), value) ?? fovCharge(value);
   });
@@ -916,7 +923,14 @@ export class DomesticCashBooking implements OnInit {
     const cod = this.chargeLines()?.find((l) => l.code === 'COD');
     return cod ? describeRate(cod).replace(' of COD amount', '') : `${this.codPercent}%, minimum ₹${this.codMin}`;
   });
+  /** Credit booking: a charge with the client's own rate is always added (the server adds it too); COD, To-Pay and
+   *  Installation keep their own rules. */
+  protected autoCharge(code: BookingChargeCode): boolean {
+    return this.credit && !!this.client() && !this.kept && !NOT_AUTOMATIC.includes(code)
+      && !!this.chargeLines()?.some((l) => l.code === code && l.customerRate);
+  }
   protected chargeOn(code: BookingChargeCode): boolean {
+    if (this.autoCharge(code)) return true;
     const p = this.chargePicks()[code];
     return p?.on ?? (code === 'COD' ? this.isCod() : false);
   }
@@ -1802,7 +1816,7 @@ export class DomesticCashBooking implements OnInit {
       serviceTypeId: this.modeId()!, packageTypeId: this.packageTypeId(), paymentModeId: this.paymentModeId()!,
       declaredValue: value, numberOfPackages: this.numPieces() || 1, items,
       remarks: extra || null, deliveryType: 'DOOR', businessCustomerId: this.client()?.id ?? null,
-      insuranceApplicable: this.fovOn() || null,
+      insuranceApplicable: this.fovApplied() || null,
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
       additionalCharges: this.additionalCharges(),
       ucode: (d['ucode'] ?? '').trim() || null,
