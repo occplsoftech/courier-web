@@ -815,7 +815,7 @@ export const routes: Routes = [
       },
       {
         // Branch managers (own branch) and company admins (all): DELIVERY_TRACKING_READ.
-        path: 'delivery-tracking', title: 'Delivery people map', canActivate: [permissionGuard],
+        path: 'delivery-tracking', title: 'Staff map', canActivate: [permissionGuard],
         data: { roles: UPDATERS, permissions: ['DELIVERY_TRACKING_READ'] },
         loadComponent: () => import('@features/delivery-tracking/delivery-tracking').then((m) => m.DeliveryTracking)
       },

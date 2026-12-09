@@ -2,7 +2,13 @@ import { Injectable } from '@angular/core';
 import * as L from 'leaflet';
 import { DayRoute, LiveStaff } from './delivery-tracking.model';
 
-export interface PinView { staff: LiveStaff; grey: boolean; label: string; }
+export interface PinView {
+  staff: LiveStaff; grey: boolean; label: string;
+  /** Fill colour, and where: the last point, or the In place for someone In on the website. */
+  color: string; point: { latitude: number; longitude: number };
+  /** No live position: drawn hollow with its label always shown. */
+  fixed?: boolean;
+}
 
 /**
  * Thin Leaflet wrapper. All map drawing lives here so the page logic can be tested with a
@@ -31,14 +37,13 @@ export class TrackingMap {
     this.pins.clear();
     const bounds: L.LatLngExpression[] = [];
     for (const p of pins) {
-      const pt = p.staff.lastPoint;
-      if (!pt) continue;
-      const ll: L.LatLngExpression = [pt.latitude, pt.longitude];
-      const color = p.grey ? '#8a8f98' : '#1a9d5a';
-      const m = L.circleMarker(ll, { radius: 9, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
-        // Grey (silent) pins keep "last seen hh:mm" on screen, so they never read as "standing still".
+      const ll: L.LatLngExpression = [p.point.latitude, p.point.longitude];
+      const m = L.circleMarker(ll, p.fixed
+        ? { radius: 9, color: p.color, weight: 3, fillColor: '#fff', fillOpacity: 1 }
+        : { radius: 9, color: '#fff', weight: 2, fillColor: p.color, fillOpacity: 1 })
+        // Grey (silent) and fixed pins keep their label on screen, so they never read as "standing still".
         .bindTooltip(`${p.staff.name}${p.label ? ' - ' + p.label : ''}`,
-          p.grey ? { permanent: true, direction: 'top', offset: [0, -8] } : undefined)
+          p.grey || p.fixed ? { permanent: true, direction: 'top', offset: [0, -8] } : undefined)
         .on('click', () => this.onPick(p.staff.userId))
         .addTo(this.map);
       this.pins.set(p.staff.userId, m);

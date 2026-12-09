@@ -7,7 +7,10 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { DeliveryTrackingService } from './delivery-tracking.service';
 import { TrackingMap, PinView } from './tracking-map';
-import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay, sortStaff } from './delivery-tracking.model';
+import {
+  DELIVERY_COLOR, DayRoute, HISTORY_DAYS, KindFilter, LiveStaff, REFRESH_MS, STAFF_COLOR, STALE_COLOR, WEB_IN_LABEL,
+  addDays, isStale, istDay, kindOf, sortStaff
+} from './delivery-tracking.model';
 
 /** Live map of a branch's delivery people (Leaflet + OpenStreetMap), with a day route per person. */
 @Component({
@@ -20,8 +23,14 @@ import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay
     <div class="page">
       <header class="page__head">
         <div>
-          <h1 class="text-h1">Delivery people map</h1>
-          <p class="text-caption">Where your delivery people are now. Updates every 30 seconds.</p>
+          <h1 class="text-h1">Staff map</h1>
+          <p class="text-caption">Where your staff are now. Updates every 30 seconds.</p>
+        </div>
+        <div class="chips" role="group" aria-label="Show">
+          @for (k of kinds; track k.value) {
+            <button type="button" class="chip" [class.chip--on]="kind() === k.value"
+                    [attr.aria-pressed]="kind() === k.value" (click)="pickKind(k.value)">{{ k.label }}</button>
+          }
         </div>
         @if (isAdmin()) {
           <label class="field">Branch
@@ -40,20 +49,31 @@ import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay
 
       <div class="layout">
         <app-card>
-          @if (!staff().length) {
-            <p class="empty">{{ loaded() ? 'No delivery people found.' : 'Loading…' }}</p>
+          @if (!shown().length) {
+            <p class="empty">{{ loaded() ? 'No staff found.' : 'Loading…' }}</p>
           }
           <ul class="list">
-            @for (s of staff(); track s.userId) {
+            @for (s of shown(); track s.userId) {
               <li class="row" [class.row--on]="selected()?.userId === s.userId" (click)="select(s.userId)">
-                <span class="dot" [class.dot--on]="s.onDuty" [class.dot--grey]="s.onDuty && grey(s)"></span>
+                <span class="dot" [class.dot--on]="s.onDuty" [class.dot--staff]="s.onDuty && !delivery(s)"
+                      [class.dot--grey]="s.onDuty && grey(s)"></span>
                 <div class="row__body">
                   <strong>{{ s.name }}</strong>
-                  <span class="muted">
-                    @if (s.onDuty) { On duty since {{ hm(s.dutyStartedAt) }} } @else { Off duty }
-                    @if (s.lastSeenAt) { · last seen {{ hm(s.lastSeenAt) }} }
-                  </span>
-                  <span class="muted">Delivered {{ s.deliveredToday }} · Pending {{ s.pendingToday }}</span>
+                  @if (delivery(s)) {
+                    <span class="muted">
+                      @if (s.onDuty) { On duty since {{ hm(s.dutyStartedAt) }} } @else { Off duty }
+                      @if (s.lastSeenAt) { · last seen {{ hm(s.lastSeenAt) }} }
+                    </span>
+                    <span class="muted">Delivered {{ s.deliveredToday }} · Pending {{ s.pendingToday }}</span>
+                  } @else {
+                    @if (place(s)) { <span class="muted">{{ place(s) }}</span> }
+                    <span class="muted">
+                      In since {{ hm(s.dutyStartedAt) }}
+                      @if (s.lastSeenAt) { · last seen {{ hm(s.lastSeenAt) }} }
+                      @else if (s.inSource === 'WEB') { · {{ webIn }} }
+                      @else { · not sharing location yet }
+                    </span>
+                  }
                 </div>
               </li>
             }
@@ -68,8 +88,13 @@ import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay
                   <strong>{{ s.name }}</strong>
                   @if (s.mobile) { · <a [href]="'tel:' + s.mobile">{{ s.mobile }}</a> }
                   <div class="muted">
-                    DRS {{ s.currentDrsNumber || 'none' }} · Delivered {{ s.deliveredToday }} · Pending {{ s.pendingToday }}
-                    @if (s.dutyStartedAt) { · On duty since {{ hm(s.dutyStartedAt) }} }
+                    @if (delivery(s)) {
+                      DRS {{ s.currentDrsNumber || 'none' }} · Delivered {{ s.deliveredToday }} · Pending {{ s.pendingToday }}
+                      @if (s.dutyStartedAt) { · On duty since {{ hm(s.dutyStartedAt) }} }
+                    } @else {
+                      {{ place(s) }}
+                      @if (s.dutyStartedAt) { · In since {{ hm(s.dutyStartedAt) }} }
+                    }
                   </div>
                 </div>
                 <label class="field">Day
@@ -102,7 +127,12 @@ import { DayRoute, HISTORY_DAYS, LiveStaff, REFRESH_MS, addDays, isStale, istDay
     .row__body { display:flex; flex-direction:column; gap:2px; }
     .dot { width:12px; height:12px; border-radius:50%; background:#c4c8cf; margin-top:5px; flex:none; }
     .dot--on { background:#1a9d5a; }
+    .dot--staff { background:#7c3aed; }
     .dot--grey { background:#8a8f98; }
+    .chips { display:flex; gap:6px; }
+    .chip { font:500 15px var(--font-sans); padding:6px 14px; border-radius:999px; cursor:pointer;
+      border:1px solid var(--surface-border); background:transparent; color:var(--content-muted); }
+    .chip--on { background:var(--brand-600); border-color:var(--brand-600); color:#fff; }
     .mapcol { display:flex; flex-direction:column; gap:12px; min-width:0; }
     .detail { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font:400 17px var(--font-sans); }
     .map { height:560px; border-radius:8px; border:1px solid var(--surface-border); }
@@ -121,6 +151,15 @@ export class DeliveryTracking implements OnInit {
   readonly branchId = signal<string | null>(null);
 
   readonly staff = signal<LiveStaff[]>([]);
+  readonly kinds: { value: KindFilter; label: string }[] =
+    [{ value: 'ALL', label: 'All' }, { value: 'DELIVERY', label: 'Delivery' }, { value: 'STAFF', label: 'Office' }];
+  readonly kind = signal<KindFilter>('ALL');
+  /** The list and the pins: everyone, or one kind. */
+  readonly shown = computed(() => {
+    const k = this.kind();
+    return k === 'ALL' ? this.staff() : this.staff().filter((s) => kindOf(s) === k);
+  });
+  readonly webIn = WEB_IN_LABEL;
   readonly loaded = signal(false);
   /** Live-list (/live) failure only; route/date problems go to {@link routeError}. */
   readonly error = signal<string | null>(null);
@@ -157,7 +196,7 @@ export class DeliveryTracking implements OnInit {
   }
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Delivery' }, { label: 'Delivery people map' }]);
+    this.breadcrumb.set([{ label: 'Delivery' }, { label: 'Staff map' }]);
     if (this.isAdmin()) {
       // "All branches" costs 2 server queries per person every 30 s, so start on one branch:
       // the admin's own (if the token carries one), else the first in the list.
@@ -199,6 +238,16 @@ export class DeliveryTracking implements OnInit {
     }
   }
 
+  pickKind(k: KindFilter): void {
+    this.kind.set(k);
+    this.fitted = false;
+    this.drawPins();
+  }
+
+  delivery(s: LiveStaff): boolean { return kindOf(s) === 'DELIVERY'; }
+
+  place(s: LiveStaff): string { return [s.designation, s.placeName].filter(Boolean).join(' · '); }
+
   pickBranch(id: string): void {
     this.branchChosen = true;
     this.branchId.set(id || null);
@@ -227,7 +276,7 @@ export class DeliveryTracking implements OnInit {
         // Keep the last list, but let the clock run so its pins turn grey once they age out.
         this.updateClock();
         this.loaded.set(true);
-        this.error.set(e?.error?.message ?? 'The delivery people could not be loaded. Retrying shortly.');
+        this.error.set(e?.error?.message ?? 'The staff could not be loaded. Retrying shortly.');
         this.drawPins();
       }
     });
@@ -281,12 +330,19 @@ export class DeliveryTracking implements OnInit {
 
   private drawPins(): void {
     if (!this.mapReady) return;
-    const pins: PinView[] = this.staff()
-      .filter((s) => s.onDuty && s.lastPoint)
-      .map((s) => {
+    const pins: PinView[] = [];
+    for (const s of this.shown()) {
+      if (!s.onDuty) continue;
+      const color = this.delivery(s) ? DELIVERY_COLOR : STAFF_COLOR;
+      if (s.lastPoint) {
         const grey = this.grey(s);
-        return { staff: s, grey, label: grey ? `last seen ${this.hm(s.lastSeenAt)}` : '' };
-      });
+        pins.push({ staff: s, grey, label: grey ? `last seen ${this.hm(s.lastSeenAt)}` : '',
+          color: grey ? STALE_COLOR : color, point: s.lastPoint });
+      } else if (s.inSource === 'WEB' && s.inLatitude != null && s.inLongitude != null) {
+        pins.push({ staff: s, grey: false, label: WEB_IN_LABEL, color, fixed: true,
+          point: { latitude: s.inLatitude, longitude: s.inLongitude } });
+      }
+    }
     this.map.setPins(pins);
     if (!this.fitted && pins.length) { this.map.fitPins(); this.fitted = true; }
   }
