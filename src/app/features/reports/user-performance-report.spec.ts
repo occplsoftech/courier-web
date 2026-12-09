@@ -223,6 +223,21 @@ describe('UserPerformanceReport', () => {
     expect(el.textContent).toContain('Add expense');
   });
 
+  it('only a company admin gets "Money sent to user"; the Sent by admin column shows what they sent', () => {
+    const m = create([AppRole.BRANCH_MANAGER]);
+    flushReport(m.http, report());
+    m.fixture.detectChanges();
+    expect(m.el.querySelector('[data-give-cash]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const { fixture, http, el } = create([AppRole.COMPANY_ADMIN]);
+    flushReport(http, report({ rows: [row({ cashGiven: 2000 })], total: row({ userId: null, userName: 'Branch total', cashGiven: 2000 }) }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-give-cash]')).not.toBeNull();
+    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Sent by admin');
+    expect(el.textContent).toContain('₹2,000.00');
+  });
+
   it('rejecting asks for a reason and sends it', () => {
     const { fixture, http, el } = create([AppRole.ACCOUNTS]);
     flushReport(http, report(), [handover()]);

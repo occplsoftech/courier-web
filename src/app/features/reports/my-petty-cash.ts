@@ -96,6 +96,7 @@ export function weekStart(today: string): string {
         </section>
         @if (row()) {
           <p class="sum" data-sum>Opening {{ money(row()!.openingOutstanding) }} + collected {{ money(row()!.cashCollected) }}
+            @if (row()!.cashGiven) { + sent by admin {{ money(row()!.cashGiven) }} }
             − handed over {{ money(row()!.handedOver) }} − expenses {{ money(row()!.expenses ?? 0) }}
             = <b>{{ money(row()!.closingOutstanding) }}</b> in hand</p>
         }
@@ -361,6 +362,8 @@ export class MyPettyCash implements OnInit {
 
   protected modeLabel(h: CashHandover): string {
     if (kindOf(h) === 'UPI_BOOKING') return 'QR/UPI booking';
+    // V247: money an admin sent; the app is in the remarks ("Sent by Google Pay · …").
+    if (kindOf(h) === 'CASH_GIVEN') return /^Sent by ([^·]+)/.exec(h.remarks ?? '')?.[1].trim() || 'UPI';
     if (kindOf(h) === 'EXPENSE') return h.categoryLabel || 'Expense';
     return h.mode === 'BANK_DEPOSIT' ? 'Bank deposit' : h.mode === 'UPI' ? 'UPI' : 'Cash';
   }
@@ -368,7 +371,8 @@ export class MyPettyCash implements OnInit {
   protected statusLabel(h: CashHandover): string {
     switch (h.status) {
       case 'PENDING': return this.incoming(h) ? 'Waiting for you' : h.toUserName ? `Awaiting ${h.toUserName}` : 'Awaiting approval';
-      case 'APPROVED': return isAuto(h) ? 'Auto-approved' : h.decidedByName ? `Approved by ${h.decidedByName}` : 'Approved';
+      case 'APPROVED': if (kindOf(h) === 'CASH_GIVEN') return this.incoming(h) ? 'Received' : 'Sent';
+        return isAuto(h) ? 'Auto-approved' : h.decidedByName ? `Approved by ${h.decidedByName}` : 'Approved';
       case 'REJECTED': return h.decisionRemarks ? `Rejected · ${h.decisionRemarks}` : 'Rejected';
       case 'VOIDED': return h.voidReason ? `Voided · ${h.voidReason}` : 'Voided';
     }
@@ -408,7 +412,7 @@ export class MyPettyCash implements OnInit {
     const rows: (string | number)[][] = [
       ...this.shipments().map((s) => ['Shipment', this.when(s.at, s.day), s.shipmentNumber,
         s.how === 'BOOKING' ? 'At booking' : 'On delivery', this.shipmentStatus(s), s.amount]),
-      ...this.handovers().map((h) => [this.incoming(h) ? 'Handover received' : 'Handover', this.when(h.submittedAt, h.handoverDate),
+      ...this.handovers().map((h) => [kindOf(h) === 'CASH_GIVEN' ? (this.incoming(h) ? 'Money received from admin' : 'Money sent') : this.incoming(h) ? 'Handover received' : 'Handover', this.when(h.submittedAt, h.handoverDate),
         this.incoming(h) ? `From ${h.userName ?? ''}` : (h.toUserName || 'Branch desk'), this.modeLabel(h), this.statusLabel(h), h.amount]),
       ...this.expenses().map((h) => ['Expense', this.when(h.submittedAt, h.handoverDate), h.categoryLabel || '', h.remarks || '',
         this.statusLabel(h), h.amount])
