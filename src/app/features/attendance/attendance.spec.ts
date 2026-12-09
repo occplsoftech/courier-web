@@ -1,0 +1,185 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '@core/auth/auth.service';
+import { NotificationService } from '@core/services/notification.service';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { AttendanceButton } from './attendance-button';
+import { AttendancePage } from './attendance-page';
+import { AttendanceReport } from './attendance-report';
+import { AttendanceDay, MyAttendance } from './attendance.service';
+import { addDays, addMonths, clock, hours, istDate, istTime } from './attendance.util';
+
+const TODAY = istDate(Date.now());
+const MONTH = TODAY.slice(0, 7);
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function me(over: Partial<MyAttendance> = {}, today: Partial<AttendanceDay> = {}): MyAttendance {
+  const count = new Date(Date.UTC(+MONTH.slice(0, 4), +MONTH.slice(5), 0)).getUTCDate();
+  const days = Array.from({ length: count }, (_, i): AttendanceDay => {
+    const date = `${MONTH}-${String(i + 1).padStart(2, '0')}`;
+    return { date, status: 'NONE', notMarkedOut: false, marks: [], ...(date === TODAY ? today : {}) };
+  });
+  return { month: MONTH, today: TODAY, shiftStart: '09:00', viaDuty: false, canSeeStaff: false,
+    totals: { present: 0, absent: 0, late: 0, workedMinutes: 0 }, days, ...over };
+}
+
+function setup<T>(component: new () => T, { impersonating = false, admin = false, roles = ['BRANCH_MANAGER'] } = {}) {
+  const notify = { success: vi.fn(), error: vi.fn() };
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: NotificationService, useValue: notify },
+      { provide: AuthService, useValue: { roles: signal(roles), permissions: signal([]), isImpersonating: signal(impersonating), hasAnyRole: () => admin } },
+      { provide: MasterDataService, useValue: { options: () => of([{ value: 'b1', label: 'Pune' }]) } }
+    ]
+  });
+  const fixture = TestBed.createComponent(component);
+  const http = TestBed.inject(HttpTestingController);
+  fixture.detectChanges();
+  const answer = (path: string, data: unknown) => {
+    http.expectOne((r) => r.url.endsWith(path)).flush({ success: true, data });
+    fixture.detectChanges();
+  };
+  const el = fixture.nativeElement as HTMLElement;
+  const press = (text: string) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes(text))!.click();
+  return { fixture, http, el, answer, press, notify };
+}
+
+function location(behaviour: (ok: PositionCallback, no: PositionErrorCallback) => void) {
+  vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: behaviour } });
+}
+/** Lets the location promise finish. */
+const settle = () => new Promise((r) => setTimeout(r));
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('attendance text', () => {
+  it('writes Indian times and days wherever the browser is', () => {
+    expect(istTime('2026-12-08T03:35:00Z')).toBe('9:05 AM');
+    expect(istDate('2026-12-07T19:00:00Z')).toBe('2026-12-08');
+    expect(clock('09:00')).toBe('9:00 AM');
+    expect(clock('00:30')).toBe('12:30 AM');
+    expect(clock('12:15')).toBe('12:15 PM');
+    expect([hours(0), hours(59), hours(265)]).toEqual(['0 m', '59 m', '4 h 25 m']);
+    expect([addDays('2026-12-31', 1), addMonths('2026-01', -1)]).toEqual(['2027-01-01', '2025-12']);
+  });
+});
+
+describe('AttendanceButton', () => {
+  it('says Mark In, then In with the hours of the whole day, break left out', () => {
+    const { el, answer } = setup(AttendanceButton);
+    answer('/me/attendance', me());
+    expect(el.textContent).toContain('Mark In');
+    document.dispatchEvent(new Event('visibilitychange'));
+    const second = ago(25);
+    answer('/me/attendance', me({ open: { id: 's2', in: second } },
+      istDate(second) === TODAY ? { status: 'PRESENT', in: ago(300), workedMinutes: 240 } : {}));
+    expect(el.textContent).toContain(istDate(second) === TODAY ? 'In · 4 h 25 m' : 'In · 25 m');
+  });
+
+  it('is not there for someone the server refuses, nor for an admin acting as someone', () => {
+    const { fixture, http, el } = setup(AttendanceButton);
+    http.expectOne((r) => r.url.endsWith('/me/attendance')).flush({}, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(el.querySelector('a')).toBeNull();
+    TestBed.resetTestingModule();
+    const acting = setup(AttendanceButton, { impersonating: true });
+    acting.answer('/me/attendance', me());
+    expect(acting.el.querySelector('a')).toBeNull();
+  });
+
+  it('asks nothing for a customer or platform login', () => {
+    setup(AttendanceButton, { roles: ['SUPER_ADMIN'] }).http.expectNone(() => true);
+  });
+});
+
+describe('AttendancePage', () => {
+  it('marks In with the place', async () => {
+    location((ok) => ok({ coords: { latitude: 18.52, longitude: 73.85, accuracy: 12.6 } } as GeolocationPosition));
+    const { http, answer, press } = setup(AttendancePage);
+    answer('/me/attendance', me());
+    press('Mark In');
+    await settle();
+    expect(http.expectOne((r) => r.url.endsWith('/me/duty/start')).request.body)
+      .toEqual({ latitude: 18.52, longitude: 73.85, accuracyM: 13, source: 'WEB' });
+  });
+
+  it('marks In without a place when location is refused', async () => {
+    location((_, no) => no({ code: 1 } as GeolocationPositionError));
+    const { http, el, answer, press, notify } = setup(AttendancePage);
+    answer('/me/attendance', me());
+    press('Mark In');
+    await settle();
+    const req = http.expectOne((r) => r.url.endsWith('/me/duty/start'));
+    expect(req.request.body).toEqual({ source: 'WEB' });
+    req.flush({ success: true, data: {} });
+    answer('/me/attendance', me({ open: { id: 's1', in: ago(0) } }));
+    expect(notify.success).toHaveBeenCalledWith('You are In.');
+    expect(el.textContent).toContain('Mark Out');
+  });
+
+  it('marks Out for the session that is open', async () => {
+    location((_, no) => no({ code: 1 } as GeolocationPositionError));
+    const { http, answer, press } = setup(AttendancePage);
+    answer('/me/attendance', me({ open: { id: 's1', in: ago(60) } }));
+    press('Mark Out');
+    await settle();
+    expect(http.expectOne((r) => r.url.endsWith('/me/duty/end')).request.body).toEqual({ sessionId: 's1', source: 'WEB' });
+  });
+
+  it('sends a delivery person to the phone app', () => {
+    const { el, answer } = setup(AttendancePage);
+    answer('/me/attendance', me({ viaDuty: true }));
+    expect(el.textContent).toContain('Start and end duty in the phone app');
+    expect(el.textContent).not.toContain('Mark In');
+  });
+
+  it('shows staff only to those who may see them', () => {
+    const { http, el, answer } = setup(AttendancePage);
+    answer('/me/attendance', me());
+    http.expectNone((r) => r.url.endsWith('/attendance') && r.params.has('from'));
+    expect(el.textContent).not.toContain('My staff today');
+    expect(el.textContent).not.toContain('Report and Excel');
+  });
+
+  it('lists today\'s staff for a manager', () => {
+    const { fixture, http, el, answer } = setup(AttendancePage);
+    answer('/me/attendance', me({ canSeeStaff: true }));
+    const req = http.expectOne((r) => r.params.get('from') === TODAY && r.params.get('to') === TODAY);
+    req.flush({ success: true, data: { totals: { present: 1, absent: 0, late: 1, notIn: 1, notMarkedOut: 0 }, rows: { hasNext: false, totalElements: 2, content: [
+      { userId: 'a', date: TODAY, name: 'Sunil', status: 'NONE', notMarkedOut: false, sessions: 0 },
+      { userId: 'b', date: TODAY, name: 'Ravi', status: 'PRESENT', in: `${TODAY}T04:50:00Z`, lateMinutes: 80, notMarkedOut: false, sessions: 1 }] } } });
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('.people li')).map((l) => l.textContent!.replace(/\s+/g, ' ').trim()))
+      .toEqual(['SSunilNot In yetNot In', 'RRaviIn 10:20 AM1 h 20 m late']);
+  });
+});
+
+describe('AttendanceReport', () => {
+  const empty = { totals: { present: 1, absent: 0, late: 0, notIn: 0, notMarkedOut: 0 }, rows: { content: [], page: 0, size: 50, totalElements: 1, totalPages: 1, first: true, last: true, hasNext: false } };
+
+  it('downloads with the filters on the screen and keeps to 31 days', () => {
+    const { http, el, answer, press } = setup(AttendanceReport, { admin: true });
+    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    answer('/attendance', empty);
+    const [from, to] = Array.from(el.querySelectorAll<HTMLInputElement>('input[type=date]'));
+    from.value = addDays(TODAY, -60); from.dispatchEvent(new Event('change'));
+    answer('/attendance', empty);
+    expect(to.value).toBe(addDays(TODAY, -30));
+    const branch = el.querySelector('select')!;
+    branch.value = 'b1'; branch.dispatchEvent(new Event('change'));
+    answer('/attendance', empty);
+    press('Download Excel');
+    const p = http.expectOne((r) => r.url.endsWith('/attendance/export')).request.params;
+    expect([p.get('from'), p.get('to'), p.get('branchId'), p.has('search')]).toEqual([addDays(TODAY, -60), addDays(TODAY, -30), 'b1', false]);
+  });
+
+  it('gives a manager no branch choice', () => {
+    expect(setup(AttendanceReport).el.textContent).not.toContain('All branches');
+  });
+});

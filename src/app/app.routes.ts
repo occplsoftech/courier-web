@@ -613,6 +613,15 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/user-performance-report').then((m) => m.UserPerformanceReport)
       },
       {
+        path: 'attendance', title: 'Attendance', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/attendance/attendance-page').then((m) => m.AttendancePage)
+      },
+      {
+        // Whoever holds ATTENDANCE_READ, custom roles included; the backend refuses anyone else and scopes managers.
+        path: 'reports/attendance', title: 'Attendance Report', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/attendance/attendance-report').then((m) => m.AttendanceReport)
+      },
+      {
         path: 'reports/finance', title: 'Finance Report', canActivate: [roleGuard], data: { roles: FINANCE_REPORT_READERS },
         loadComponent: () => import('@features/reports/finance-report').then((m) => m.FinanceReport)
       },

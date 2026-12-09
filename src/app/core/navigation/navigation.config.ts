@@ -430,6 +430,7 @@ export const NAVIGATION: NavNode[] = [
       // Every company staff user, as its API allows (the API narrows the figures to the user's branch / own row): no
       // REPORT_READ, and any role name — a company's own custom "Branch Manager" role does not match the standard codes.
       { id: 'user-performance-report', title: 'User Performance', icon: 'leaderboard', route: '/reports/user-performance', companyStaff: true },
+      { id: 'attendance-report', title: 'Attendance Report', icon: 'event_available', route: '/reports/attendance', permission: 'ATTENDANCE_READ' },
       { id: 'branch-reports', title: 'Branch Reports', icon: 'bar_chart', route: '/reports/branches', permission: 'REPORT_READ', roles: BRANCH_REPORT_READERS },
       // Branch responsibility #11 — every branch staff role reads reports on the work it did.
       { id: 'finance-reports', title: 'Finance Reports', icon: 'analytics', route: '/reports/finance', permission: 'REPORT_READ', roles: [...FINANCE, AppRole.ACCOUNTS] },
