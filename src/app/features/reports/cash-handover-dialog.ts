@@ -7,7 +7,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import {
-  CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
+  AUTO_APPROVED_EXPENSES, CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
   HandoverRecipient, ShipmentDue, SubmitCashHandoverRequest, UserPerformanceService
 } from './user-performance.service';
 
@@ -41,7 +41,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
       @if (expense) {
         <h2 class="text-h2">Add expense</h2>
         <p class="text-caption">Money you spent from the ₹{{ data.outstanding | number: '1.2-2' }} cash you hold, for the branch.
-          The accounts desk or a company admin approves it; then it comes off your outstanding cash.</p>
+          Petrol / fuel and tea &amp; refreshments are approved at once; anything else waits for the accounts desk or a
+          company admin. Once approved it comes off your outstanding cash.</p>
       } @else {
         <h2 class="text-h2">Hand over cash</h2>
         <p class="text-caption">You hold ₹{{ data.outstanding | number: '1.2-2' }} not yet handed over.
@@ -89,6 +90,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
                 @for (k of categories; track k.value) { <option [value]="k.value">{{ k.label }}</option> }
               </select>
               @if (invalid('category')) { <span class="fld__err">Choose what the money was spent on.</span> }
+              @if (autoApproved()) { <span class="fld__hint" data-auto-approved>Approved automatically — no approval needed.</span> }
             </label>
           } @else {
             <label class="fld">
@@ -143,7 +145,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
         @if (expense && otherChosen() && invalid('remarks')) { <span class="fld__err">Write what the money was spent on.</span> }
         <div class="md__actions">
           <app-button variant="stroked" (pressed)="ref.close(null)">Cancel</app-button>
-          <app-button type="submit" icon="send" [loading]="busy()">Send for approval</app-button>
+          <app-button type="submit" icon="send" [loading]="busy()">{{ autoApproved() ? 'Save expense' : 'Send for approval' }}</app-button>
         </div>
       </form>
     </div>
@@ -160,6 +162,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
       border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
     .fld__err { font:500 15px var(--font-sans); color:var(--danger); }
     .fld__ok { font:500 15px var(--font-sans); color:var(--success, #047857); }
+    .fld__hint { font:500 15px var(--font-sans); color:var(--success, #047857); }
     .fld__warn { font:500 15px var(--font-sans); color:var(--warning, #b45309); }
     .amt__wrap { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; background:var(--surface);
       border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -221,6 +224,8 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
     return amount > 0 && amount > this.data.outstanding + 0.005;
   });
   protected readonly otherChosen = computed(() => this.values().category === 'OTHER');
+  protected readonly autoApproved = computed(() =>
+    this.expense && AUTO_APPROVED_EXPENSES.has(this.values().category as ExpenseCategory));
   /** Handed to a colleague: they confirm it themselves, so no proof is needed. */
   protected readonly toColleague = computed(() => !this.expense && !!this.values().toUserId);
   protected readonly toName = computed(() => this.recipients().find((u) => u.userId === this.values().toUserId)?.name ?? 'They');
@@ -340,7 +345,7 @@ export class CashHandoverDialog implements OnInit, OnDestroy {
         return this.service.submitHandover(body);
       })
     ).subscribe({
-      next: (h: CashHandover) => { this.busy.set(false); this.notify.success('Sent for approval.'); this.ref.close(h); },
+      next: (h: CashHandover) => { this.busy.set(false); this.notify.success(h.status === 'APPROVED' ? 'Expense saved and approved.' : 'Sent for approval.'); this.ref.close(h); },
       error: (e) => {
         this.busy.set(false);
         this.notify.error(e?.error?.message ?? (this.expense ? 'Could not send the expense.' : 'Could not send the handover.'));
