@@ -9,6 +9,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { forkJoin, from, of } from 'rxjs';
 import { catchError, concatMap, map, tap } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
+import { ShipmentExpensesCard } from './components/shipment-expenses-card';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -69,7 +70,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
   selector: 'app-shipment-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard, ShipmentChangeHistory,
+  imports: [ShipmentExpensesCard, DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentActivityCard, ShipmentChangeHistory,
     ChargeSummary, BookingSummaryCard, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentPodCard, ShipmentPodFilesCard],
   template: `
     @if (loading()) {
@@ -257,6 +258,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               <p class="empty">No charge record.</p>
             }
           </app-card>
+
+          <!-- Charges added after booking, with a reason; billed on the customer's invoice (no GST). -->
+          <app-shipment-expenses-card [shipmentId]="shipment()!.id" [active]="shipment()!.status !== 'CANCELLED'" />
         </div>
 
         <app-card title="Loading Sheet / THC" subtitle="Every load sheet this shipment has travelled on">

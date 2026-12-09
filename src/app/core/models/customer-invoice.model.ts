@@ -33,7 +33,10 @@ export interface InvoiceSummary {
 export interface InvoiceLine {
   id: string; shipmentId: string; shipmentNumber: string; bookingDate?: string | null; consignee?: string | null;
   destinationPincode?: string | null; quantity: number; actualWeight: number; paymentMode?: string | null;
-  prepaid: boolean; gstAmount: number; amount: number;
+  prepaid: boolean; gstAmount: number;
+  /** Additional charges added after booking (no GST), included in `amount`, and their reasons. */
+  expenseAmount?: number; expenseNote?: string | null;
+  amount: number;
 }
 
 export interface InvoicePayment {
