@@ -370,7 +370,9 @@ export const NAVIGATION: NavNode[] = [
       { id: 'topup-requests', title: 'Top-up Requests', icon: 'fact_check', route: '/finance/branch-wallet/topup-requests', permission: 'WALLET_READ', roles: ACCOUNTS_DESK },
       // Company admin / finance see every branch; a branch manager sees only their own branch's
       // recharges (WalletServiceImpl.searchRechargeAttempts scopes the rows server-side).
-      { id: 'wallet-recharge-report', title: 'Recharge Report', icon: 'account_balance_wallet', route: '/finance/branch-wallet/recharge-report', permission: 'WALLET_READ', roles: [...FINANCE, AppRole.BRANCH_MANAGER] }
+      { id: 'wallet-recharge-report', title: 'Recharge Report', icon: 'account_balance_wallet', route: '/finance/branch-wallet/recharge-report', permission: 'WALLET_READ', roles: [...FINANCE, AppRole.BRANCH_MANAGER] },
+      // Keeps branch wallets topped up (company credit, paid back from the next recharge). Admin sets, finance reads.
+      { id: 'wallet-auto-credit', title: 'Wallet Auto Credit', icon: 'autorenew', route: '/finance/branch-wallet/auto-credit', permission: 'WALLET_READ', roles: FINANCE }
     ]
   },
 
