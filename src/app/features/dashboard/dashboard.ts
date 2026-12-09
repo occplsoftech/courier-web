@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
 import { environment } from '@env/environment';
 import { StatisticCard } from '@shared/components/statistic-card/statistic-card';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -24,6 +25,10 @@ import { DeliveryStatusPie } from './components/delivery-status-pie';
 import { TrackBox } from '@features/shipment-movement/components/track-box';
 import { PackageIllustration } from '@shared/components/illustrations/package-illustration';
 import { FollowUpWidget } from './components/follow-up-widget';
+import { UiButton } from '@shared/components/ui-button/ui-button';
+import { CashHandoverDialog, CashHandoverDialogData } from '@features/reports/cash-handover-dialog';
+import { CashHandover, CashHandoverKind } from '@features/reports/user-performance.service';
+import { todayIst } from '@features/reports/user-performance-report';
 // import { HubSummary } from './components/hub-summary'; // hub module not built yet
 
 const MONEY_KEYS: ReadonlySet<keyof DashboardStatistics> =
@@ -43,7 +48,7 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
   imports: [
     DatePipe, MatIconModule, StatisticCard, UiCard, ChartCard, ActivityTimeline,
     RecentShipments, QuickActions, BranchSummary, CompanyOverview, BranchOverview, TrackBox,
-    PackageIllustration, FollowUpWidget, PodStatusPie, DeliveryStatusPie /*, HubSummary */
+    PackageIllustration, FollowUpWidget, PodStatusPie, DeliveryStatusPie, UiButton /*, HubSummary */
   ],
   template: `
     <div class="dash">
@@ -65,6 +70,12 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
               <mat-icon>calendar_today</mat-icon>
               <span>{{ now | date:'EEEE, d MMM y' }}</span>
             </div>
+            @if (cashActions()) {
+              <div class="dash__cash" data-cash-actions>
+                <app-button icon="payments" (pressed)="handOver()" data-handover>Cash handover</app-button>
+                <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()" data-expense>Add expense</app-button>
+              </div>
+            }
           </div>
           <app-package-illustration class="dash__welcome-ill" [size]="88" />
         </header>
@@ -204,6 +215,7 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
     .dash__track ::ng-deep .ac__body > * { width:100%; }
     .dash__date { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; border-radius:var(--r-pill);
       background:var(--surface-muted); box-shadow:var(--shadow-clay-inset); font:600 16px var(--font-sans); color:var(--content-muted); }
+    .dash__cash { display:flex; flex-wrap:wrap; gap:10px; }
     .dash__date mat-icon { font-size:18px; width:18px; height:18px; }
     .dash__grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; }
     .dash__charts { display:grid; gap:18px; }
@@ -238,6 +250,7 @@ export class Dashboard implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
   private readonly masterData = inject(MasterDataService);
+  private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
 
   readonly now = new Date();
@@ -275,6 +288,10 @@ export class Dashboard implements OnInit {
     if (s.revenueTrend) n++;
     return Math.min(n || 1, 2);
   });
+
+  /** Branch staff on their own branch dashboard hand over the cash they hold, or record an expense from it (Petty Cash). */
+  readonly cashActions = computed(() =>
+    (this.ownProfile() === 'BRANCH_MANAGER' || this.ownProfile() === 'BRANCH_OPERATOR') && !!this.auth.user()?.branchId);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Dashboard' }]);
@@ -331,6 +348,22 @@ export class Dashboard implements OnInit {
     if (MONEY_KEYS.has(t.key)) return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(v);
     if (WEIGHT_KEYS.has(t.key)) return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(v);
     return v;
+  }
+
+  handOver(): void { this.openCashDialog('HANDOVER'); }
+
+  addExpense(): void { this.openCashDialog('EXPENSE'); }
+
+  private openCashDialog(kind: CashHandoverKind): void {
+    const s = this.data()?.statistics;
+    const data: CashHandoverDialogData = {
+      branchId: this.auth.user()?.branchId ?? null,
+      outstanding: Math.max(0, (s?.myOutstanding ?? 0) - (s?.myAwaitingApproval ?? 0)),
+      today: todayIst(),
+      kind
+    };
+    this.dialog.open(CashHandoverDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((saved: CashHandover | null) => { if (saved) this.reload(); });
   }
 
   onAction(a: QuickActionDef): void {

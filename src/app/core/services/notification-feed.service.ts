@@ -75,8 +75,8 @@ export function toFeedItem(n: TicketNotification): AppNotification {
   };
 }
 
-/** Reports → User Performance, opened on its Cash handovers tab. */
-export const CASH_HANDOVERS_LINK = '/reports/user-performance?tab=handovers';
+/** Finance → Petty Cash, opened on its Cash handovers tab. */
+export const CASH_HANDOVERS_LINK = '/finance/petty-cash?tab=handovers';
 
 /**
  * The header notification feed. Backed by a signal so the menu and the bell badge stay in

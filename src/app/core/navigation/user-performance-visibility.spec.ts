@@ -8,15 +8,15 @@ import { AuthService } from '@core/auth/auth.service';
 import { NavigationService } from './navigation.service';
 import { NavNode } from './navigation.model';
 
-/** User Performance follows its API: every company staff user, whatever the role is called. */
-describe('User Performance menu: any company staff user', () => {
+/** Petty Cash (formerly User Performance, now under Finance) follows its API: every company staff user, whatever the role is called. */
+describe('Petty Cash menu: any company staff user', () => {
   const reportsFor = (roles: string[], permissions: string[] = []) => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: AuthService, useValue: { roles: signal(roles), permissions: signal(permissions), isAuthenticated: signal(true) } }]
     });
-    const reports = TestBed.inject(NavigationService).menu().find((n: NavNode) => n.id === 'reports');
+    const reports = TestBed.inject(NavigationService).menu().find((n: NavNode) => n.id === 'finance');
     return (reports?.children ?? []).map((c) => c.id);
   };
 
