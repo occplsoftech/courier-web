@@ -56,9 +56,12 @@ export class DashboardService {
     // The signed-in user's cash not yet handed over: their own row of the User Performance Report for today (its
     // closing outstanding counts every collection since tracking began, less approved handovers).
     const myOutstanding$ = (profile === 'BRANCH_MANAGER' || profile === 'BRANCH_OPERATOR') && userId
-      ? this.api.get<{ rows?: { userId: string | null; closingOutstanding: number }[] }>(
+      ? this.api.get<{ rows?: { userId: string | null; closingOutstanding: number; awaitingApproval?: number }[] }>(
           `${API.branchWallet}/user-performance`, { from: todayIst(), to: todayIst() }, new HttpContext().set(SILENT_ERRORS, true)).pipe(
-          map((r) => r?.rows?.find((x) => x.userId === userId)?.closingOutstanding ?? 0),
+          map((r) => {
+            const own = r?.rows?.find((x) => x.userId === userId);
+            return { outstanding: own?.closingOutstanding ?? 0, awaiting: own?.awaitingApproval ?? 0 };
+          }),
           catchError(() => of(null)))
       : of(null);
 
@@ -66,7 +69,8 @@ export class DashboardService {
       myOutstanding: myOutstanding$ }).pipe(
       map(({ summary, branches, activeBranches, companies, myOutstanding }) => {
         const d = this.assemble(summary, branches, activeBranches, companies);
-        return { ...d, statistics: { ...d.statistics, myOutstanding } };
+        return { ...d, statistics: { ...d.statistics, myOutstanding: myOutstanding?.outstanding ?? null,
+          myAwaitingApproval: myOutstanding?.awaiting ?? null } };
       })
     );
   }

@@ -27,6 +27,16 @@ describe('DashboardService: my outstanding cash', () => {
     expect(got).toBe(1250.5);
   });
 
+  it('also carries what the user already sent for approval', () => {
+    const { svc, http } = setup();
+    let awaiting: number | null | undefined;
+    svc.load('BRANCH_MANAGER', undefined, 'me').subscribe((d) => (awaiting = d.statistics.myAwaitingApproval));
+    answerOthers(http);
+    http.expectOne((r) => r.url.endsWith('/user-performance'))
+      .flush({ success: true, data: { rows: [{ userId: 'me', closingOutstanding: 240, awaitingApproval: 50 }] } });
+    expect(awaiting).toBe(50);
+  });
+
   it('no row for the user is zero; a failed report leaves the tile empty; a company dashboard does not ask', () => {
     const a = setup();
     let none: number | null | undefined;

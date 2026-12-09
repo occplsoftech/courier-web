@@ -11,6 +11,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { AttendanceButton } from './attendance-button';
 import { AttendancePage } from './attendance-page';
 import { AttendanceReport } from './attendance-report';
+import { AttendanceSettingsCard, UserShiftCard } from './attendance-settings';
 import { AttendanceDay, MyAttendance } from './attendance.service';
 import { addDays, addMonths, clock, hours, istDate, istTime } from './attendance.util';
 
@@ -24,11 +25,12 @@ function me(over: Partial<MyAttendance> = {}, today: Partial<AttendanceDay> = {}
     const date = `${MONTH}-${String(i + 1).padStart(2, '0')}`;
     return { date, status: 'NONE', notMarkedOut: false, marks: [], ...(date === TODAY ? today : {}) };
   });
-  return { month: MONTH, today: TODAY, shiftStart: '09:00', viaDuty: false, canSeeStaff: false,
-    totals: { present: 0, absent: 0, late: 0, workedMinutes: 0 }, days, ...over };
+  return { month: MONTH, today: TODAY, shiftStart: '09:00', shiftEnd: '18:00', viaDuty: false, canSeeStaff: false,
+    totals: { present: 0, absent: 0, late: 0, workedMinutes: 0, early: 0, overtimeMinutes: 0 }, days, ...over };
 }
 
-function setup<T>(component: new () => T, { impersonating = false, admin = false, roles = ['BRANCH_MANAGER'] } = {}) {
+function setup<T>(component: new () => T,
+  { impersonating = false, admin = false, roles = ['BRANCH_MANAGER'], inputs = {} as Record<string, unknown> } = {}) {
   const notify = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
@@ -40,6 +42,7 @@ function setup<T>(component: new () => T, { impersonating = false, admin = false
   });
   const fixture = TestBed.createComponent(component);
   const http = TestBed.inject(HttpTestingController);
+  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
   fixture.detectChanges();
   const answer = (path: string, data: unknown) => {
     http.expectOne((r) => r.url.endsWith(path)).flush({ success: true, data });
@@ -161,7 +164,7 @@ describe('AttendancePage', () => {
 });
 
 describe('AttendanceReport', () => {
-  const empty = { totals: { present: 1, absent: 0, late: 0, notIn: 0, notMarkedOut: 0 }, rows: { content: [], page: 0, size: 50, totalElements: 1, totalPages: 1, first: true, last: true, hasNext: false } };
+  const empty = { totals: { present: 1, absent: 0, late: 0, notIn: 0, notMarkedOut: 0, early: 0 }, rows: { content: [], page: 0, size: 50, totalElements: 1, totalPages: 1, first: true, last: true, hasNext: false } };
 
   it('downloads with the filters on the screen and keeps to 31 days', () => {
     const { http, el, answer, press } = setup(AttendanceReport, { admin: true });
@@ -181,5 +184,64 @@ describe('AttendanceReport', () => {
 
   it('gives a manager no branch choice', () => {
     expect(setup(AttendanceReport).el.textContent).not.toContain('All branches');
+  });
+
+  it('shows early going and overtime of each row', () => {
+    const { http, el, answer } = setup(AttendanceReport, { admin: true });
+    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    const row = (name: string, over: object) => ({ userId: name, date: TODAY, name, status: 'PRESENT', notMarkedOut: false, sessions: 1, ...over });
+    answer('/attendance', { ...empty, totals: { ...empty.totals, early: 1 },
+      rows: { ...empty.rows, content: [row('Asha', { earlyMinutes: 40 }), row('Bela', { overtimeMinutes: 115 })] } });
+    const heads = Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim());
+    expect(heads).toContain('Early going');
+    expect(heads).toContain('Overtime');
+    const rows = Array.from(el.querySelectorAll('tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((d) => d.textContent!.trim()));
+    expect(rows[0][heads.indexOf('Early going')]).toBe(hours(40));
+    expect(rows[1][heads.indexOf('Overtime')]).toBe(hours(115));
+    expect(el.querySelector('.totals')!.textContent).toContain('Left early');
+  });
+});
+
+describe('Shift settings', () => {
+  const time = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll('label')).find((l) => l.textContent!.includes(label))!.querySelector('input')!;
+  const tick = (el: HTMLElement, label: string) => {
+    const box = Array.from(el.querySelectorAll('label')).find((l) => l.textContent!.trim() === label)!.querySelector('input')!;
+    box.click();
+  };
+
+  it('saves the company shift end', () => {
+    const { http, el, answer, press } = setup(AttendanceSettingsCard, { admin: true });
+    answer('/attendance/settings', { shiftStart: '09:00', shiftEnd: '18:00', weeklyOff: ['SUNDAY'] });
+    expect(time(el, 'Shift ends').value).toBe('18:00');
+    const end = time(el, 'Shift ends'); end.value = '19:30'; end.dispatchEvent(new Event('input'));
+    press('Save');
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/attendance/settings'));
+    expect(req.request.body).toEqual({ shiftStart: '09:00', shiftEnd: '19:30', weeklyOff: ['SUNDAY'] });
+  });
+
+  it('keeps the company weekly off until the person gets their own', () => {
+    const { http, el, answer, press } = setup(UserShiftCard, { admin: true, inputs: { userId: 'u1' } });
+    answer('/attendance/people/u1/shift', { shiftStart: '07:00' });
+    answer('/attendance/settings', { shiftStart: '09:00', shiftEnd: '18:00', weeklyOff: ['SUNDAY'] });
+    expect(time(el, 'Shift ends').value).toBe('');
+    expect(el.textContent).not.toContain('Mon');
+    press('Save shift');
+    expect(http.expectOne((r) => r.method === 'PUT').request.body).toEqual({ shiftStart: '07:00', shiftEnd: null, weeklyOff: null });
+  });
+
+  it('saves a night shift with its own weekly off', () => {
+    const { fixture, http, el, answer, press } = setup(UserShiftCard, { admin: true, inputs: { userId: 'u1' } });
+    answer('/attendance/people/u1/shift', {});
+    answer('/attendance/settings', { shiftStart: '09:00', shiftEnd: '18:00', weeklyOff: ['SUNDAY'] });
+    for (const [label, value] of [['Shift starts', '22:00'], ['Shift ends', '06:00']]) {
+      const t = time(el, label); t.value = value; t.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(el.textContent).toContain('ends the next day');
+    tick(el, 'Same as company'); fixture.detectChanges();
+    tick(el, 'Sun'); tick(el, 'Mon'); fixture.detectChanges();
+    press('Save shift');
+    expect(http.expectOne((r) => r.method === 'PUT').request.body).toEqual({ shiftStart: '22:00', shiftEnd: '06:00', weeklyOff: ['MONDAY'] });
   });
 });

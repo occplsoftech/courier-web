@@ -87,6 +87,7 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
             @if (can().credit) { <app-button variant="stroked" icon="add" (pressed)="credit()">Credit</app-button> }
             @if (can().debit) { <app-button variant="stroked" icon="remove" (pressed)="debit()">Debit</app-button> }
             @if (isAdmin()) { <app-button variant="stroked" icon="fact_check" (pressed)="topupRequests()">Top-up Requests</app-button> }
+            @if (isAdmin()) { <app-button variant="stroked" icon="autorenew" (pressed)="autoCredit()">Auto Credit</app-button> }
           </div>
         </header>
 
@@ -103,6 +104,10 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
                             [amount]="summary()!.todayDebit" [currency]="cur()" [hint]="today" />
           <app-balance-card label="Last Recharge" icon="add_card" tone="brand"
                             [amount]="summary()!.lastRechargeAmount ?? 0" [currency]="cur()" [hint]="lastRechargeHint()" />
+          @if ((summary()!.autoCreditDue ?? 0) > 0) {
+            <app-balance-card label="Auto Credit Owed" icon="autorenew" tone="warning"
+                              [amount]="summary()!.autoCreditDue ?? 0" [currency]="cur()" hint="Paid back from the next recharge" />
+          }
         </section>
 
         <section class="wd__grid" data-tour="commission-grid">
@@ -205,6 +210,10 @@ export class WalletDashboard implements OnInit {
     this.branchControl.valueChanges.subscribe((branchId) => {
       this.router.navigate([], { relativeTo: this.route, queryParams: { branchId: branchId || null } });
     });
+  }
+
+  autoCredit(): void {
+    this.router.navigate(['/finance/branch-wallet/auto-credit']);
   }
 
   private loadBranches(): void {

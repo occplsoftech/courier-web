@@ -370,7 +370,15 @@ export const NAVIGATION: NavNode[] = [
       { id: 'topup-requests', title: 'Top-up Requests', icon: 'fact_check', route: '/finance/branch-wallet/topup-requests', permission: 'WALLET_READ', roles: ACCOUNTS_DESK },
       // Company admin / finance see every branch; a branch manager sees only their own branch's
       // recharges (WalletServiceImpl.searchRechargeAttempts scopes the rows server-side).
-      { id: 'wallet-recharge-report', title: 'Recharge Report', icon: 'account_balance_wallet', route: '/finance/branch-wallet/recharge-report', permission: 'WALLET_READ', roles: [...FINANCE, AppRole.BRANCH_MANAGER] }
+      { id: 'wallet-recharge-report', title: 'Recharge Report', icon: 'account_balance_wallet', route: '/finance/branch-wallet/recharge-report', permission: 'WALLET_READ', roles: [...FINANCE, AppRole.BRANCH_MANAGER] },
+      // Keeps branch wallets topped up (company credit, paid back from the next recharge). Admin sets, finance reads.
+      { id: 'wallet-auto-credit', title: 'Wallet Auto Credit', icon: 'autorenew', route: '/finance/branch-wallet/auto-credit', permission: 'WALLET_READ', roles: FINANCE },
+      // Each staff user's own cash on one page: shipments, handovers, expenses (owner, 2026-12-09).
+      { id: 'my-petty-cash', title: 'My Petty Cash', icon: 'account_balance_wallet', route: '/finance/my-petty-cash', companyStaff: true },
+      // Petty Cash (formerly Reports > User Performance): per user of a branch, cash collected, handed over and still
+      // outstanding, expenses and handovers. Every company staff user, as its API allows (the API narrows the figures to
+      // the user's branch / own row): no permission, and any role name — a company's own custom roles do not match codes.
+      { id: 'user-performance-report', title: 'Petty Cash', icon: 'payments', route: '/finance/petty-cash', companyStaff: true }
     ]
   },
 
@@ -426,10 +434,6 @@ export const NAVIGATION: NavNode[] = [
       { id: 'commission-report', title: 'Commission Report', icon: 'payments', route: '/reports/commissions', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'drs-report', title: 'DRS Report', icon: 'directions_run', route: '/reports/drs', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'thc-report', title: 'Trip Hire Challan Report', icon: 'outbound', route: '/reports/thc', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
-      // Per user of a branch: bookings, deliveries, cash collected / handed over, wallet debits. Operators see their own row.
-      // Every company staff user, as its API allows (the API narrows the figures to the user's branch / own row): no
-      // REPORT_READ, and any role name — a company's own custom "Branch Manager" role does not match the standard codes.
-      { id: 'user-performance-report', title: 'User Performance', icon: 'leaderboard', route: '/reports/user-performance', companyStaff: true },
       { id: 'attendance-report', title: 'Attendance Report', icon: 'event_available', route: '/reports/attendance', permission: 'ATTENDANCE_READ' },
       { id: 'branch-reports', title: 'Branch Reports', icon: 'bar_chart', route: '/reports/branches', permission: 'REPORT_READ', roles: BRANCH_REPORT_READERS },
       // Branch responsibility #11 — every branch staff role reads reports on the work it did.
