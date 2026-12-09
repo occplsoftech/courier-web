@@ -955,6 +955,12 @@ export const routes: Routes = [
         loadComponent: () => import('@features/branch-wallet/wallet-recharge-report').then((m) => m.WalletRechargeReport)
       },
       { path: 'finance/branch-wallet/recharge-attempts', redirectTo: 'finance/branch-wallet/recharge-report', pathMatch: 'full' },
+      {
+        // Company admin sets it; finance users see it (backend-gated the same way).
+        path: 'finance/branch-wallet/auto-credit', title: 'Wallet Auto Credit',
+        canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER] },
+        loadComponent: () => import('@features/branch-wallet/wallet-auto-credit').then((m) => m.WalletAutoCredit)
+      },
       // Follow-up Management. 'new' before ':id', and ':id/edit' before the bare ':id'
       // detail route is unaffected since it's a distinct trailing segment — same
       // convention every other module here uses.
