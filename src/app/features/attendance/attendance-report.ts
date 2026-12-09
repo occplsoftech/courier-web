@@ -51,7 +51,7 @@ const MAX_DAYS = 31;
       @if (report(); as r) {
         <div class="totals" aria-label="Totals">
           <div class="P"><b>{{ r.totals.present }}</b>Present</div><div class="A"><b>{{ r.totals.absent }}</b>Absent</div>
-          <div class="L"><b>{{ r.totals.late }}</b>Late</div>
+          <div class="L"><b>{{ r.totals.late }}</b>Late</div><div class="L"><b>{{ r.totals.early ?? 0 }}</b>Left early</div>
           @if (r.totals.notIn) { <div class="W"><b>{{ r.totals.notIn }}</b>Not In yet</div> }
           <div class="I"><b>{{ r.totals.notMarkedOut }}</b>Not marked out</div>
         </div>
@@ -60,7 +60,7 @@ const MAX_DAYS = 31;
       <div class="tbl app-scroll" [class.busy]="loading()">
         <table aria-label="Attendance">
           <thead><tr>@if (from() !== to()) { <th>Date</th> }<th>Name</th><th>Branch</th><th>Department</th><th>Attendance</th><th>In</th><th>Out</th>
-            <th>Hours</th><th>Late</th><th>Waiting</th><th>Distance</th></tr></thead>
+            <th>Hours</th><th>Late</th><th>Early going</th><th>Overtime</th><th>Waiting</th><th>Distance</th></tr></thead>
           <tbody>
             @for (p of report()?.rows?.content ?? []; track p.userId + p.date) {
               <tr>
@@ -72,10 +72,12 @@ const MAX_DAYS = 31;
                 <td>@if (p.out) { {{ time(p.out) }} } @else if (p.notMarkedOut) { <span class="pill I">Not marked out</span> } @else { - }</td>
                 <td>{{ p.workedMinutes != null ? hours(p.workedMinutes) : '-' }}</td>
                 <td>@if (p.lateMinutes) { <span class="pill L">{{ hours(p.lateMinutes) }}</span> } @else { - }</td>
+                <td>@if (p.earlyMinutes) { <span class="pill L">{{ hours(p.earlyMinutes) }}</span> } @else { - }</td>
+                <td>{{ p.overtimeMinutes ? hours(p.overtimeMinutes) : '-' }}</td>
                 <td>{{ p.waitingMinutes != null ? hours(p.waitingMinutes) : '-' }}</td>
                 <td>{{ p.distanceKm != null ? p.distanceKm + ' km' : '-' }}</td>
               </tr>
-            } @empty { <tr><td colspan="11" class="muted center">{{ loading() ? 'Loading…' : failed() ? 'Could not load the report.' : 'No one to show for these days.' }}</td></tr> }
+            } @empty { <tr><td colspan="13" class="muted center">{{ loading() ? 'Loading…' : failed() ? 'Could not load the report.' : 'No one to show for these days.' }}</td></tr> }
           </tbody>
         </table>
       </div>
