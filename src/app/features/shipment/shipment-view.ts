@@ -20,6 +20,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { switchBlocker, switchMessage } from './payment-mode-switch';
 import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
@@ -231,7 +232,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                       <app-button variant="stroked" icon="swap_horiz" [loading]="paymentModeSaving()"
                                   (pressed)="changePaymentMode(pm, t)">Change to {{ t.name }}</app-button>
                     }
-                    <span class="rate-edit__h">Pending shipments only. Switching moves the booking wallet.</span>
+                    <span class="rate-edit__h">Any status but cancelled. Switching moves the booking wallet, and the delivery branch wallet once it has the shipment.</span>
                   </div>
                 }
               }
@@ -897,14 +898,12 @@ export class ShipmentView implements OnInit {
   protected changePaymentMode(pm: PaymentModeChange, target: PaymentModeTarget): void {
     const s = this.shipment();
     if (!s) return;
-    const money = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    if (target.direction === 'DEBIT' && !target.sufficientBalance) {
-      this.notify.error(`Insufficient wallet balance: available ${money(pm.walletBalance)}, required ${money(target.walletAmount)}.`);
+    const blocker = switchBlocker(pm, target);
+    if (blocker) {
+      this.notify.error(blocker);
       return;
     }
-    const message = target.direction === 'DEBIT'
-      ? `${money(target.walletAmount)} will be debited from the booking branch wallet (available ${money(pm.walletBalance)}). Change ${pm.currentModeName} → ${target.name}?`
-      : `${money(target.walletAmount)} will be credited back to the booking branch wallet. Change ${pm.currentModeName} → ${target.name}?`;
+    const message = switchMessage(pm, target);
     this.confirmDialog.confirm({
       title: `Change to ${target.name}`, message, confirmLabel: `Change to ${target.name}`
     }).subscribe((ok) => {
