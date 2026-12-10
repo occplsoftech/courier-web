@@ -66,6 +66,26 @@ describe('Import Old Customers', () => {
     expect(c['preview']()).toBeNull();
   });
 
+  it('Fuel Master only: checks and imports without a customer master, offering the customers already here', () => {
+    const { c, http, f } = setup();
+    c['chooseCharges'](file('Fuel_Master.xlsx'));
+    const check = http.expectOne(`${API}/legacy-customers/import/preview`);
+    const body = check.request.body as FormData;
+    expect(body.has('customers')).toBe(false);
+    expect(body.has('charges')).toBe(true);
+    check.flush({ success: true, data: report({ customers: 0, create: 0, update: 0, skipped: 0, customerLines: [],
+      businessCustomers: [{ id: 'c1', code: 'OCCPL0007', name: 'Gamerz Nation' }] }) });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('Check customers');
+    expect(f.nativeElement.textContent).toContain('Set charges for 1');
+    expect(c['customerOptions']().map((o: { code: string }) => o.code)).toEqual(['OCCPL0007']);
+    c['apply']();
+    const imp = http.expectOne((r) => r.url === `${API}/legacy-customers/import` && r.method === 'POST');
+    expect((imp.request.body as FormData).has('customers')).toBe(false);
+    imp.flush({ success: true, data: report({ applied: true }) });
+    expect(c['done']()?.applied).toBe(true);
+  });
+
   it('refuses a file that is not .xlsx', () => {
     const { c, http } = setup();
     c['chooseCustomers'](file('customers.csv'));

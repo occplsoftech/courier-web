@@ -17,6 +17,8 @@ export interface CustomerImportReport {
   serviceTypes: ImportOption[];
   customerLines: CustomerImportLine[];
   chargeLines: ChargeImportLine[];
+  /** Business customers already here, to pick for a Fuel Master name that did not match. */
+  businessCustomers?: ImportOption[];
 }
 
 /** The admin's picks: old charges customer name → customer code; old mode → service type id. */
@@ -24,25 +26,25 @@ export interface CustomerImportChoices { customers: Record<string, string>; mode
 
 const BASE = '/legacy-customers/import';
 
-function form(customers: File, charges: File | null, choices: CustomerImportChoices): FormData {
+function form(customers: File | null, charges: File | null, choices: CustomerImportChoices): FormData {
   const f = new FormData();
-  f.append('customers', customers);
+  if (customers) f.append('customers', customers);
   if (charges) f.append('charges', charges);
   if (Object.keys(choices.customers).length) f.append('customerChoices', JSON.stringify(choices.customers));
   if (Object.keys(choices.modes).length) f.append('modeChoices', JSON.stringify(choices.modes));
   return f;
 }
 
-/** Import old business customers: the old customer master and Fuel Master, checked then imported (company admins). */
+/** Import old business customers: the old customer master and / or the Fuel Master, checked then imported (company admins). */
 @Injectable({ providedIn: 'root' })
 export class LegacyCustomerImportService {
   private readonly api = inject(ApiService);
 
-  preview(customers: File, charges: File | null, choices: CustomerImportChoices) {
+  preview(customers: File | null, charges: File | null, choices: CustomerImportChoices) {
     return this.api.post<CustomerImportReport>(`${BASE}/preview`, form(customers, charges, choices));
   }
 
-  apply(customers: File, charges: File | null, choices: CustomerImportChoices) {
+  apply(customers: File | null, charges: File | null, choices: CustomerImportChoices) {
     return this.api.post<CustomerImportReport>(BASE, form(customers, charges, choices));
   }
 }

@@ -11,9 +11,10 @@ import {
 type Filter = 'ALL' | 'WARN' | CustomerImportAction;
 
 /**
- * Import old business customers: upload the old software's customer master (and its Fuel Master charges), see every row
- * checked — new, already here (empty fields filled), skipped, warnings — and every charges row, pick a service type for
- * old modes and a customer for charge names that do not match, then import. Running it again adds nothing twice.
+ * Import old business customers: upload the old software's customer master and / or its Fuel Master charges, see every
+ * row checked — new, already here (empty fields filled), skipped, warnings — and every charges row, pick a service type for
+ * old modes and a customer for charge names that do not match, then import. The Fuel Master alone sets the charges of the
+ * business customers already here. Running it again adds nothing twice.
  */
 @Component({
   selector: 'app-legacy-customer-import',
@@ -24,10 +25,10 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Import Old Customers</h1>
-          <p class="text-caption">Bring business customers from the old software, with their fuel, FOV, CFT, COD and charges. Import them before old shipments, which link to customers by name.</p></div>
+          <p class="text-caption">Bring business customers from the old software, with their fuel, FOV, CFT, COD and charges. Import them before old shipments, which link to customers by name. For customers already here, the Fuel Master alone sets their charges.</p></div>
       </header>
 
-      <app-card title="1 · Files" subtitle="The old software's customer master and, optionally, its Fuel Master charges (.xlsx).">
+      <app-card title="1 · Files" subtitle="The old software's customer master, its Fuel Master charges, or both (.xlsx).">
         <div class="files">
           <div class="file">
             <input #c type="file" accept=".xlsx" hidden (change)="chooseCustomers(c.files); c.value = ''" />
@@ -36,7 +37,7 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
           </div>
           <div class="file">
             <input #g type="file" accept=".xlsx" hidden (change)="chooseCharges(g.files); g.value = ''" />
-            <app-button variant="stroked" icon="upload" [disabled]="busy() || !customersFile()" (pressed)="g.click()">{{ chargesFile() ? 'Another Fuel Master' : 'Fuel Master (optional)' }}</app-button>
+            <app-button variant="stroked" icon="upload" [disabled]="busy()" (pressed)="g.click()">{{ chargesFile() ? 'Another Fuel Master' : customersFile() ? 'Fuel Master (optional)' : 'Fuel Master only (charges)' }}</app-button>
             @if (chargesFile(); as fl) { <span class="fname">{{ fl.name }}</span> }
           </div>
         </div>
@@ -46,6 +47,7 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
           <li>GST optional (PAN from the GST). Placeholder or missing phones are left out; a phone already used goes to the alternate mobile. Login IDs in the e-mail column are not kept. <b>Passwords are never read</b>; no portal logins are made.</li>
           <li>"Wallet Customer" rows are branch cash accounts: skipped (they come with the branch import).</li>
           <li>Fuel Master: for each customer and mode, the row valid today → fuel %, FOV, CFT, COD slabs and charges in the Charges Master (Customer tab).</li>
+          <li><b>Fuel Master only</b>: each row goes to the business customer already here with that name (or code); pick one for names that do not match. Their earlier charges for that mode are replaced.</li>
         </ul>
       </app-card>
 
@@ -83,6 +85,7 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
           </app-card>
         }
 
+        @if (customersFile()) {
         <app-card title="3 · Check customers" [subtitle]="p.customers + ' row(s) in the customer master'">
           <div class="stats">
             <button type="button" class="stat" [class.on]="filter() === 'CREATE'" (click)="setFilter('CREATE')"><b>{{ p.create }}</b> new</button>
@@ -108,6 +111,7 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
             </table>
           </div>
         </app-card>
+        }
 
         @if (p.chargeRows) {
           <app-card title="4 · Check charges" [subtitle]="p.chargeRows + ' Fuel Master row(s): ' + p.chargesApplied + ' to set, ' + p.chargesSkipped + ' left out'">
@@ -129,7 +133,8 @@ type Filter = 'ALL' | 'WARN' | CustomerImportAction;
 
         <div class="actions">
           <app-button icon="done_all" [loading]="busy()" [disabled]="p.create + p.update + p.chargesApplied === 0" (pressed)="apply()">
-            Import {{ p.create }} new, fill {{ p.update }}@if (p.chargeRows) {, set charges for {{ p.chargesApplied }}}</app-button>
+            @if (customersFile()) { Import {{ p.create }} new, fill {{ p.update }}@if (p.chargeRows) {, set charges for {{ p.chargesApplied }}} }
+            @else { Set charges for {{ p.chargesApplied }} customer/mode row(s) }</app-button>
         </div>
       }
 
@@ -196,11 +201,17 @@ export class LegacyCustomerImport implements OnInit {
     return p.customerLines.filter((l) => l.action === f);
   });
   protected readonly shown = computed(() => this.filtered().slice(0, LegacyCustomerImport.SHOWN));
-  /** The sheet's customers that will be here (new or already here), for matching an unmatched Fuel Master name. */
-  protected readonly customerOptions = computed(() => (this.preview()?.customerLines ?? [])
-    .filter((l) => l.code && (l.action === 'CREATE' || l.action === 'UPDATE' || l.action === 'UNCHANGED'))
-    .map((l) => ({ code: l.code!, name: l.name ?? l.code! }))
-    .sort((a, b) => a.name.localeCompare(b.name)));
+  /** The customers that will be here — the sheet's (new or already here) and the business customers already here — for
+   *  matching an unmatched Fuel Master name. */
+  protected readonly customerOptions = computed(() => {
+    const p = this.preview();
+    const byCode = new Map<string, { code: string; name: string }>();
+    for (const l of p?.customerLines ?? []) {
+      if (l.code && (l.action === 'CREATE' || l.action === 'UPDATE' || l.action === 'UNCHANGED')) byCode.set(l.code, { code: l.code, name: l.name ?? l.code });
+    }
+    for (const o of p?.businessCustomers ?? []) if (o.code && !byCode.has(o.code)) byCode.set(o.code, { code: o.code, name: o.name ?? o.code });
+    return [...byCode.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Import Old Customers' }]);
@@ -254,7 +265,7 @@ export class LegacyCustomerImport implements OnInit {
 
   protected check(): void {
     const f = this.customersFile();
-    if (!f) return;
+    if (!f && !this.chargesFile()) return;
     this.busy.set(true);
     this.service.preview(f, this.chargesFile(), this.chosen()).subscribe({
       next: (p) => { this.preview.set(p); this.busy.set(false); },
@@ -264,7 +275,7 @@ export class LegacyCustomerImport implements OnInit {
 
   protected apply(): void {
     const f = this.customersFile();
-    if (!f) return;
+    if (!f && !this.chargesFile()) return;
     this.busy.set(true);
     this.service.apply(f, this.chargesFile(), this.chosen()).subscribe({
       next: (r) => {
