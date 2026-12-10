@@ -146,6 +146,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                   <div class="rc__facts"><div><span>{{ m.dispatchedAt ? 'Dispatched' : 'Created' }}</span>{{ (m.dispatchedAt || m.createdAt) | date: 'd MMM y' }}</div>
                     <div><span>From → To</span>{{ branchName(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchName(m.deliveryBranchId) : 'Direct' }}</div>
                     <div><span>Co-Loader</span>{{ coLoaderName(m.coLoaderId) }}</div>
+                    @if (m.vendorBranchId) { <div><span>Vendor</span>{{ vendorName(m.vendorBranchId) }}</div> }
                     <div><span>Vehicle / Driver</span>{{ [vehicleLabel(m.vehicleId), userLabel(m.driverUserId)].filter(isSet).join(' · ') || '—' }}</div></div>
                   <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> shipments</span><span><b>{{ m.totalPackages }}</b> pcs</span>
                     <span><b>{{ m.totalWeight | number: '1.0-2' }} kg</b></span><span><b>{{ m.bagsCount ?? 0 }}</b> bags</span>
@@ -261,11 +262,11 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
               @if (delAction() === 'drs') {
                 @if (!selectedInscanned().length) { <p class="err">Select inscanned parcels to put on a DRS.</p> }
                 @else {
-                  <!-- As on the earlier portal: a staff delivery boy OR a co-loader OR a vendor delivers the run (one of them), plus the vehicle. -->
+                  <!-- Like a manifest: a delivery boy, plus an optional co-loader and vendor (any combination, at least one), plus the vehicle. -->
                   <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
                   <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
                   <div class="f" id="sc-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendorOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select vendor" /></div>
-                  <p class="hint">Pick a delivery boy, a co-loader <b>or</b> a vendor. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
+                  <p class="hint">Co-Loader and Vendor are optional, as on a manifest; pick at least one of the three. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
                       <option value="" [selected]="!drsVehicleId()">Optional</option>
@@ -334,7 +335,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
       }
       @if (editing(); as e) {
         <app-manifest-edit-dialog [manifest]="e.m" [startDispatch]="e.dispatch" [pending]="lists().out" [branches]="branchOptions()"
-          [coLoaders]="coLoaderOpts()" [vehicles]="vehicles()" [users]="users()"
+          [coLoaders]="coLoaderOpts()" [vendors]="vendorOpts()" [vehicles]="vehicles()" [users]="users()"
           (changed)="onManifestChanged($event)" (closed)="editing.set(null)" />
       }
       @if (assignOpen()) {
@@ -536,7 +537,7 @@ export class Scan {
   protected readonly drsCoLoaderId = signal('');
   protected readonly drsVendorId = signal('');
   /** One of the three delivers the run: choosing a delivery boy, co-loader or vendor clears the other two. */
-  protected pickBoy(v: string): void { this.deliveryUserId.set(v); if (v) { this.drsCoLoaderId.set(''); this.drsVendorId.set(''); } }
+  protected pickBoy(v: string): void { this.deliveryUserId.set(v); }
   /** Delivery Boy search box: only a name picked from the list sets the delivery boy. */
   protected readonly boyCtl = new FormControl<string | null>(null);
   private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
@@ -550,8 +551,8 @@ export class Scan {
     if (id && shown !== id) this.boyCtl.setValue(id, { emitEvent: false });
     else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
   });
-  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) { this.deliveryUserId.set(''); this.drsVendorId.set(''); } }
-  protected pickVendor(v: string): void { this.drsVendorId.set(v); if (v) { this.deliveryUserId.set(''); this.drsCoLoaderId.set(''); } }
+  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); }
+  protected pickVendor(v: string): void { this.drsVendorId.set(v); }
   /** The DRS co-loader dropdown: picking one clears the delivery boy (one or the other delivers the run). */
   protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
   private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickCoLoader(v ?? ''));
@@ -871,11 +872,13 @@ export class Scan {
       error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'Could not delete the manifest.')
     });
   }
+  protected vendorName(id: string | null | undefined): string { return id ? (this.vendorOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected coLoaderName(id: string | null | undefined): string { return id ? (this.coLoaderOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected deliveryByLabel(d: DrsSummary): string {
-    if (d.coLoaderId) return this.coLoaderName(d.coLoaderId) + ' (co-loader)';
-    if (d.vendorBranchId) return this.branchName(d.vendorBranchId) + ' (vendor)';
-    return this.users().find((u) => u.value === d.deliveryUserId)?.label ?? '—';
+    const names = [d.deliveryUserId ? this.users().find((u) => u.value === d.deliveryUserId)?.label ?? '' : '',
+      d.coLoaderId ? this.coLoaderName(d.coLoaderId) + ' (co-loader)' : '',
+      d.vendorBranchId ? this.branchName(d.vendorBranchId) + ' (vendor)' : ''].filter(Boolean);
+    return names.length ? names.join(' / ') : '—';
   }
   /** Letterhead, To-Pay payment modes and service names for the DRS / manifest prints (cached after the first print). */
   private printRefs(): Observable<{ company: CompanyLetterhead | null; toPay: Set<string>; services: Map<string, string>; payModes: Map<string, string> }> {
@@ -947,7 +950,10 @@ export class Scan {
         };
         const driver = this.users().find((u) => u.value === m.driverUserId)?.label;
         const vehicle = this.vehicles().find((v) => v.value === m.vehicleId)?.label;
-        const by = m.coLoaderId ? this.coLoaderName(m.coLoaderId) : [driver, vehicle].filter(Boolean).join(' - ') || '—';
+        // Co-loader and vendor each named on their own (either, both or neither); else the own vehicle and driver.
+        const carriers = [m.coLoaderId ? this.coLoaderName(m.coLoaderId) : '', m.vendorBranchId ? 'Vendor: ' + this.vendorName(m.vendorBranchId) : '']
+          .filter(Boolean).join(' / ');
+        const by = carriers || [driver, vehicle].filter(Boolean).join(' - ') || '—';
         this.printBlocked(printLetterhead({
           title: 'MANIFEST', company: refs.company, logo: this.auth.companyLogo(), qr: m.manifestNumber,
           details: [

@@ -17,16 +17,25 @@ describe('Assign Outscan Item', () => {
     return { f, c: f.componentInstance as unknown as Record<string, any>, http: TestBed.inject(HttpTestingController) };
   };
 
-  it('DRS Delivery Boy search lists staff and co-loaders; only a picked entry counts', () => {
-    const { f, c } = setup();
+  it('DRS: Delivery Boy (staff), Co-Loader and Vendor are separate fields; co-loader and vendor are optional extras', () => {
+    const { f, c, http } = setup();
     f.componentRef.setInput('users', [{ value: 'u1', label: 'Ramesh Patil' }]);
     f.componentRef.setInput('coLoaders', [{ value: 'cl1', label: 'Fast Movers' }]);
+    f.componentRef.setInput('vendors', [{ value: 'v1', label: 'Shree Vendor' }]);
     f.detectChanges();
-    expect(c['boyOptions']()).toEqual([{ value: 'u:u1', label: 'Ramesh Patil' }, { value: 'c:cl1', label: 'Fast Movers (co-loader)' }]);
+    expect(c['boyOptions']()).toEqual([{ value: 'u:u1', label: 'Ramesh Patil' }]);   // staff only
     c['boyCtl'].setValue('Ram');
-    expect(c['deliveryBy']()).toBe('');
-    c['boyCtl'].setValue('c:cl1');
-    expect(c['deliveryBy']()).toBe('c:cl1');
+    expect(c['drsBoyId']()).toBe('');                                                  // typed, not picked
+    c['boyCtl'].setValue('u:u1');
+    expect(c['drsBoyId']()).toBe('u1');
+    c['drsCoLoaderCtl'].setValue('cl1');
+    c['drsVendorCtl'].setValue('v1');
+    expect(c['boyCtl'].value).toBe('u:u1');                                            // nothing clears: like a manifest
+    expect(c['drsCoLoaderId']()).toBe('cl1');
+    c['setCreate']('drs');
+    c['assign']();
+    const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
+    expect(ofd.request.body).toMatchObject({ deliveryUserId: 'u1', coLoaderId: 'cl1', vendorBranchId: 'v1' });
   });
 
   it('opens on Create = Manifest, Without Forwarder No.; AWBs are checked against Pending Outscan and totalled', () => {
@@ -72,7 +81,7 @@ describe('Assign Outscan Item', () => {
     expect(create.request.body).toMatchObject({ bookingBranchId: 'me', deliveryBranchId: 'kot', shipmentIds: ['a1'] });
     create.flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
     const draft = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/manifests/m1'));
-    expect(draft.request.body).toEqual({ coLoaderId: 'cl1', vehicleId: null, driverUserId: null, bagsCount: 3 });
+    expect(draft.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 3 });
     draft.flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
     http.expectNone((r) => r.url.endsWith('/dispatch'));
     http.expectNone((r) => r.url.endsWith('/forwarder-numbers'));
@@ -101,7 +110,7 @@ describe('Assign Outscan Item', () => {
     expect(c['showFwd']()).toBe(false);   // Without Forwarder No. is the default
     c['assign']();
     expect(c['error']()).toContain('delivery boy');
-    c['deliveryBy'].set('c:cl1'); c['vehicleId'].set('v1');
+    c['drsCoLoaderId'].set('cl1'); c['vehicleId'].set('v1');
     c['assign']();
     const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
     expect(ofd.request.body).toMatchObject({ shipmentIds: ['a1'], deliveryUserId: null, coLoaderId: 'cl1', vehicleId: 'v1', forwarderNumbers: null });
@@ -111,9 +120,8 @@ describe('Assign Outscan Item', () => {
     const { f, c, http } = setup();
     f.componentRef.setInput('vendors', [{ value: 'v1', label: 'Shree Vendor' }]);
     f.detectChanges();
-    expect(c['boyOptions']()).toContainEqual({ value: 'v:v1', label: 'Shree Vendor (vendor)' });
     c['setCreate']('drs');
-    c['boyCtl'].setValue('v:v1');
+    c['drsVendorCtl'].setValue('v1');
     c['assign']();
     const ofd = http.expectOne((r) => r.url.endsWith('/out-for-delivery'));
     expect(ofd.request.body).toMatchObject({ deliveryUserId: null, coLoaderId: null, vendorBranchId: 'v1' });
@@ -126,7 +134,7 @@ describe('Assign Outscan Item', () => {
     f.detectChanges();
     expect(c['showFwd']()).toBe(true);
     expect((f.nativeElement as HTMLElement).querySelector('#as-fwd-yes')).not.toBeNull();   // the choice shows for DRS too
-    c['deliveryBy'].set('c:cl1');
+    c['drsCoLoaderId'].set('cl1');
     c['assign']();
     expect(c['error']()).toContain('forwarder number');
     c['setFwd']('a1', 'CL-55');
@@ -263,5 +271,16 @@ describe('Assign Outscan Item', () => {
     const text = (f.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('SAVE MANIFEST (1)');
     expect(text).toContain('SAVE & PRINT (1)');
+  });
+
+  it('Manifest names a vendor separately from the co-loader', () => {
+    const { f, c, http } = setup();
+    f.componentRef.setInput('vendors', [{ value: 'v1', label: 'Shree Vendor' }]);
+    f.detectChanges();
+    c['branchId'].set('kot'); c['coLoaderId'].set('cl1'); c['vendorId'].set('v1');
+    c['assign']();
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/manifests')).flush({ success: true, data: { id: 'm1', manifestNumber: 'MFT-1' } });
+    const draft = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/manifests/m1'));
+    expect(draft.request.body).toMatchObject({ coLoaderId: 'cl1', vendorBranchId: 'v1' });
   });
 });

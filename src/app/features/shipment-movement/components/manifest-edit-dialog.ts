@@ -36,6 +36,7 @@ export interface Opt { value: string; label: string; }
             <div class="f"><span class="f__l">Branch</span><div class="in in--ro"><mat-icon>lock</mat-icon>{{ toLabel() }}</div></div>
             <!-- app-select: a plain dropdown, or type-to-search once it has more than 25 options. -->
             <div id="me-cl"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+            <div id="me-vd"><app-select [control]="vendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
             <app-select [control]="vehicleCtl" label="Vehicle" [options]="vehicles()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
             <app-select [control]="driverCtl" label="Driver" [options]="users()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
             <label class="f"><span class="f__l">Bags</span><input class="in" id="me-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
@@ -170,6 +171,7 @@ export class ManifestEditDialog implements OnInit {
   /** Parcels pending outscan at this branch: what can be scanned onto the manifest. */
   readonly pending = input<Shipment[]>([]);
   readonly branches = input<Opt[]>([]);
+  readonly vendors = input<Opt[]>([]);
   readonly coLoaders = input<Opt[]>([]);
   readonly vehicles = input<Opt[]>([]);
   readonly users = input<Opt[]>([]);
@@ -192,6 +194,8 @@ export class ManifestEditDialog implements OnInit {
   protected readonly vehicleId = signal('');
   protected readonly driverId = signal('');
   protected readonly coLoaderCtl = controlFor(this.coLoaderId);
+  protected readonly vendorId = signal('');
+  protected readonly vendorCtl = controlFor(this.vendorId);
   protected readonly vehicleCtl = controlFor(this.vehicleId);
   protected readonly driverCtl = controlFor(this.driverId);
   protected readonly bags = signal('');
@@ -217,6 +221,7 @@ export class ManifestEditDialog implements OnInit {
   ngOnInit(): void {
     const m = this.manifest();
     this.coLoaderId.set(m.coLoaderId ?? '');
+    this.vendorId.set(m.vendorBranchId ?? '');
     this.vehicleId.set(m.vehicleId ?? '');
     this.driverId.set(m.driverUserId ?? '');
     this.bags.set(m.bagsCount != null ? String(m.bagsCount) : '');
@@ -308,7 +313,8 @@ export class ManifestEditDialog implements OnInit {
   private save$() {
     const m = this.manifest();
     const numbers = Object.fromEntries(this.rows().map((s) => [s.id, this.withFwd() ? this.fwdOf(s.id) : '']));
-    return this.manifests.updateDraft(m.id, { coLoaderId: this.coLoaderId() || null, vehicleId: this.vehicleId() || null,
+    return this.manifests.updateDraft(m.id, { coLoaderId: this.coLoaderId() || null, vendorBranchId: this.vendorId() || null,
+      vehicleId: this.vehicleId() || null,
       driverUserId: this.driverId() || null, bagsCount: this.bags() ? Number(this.bags()) : null }).pipe(
       switchMap(() => this.rows().length ? this.manifests.setForwarderNumbers(m.id, numbers) : of(undefined)), map(() => undefined));
   }

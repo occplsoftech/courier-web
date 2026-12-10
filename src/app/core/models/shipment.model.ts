@@ -882,8 +882,9 @@ export interface Manifest {
   createdAt?: string | null;
   updatedAt?: string | null;
   version: number;
-  /** Outscan details (Scan → Assign): co-loader, forwarding number, bags. */
+  /** Outscan details (Scan → Assign): co-loader, vendor (Pickup-Delivery Partner branch), forwarding number, bags. */
   coLoaderId?: string | null;
+  vendorBranchId?: string | null;
   forwardingNumber?: string | null;
   bagsCount?: number | null;
   shipmentCount: number;
