@@ -222,6 +222,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           <app-card title="Charges">
             @if (loadingDetails()) {
               <app-loader [minHeight]="140" caption="Loading…" />
+            } @else if (charge()?.amountsHidden) {
+              <p class="amt-hidden" data-amounts-hidden><mat-icon>lock</mat-icon>Credit (To Be Billed) shipment: its amounts are billed to the client and are shown to the company admin only.</p>
             } @else if (charge(); as c) {
               <app-charge-summary [charges]="c" />
               @if (paymentMode(); as pm) {
@@ -591,6 +593,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .rate-edit__h { font:400 15px var(--font-sans); opacity:.7; }
     .sv__desc { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; font:600 17px var(--font-sans); color:var(--content-fg); }
     .sv__desc-l { font:500 16px var(--font-sans); color:var(--content-muted); margin-right:6px; }
+    .amt-hidden { display:flex; align-items:center; gap:8px; margin:0; font:500 16px var(--font-sans); color:var(--content-muted); }
+    .amt-hidden mat-icon { color:var(--brand-500); }
     .sv__remarks { margin:0; font:400 17px var(--font-sans); color:var(--content-fg); }
     .sv__pod { display:block; max-width:100%; max-height:360px; border-radius:var(--r-field); border:1px solid var(--surface-border); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }

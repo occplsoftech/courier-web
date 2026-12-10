@@ -392,6 +392,8 @@ export interface ShipmentCharge {
   /** The Freight Factor grid cell's own factor, or an accepted override of it — null unless
    *  this shipment priced through the Freight Factor fallback. */
   appliedFreightFactor?: number | null;
+  /** A credit (To Be Billed) shipment seen below company admin: its amounts are withheld (null) and not shown. */
+  amountsHidden?: boolean;
 }
 
 /** One entry of a shipment's status timeline — GET /shipments/{id}/history. */

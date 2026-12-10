@@ -95,7 +95,7 @@ function loadScreen(screen: BookingScreen): Promise<Type<unknown>> {
               <label class="fld fld--wide"><span class="fld__l">Remarks</span>
                 <input class="fld__i" data-edit-remarks maxlength="500" [value]="remarks()" (input)="remarks.set(val($event))" /></label>
             }
-            @if (f.priceKept) {
+            @if (f.priceKept && !amountsHidden()) {
               <label class="fld"><span class="fld__l">Final Amount (₹)</span>
                 <input class="fld__i" inputmode="decimal" data-kept-amount [disabled]="!!f.locks.finalAmount" [value]="keptAmount()" (input)="keptAmount.set(val($event))" />
                 <app-edit-lock field="finalAmount" [locks]="f.locks" /></label>
@@ -166,10 +166,13 @@ export class ShipmentEdit implements OnInit {
   protected readonly keptReason = signal('');
   protected readonly keptChanged = computed(() => Math.abs(Number(this.keptAmount()) - (this.form()?.netAmount ?? 0)) >= 0.005
     || !this.keptAmount().trim());
-  /** Branch staff book Credit and Quick shipments without seeing the client's rates. */
+  /** Branch staff book Credit and Quick shipments without seeing the client's rates; nor any credit (To Be Billed)
+   *  shipment's amount, whichever screen booked it (the server withholds its charges: amountsHidden). */
+  protected readonly amountsHidden = signal(false);
   protected readonly showAmount = computed(() => {
     const f = this.form();
-    return f?.netAmount != null && (this.auth.hasAnyRole(['COMPANY_ADMIN']) || !['CREDIT', 'QUICK'].includes(f.screen));
+    return f?.netAmount != null && !this.amountsHidden()
+      && (this.auth.hasAnyRole(['COMPANY_ADMIN']) || !['CREDIT', 'QUICK'].includes(f.screen));
   });
 
   private id = '';
@@ -215,6 +218,7 @@ export class ShipmentEdit implements OnInit {
         this.branchId.set(s.bookingBranchId);
         this.bookingDate.set(s.bookingDate);
         this.remarks.set(f.screen === 'CASH' || f.screen === 'CREDIT' ? splitRemarks(s.remarks).rest : s.remarks ?? '');
+        this.amountsHidden.set(!!charge?.amountsHidden);
         this.keptAmount.set(f.netAmount == null ? '' : String(f.netAmount));
         this.keptReason.set('');
         const label = packageTypes.find((o) => o.value === s.packageTypeId)?.label ?? '';
