@@ -146,6 +146,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                   <div class="rc__facts"><div><span>{{ m.dispatchedAt ? 'Dispatched' : 'Created' }}</span>{{ (m.dispatchedAt || m.createdAt) | date: 'd MMM y' }}</div>
                     <div><span>From → To</span>{{ branchName(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchName(m.deliveryBranchId) : 'Direct' }}</div>
                     <div><span>Co-Loader</span>{{ coLoaderName(m.coLoaderId) }}</div>
+                    @if (m.vendorBranchId) { <div><span>Vendor</span>{{ vendorName(m.vendorBranchId) }}</div> }
                     <div><span>Vehicle / Driver</span>{{ [vehicleLabel(m.vehicleId), userLabel(m.driverUserId)].filter(isSet).join(' · ') || '—' }}</div></div>
                   <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> shipments</span><span><b>{{ m.totalPackages }}</b> pcs</span>
                     <span><b>{{ m.totalWeight | number: '1.0-2' }} kg</b></span><span><b>{{ m.bagsCount ?? 0 }}</b> bags</span>
@@ -334,7 +335,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
       }
       @if (editing(); as e) {
         <app-manifest-edit-dialog [manifest]="e.m" [startDispatch]="e.dispatch" [pending]="lists().out" [branches]="branchOptions()"
-          [coLoaders]="coLoaderOpts()" [vehicles]="vehicles()" [users]="users()"
+          [coLoaders]="coLoaderOpts()" [vendors]="vendorOpts()" [vehicles]="vehicles()" [users]="users()"
           (changed)="onManifestChanged($event)" (closed)="editing.set(null)" />
       }
       @if (assignOpen()) {
@@ -871,6 +872,7 @@ export class Scan {
       error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'Could not delete the manifest.')
     });
   }
+  protected vendorName(id: string | null | undefined): string { return id ? (this.vendorOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected coLoaderName(id: string | null | undefined): string { return id ? (this.coLoaderOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected deliveryByLabel(d: DrsSummary): string {
     if (d.coLoaderId) return this.coLoaderName(d.coLoaderId) + ' (co-loader)';
@@ -947,7 +949,10 @@ export class Scan {
         };
         const driver = this.users().find((u) => u.value === m.driverUserId)?.label;
         const vehicle = this.vehicles().find((v) => v.value === m.vehicleId)?.label;
-        const by = m.coLoaderId ? this.coLoaderName(m.coLoaderId) : [driver, vehicle].filter(Boolean).join(' - ') || '—';
+        // Co-loader and vendor each named on their own (either, both or neither); else the own vehicle and driver.
+        const carriers = [m.coLoaderId ? this.coLoaderName(m.coLoaderId) : '', m.vendorBranchId ? 'Vendor: ' + this.vendorName(m.vendorBranchId) : '']
+          .filter(Boolean).join(' / ');
+        const by = carriers || [driver, vehicle].filter(Boolean).join(' - ') || '—';
         this.printBlocked(printLetterhead({
           title: 'MANIFEST', company: refs.company, logo: this.auth.companyLogo(), qr: m.manifestNumber,
           details: [

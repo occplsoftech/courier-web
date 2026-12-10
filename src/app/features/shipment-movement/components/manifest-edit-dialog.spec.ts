@@ -55,7 +55,7 @@ describe('Edit Manifest (draft)', () => {
     expect(c['confirming']()).toBe(true);
     c['dispatch']();
     const patch = http.expectOne((r) => r.method === 'PATCH');
-    expect(patch.request.body).toEqual({ coLoaderId: 'cl1', vehicleId: null, driverUserId: null, bagsCount: 2 });
+    expect(patch.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 2 });
     patch.flush({ data: {} });
     http.expectOne((r) => r.method === 'PUT').flush({ data: null });
     const d = http.expectOne((r) => r.url.endsWith('/dispatch'));

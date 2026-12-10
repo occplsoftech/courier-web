@@ -67,9 +67,14 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <!-- app-select: a plain dropdown, or type-to-search once it has more than 25 options. -->
               <div id="as-branch"><app-select [control]="branchCtl" label="Branch / hub *" [options]="branches()" placeholder="Select branch or hub" /></div>
               <div id="as-coloader"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+              <div id="as-vendor"><app-select [control]="vendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <label class="f"><span class="f__l">Bags</span><input class="in" id="as-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
             } @else {
-              <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy / Co-Loader / Vendor *" [options]="boyOptions()" placeholder="Type a name" /></div>
+              <!-- One of the three delivers the run: picking one clears the other two. -->
+              <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="boyOptions()" placeholder="Type a name" /></div>
+              <div id="as-drs-coloader"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+              <div id="as-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+              <p class="hint">Pick a delivery boy, a co-loader <b>or</b> a vendor (one of them) <span class="req">*</span></p>
             }
           </section>
 
@@ -173,6 +178,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
     </div>
   `,
   styles: [`
+    .hint { margin:0; font-size:13px; color:var(--content-muted); }
     .ovl { position: fixed; inset: 0; z-index: 1000; background: rgb(15 16 32 / 55%); display: grid; place-items: center; padding: 16px; }
     .dlg { width: min(1240px, 100%); height: min(860px, calc(100vh - 32px)); background: var(--surface); border-radius: 18px; overflow: hidden;
       display: grid; grid-template-columns: 330px minmax(0, 1fr); box-shadow: 0 30px 60px rgb(0 0 0 / 30%); }
@@ -274,21 +280,36 @@ export class OutscanAssignDialog implements OnInit {
   /** The dropdowns' controls, kept in step with the signals above (the signals are what saving reads). */
   protected readonly branchCtl = controlFor(this.branchId);
   protected readonly coLoaderCtl = controlFor(this.coLoaderId);
+  /** Manifest: the vendor (Pickup-Delivery Partner) the parcels go out with, separate from the co-loader. */
+  protected readonly vendorId = signal('');
+  protected readonly vendorCtl = controlFor(this.vendorId);
   protected readonly vehicleCtl = controlFor(this.vehicleId);
   protected readonly driverCtl = controlFor(this.driverId);
   protected readonly deliveryBy = signal('');
-  /** Delivery Boy search: staff ("u:"), co-loaders ("c:") and vendors ("v:") in one list; only a picked entry counts. */
-  protected readonly boyOptions = computed<Opt[]>(() => [
-    ...this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })),
-    ...this.coLoaders().map((o) => ({ value: 'c:' + o.value, label: o.label + ' (co-loader)' })),
-    ...this.vendors().map((o) => ({ value: 'v:' + o.value, label: o.label + ' (vendor)' }))
-  ]);
+  /** DRS: who delivers the run, "u:" staff, "c:" co-loader or "v:" vendor; each from its own field, one of the three. */
+  protected readonly boyOptions = computed<Opt[]>(() => this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })));
   protected readonly boyCtl = new FormControl<string | null>(null);
-  private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) =>
-    this.deliveryBy.set(v && this.boyOptions().some((o) => o.value === v) ? v : ''));
+  protected readonly drsCoLoaderCtl = new FormControl<string | null>(null);
+  protected readonly drsVendorCtl = new FormControl<string | null>(null);
+  private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
+    const picked = v && this.boyOptions().some((o) => o.value === v) ? v : '';
+    if (picked) { this.drsCoLoaderCtl.setValue(null, { emitEvent: false }); this.drsVendorCtl.setValue(null, { emitEvent: false }); }
+    if (picked || this.deliveryBy().startsWith('u:')) this.deliveryBy.set(picked);
+  });
+  private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
+    if (v) { this.boyCtl.setValue(null, { emitEvent: false }); this.drsVendorCtl.setValue(null, { emitEvent: false }); this.deliveryBy.set('c:' + v); }
+    else if (this.deliveryBy().startsWith('c:')) this.deliveryBy.set('');
+  });
+  private readonly drsVendorPicked = this.drsVendorCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
+    if (v) { this.boyCtl.setValue(null, { emitEvent: false }); this.drsCoLoaderCtl.setValue(null, { emitEvent: false }); this.deliveryBy.set('v:' + v); }
+    else if (this.deliveryBy().startsWith('v:')) this.deliveryBy.set('');
+  });
+  /** A delivery boy set from outside (e.g. remembered) shows in its own field. */
   private readonly boySync = effect(() => {
     const v = this.deliveryBy();
-    if (v && untracked(() => this.boyCtl.value) !== v) this.boyCtl.setValue(v, { emitEvent: false });
+    const ctl = v.startsWith('u:') ? this.boyCtl : v.startsWith('c:') ? this.drsCoLoaderCtl : v.startsWith('v:') ? this.drsVendorCtl : null;
+    const val = ctl === this.boyCtl ? v : v.slice(2);
+    if (ctl && untracked(() => ctl.value) !== val) ctl.setValue(val, { emitEvent: false });
   });
   protected readonly bags = signal('');
   protected readonly awbText = signal('');
@@ -467,7 +488,7 @@ export class OutscanAssignDialog implements OnInit {
         shipmentIds: ids, remarks: null, hubTransfer: this.hubIds().includes(dest) }).pipe(
         // A draft (Created): trip details and forwarder numbers are saved on it; it leaves only on Dispatch (Manifest tab).
         switchMap((m) => { sheet = m; return this.manifests.updateDraft(m.id, { coLoaderId: this.coLoaderId() || null,
-          vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null, bagsCount: bags }); }),
+          vendorBranchId: this.vendorId() || null, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null, bagsCount: bags }); }),
         switchMap((m) => forwarderNumbers ? this.manifests.setForwarderNumbers(m.id, forwarderNumbers).pipe(map(() => m)) : of(m))
       ).subscribe({
         next: (m) => { this.busy.set(false);
