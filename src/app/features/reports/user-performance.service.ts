@@ -7,28 +7,10 @@ export type PerformanceMetric = 'BOOKINGS' | 'COUNTER' | 'DELIVERIES' | 'WALLET'
 export type CashHandoverMode = 'CASH' | 'BANK_DEPOSIT' | 'UPI';
 export type CashHandoverStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'VOIDED';
 
-export type CashHandoverKind = 'HANDOVER' | 'EXPENSE' | 'UPI_BOOKING';
+export type CashHandoverKind = 'HANDOVER' | 'EXPENSE' | 'UPI_BOOKING' | 'CASH_GIVEN';
+/** The app an admin sent money with (V247). */
+export type UpiApp = 'GOOGLE_PAY' | 'PHONEPE' | 'PAYTM' | 'OTHER_UPI';
 export type ExpenseCategory = 'PETROL' | 'REFRESHMENTS' | 'STATIONERY' | 'LOCAL_CONVEYANCE' | 'REPAIRS' | 'UTILITIES' | 'OTHER';
-
-/** What cash in hand may be spent on (V206), in the order shown. */
-export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string }[] = [
-  { value: 'PETROL', label: 'Petrol / Fuel' },
-  { value: 'REFRESHMENTS', label: 'Tea & Refreshments' },
-  { value: 'STATIONERY', label: 'Stationery' },
-  { value: 'LOCAL_CONVEYANCE', label: 'Local Conveyance' },
-  { value: 'REPAIRS', label: 'Repairs & Maintenance' },
-  { value: 'UTILITIES', label: 'Electricity / Phone' },
-  { value: 'OTHER', label: 'Other' }
-];
-
-/** Everyday spends approved on the spot by the backend (owner, 2026-12-09). */
-export const AUTO_APPROVED_EXPENSES: ReadonlySet<ExpenseCategory> = new Set<ExpenseCategory>(['PETROL', 'REFRESHMENTS']);
-
-export const HANDOVER_MODES: { value: CashHandoverMode; label: string }[] = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'BANK_DEPOSIT', label: 'Bank deposit' },
-  { value: 'UPI', label: 'UPI' }
-];
 
 /** One user's figures — mirrors backend `UserPerformance.Row`. `userId` null: the branch total, or (system) the work
  *  done without a signed-in user (customer portal / API bookings). */
@@ -47,6 +29,8 @@ export interface UserPerformanceRow {
   awaitingApproval: number;
   /** Approved expenses dated in the window: cash spent for the branch (V206). Part of what settles outstanding. */
   expenses?: number;
+  /** Money a company admin sent the user by Google Pay / PhonePe / UPI in the window (V247); adds to outstanding. */
+  cashGiven?: number;
 }
 
 export interface UserPerformanceReconciliation {
@@ -102,6 +86,12 @@ export interface SubmitCashHandoverRequest {
   shipmentNumber?: string | null;
 }
 
+/** Money a company admin sent to a user (V247): approved at once, it adds to that user's outstanding cash. */
+export interface GiveCashRequest {
+  branchId?: string | null; userId: string; amount: number; app: UpiApp;
+  reference?: string | null; remarks?: string | null; givenOn?: string | null; proofImageUrl?: string | null;
+}
+
 export interface PerformanceQuery {
   branchId?: string | null; from?: string | null; to?: string | null; attribution?: Attribution;
 }
@@ -149,6 +139,16 @@ export class UserPerformanceService {
 
   handoverRecipients(branchId: string | null) {
     return this.api.get<HandoverRecipient[]>(`${this.handovers}/recipients`, clean({ branchId }));
+  }
+
+  /** Company admin: the branch's active users money can be recorded as sent to (V247). */
+  giveTargets(branchId: string | null) {
+    return this.api.get<HandoverRecipient[]>(`${this.handovers}/give-targets`, clean({ branchId }));
+  }
+
+  /** Company admin: records money sent to a user; it adds to their outstanding cash at once (V247). */
+  giveCash(body: GiveCashRequest) {
+    return this.api.post<CashHandover>(`${this.handovers}/give`, body);
   }
 
   submitHandover(body: SubmitCashHandoverRequest) {

@@ -7,9 +7,29 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import {
-  AUTO_APPROVED_EXPENSES, CashHandover, CashHandoverKind, CashHandoverMode, EXPENSE_CATEGORIES, ExpenseCategory, HANDOVER_MODES,
-  HandoverRecipient, ShipmentDue, SubmitCashHandoverRequest, UserPerformanceService
+  CashHandover, CashHandoverKind, CashHandoverMode, ExpenseCategory, HandoverRecipient, ShipmentDue, SubmitCashHandoverRequest,
+  UserPerformanceService
 } from './user-performance.service';
+
+/** What cash in hand may be spent on (V206), in the order shown. */
+export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string }[] = [
+  { value: 'PETROL', label: 'Petrol / Fuel' },
+  { value: 'REFRESHMENTS', label: 'Tea & Refreshments' },
+  { value: 'STATIONERY', label: 'Stationery' },
+  { value: 'LOCAL_CONVEYANCE', label: 'Local Conveyance' },
+  { value: 'REPAIRS', label: 'Repairs & Maintenance' },
+  { value: 'UTILITIES', label: 'Electricity / Phone' },
+  { value: 'OTHER', label: 'Other' }
+];
+
+/** Everyday spends approved on the spot by the backend (owner, 2026-12-09). */
+export const AUTO_APPROVED_EXPENSES: ReadonlySet<ExpenseCategory> = new Set<ExpenseCategory>(['PETROL', 'REFRESHMENTS']);
+
+export const HANDOVER_MODES: { value: CashHandoverMode; label: string }[] = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'BANK_DEPOSIT', label: 'Bank deposit' },
+  { value: 'UPI', label: 'UPI' }
+];
 
 export interface CashHandoverDialogData {
   branchId: string | null;
