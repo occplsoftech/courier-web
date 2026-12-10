@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
@@ -74,7 +74,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <div class="f" id="as-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="boyOptions()" placeholder="Type a name" /></div>
               <div id="as-drs-coloader"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <div id="as-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
-              <p class="hint">Pick a delivery boy, a co-loader <b>or</b> a vendor (one of them) <span class="req">*</span></p>
+              <p class="hint">Co-Loader and Vendor are optional, as on a manifest. Pick at least one of the three <span class="req">*</span></p>
             }
           </section>
 
@@ -285,31 +285,16 @@ export class OutscanAssignDialog implements OnInit {
   protected readonly vendorCtl = controlFor(this.vendorId);
   protected readonly vehicleCtl = controlFor(this.vehicleId);
   protected readonly driverCtl = controlFor(this.driverId);
-  protected readonly deliveryBy = signal('');
-  /** DRS: who delivers the run, "u:" staff, "c:" co-loader or "v:" vendor; each from its own field, one of the three. */
+  /** DRS, like a manifest: a delivery boy (staff), a co-loader and a vendor, each optional on its own; at least one. */
   protected readonly boyOptions = computed<Opt[]>(() => this.users().map((o) => ({ value: 'u:' + o.value, label: o.label })));
   protected readonly boyCtl = new FormControl<string | null>(null);
-  protected readonly drsCoLoaderCtl = new FormControl<string | null>(null);
-  protected readonly drsVendorCtl = new FormControl<string | null>(null);
+  protected readonly drsBoyId = signal('');
+  protected readonly drsCoLoaderId = signal('');
+  protected readonly drsVendorId = signal('');
+  protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
+  protected readonly drsVendorCtl = controlFor(this.drsVendorId);
   private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
-    const picked = v && this.boyOptions().some((o) => o.value === v) ? v : '';
-    if (picked) { this.drsCoLoaderCtl.setValue(null, { emitEvent: false }); this.drsVendorCtl.setValue(null, { emitEvent: false }); }
-    if (picked || this.deliveryBy().startsWith('u:')) this.deliveryBy.set(picked);
-  });
-  private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
-    if (v) { this.boyCtl.setValue(null, { emitEvent: false }); this.drsVendorCtl.setValue(null, { emitEvent: false }); this.deliveryBy.set('c:' + v); }
-    else if (this.deliveryBy().startsWith('c:')) this.deliveryBy.set('');
-  });
-  private readonly drsVendorPicked = this.drsVendorCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
-    if (v) { this.boyCtl.setValue(null, { emitEvent: false }); this.drsCoLoaderCtl.setValue(null, { emitEvent: false }); this.deliveryBy.set('v:' + v); }
-    else if (this.deliveryBy().startsWith('v:')) this.deliveryBy.set('');
-  });
-  /** A delivery boy set from outside (e.g. remembered) shows in its own field. */
-  private readonly boySync = effect(() => {
-    const v = this.deliveryBy();
-    const ctl = v.startsWith('u:') ? this.boyCtl : v.startsWith('c:') ? this.drsCoLoaderCtl : v.startsWith('v:') ? this.drsVendorCtl : null;
-    const val = ctl === this.boyCtl ? v : v.slice(2);
-    if (ctl && untracked(() => ctl.value) !== val) ctl.setValue(val, { emitEvent: false });
+    this.drsBoyId.set(v && this.boyOptions().some((o) => o.value === v) ? v.slice(2) : '');
   });
   protected readonly bags = signal('');
   protected readonly awbText = signal('');
@@ -504,8 +489,10 @@ export class OutscanAssignDialog implements OnInit {
       });
       return;
     }
-    const who = this.deliveryBy();
-    if (!who) { this.error.set('Select the delivery boy, co-loader or vendor.'); return; }
+    const deliveryUserId = this.drsBoyId() || null;
+    const coLoaderId = this.drsCoLoaderId() || null;
+    const vendorBranchId = this.drsVendorId() || null;
+    if (!deliveryUserId && !coLoaderId && !vendorBranchId) { this.error.set('Select the delivery boy, co-loader or vendor.'); return; }
     let drsForwarderNumbers: Record<string, string> | null = null;
     if (this.withFwd()) {
       const missing = rows.filter((s) => !this.fwdOf(s.id));
@@ -514,19 +501,15 @@ export class OutscanAssignDialog implements OnInit {
     }
     const printWindow = print ? openPrintWindow() : null;   // at the click; filled once the DRS exists
     this.busy.set(true);
-    this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId: who.startsWith('u:') ? who.slice(2) : null,
-      coLoaderId: who.startsWith('c:') ? who.slice(2) : null, vendorBranchId: who.startsWith('v:') ? who.slice(2) : null, vehicleId: this.vehicleId() || null,
+    this.movement.outForDelivery({ shipmentIds: ids, deliveryUserId, coLoaderId, vendorBranchId, vehicleId: this.vehicleId() || null,
       forwarderNumbers: drsForwarderNumbers }).subscribe({
       next: (r) => {
         this.busy.set(false);
         const bad = r.results.filter((x) => !x.success);
         if (bad.length) this.error.set(`${bad.length} not assigned — ${bad.map((x) => `${x.reference}: ${x.message ?? 'failed'}`).join('; ')}`);
         if (r.successCount) {
-          const deliveryUserId = who.startsWith('u:') ? who.slice(2) : null;
-          const coLoaderId = who.startsWith('c:') ? who.slice(2) : null;
           this.done.emit({ text: `${r.successCount} shipment(s) out for delivery${r.drsNumber ? ' — DRS ' + r.drsNumber : ''}.`,
-            drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount,
-              who.startsWith('v:') ? who.slice(2) : null) : undefined,
+            drs: r.drsNumber ? newDrs(r.drsNumber, deliveryUserId, coLoaderId, this.myBranchId(), r.successCount, vendorBranchId) : undefined,
             printWindow, print });
         } else {
           printWindow?.close();

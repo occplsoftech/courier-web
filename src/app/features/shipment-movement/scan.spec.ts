@@ -43,14 +43,14 @@ describe('Scan', () => {
     expect(c['deliveryUserId']()).toBe('');
     c['boyCtl'].setValue('u2');             // picked from the list
     expect(c['deliveryUserId']()).toBe('u2');
-    expect(c['drsCoLoaderId']()).toBe('');  // a delivery boy OR a co-loader
-    c['pickCoLoader']('cl1');
+    expect(c['drsCoLoaderId']()).toBe('cl1');  // like a manifest: the co-loader is an optional extra
+    c['pickCoLoader']('cl2');
     f.detectChanges();
-    expect(c['deliveryUserId']()).toBe('');
-    expect(c['boyCtl'].value).toBeNull();   // the box empties when a co-loader takes the run
+    expect(c['deliveryUserId']()).toBe('u2');
+    expect(c['boyCtl'].value).toBe('u2');   // the delivery boy stays
   });
 
-  it('Generate DRS lists the vendors; a vendor takes the run instead of a delivery boy or co-loader', () => {
+  it('Generate DRS lists the vendors; a vendor may take the run alone or with a delivery boy and co-loader', () => {
     const f = TestBed.createComponent(Scan);
     const c = f.componentInstance as unknown as Record<string, any>;
     const http = TestBed.inject(HttpTestingController);
@@ -64,9 +64,7 @@ describe('Scan', () => {
     c['selected'].set(new Set(['a']));
     c['generateDrs'](true);
     expect(c['actionError']()).toContain('vendor');          // nobody chosen yet
-    c['pickCoLoader']('cl1');
     c['drsVendorCtl'].setValue('v1');
-    expect(c['drsCoLoaderId']()).toBe('');
     c['generateDrs'](true);
     const req = http.match((r) => r.url.includes('out-for-delivery'));
     expect(req.length).toBe(1);
@@ -79,7 +77,11 @@ describe('Scan', () => {
     c['drsWho'].set('v:v1');
     expect(c['drsRows']().map((d: any) => d.drsNumber)).toEqual(['D7']);
     c['pickBoy']('u1');
-    expect(c['drsVendorId']()).toBe('');
+    expect(c['drsVendorId']()).toBe('v1');                    // optional extras: picking a boy keeps the vendor
+    c['users'].set([{ value: 'u1', label: 'Ramesh Patil' }]);
+    c['coLoaderOpts'].set([{ value: 'cl1', label: 'Atul Travels' }]);
+    expect(c['deliveryByLabel']({ ...run, deliveryUserId: 'u1', coLoaderId: 'cl1' }))
+      .toBe('Ramesh Patil / Atul Travels (co-loader) / Shree Vendor (SHV) (vendor)');
     open.mockRestore();
   });
 

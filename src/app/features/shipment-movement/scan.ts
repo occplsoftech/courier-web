@@ -262,11 +262,11 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
               @if (delAction() === 'drs') {
                 @if (!selectedInscanned().length) { <p class="err">Select inscanned parcels to put on a DRS.</p> }
                 @else {
-                  <!-- As on the earlier portal: a staff delivery boy OR a co-loader OR a vendor delivers the run (one of them), plus the vehicle. -->
+                  <!-- Like a manifest: a delivery boy, plus an optional co-loader and vendor (any combination, at least one), plus the vehicle. -->
                   <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
                   <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
                   <div class="f" id="sc-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendorOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select vendor" /></div>
-                  <p class="hint">Pick a delivery boy, a co-loader <b>or</b> a vendor. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
+                  <p class="hint">Co-Loader and Vendor are optional, as on a manifest; pick at least one of the three. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
                       <option value="" [selected]="!drsVehicleId()">Optional</option>
@@ -537,7 +537,7 @@ export class Scan {
   protected readonly drsCoLoaderId = signal('');
   protected readonly drsVendorId = signal('');
   /** One of the three delivers the run: choosing a delivery boy, co-loader or vendor clears the other two. */
-  protected pickBoy(v: string): void { this.deliveryUserId.set(v); if (v) { this.drsCoLoaderId.set(''); this.drsVendorId.set(''); } }
+  protected pickBoy(v: string): void { this.deliveryUserId.set(v); }
   /** Delivery Boy search box: only a name picked from the list sets the delivery boy. */
   protected readonly boyCtl = new FormControl<string | null>(null);
   private readonly boyTyped = this.boyCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => {
@@ -551,8 +551,8 @@ export class Scan {
     if (id && shown !== id) this.boyCtl.setValue(id, { emitEvent: false });
     else if (!id && shown && untracked(() => this.users()).some((o) => o.value === shown)) this.boyCtl.setValue(null, { emitEvent: false });
   });
-  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); if (v) { this.deliveryUserId.set(''); this.drsVendorId.set(''); } }
-  protected pickVendor(v: string): void { this.drsVendorId.set(v); if (v) { this.deliveryUserId.set(''); this.drsCoLoaderId.set(''); } }
+  protected pickCoLoader(v: string): void { this.drsCoLoaderId.set(v); }
+  protected pickVendor(v: string): void { this.drsVendorId.set(v); }
   /** The DRS co-loader dropdown: picking one clears the delivery boy (one or the other delivers the run). */
   protected readonly drsCoLoaderCtl = controlFor(this.drsCoLoaderId);
   private readonly drsCoLoaderPicked = this.drsCoLoaderCtl.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.pickCoLoader(v ?? ''));
@@ -875,9 +875,10 @@ export class Scan {
   protected vendorName(id: string | null | undefined): string { return id ? (this.vendorOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected coLoaderName(id: string | null | undefined): string { return id ? (this.coLoaderOpts().find((o) => o.value === id)?.label ?? '—') : '—'; }
   protected deliveryByLabel(d: DrsSummary): string {
-    if (d.coLoaderId) return this.coLoaderName(d.coLoaderId) + ' (co-loader)';
-    if (d.vendorBranchId) return this.branchName(d.vendorBranchId) + ' (vendor)';
-    return this.users().find((u) => u.value === d.deliveryUserId)?.label ?? '—';
+    const names = [d.deliveryUserId ? this.users().find((u) => u.value === d.deliveryUserId)?.label ?? '' : '',
+      d.coLoaderId ? this.coLoaderName(d.coLoaderId) + ' (co-loader)' : '',
+      d.vendorBranchId ? this.branchName(d.vendorBranchId) + ' (vendor)' : ''].filter(Boolean);
+    return names.length ? names.join(' / ') : '—';
   }
   /** Letterhead, To-Pay payment modes and service names for the DRS / manifest prints (cached after the first print). */
   private printRefs(): Observable<{ company: CompanyLetterhead | null; toPay: Set<string>; services: Map<string, string>; payModes: Map<string, string> }> {
