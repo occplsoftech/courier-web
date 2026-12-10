@@ -24,11 +24,11 @@ import { todayIst } from './user-performance-report';
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
 
 const TABS: ReportTab[] = [
-  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 21,
-    hint: 'One line per shipment — customer, consignee, mode, pay mode, bill, amount, e-way bill, forwarding.' },
-  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 47,
+  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 22,
+    hint: 'One line per shipment — customer, consignee with full address and district, mode, pay mode, bill, amount, e-way bill, forwarding.' },
+  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 49,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
-  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 33,
+  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 35,
     hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' }
 ];
 
@@ -174,7 +174,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
               }
               @for (r of rows(); track $index) {
                 <tr>@for (c of columns(); track c.key) {
-                  <td [class.num]="isNum(c)" [class.key]="isKey(c)" [class.muted]="r[c.key] == null" [attr.title]="long(r, c)">
+                  <td [class.num]="isNum(c)" [class.key]="isKey(c)" [class.wrap]="isAddress(c)" [class.muted]="r[c.key] == null" [attr.title]="long(r, c)">
                     @if (c.key === 'status' && r[c.key]) { <app-shipment-status-badge [status]="status(r)" /> }
                     @else { {{ cell(r, c) }} }
                   </td>
@@ -234,6 +234,8 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
     table { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font:400 14px var(--font-sans); }
     th, td { padding:10px 14px; white-space:nowrap; border-bottom:1px solid var(--surface-border); max-width:280px;
       overflow:hidden; text-overflow:ellipsis; text-align:left; }
+    /* Addresses are shown in full: they wrap onto more lines instead of being cut off. */
+    td.wrap { white-space:normal; min-width:240px; max-width:380px; overflow:visible; text-overflow:clip; line-height:1.35; }
     th { position:sticky; top:0; z-index:2; background:var(--surface-muted); font:700 12px var(--font-sans);
       text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); }
     tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--surface-muted) 45%, var(--surface)); }
@@ -298,6 +300,8 @@ export class MisReport implements OnInit {
   readonly customers = signal<SelectOption[]>([]);
 
   readonly current = computed(() => TABS.find((t) => t.kind === this.kind())!);
+  /** Address columns (Full Address, Sender / Receiver / Pickup / Delivery Address): shown in full, wrapping. */
+  protected isAddress(c: MisColumn): boolean { return /address/i.test(c.key); }
   readonly columns = computed<MisColumn[]>(() => this.table()?.columns ?? []);
   readonly rows = computed(() => this.table()?.rows ?? []);
   readonly sum = computed(() => this.table()?.summary ?? null);
