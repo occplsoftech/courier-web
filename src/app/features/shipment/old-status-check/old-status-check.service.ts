@@ -47,4 +47,5 @@ export class OldStatusCheckService {
 
   preview(file: File) { return this.api.post<StatusReport>(`${BASE}/preview`, form(file)); }
   apply(file: File) { return this.api.post<StatusReport>(BASE, form(file)); }
+  template() { return this.api.getBlob(`${BASE}/template`); }
 }
