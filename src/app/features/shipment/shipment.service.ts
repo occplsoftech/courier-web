@@ -167,6 +167,11 @@ export class ShipmentService {
     return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod-files/${fileId}${q}`);
   }
 
+  /** Change the package description (every item's name) of a shipment. */
+  setDescription(id: string, description: string) {
+    return this.api.put<{ shipmentId: string; description: string | null }>(`${API.shipments}/${id}/description`, { description });
+  }
+
   setForwarderNumber(id: string, forwarderNumber: string) {
     return this.api.put<{ shipmentId: string; forwarderNumber: string | null }>(`${API.shipments}/${id}/forwarder-number`, { forwarderNumber });
   }

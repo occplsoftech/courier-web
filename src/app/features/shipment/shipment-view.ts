@@ -430,6 +430,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           </app-card>
 
           <app-card title="Items" [subtitle]="shipment()!.items.length + ' package(s)'">
+            <div class="sv__desc">
+              <span><span class="sv__desc-l">Description</span> {{ description() || '—' }}</span>
+              @if (canEditDescription()) {
+                <app-button variant="stroked" icon="edit_note" id="sv-edit-desc" [loading]="descriptionSaving()" (pressed)="editDescription()">Edit Description</app-button>
+              }
+            </div>
             <div class="sv__items">
               @for (i of shipment()!.items; track i.id) {
                 <div class="sv__item">
@@ -582,6 +588,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .rate-preview { margin-top:12px; padding:12px; border:1px dashed var(--border, #d1d5db); border-radius:8px; }
     .rate-preview__t { font:600 15px var(--font-sans); margin-bottom:8px; opacity:.8; }
     .rate-edit__h { font:400 15px var(--font-sans); opacity:.7; }
+    .sv__desc { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; font:600 17px var(--font-sans); color:var(--content-fg); }
+    .sv__desc-l { font:500 16px var(--font-sans); color:var(--content-muted); margin-right:6px; }
     .sv__remarks { margin:0; font:400 17px var(--font-sans); color:var(--content-fg); }
     .sv__pod { display:block; max-width:100%; max-height:360px; border-radius:var(--r-field); border:1px solid var(--surface-border); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
@@ -671,6 +679,33 @@ export class ShipmentView implements OnInit {
     if (!st || !this.can().update) return false;
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
+  /** The package description: every item's name, as the booking screens save it. */
+  readonly description = computed(() => [...new Set((this.shipment()?.items ?? []).map((i) => i.itemName))].join(', '));
+  /** Edit Description: anyone with edit rights, at any status but cancelled (only the description changes). */
+  readonly canEditDescription = computed(() => {
+    const s = this.shipment();
+    return !!s && s.status !== 'CANCELLED' && s.items.length > 0 && this.can().update;
+  });
+  readonly descriptionSaving = signal(false);
+
+  editDescription(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.confirmDialog.prompt({
+      title: 'Edit Description', icon: 'edit_note',
+      message: `What ${s.shipmentNumber} contains. It shows on the shipment, its prints and reports.`,
+      label: 'Description', placeholder: 'e.g. Documents, Clothes, Mobile accessories', confirmLabel: 'Save', maxLength: 150,
+      value: this.description()
+    }).subscribe((text) => {
+      if (!text || text === this.description()) return;
+      this.descriptionSaving.set(true);
+      this.service.setDescription(s.id, text).subscribe({
+        next: () => { this.descriptionSaving.set(false); this.notify.success('Description saved.'); this.load(); },
+        error: (e) => { this.descriptionSaving.set(false); this.notify.error(e?.error?.message ?? 'Could not save the description.'); }
+      });
+    });
+  }
+
   /** The company admin adds or removes the POD at any status short of cancelled / returned. */
   readonly canManagePod = computed(() => {
     const st = this.shipment()?.status;

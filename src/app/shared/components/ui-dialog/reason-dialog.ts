@@ -13,6 +13,10 @@ export interface ReasonData {
   confirmLabel?: string;
   danger?: boolean;
   maxLength?: number;
+  /** Pre-filled text, for editing an existing value (e.g. a shipment's description). */
+  value?: string;
+  /** Header icon; defaults to help (warning when danger). */
+  icon?: string;
 }
 
 /**
@@ -35,7 +39,7 @@ export interface ReasonData {
     <form class="rd" [formGroup]="form" (ngSubmit)="submit()">
       <div class="rd__head">
         <mat-icon class="rd__icon" [class.danger]="data.danger">
-          {{ data.danger ? 'warning' : 'help' }}
+          {{ data.icon ?? (data.danger ? 'warning' : 'help') }}
         </mat-icon>
         <div>
           <h2 class="text-h2">{{ data.title }}</h2>
@@ -70,7 +74,7 @@ export class ReasonDialog {
   private readonly fb = inject(FormBuilder);
 
   readonly form = this.fb.group({
-    reason: ['', [Validators.required, notBlank, Validators.maxLength(this.data.maxLength ?? 500)]]
+    reason: [this.data.value ?? '', [Validators.required, notBlank, Validators.maxLength(this.data.maxLength ?? 500)]]
   });
 
   get reason(): FormControl {
