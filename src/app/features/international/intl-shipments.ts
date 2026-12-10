@@ -1,0 +1,188 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
+import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiButton } from '@shared/components/ui-button/ui-button';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { downloadCsv } from '@shared/utils/csv-export.util';
+import { IntlShipment, InternationalService } from './international.service';
+import { printIntlReceipt } from './intl-print';
+
+function istDay(offsetDays = 0): string {
+  return new Date(Date.now() + 330 * 60_000 + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * International Shipments (V248): the international bookings of a period, newest first, with search by AWB, forward
+ * number or a name. Print the receipt again, or cancel a booking with a reason. A company admin sees every branch.
+ */
+@Component({
+  selector: 'app-intl-shipments',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatIconModule, RouterLink, UiButton],
+  template: `
+    <div class="is">
+      <header class="is__head">
+        <div><h1 class="text-h1">International Shipments</h1>
+          <p class="text-caption">Export and import bookings. The airway number is the shipment number.</p></div>
+        @if (canBook) { <a class="pill pill--dark" routerLink="/shipments/international/new"><mat-icon>add</mat-icon> New booking</a> }
+      </header>
+
+      <section class="card filters" aria-label="Filters">
+        @if (companyWide) {
+          <label class="f"><span class="f__l">Branch</span>
+            <select class="in" [value]="branchId()" (change)="branchId.set(v($event)); load()">
+              <option value="">All branches</option>
+              @for (b of branchOptions(); track b.value) { <option [value]="b.value">{{ b.label }}</option> }
+            </select></label>
+        }
+        <label class="f"><span class="f__l">From</span><input class="in" type="date" [value]="from()" (change)="from.set(v($event)); load()" /></label>
+        <label class="f"><span class="f__l">To</span><input class="in" type="date" [value]="to()" (change)="to.set(v($event)); load()" /></label>
+        <label class="f grow"><span class="f__l">Search</span>
+          <input class="in" [value]="q()" (input)="q.set(v($event))" (keyup.enter)="load()" placeholder="AWB, forward no, consigner or consignee" /></label>
+        <div class="acts">
+          <app-button icon="search" (pressed)="load()">Search</app-button>
+          <app-button icon="download" variant="stroked" [disabled]="!rows().length" (pressed)="exportCsv()">Export</app-button>
+        </div>
+      </section>
+
+      <div class="sum" data-summary>
+        <span><b>{{ live().length }}</b> booked</span><span><b>{{ boxes() }}</b> boxes</span>
+        <span><b>{{ weight() }}</b> kg chargeable</span><span><b>{{ inr(value()) }}</b> grand total</span>
+      </div>
+
+      <section class="card">
+        @if (loading()) { <p class="muted">Loading…</p> }
+        @else if (!rows().length) { <p class="muted" data-empty>No international bookings in this period.</p> }
+        @else {
+          <div class="scroll"><table class="t">
+            <thead><tr><th>Date</th><th>AWB</th><th>Courier</th><th>Type</th><th>Consigner</th><th>Consignee</th><th>Country</th>
+              <th class="n">Boxes</th><th class="n">Chg. wt</th><th class="n">Grand total</th><th>Bill / paid</th><th>Status</th><th></th></tr></thead>
+            <tbody>@for (s of rows(); track s.id) {
+              <tr [class.off]="s.status === 'CANCELLED'" [attr.data-awb]="s.awbNo">
+                <td>{{ s.bookingDate }}</td><td class="mono"><b>{{ s.awbNo }}</b>@if (s.forwardNo) { <small>{{ s.forwardNo }}</small> }</td>
+                <td>{{ s.courierName }}</td><td>{{ s.direction === 'EXPORT' ? 'Export' : 'Import' }}</td>
+                <td>{{ s.consignerName }}</td><td>{{ s.consigneeName }}</td><td>{{ s.countryName }}</td>
+                <td class="n">{{ s.totalBoxes }}</td><td class="n">{{ s.chargeableWeight }}</td><td class="n">{{ inr(s.grandTotal) }}</td>
+                <td>{{ s.billType === 'CASH' ? 'Cash' : 'Credit' }} · {{ payLabel(s.payBy) }}</td>
+                <td><span class="st" [class.st--off]="s.status === 'CANCELLED'" [attr.title]="s.cancelReason">{{ s.status === 'CANCELLED' ? 'Cancelled' : 'Booked' }}</span></td>
+                <td class="r">
+                  <button type="button" class="ico" (click)="print(s)" [attr.aria-label]="'Print ' + s.awbNo"><mat-icon>print</mat-icon></button>
+                  @if (canBook && s.status !== 'CANCELLED') {
+                    <button type="button" class="ico" (click)="cancel(s)" [attr.aria-label]="'Cancel ' + s.awbNo" data-cancel><mat-icon>block</mat-icon></button>
+                  }
+                </td></tr>
+            }</tbody></table></div>
+        }
+      </section>
+    </div>
+  `,
+  styles: [`
+    .is { display:flex; flex-direction:column; gap:16px; }
+    .is__head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; } .is__head h1 { margin:0; }
+    .card { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-card); padding:18px; box-shadow:var(--shadow-clay-sm); }
+    .filters { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+    .f { display:flex; flex-direction:column; gap:6px; } .grow { flex:1 1 220px; } .f__l { font:500 14px var(--font-sans); color:var(--content-muted); }
+    .in { height:42px; padding:0 10px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:var(--surface); color:var(--content-fg); font:400 15px var(--font-sans); }
+    .acts { display:flex; gap:8px; }
+    .sum { display:flex; gap:18px; flex-wrap:wrap; font:500 15px var(--font-sans); color:var(--content-muted); } .sum b { color:var(--content-fg); }
+    .pill { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--surface-border); background:var(--surface); color:var(--content-fg);
+      border-radius:999px; padding:8px 16px; font:600 14px var(--font-sans); cursor:pointer; text-decoration:none; }
+    .pill--dark { background:var(--content-fg); color:var(--surface); border-color:var(--content-fg); }
+    .ico { border:0; background:none; cursor:pointer; color:var(--content-muted); }
+    .scroll { overflow-x:auto; } .t { width:100%; border-collapse:collapse; }
+    .t th, .t td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--surface-border); font:400 14px var(--font-sans); white-space:nowrap; }
+    .t th { color:var(--content-muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+    .t small { display:block; color:var(--content-muted); } .mono { font-family:var(--font-mono, monospace); }
+    .n { text-align:right; } .r { text-align:right; }
+    .off td { color:var(--content-muted); } .st { padding:2px 10px; border-radius:999px; background:var(--success-bg); color:var(--success); font:600 13px var(--font-sans); }
+    .st--off { background:var(--danger-bg, #fde8e8); color:var(--danger); } .muted { color:var(--content-muted); margin:0; }
+    @media (max-width:560px) { .filters .f, .acts { flex:1 1 100%; } .acts app-button { flex:1; } }
+  `]
+})
+export class IntlShipments {
+  private readonly service = inject(InternationalService);
+  private readonly masters = inject(MasterDataService);
+  private readonly notify = inject(NotificationService);
+  private readonly dialog = inject(DialogService);
+  private readonly auth = inject(AuthService);
+
+  protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
+  protected readonly canBook = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR]);
+  protected readonly branchOptions = signal<SelectOption[]>([]);
+  protected readonly branchId = signal('');
+  protected readonly from = signal(istDay(-30));
+  protected readonly to = signal(istDay());
+  protected readonly q = signal('');
+  protected readonly rows = signal<IntlShipment[]>([]);
+  protected readonly loading = signal(false);
+
+  protected readonly live = computed(() => this.rows().filter((s) => s.status !== 'CANCELLED'));
+  protected readonly boxes = computed(() => this.live().reduce((a, s) => a + s.totalBoxes, 0));
+  protected readonly weight = computed(() => Math.round(this.live().reduce((a, s) => a + Number(s.chargeableWeight), 0) * 1000) / 1000);
+  protected readonly value = computed(() => this.live().reduce((a, s) => a + Number(s.grandTotal), 0));
+
+  constructor() {
+    inject(BreadcrumbService).set([{ label: 'OCCPL Operation' }, { label: 'International Shipments' }]);
+    if (this.companyWide) this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.load();
+  }
+
+  protected v(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected inr(n: number): string {
+    return '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  protected payLabel(p: string): string {
+    return ({ CASH: 'Cash', UPI: 'UPI', CARD: 'Card', BANK_TRANSFER: 'Bank', CREDIT: 'Credit' } as Record<string, string>)[p] ?? p;
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.service.list({ branchId: this.branchId() || null, from: this.from() || null, to: this.to() || null, q: this.q().trim() || null })
+      .subscribe({
+        next: (r) => { this.rows.set(r); this.loading.set(false); },
+        error: (err: HttpErrorResponse) => { this.loading.set(false); this.notify.error(err.error?.message ?? 'Could not load the bookings.'); }
+      });
+  }
+
+  protected print(s: IntlShipment): void {
+    this.service.get(s.id).subscribe({
+      next: (full) => printIntlReceipt(full, this.auth.companyName()),
+      error: () => this.notify.error('Could not open the booking.')
+    });
+  }
+
+  protected cancel(s: IntlShipment): void {
+    this.dialog.prompt({
+      title: `Cancel ${s.awbNo}?`, message: s.billType === 'CASH' && s.payBy === 'CASH'
+        ? 'Its cash leaves the booking user’s petty cash.' : 'The booking stays in the list as cancelled.',
+      label: 'Reason', confirmLabel: 'Cancel booking', danger: true, maxLength: 255
+    }).subscribe((reason) => {
+      if (!reason?.trim()) return;
+      this.service.cancel(s.id, reason.trim()).subscribe({
+        next: () => { this.notify.success(`${s.awbNo} cancelled.`); this.load(); },
+        error: (err: HttpErrorResponse) => this.notify.error(err.error?.message ?? 'Could not cancel the booking.')
+      });
+    });
+  }
+
+  protected exportCsv(): void {
+    const header = ['Date', 'AWB', 'Forward no', 'Courier', 'Forwarder', 'Type', 'Consigner', 'Consigner contact', 'Consignee', 'Country',
+      'Boxes', 'Actual kg', 'Chargeable kg', 'Total', 'Fuel %', 'Fuel', 'Sub total', 'CGST', 'SGST', 'IGST', 'Grand total', 'Bill', 'Paid by', 'Ref no', 'Status'];
+    const lines = this.rows().map((s) => [s.bookingDate, s.awbNo, s.forwardNo ?? '', s.courierName, s.forwarder ?? '', s.direction,
+      s.consignerName, s.consignerContact, s.consigneeName, s.countryName, s.totalBoxes, s.actualWeight, s.chargeableWeight, s.total,
+      s.fuelPercent, s.fuelAmount, s.subTotal, s.cgst, s.sgst, s.igst, s.grandTotal, s.billType, s.payBy, s.refNo ?? '', s.status]);
+    downloadCsv(`international-shipments-${this.from()}-to-${this.to()}.csv`, header, lines);
+  }
+}

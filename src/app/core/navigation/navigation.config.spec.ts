@@ -137,7 +137,7 @@ describe('NAVIGATION — SUPER_ADMIN excluded from company-side sections', () =>
 
   it('puts Delivery Updation under OCCPL Operation (after Scan), not Operations', () => {
     const group = (id: string) => NAVIGATION.find((n) => n.id === id)!.children!.map((c) => c.id);
-    expect(group('occpl-operation')).toEqual(['domestic-cash-booking', 'credit-booking', 'bulk-booking', 'quick-booking', 'scan', 'delivery-updation', 'shipment-booking-report', 'import-old-shipments', 'old-status-check']);
+    expect(group('occpl-operation')).toEqual(['domestic-cash-booking', 'credit-booking', 'bulk-booking', 'quick-booking', 'scan', 'delivery-updation', 'shipment-booking-report', 'import-old-shipments', 'old-status-check', 'intl-booking', 'intl-shipments']);
     expect(group('operations')).not.toContain('delivery-updation');
   });
 });
@@ -153,5 +153,18 @@ describe('NAVIGATION — Petty Cash (formerly User Performance)', () => {
     expect(node.companyStaff).toBe(true);
     expect(node.title).toBe('Petty Cash');
     expect(node.route).toBe('/finance/petty-cash');
+  });
+});
+
+describe('NAVIGATION — International booking (V248)', () => {
+  it('books under OCCPL Operation and keeps the courier master under Masters for company admins', () => {
+    const group = (id: string) => NAVIGATION.find((n) => n.id === id)!.children!;
+    const booking = group('occpl-operation').find((c) => c.id === 'intl-booking')!;
+    expect(booking.route).toBe('/shipments/international/new');
+    expect(booking.roles).toContain(AppRole.BOOKING_OPERATOR);
+    expect(group('occpl-operation').find((c) => c.id === 'intl-shipments')!.route).toBe('/shipments/international');
+    const master = group('masters').find((c) => c.id === 'intl-couriers')!;
+    expect(master.route).toBe('/masters/international-couriers');
+    expect(master.roles).toEqual([AppRole.COMPANY_ADMIN]);
   });
 });

@@ -523,6 +523,11 @@ export const routes: Routes = [
       // (direct user feedback, 0.25.2). 'new' declared before ':id/edit' so the
       // literal segment isn't swallowed by the parameter, same convention Shipment
       // Booking's own routes already use.
+      // Masters → International Couriers: forwarder and fuel surcharge % per courier (V248). Company admins.
+      {
+        path: 'masters/international-couriers', title: 'International Couriers', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/international/intl-couriers').then((m) => m.IntlCouriers)
+      },
       // Masters → Co-Loaders: outside transporters / agents used at Scan → Assign (outscan, local delivery).
       {
         path: 'masters/co-loaders', title: 'Co-Loaders', canActivate: [roleGuard], data: { roles: UPDATERS },
@@ -759,6 +764,15 @@ export const routes: Routes = [
       {
         path: 'shipments/import-old', title: 'Import Old Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/shipment/legacy-import/legacy-shipment-import').then((m) => m.LegacyShipmentImport)
+      },
+      // International export / import booking (V248): the courier's airway number is the shipment number.
+      {
+        path: 'shipments/international/new', title: 'International Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/international/intl-booking').then((m) => m.IntlBooking)
+      },
+      {
+        path: 'shipments/international', title: 'International Shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        loadComponent: () => import('@features/international/intl-shipments').then((m) => m.IntlShipments)
       },
       {
         path: 'shipments/old-status-check', title: 'Old Software Status Check', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
