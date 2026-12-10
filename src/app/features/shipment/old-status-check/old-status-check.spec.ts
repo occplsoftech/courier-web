@@ -68,4 +68,20 @@ describe('Old Software Status Check', () => {
     c.choose([new File(['x'], 'data.csv')] as unknown as FileList);
     http.expectNone((q) => q.url.endsWith('/preview'));
   });
+
+  it('shows the file format before any file is chosen and downloads the sample', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const fixture = TestBed.createComponent(OldStatusCheck);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    for (const t of ['File format', 'Order ID', 'Status', 'Pending for outscan', 'Out for delivery (DRS)', 'Download sample file']) {
+      expect(text).toContain(t);
+    }
+    const http = TestBed.inject(HttpTestingController);
+    (fixture.componentInstance as any).sample();
+    const req = http.expectOne((q) => q.url.endsWith('/legacy-shipments/status-check/template'));
+    expect(req.request.method).toBe('GET');
+    req.flush(new Blob(['x']));
+    http.verify();
+  });
 });

@@ -33,6 +33,26 @@ type Filter = 'ALL' | 'FOUND' | CheckedRow['outcome'];
           <app-button icon="upload" [disabled]="busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
           @if (file(); as fl) { <span class="fname">{{ fl.name }}</span> }
         </div>
+        <div class="format" aria-label="File format">
+          <div class="format__head">
+            <b>File format</b>
+            <app-button variant="stroked" icon="download" (pressed)="sample()">Download sample file</app-button>
+          </div>
+          <p class="text-caption">First sheet, headings in row 1, one shipment per row from row 2. Other columns are ignored, in any order.</p>
+          <table class="fmt">
+            <thead><tr><th>Column</th><th>Required</th><th>What to put</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><td><b>Order ID</b></td><td>Yes</td><td>Shipment number, tracking number or the old software's Order ID</td><td>OCCPL00131</td></tr>
+              <tr><td><b>Status</b></td><td>Yes</td><td>The old software's status, one of the words below</td><td>Delivered</td></tr>
+            </tbody>
+          </table>
+          <table class="fmt">
+            <thead><tr><th>Status in the sheet</th><th>Means here</th></tr></thead>
+            <tbody>
+              @for (s of statusWords; track s[1]) { <tr><td>{{ s[0] }}</td><td>{{ s[1] }}</td></tr> }
+            </tbody>
+          </table>
+        </div>
         <ul class="rules">
           <li>Choosing a file only checks it. Statuses change when you press <b>Apply</b>.</li>
           <li>A status only moves forward: Booked, In-scanned, Out for delivery (DRS), Delivered. Other differences go to <b>Needs review</b> and are not changed.</li>
@@ -83,6 +103,11 @@ type Filter = 'ALL' | 'FOUND' | CheckedRow['outcome'];
   styles: [`
     .file { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
     .fname { font:500 16px var(--font-sans); color:var(--content-muted); }
+    .format { margin-top:16px; padding:14px; border:1px solid var(--surface-border); border-radius:10px; }
+    .format__head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font:600 17px var(--font-sans); }
+    .format .text-caption { margin:8px 0 10px; }
+    table.fmt { min-width:0; margin-top:10px; border:1px solid var(--surface-border); border-radius:8px; border-collapse:separate; border-spacing:0; overflow:hidden; }
+    table.fmt tbody tr:last-child td { border-bottom:0; }
     .rules { margin:14px 0 0; padding-left:20px; color:var(--content-muted); font:400 15px/1.6 var(--font-sans); }
     .scroll { overflow-x:auto; border:1px solid var(--surface-border); border-radius:10px; }
     table { width:100%; min-width:900px; border-collapse:collapse; font:400 15px var(--font-sans); }
@@ -111,6 +136,15 @@ export class OldStatusCheck implements OnInit {
   protected readonly report = signal<StatusReport | null>(null);
   protected readonly busy = signal(false);
   protected readonly filter = signal<Filter>('ALL');
+  /** The status words the check understands (LegacyShipmentImportService.status on the server). */
+  protected readonly statusWords: readonly (readonly [string, string])[] = [
+    ['Pending for inscan, Pending inscan, Booked', 'Booked'],
+    ['Pending for outscan, Pending outscan, Inscan, In scan', 'In-scanned'],
+    ['Delivery, Out for delivery, Outscan, Out scan', 'Out for delivery (DRS)'],
+    ['Delivered', 'Delivered'],
+    ['Cancel, Cancelled, Canceled', 'Cancelled (one booked here is listed for review instead)'],
+    ['Anything else', 'Listed for review, not changed']
+  ];
 
   protected readonly groups = computed<{ key: Filter; label: string; count: number }[]>(() => {
     const p = this.report();
@@ -134,6 +168,19 @@ export class OldStatusCheck implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'OCCPL Operation' }, { label: 'Old Software Status Check' }]);
+  }
+
+  protected sample(): void {
+    this.service.template().subscribe({
+      next: (b) => {
+        const url = URL.createObjectURL(b);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'old-status-check-sample.xlsx';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => this.notify.error('The sample file could not be downloaded.')
+    });
   }
 
   protected choose(files: FileList | null): void {
