@@ -26,6 +26,8 @@ import { ShipmentService } from './shipment.service';
         <app-loader [minHeight]="240" caption="Loading…" />
       } @else if (!charges()) {
         <app-card><p class="empty">No charge breakup on file for this shipment.</p></app-card>
+      } @else if (charges()!.amountsHidden) {
+        <app-card title="Charge Breakup"><p class="empty" data-amounts-hidden>Credit (To Be Billed) shipment: its amounts are billed to the client and are shown to the company admin only.</p></app-card>
       } @else {
         <app-card title="Charge Breakup"
                   [subtitle]="(charges()!.matchedRouteCode ? 'Route ' + charges()!.matchedRouteCode + ' · ' : '') + (charges()!.matchedRateCode ? 'Rate ' + charges()!.matchedRateCode : '')">
