@@ -301,6 +301,20 @@ describe('DomesticCashBooking', () => {
     expect(nav).toHaveBeenCalledWith(['/shipments/credit'], { queryParams: { reverse: 1 } });
   });
 
+  it('a cash booking for a business client adds their own charges and FOV without ticking', () => {
+    const c = make() as unknown as Record<string, any>;
+    c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+    c['chargeLines'].set([
+      { code: 'REVERSE_PICKUP', name: 'Reverse Pick Up Charges', calc: 'FIXED', value: 300, minAmount: null, amount: 300, customerRate: true }
+    ]);
+    c['modeSettings'].set({ fuelPercent: null, fuelOn: null, fovPercent: 0.2, fovValueLimit: null, fovPercentAbove: null, fovMin: 150,
+      cftSurface: null, cftAir: null, codSlabs: null });
+    expect(c['autoCharge']('REVERSE_PICKUP')).toBe(true);
+    expect(c['fovApplied']()).toBe(true);
+    c['client'].set(null);
+    expect(c['autoCharge']('REVERSE_PICKUP')).toBe(false);
+  });
+
   describe('Credit Shipment', () => {
     const makeCredit = () => {
       TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });

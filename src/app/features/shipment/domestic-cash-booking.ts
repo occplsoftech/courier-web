@@ -409,7 +409,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
               <label class="fov">
                 <input type="checkbox" [checked]="fovApplied()" [disabled]="fovAuto() || !!lock('charges')" (change)="fovOn.set($any($event.target).checked)" />
-                <span>Risk cover (FOV) @if (fovAuto()) { <small class="muted">· the client's own FOV, added on every credit booking</small> }
+                <span>Risk cover (FOV) @if (fovAuto()) { <small class="muted">· the client's own FOV, added on every booking for them</small> }
                   @else if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
                 @if (fovApplied() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
@@ -883,8 +883,8 @@ export class DomesticCashBooking implements OnInit {
   protected readonly fovPercent = FOV_PERCENT;
   protected readonly fovMin = FOV_MINIMUM;
   /** FOV when ticked: the credit client's own rule (V195) for the chosen mode, else 0.2% of the value, at least ₹100. */
-  /** Credit booking for a client with their own FOV rule: FOV is always on (the server adds it too). */
-  protected readonly fovAuto = computed(() => this.credit && !!this.client() && !this.kept && this.modeSettings()?.fovPercent != null);
+  /** A booking for a business client with their own FOV rule (any payment mode): FOV is always on (the server adds it too). */
+  protected readonly fovAuto = computed(() => !!this.client() && !this.kept && this.modeSettings()?.fovPercent != null);
   protected readonly fovApplied = computed(() => this.fovOn() || this.fovAuto());
   protected readonly fov = computed(() => {
     if (!this.fovApplied()) return 0;
@@ -923,10 +923,10 @@ export class DomesticCashBooking implements OnInit {
     const cod = this.chargeLines()?.find((l) => l.code === 'COD');
     return cod ? describeRate(cod).replace(' of COD amount', '') : `${this.codPercent}%, minimum ₹${this.codMin}`;
   });
-  /** Credit booking: a charge with the client's own rate is always added (the server adds it too); COD, To-Pay and
-   *  Installation keep their own rules. */
+  /** A booking for a business client (any payment mode): a charge with the client's own rate is always added (the server
+   *  adds it too); COD, To-Pay and Installation keep their own rules. */
   protected autoCharge(code: BookingChargeCode): boolean {
-    return this.credit && !!this.client() && !this.kept && !NOT_AUTOMATIC.includes(code)
+    return !!this.client() && !this.kept && !NOT_AUTOMATIC.includes(code)
       && !!this.chargeLines()?.some((l) => l.code === code && l.customerRate);
   }
   protected chargeOn(code: BookingChargeCode): boolean {

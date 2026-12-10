@@ -29,6 +29,9 @@ import {
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
+import {
+  BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerFov, customerFuel
+} from '@features/charges-master/booking-charge.service';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { VoiceMicButton } from './components/voice-mic-button';
@@ -76,6 +79,9 @@ interface ServiceRate {
   serviceTypeId: string; label: string; total: number | null; basis?: string; error?: string;
   freight?: number; oda?: number; extras?: number; gst?: number; roundOff?: number; estimate?: number; days?: number | null;
 }
+
+/** A business customer's own charges the server adds on every booking for them, except these (their own rules). */
+const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION'];
 
 @Component({
   selector: 'app-shipment-create',
@@ -244,7 +250,11 @@ interface ServiceRate {
                   <input type="checkbox" [formControl]="c('insuranceApplicable')" />
                   <span>FOV Applicable</span>
                 </label>
-                <p class="hint pref-box__note">0.2% of Invoice Value (or Declared Value), minimum ₹100, added to charges automatically.</p>
+                @if (clientFov() != null) {
+                  <p class="hint pref-box__note">The client's own FOV rule is added automatically: ₹{{ clientFov() | number: '1.2-2' }}.</p>
+                } @else {
+                  <p class="hint pref-box__note">0.2% of Invoice Value (or Declared Value), minimum ₹100, added to charges automatically.</p>
+                }
                 <app-edit-lock field="charges" />
               </div>
             </div>
@@ -553,6 +563,18 @@ interface ServiceRate {
                   @if (p.matchedRouteCode) { <span class="chip">Route {{ p.matchedRouteCode }}</span> }
                   @if (p.matchedRateCode) { <span class="chip">Rate {{ p.matchedRateCode }}</span> }
                 </div>
+                @if (clientCharges().length || clientFuel()) {
+                  <div class="client-charges" aria-label="Client charges">
+                    <div class="client-charges__head">Client charges · added automatically</div>
+                    @for (l of clientCharges(); track l.code) {
+                      <div class="client-charges__row"><span>{{ l.name }}</span><span>₹{{ l.amount | number: '1.2-2' }}</span></div>
+                    }
+                    @if (clientFuel()) {
+                      <div class="client-charges__row"><span>Fuel Surcharge {{ clientSettings()?.fuelPercent }}%</span><span>₹{{ clientFuel() | number: '1.2-2' }}</span></div>
+                    }
+                    <div class="client-charges__row muted"><span>GST on these</span><span>₹{{ gstOnClientExtras() | number: '1.2-2' }}</span></div>
+                  </div>
+                }
                 <app-charge-summary [charges]="{
                   freight: freightCalc() ? effectiveBaseFreight() : p.chargeBreakup.freight, fuelCharge: p.chargeBreakup.fuelCharge,
                   handlingCharge: p.chargeBreakup.handlingCharge,
@@ -561,7 +583,8 @@ interface ServiceRate {
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
                   gstAmount: p.chargeBreakup.gstAmount + gstOnOtherCharges() + gstOnOdaChargeDelta() + gstOnFreightDelta()
-                    + gstOnInsuranceChargeDelta() + gstOnDoorDeliveryCharge() + gstOnToPayCharge() + gstOnCodCharge(),
+                    + gstOnInsuranceChargeDelta() + gstOnDoorDeliveryCharge() + gstOnToPayCharge() + gstOnCodCharge()
+                    + gstOnClientExtras(),
                   discountAmount: p.chargeBreakup.discount, roundOff: computedRoundOff(),
                   otherCharges: otherCharges(),
                   appointmentDeliveryCharge: c('appointmentDelivery').value ? appointmentDeliveryCharge() : undefined,
@@ -620,6 +643,10 @@ interface ServiceRate {
     </div>
   `,
   styles: [`
+    .client-charges { border:1px solid var(--surface-border); border-radius:10px; padding:10px 12px; margin:0 0 12px; background:var(--surface-muted); }
+    .client-charges__head { font-weight:600; margin-bottom:6px; }
+    .client-charges__row { display:flex; justify-content:space-between; gap:12px; padding:2px 0; }
+    .client-charges__row.muted { color:var(--content-muted); }
     .svcs { display:flex; flex-direction:column; gap:10px; }
     .sum--pick { gap:10px; max-height:calc(100vh - 140px); overflow-y:auto; overscroll-behavior:contain; }
     .svc-list { display:flex; flex-direction:column; gap:8px; }
@@ -879,6 +906,13 @@ export class ShipmentCreate implements OnInit {
   protected readonly voiceSummary = signal<string | null>(null);
 
   protected readonly pricing = signal<PricingResponse | null>(null);
+
+  // ---- the business customer's own charges (Charges Master): the server adds them on every booking for them
+  private readonly chargeMaster = inject(ChargeMasterService);
+  protected readonly clientLines = signal<ChargeQuoteLine[]>([]);
+  protected readonly clientSettings = signal<CustomerChargeSettings | null>(null);
+  private clientKey = '';
+  private clientSeq = 0;
   protected readonly pricingLoading = signal(false);
   protected readonly pricingError = signal<string | null>(null);
 
@@ -1473,6 +1507,7 @@ export class ShipmentCreate implements OnInit {
       if (outcome.ok) {
         this.freightCalc.set(outcome.data);
         this.freightCalcError.set(null);
+        this.loadClientCharges();
         this.applyZoneExtraCharges(outcome.data.customerExtraCharges ?? 0);
         this.restoreTyped();
       } else {
@@ -1490,6 +1525,7 @@ export class ShipmentCreate implements OnInit {
       if (outcome.ok) {
         this.pricing.set(outcome.data);
         this.pricingError.set(null);
+        this.loadClientCharges();
         const applied = outcome.data.appliedFreightFactor;
         if (applied != null) {
           this.freightFactorApplicable.set(true);
@@ -1564,6 +1600,7 @@ export class ShipmentCreate implements OnInit {
       const id = this.businessCustomerOptions().some((o) => o.value === raw) ? raw : '';
       if (id === this.selectedBusinessCustomer()) return;
       this.selectedBusinessCustomer.set(id);
+      this.loadClientCharges();
       this.scheduleFreightCalc();
       this.businessPickupOptions.set([]);
       this.businessPickupAddresses = [];
@@ -1768,6 +1805,9 @@ export class ShipmentCreate implements OnInit {
    *  `ShipmentServiceImpl.copyCharge`'s `finalInsuranceCharge`. Plain method, not
    *  `computed()` — same `FormControl.value`-staleness reason as {@link readyToPrice}. */
   protected finalInsuranceCharge(): number {
+    // A business customer with their own FOV rule: the server adds it on every booking (ShipmentServiceImpl.customerBooking).
+    const client = this.clientFov();
+    if (client != null) return client;
     const engineInsurance = this.pricing()?.chargeBreakup.insuranceCharge ?? 0;
     if (!this.c('insuranceApplicable').value) return engineInsurance;
     const invoiceValue = Number(this.c('invoiceValue').value) || 0;
@@ -1801,7 +1841,71 @@ export class ShipmentCreate implements OnInit {
       + doorCharge + this.gstOnDoorDeliveryCharge()
       + this.toPayCharge() + this.gstOnToPayCharge()
       + this.codFee() + this.gstOnCodCharge()
-      + this.insuranceChargeDelta() + this.gstOnInsuranceChargeDelta();
+      + this.insuranceChargeDelta() + this.gstOnInsuranceChargeDelta()
+      + this.clientExtras() + this.gstOnClientExtras();
+  }
+
+  /** The freight the client's charges and fuel are worked out on, as the server does (District Level Freight first). */
+  private clientFreight(): number {
+    return this.freightCalc() ? this.effectiveBaseFreight() : this.pricing()?.chargeBreakup.freight ?? 0;
+  }
+  /** The client's own charges (Charges Master, Customer tab) the server adds on every booking for them. */
+  protected clientCharges(): { code: BookingChargeCode; name: string; amount: number }[] {
+    if (!this.selectedBusinessCustomer()) return [];
+    return this.clientLines().filter((l) => l.customerRate && !NOT_AUTOMATIC.includes(l.code) && l.amount > 0)
+      .map((l) => ({ code: l.code, name: l.name, amount: Math.round(l.amount * 100) / 100 }));
+  }
+  protected clientChargesTotal(): number {
+    return this.clientCharges().reduce((t, l) => t + l.amount, 0);
+  }
+  /** The client's own FOV rule on the invoice (else declared) value; null when they have none. */
+  protected clientFov(): number | null {
+    if (!this.selectedBusinessCustomer()) return null;
+    const invoice = Number(this.c('invoiceValue').value) || 0;
+    return customerFov(this.clientSettings(), invoice > 0 ? invoice : Number(this.c('declaredValue').value) || 0);
+  }
+  /** The client's fuel surcharge: % of freight, or of freight + ODA + FOV + other charges + COD (before GST), as the server. */
+  protected clientFuel(): number {
+    if (!this.selectedBusinessCustomer()) return 0;
+    const freight = this.clientFreight();
+    const oda = this.odaChargeOverride() ?? this.freightCalc()?.odaCharge ?? this.pricing()?.chargeBreakup.odaCharge ?? 0;
+    const fov = this.clientFov() ?? (this.c('insuranceApplicable').value ? this.finalInsuranceCharge() : 0);
+    const total = freight + oda + fov + this.otherCharges() + this.clientChargesTotal() + this.codFee();
+    return customerFuel(this.clientSettings(), freight, total);
+  }
+  /** What the client's charges and fuel add (they ride as Other Charges on the server, taxed like them). */
+  protected clientExtras(): number {
+    return this.clientChargesTotal() + this.clientFuel();
+  }
+  protected gstOnClientExtras(): number {
+    return (this.clientExtras() * this.gstPercentage()) / 100;
+  }
+  /** Fetches the client's Charges Master amounts whenever the customer, mode, freight, weight or pieces change. */
+  private loadClientCharges(): void {
+    const customerId = this.selectedBusinessCustomer();
+    const serviceTypeId = this.c('serviceTypeId').value as string | null;
+    if (!customerId || !serviceTypeId) {
+      this.clientKey = '';
+      this.clientLines.set([]);
+      this.clientSettings.set(null);
+      return;
+    }
+    const freight = this.clientFreight();
+    const chargeable = this.weight().chargeable;
+    const pieces = Number(this.c('numberOfPackages').value) || 1;
+    const cod = this.isCod() ? this.codAmount() || null : null;
+    const key = [customerId, serviceTypeId, freight, chargeable, pieces, cod].join('|');
+    if (key === this.clientKey) return;
+    this.clientKey = key;
+    const seq = ++this.clientSeq;
+    this.chargeMaster.quote({ customerId, serviceTypeId, freight, chargeableWeight: chargeable, pieces, codAmount: cod }).subscribe({
+      next: (q) => {
+        if (seq !== this.clientSeq) return;
+        this.clientLines.set(Array.isArray(q) ? q as unknown as ChargeQuoteLine[] : q?.lines ?? []);
+        this.clientSettings.set(Array.isArray(q) ? null : q?.settings ?? null);
+      },
+      error: () => { if (seq === this.clientSeq) { this.clientLines.set([]); this.clientSettings.set(null); } }
+    });
   }
 
   /** Rounds `amount` per the company's {@link companyRoundOffRule} — mirrors backend
