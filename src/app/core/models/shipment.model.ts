@@ -1242,7 +1242,7 @@ export interface DrsDetail {
   selfMade?: boolean;
 }
 
-/** Admin-side PAID / TO_PAY switch state for one BOOKED shipment — see
+/** Admin-side PAID / TO_PAY switch state for one shipment, at any status but cancelled or returning — see
  *  `GET /shipments/{id}/payment-mode`. */
 export interface PaymentModeTarget {
   id: string;
@@ -1251,7 +1251,12 @@ export interface PaymentModeTarget {
   direction: 'DEBIT' | 'CREDIT';
   netAmount: number;
   walletAmount: number;
+  /** Covers whichever wallet the switch debits (booking branch for DEBIT, delivery branch for CREDIT after arrival). */
   sufficientBalance: boolean;
+  /** Set once the shipment reached its delivery branch: that branch's wallet moves the other way by
+   *  `deliveryWalletAmount` (its TO_PAY debit credited back, or the TO_PAY freight debited). */
+  deliveryBranchId?: string | null;
+  deliveryWalletAmount?: number | null;
 }
 
 export interface PaymentModeChange {
