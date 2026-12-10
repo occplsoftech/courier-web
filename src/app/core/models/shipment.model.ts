@@ -1196,6 +1196,8 @@ export interface DrsSummary {
   shipmentCount: number;
   deliveredCount: number;
   pendingCount: number;
+  /** The delivery boy made this DRS himself in the app (Make my DRS). */
+  selfMade?: boolean;
 }
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
@@ -1235,6 +1237,8 @@ export interface DrsDetail {
   shipments: DrsShipmentRow[];
   /** The run's vehicle, when one was given. */
   vehicleId?: string | null;
+  /** The delivery boy made this DRS himself in the app (Make my DRS). */
+  selfMade?: boolean;
 }
 
 /** Admin-side PAID / TO_PAY switch state for one BOOKED shipment — see
