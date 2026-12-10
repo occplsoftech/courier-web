@@ -96,7 +96,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <th>Payment</th><th class="n">GST</th><th class="n">Amount</th></tr></thead>
             <tbody>
               @for (l of inv()!.lines; track l.id; let i = $index) {
-                <tr><td>{{ i + 1 }}</td><td>{{ l.shipmentNumber }}</td><td>{{ l.bookingDate | date: 'dd MMM' }}</td><td>{{ l.consignee || '—' }}</td>
+                <tr><td>{{ i + 1 }}</td><td>{{ l.shipmentNumber }}</td><td>{{ l.bookingDate | date: 'dd MMM' }}</td><td>{{ l.consignee || '—' }}@if (l.expenseAmount) { <div class="ex-note">Incl. charges ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) {: {{ l.expenseNote }}}</div> }</td>
                   <td>{{ l.destinationPincode || '—' }}</td><td class="n">{{ l.quantity }}</td><td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
                   <td>{{ l.paymentMode || '—' }}@if (l.prepaid) { <em> (paid)</em> }</td>
                   <td class="n">{{ l.gstAmount | number: '1.2-2' }}</td><td class="n">{{ l.amount | number: '1.2-2' }}</td></tr>
@@ -156,6 +156,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
     </div>
   `,
   styles: [`
+    .ex-note { font-size:12px; color:#555; margin-top:2px; }
     .inv-hdr { margin-bottom:16px; color:#000; background:#fff; }
     .inv-sheet { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); padding:24px; margin-bottom:16px; }
     .inv-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
