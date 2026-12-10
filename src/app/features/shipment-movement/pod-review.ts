@@ -188,10 +188,12 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
     .sh strong { display:block; font:600 18px var(--font-sans); }
     .sh__meta { margin-top:14px; }
     .pods { display:flex; gap:16px; flex-wrap:wrap; }
-    .pod-thumb { display:flex; flex-direction:column; align-items:center; gap:6px; width:160px;
+    .pod-thumb { display:flex; flex-direction:column; align-items:center; gap:6px; width:260px;
       border:1px solid var(--surface-border); border-radius:var(--r-field); padding:10px; cursor:pointer;
       background:none; text-decoration:none; color:var(--content-fg); font:600 15px var(--font-sans); }
-    .pod-thumb img { width:100%; height:140px; object-fit:cover; border-radius:calc(var(--r-field) - 4px); }
+    /* The whole photo: the app burns the location stamp into its bottom edge. */
+    .pod-thumb img { width:100%; height:320px; object-fit:contain; background:var(--surface-muted);
+      border-radius:calc(var(--r-field) - 4px); }
     .pod-thumb--empty { color:var(--content-muted); height:170px; justify-content:center; }
     .ai-result__grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px 16px; margin:0; }
     .ai-result__grid dt { font:600 14px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.03em; }
