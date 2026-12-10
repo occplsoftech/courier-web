@@ -96,9 +96,10 @@ function istDay(offsetDays = 0): string {
     .pill { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--surface-border); background:var(--surface); color:var(--content-fg);
       border-radius:999px; padding:8px 16px; font:600 14px var(--font-sans); cursor:pointer; text-decoration:none; }
     .pill--dark { background:var(--content-fg); color:var(--surface); border-color:var(--content-fg); }
-    .ico { border:0; background:none; cursor:pointer; color:var(--content-muted); }
+    .ico { border:0; background:none; cursor:pointer; color:var(--content-muted); padding:2px; vertical-align:middle; }
+    .ico mat-icon { font-size:20px; width:20px; height:20px; }
     .scroll { overflow-x:auto; } .t { width:100%; border-collapse:collapse; }
-    .t th, .t td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--surface-border); font:400 14px var(--font-sans); white-space:nowrap; }
+    .t th, .t td { text-align:left; padding:9px 6px; border-bottom:1px solid var(--surface-border); font:400 14px var(--font-sans); white-space:nowrap; }
     .t th { color:var(--content-muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
     .t small { display:block; color:var(--content-muted); } .mono { font-family:var(--font-mono, monospace); }
     .n { text-align:right; } .r { text-align:right; }

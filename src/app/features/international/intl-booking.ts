@@ -137,7 +137,7 @@ function todayIst(): string {
                 <label class="f"><span class="f__l">Pincode</span><input class="in" maxlength="6" inputmode="numeric" [value]="cnPincode()" (input)="onPincode(v($event))" /></label>
                 <label class="f"><span class="f__l">City</span><input class="in" maxlength="100" [value]="cnCity()" (input)="cnCity.set(v($event))" /></label>
                 <label class="f"><span class="f__l">State</span><input class="in" maxlength="100" [value]="cnState()" (input)="cnState.set(v($event))" /></label>
-                <div class="f"><span class="f__l">KYC</span>
+                <div class="f span2"><span class="f__l">KYC</span>
                   <div class="kyc">
                     <select class="in" [value]="kycType()" (change)="kycType.set($any(v($event)))" aria-label="KYC type">
                       <option value="">None</option>
@@ -251,7 +251,7 @@ function todayIst(): string {
     .seg { display:flex; border:1px solid var(--surface-border); border-radius:var(--r-pill); padding:3px; background:var(--surface); }
     .seg button { flex:1; border:0; background:none; padding:7px 10px; border-radius:var(--r-pill); font:600 14px var(--font-sans); color:var(--content-muted); cursor:pointer; }
     .seg button.on { background:var(--content-fg); color:var(--surface); }
-    .kyc { display:grid; grid-template-columns:110px 1fr; gap:6px; } .dial { display:flex; align-items:center; gap:6px; } .dial span { font:600 14px var(--font-sans); color:var(--content-muted); }
+    .kyc { display:grid; grid-template-columns:140px 1fr; gap:6px; } .dial { display:flex; align-items:center; gap:6px; } .dial span { font:600 14px var(--font-sans); color:var(--content-muted); }
     .cust { position:relative; } .drop { position:absolute; top:100%; left:0; right:0; z-index:5; list-style:none; margin:4px 0 0; padding:4px;
       background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); box-shadow:var(--shadow-clay-sm); }
     .drop button { width:100%; text-align:left; border:0; background:none; padding:8px; cursor:pointer; font:500 14px var(--font-sans); color:var(--content-fg); }
