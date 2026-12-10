@@ -111,6 +111,9 @@ export interface Shipment {
   /** Actual weight (kg) and receiver address: the outscan table and DRS. */
   actualWeight?: number | null;
   receiverAddress?: string | null;
+  /** Delivery district and state: only on the shipment list (Shipment Booking report's Full Address / District). */
+  deliveryDistrict?: string | null;
+  deliveryState?: string | null;
   /** The co-loader's own number for this AWB, given at outscan. */
   forwarderNumber?: string | null;
   /** Origin pincode (Shipment Booking report). */

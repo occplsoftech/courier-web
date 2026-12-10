@@ -77,7 +77,9 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td>{{ s.pickupPincode || '—' }}</td>
           <td>{{ s.receiverName }}</td>
           <td>{{ s.receiverContact }}</td>
+          <td class="addr">{{ fullAddress(s) || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.deliveryDistrict || '—' }}</td>
           <td>{{ s.deliveryPincode || '—' }}</td>
           <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
@@ -105,6 +107,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
     </div>
   `,
   styles: [`
+    td.addr { white-space:normal; min-width:240px; max-width:380px; line-height:1.35; }
     .rev-tag { margin-left:6px; padding:1px 6px; border-radius:6px; font:600 12px var(--font-sans); background:var(--warning-subtle, #fff3cd); color:var(--warning-strong, #7a5200); }
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -139,6 +142,7 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
   protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
 
+  protected readonly fullAddress = fullAddress;
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'forwarderNumber', header: 'Forwarder No.' },
@@ -154,7 +158,9 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'pickupPincode', header: 'Origin Pincode' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'receiverContact', header: 'Receiver Mobile' },
+    { key: 'receiverAddress', header: 'Full Address' },
     { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryDistrict', header: 'District' },
     { key: 'deliveryPincode', header: 'Dest. Pincode' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'status', header: 'Status' },
@@ -254,14 +260,25 @@ export class ShipmentBookingReport implements OnInit {
   private download(rows: Shipment[]): void {
     const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
       'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
-      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Destination', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
+      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
       this.branchLabel(r.bookingBranchId), r.numberOfPackages,
       // Plain characters: Excel garbles × and – in a CSV.
       boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
-      r.receiverName, r.receiverContact, r.toCity ?? '', r.deliveryPincode ?? '',
+      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
+}
+
+/** The receiver's whole address in one line: street, city, district (unless it is the city), state, pincode (once). */
+export function fullAddress(s: { receiverAddress?: string | null; toCity?: string | null; deliveryDistrict?: string | null;
+                                  deliveryState?: string | null; deliveryPincode?: string | null }): string {
+  const street = (s.receiverAddress ?? '').trim();
+  const city = (s.toCity ?? '').trim();
+  const district = (s.deliveryDistrict ?? '').trim();
+  const pin = (s.deliveryPincode ?? '').trim();
+  return [street, city, district.toLowerCase() === city.toLowerCase() ? '' : district, (s.deliveryState ?? '').trim(),
+    pin && !street.includes(pin) ? pin : ''].filter(Boolean).join(', ');
 }
