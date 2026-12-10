@@ -26,7 +26,9 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
     <div class="page">
       <header class="page__head">
         <div>
-          <h1 class="text-h1">DRS Detail</h1>
+          <h1 class="text-h1">DRS Detail
+            @if (detail()?.selfMade) { <span class="self-drs" title="The delivery boy made this DRS himself in the app">Self DRS</span> }
+          </h1>
           @if (detail(); as d) {
             <p class="text-caption">
               @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
@@ -91,6 +93,8 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
     .tbl--right { text-align:right; }
     .tbl--address { white-space:normal; min-width:200px; }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+      .self-drs { display:inline-block; margin-left:8px; padding:2px 10px; border-radius:999px; font:600 14px var(--font-sans);
+      color:#6D28D9; background:#EDE9FE; vertical-align:middle; }
   `]
 })
 export class DrsDetailPage implements OnInit {

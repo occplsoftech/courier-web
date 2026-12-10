@@ -29,7 +29,7 @@ import { Lookup } from '@features/users/user.service';
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">DRS Report</h1>
-          <p class="text-caption">{{ visibleRows().length }} DRS run(s) {{ myBranchId ? 'at your branch' : 'across the company' }}{{ pendingOnly() ? ', pending' : '' }}.</p></div>
+          <p class="text-caption">{{ visibleRows().length }} DRS run(s) {{ myBranchId ? 'at your branch' : 'across the company' }}{{ pendingOnly() ? ', pending' : '' }}{{ selfOnly() ? ', self DRS only' : '' }}.</p></div>
         <div class="page__actions">
           <label class="dfld">From
             <input type="date" [value]="from()" (change)="onFrom($event)" />
@@ -41,6 +41,10 @@ import { Lookup } from '@features/users/user.service';
             <input type="checkbox" [checked]="pendingOnly()" (change)="onPendingOnly($event)" />
             Pending only
           </label>
+          <label class="cfld">
+            <input type="checkbox" [checked]="selfOnly()" (change)="onSelfOnly($event)" />
+            Self DRS only
+          </label>
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
         </div>
       </header>
@@ -49,7 +53,9 @@ import { Lookup } from '@features/users/user.service';
                  emptyTitle="No DRS runs" [emptyHint]="pendingOnly() ? 'Nothing pending.' : 'Nothing generated in this date range yet.'"
                  (rowClick)="view($event)">
         <ng-template #row let-r>
-          <td class="mono">{{ r.drsNumber ?? '—' }}</td>
+          <td class="mono">{{ r.drsNumber ?? '—' }}
+            @if (r.selfMade) { <span class="self-drs" title="The delivery boy made this DRS himself in the app">Self DRS</span> }
+          </td>
           <td>{{ deliveryBy(r) }}</td>
           <td class="mono">{{ userContact(r.deliveryUserId) }}</td>
           <td>{{ branchLabel(r.deliveryBranchId) }}</td>
@@ -69,6 +75,8 @@ import { Lookup } from '@features/users/user.service';
     .cfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); padding-bottom:8px; white-space:nowrap; }
     .num { text-align:right; }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .self-drs { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; font:600 13px var(--font-sans);
+      color:#6D28D9; background:#EDE9FE; white-space:nowrap; vertical-align:middle; }
   `]
 })
 export class DrsReport implements OnInit {
@@ -88,8 +96,11 @@ export class DrsReport implements OnInit {
   protected readonly from = signal('');
   protected readonly to = signal('');
   protected readonly pendingOnly = signal(true);
-  protected readonly visibleRows = computed(() =>
-    this.pendingOnly() ? this.rows().filter((r) => r.pendingCount > 0) : this.rows());
+  /** Only the runs delivery boys made themselves in the app (Make my DRS). */
+  protected readonly selfOnly = signal(false);
+  protected readonly visibleRows = computed(() => this.rows()
+    .filter((r) => !this.pendingOnly() || r.pendingCount > 0)
+    .filter((r) => !this.selfOnly() || !!r.selfMade));
 
   private readonly branches = signal<Map<string, string>>(new Map());
   private readonly coLoaders = signal<Map<string, string>>(new Map());
@@ -129,6 +140,7 @@ export class DrsReport implements OnInit {
   onFrom(e: Event): void { this.from.set((e.target as HTMLInputElement).value); this.load(); }
   onTo(e: Event): void { this.to.set((e.target as HTMLInputElement).value); this.load(); }
   onPendingOnly(e: Event): void { this.pendingOnly.set((e.target as HTMLInputElement).checked); }
+  onSelfOnly(e: Event): void { this.selfOnly.set((e.target as HTMLInputElement).checked); }
 
   /** Who takes the run out: the delivery boy, or the co-loader or vendor named on it. */
   protected deliveryBy(r: DrsSummary): string {
