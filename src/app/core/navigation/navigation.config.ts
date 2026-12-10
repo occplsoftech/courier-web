@@ -255,7 +255,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'service-types', title: 'Service Type', icon: 'bolt', route: '/masters/service-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
       { id: 'payment-modes', title: 'Payment Mode', icon: 'payments', route: '/masters/payment-modes', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
       { id: 'weight-slabs', title: 'Weight Slab', icon: 'scale', route: '/masters/weight-slabs', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
-      { id: 'routes', title: 'Route', icon: 'route', route: '/masters/routes', permission: 'ROUTE_MASTER_READ', roles: COMPANY_ONLY }
+      { id: 'routes', title: 'Route', icon: 'route', route: '/masters/routes', permission: 'ROUTE_MASTER_READ', roles: COMPANY_ONLY },
+      { id: 'intl-couriers', title: 'International Couriers', icon: 'flight', route: '/masters/international-couriers', roles: COMPANY_ONLY }
     ]
   },
 
@@ -278,6 +279,9 @@ export const NAVIGATION: NavNode[] = [
       { id: 'import-old-shipments', title: 'Import Old Shipments', icon: 'upload_file', route: '/shipments/import-old', roles: COMPANY_ONLY },
       // The old software's export compared with our shipments: statuses moved on, not found, to review (company admins).
       { id: 'old-status-check', title: 'Old Software Status Check', icon: 'fact_check', route: '/shipments/old-status-check', roles: COMPANY_ONLY },
+      // International export / import (V248): the courier's airway number is the shipment number; fuel % from the courier master.
+      { id: 'intl-booking', title: 'International Booking', icon: 'flight_takeoff', route: '/shipments/international/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
+      { id: 'intl-shipments', title: 'International Shipments', icon: 'travel_explore', route: '/shipments/international', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
     ]
   },
 
