@@ -24,7 +24,7 @@ import { todayIst } from './user-performance-report';
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
 
 const TABS: ReportTab[] = [
-  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 23,
+  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 22,
     hint: 'One line per shipment — customer, consignee with full address and district, mode, pay mode, bill, amount, e-way bill, forwarding.' },
   { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 49,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
