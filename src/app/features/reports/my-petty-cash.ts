@@ -146,7 +146,15 @@ export function weekStart(today: string): string {
                     <td>{{ modeLabel(h) }}</td>
                     <td>{{ h.reference || h.shipmentNumber || '—' }}
                       @if (h.proofImageUrl) { · <button type="button" class="link" (click)="viewProof(h)">view proof</button> }</td>
-                    <td><span [class]="'chip chip--' + tone(h)">{{ statusLabel(h) }}</span></td>
+                    <td><span [class]="'chip chip--' + tone(h)">{{ statusLabel(h) }}</span>
+                      @if (canDecide(h)) {
+                        <span class="acts">
+                          <button type="button" class="act act--ok" [disabled]="busy() === h.id" (click)="approve(h)" data-approve
+                                  [attr.aria-label]="'Approve ' + money(h.amount) + ' from ' + (h.userName || 'a colleague')">Approve</button>
+                          <button type="button" class="act act--bad" [disabled]="busy() === h.id" (click)="reject(h)" data-reject
+                                  [attr.aria-label]="'Reject ' + money(h.amount) + ' from ' + (h.userName || 'a colleague')">Reject</button>
+                        </span>
+                      }</td>
                     <td class="r">{{ incoming(h) ? '+' : '' }}{{ money(h.amount) }}</td>
                   </tr>
                 } @empty {
@@ -242,6 +250,12 @@ export function weekStart(today: string): string {
     .chip--muted { background:var(--surface-muted); color:var(--content-muted); }
     .link { border:0; background:none; padding:0; color:var(--brand-600); font:600 15px var(--font-sans); text-decoration:underline; cursor:pointer; }
     .more { display:block; margin:10px auto 0; border:0; background:none; color:var(--content-muted); font:600 15px var(--font-sans); cursor:pointer; }
+    .acts { display:inline-flex; gap:6px; margin-left:8px; vertical-align:middle; }
+    .act { border:1px solid currentColor; background:none; border-radius:var(--r-pill); padding:3px 12px; font:600 13px var(--font-sans); cursor:pointer; }
+    .act--ok { color:#047857; } .act--ok:hover { background:#e7f6ef; }
+    .act--bad { color:#b91c1c; } .act--bad:hover { background:#fdeaea; }
+    .act:disabled { opacity:.5; cursor:default; }
+    @media (max-width:560px){ .acts { display:flex; margin:6px 0 0; } }
     .empty { padding:24px; text-align:center; color:var(--content-muted); }
   `]
 })
@@ -273,6 +287,8 @@ export class MyPettyCash implements OnInit {
   protected readonly shipments = signal<CashShipment[]>([]);
   private readonly all = signal<CashHandover[]>([]);
   private readonly expanded = signal<Set<string>>(new Set());
+  /** The handover being approved / rejected, so its buttons can't be pressed twice. */
+  protected readonly busy = signal<string | null>(null);
 
   protected readonly handovers = computed(() => this.all().filter((h) => kindOf(h) !== 'EXPENSE'));
   protected readonly expenses = computed(() => this.all().filter((h) => kindOf(h) === 'EXPENSE' && h.userId === this.selfId));
@@ -336,6 +352,40 @@ export class MyPettyCash implements OnInit {
 
   viewProof(h: CashHandover): void {
     if (h.proofImageUrl) this.dialogs.previewImage(h.proofImageUrl, `${this.modeLabel(h)} · ${this.money(h.amount)}`);
+  }
+
+  /**
+   * Approve / reject from this page: only cash handed to you (or money sent to you) that is still waiting for you. Your
+   * own handovers and expenses are decided by whoever they went to, so they keep their "Awaiting …" label.
+   */
+  protected canDecide(h: CashHandover): boolean { return h.status === 'PENDING' && this.incoming(h); }
+
+  approve(h: CashHandover): void {
+    this.dialogs.confirm({
+      title: 'Approve handover', confirmLabel: 'Approve',
+      message: `Approve ${this.money(h.amount)} from ${h.userName || 'a colleague'}? Confirm you have checked the proof and received the money.`
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.busy.set(h.id);
+      this.service.approveHandover(h.id).subscribe({
+        next: () => { this.busy.set(null); this.notify.success('Handover approved.'); this.load(); },
+        error: (e) => { this.busy.set(null); this.notify.error(e?.error?.message ?? 'Could not approve the handover.'); }
+      });
+    });
+  }
+
+  reject(h: CashHandover): void {
+    this.dialogs.prompt({
+      title: 'Reject handover', danger: true, confirmLabel: 'Reject', maxLength: 500, label: 'Reason',
+      message: `Reject ${this.money(h.amount)} from ${h.userName || 'a colleague'}? They will see your reason and can send it again.`
+    }).subscribe((reason) => {
+      if (!reason) return;
+      this.busy.set(h.id);
+      this.service.rejectHandover(h.id, reason).subscribe({
+        next: () => { this.busy.set(null); this.notify.success('Handover rejected.'); this.load(); },
+        error: (e) => { this.busy.set(null); this.notify.error(e?.error?.message ?? 'Could not reject the handover.'); }
+      });
+    });
   }
 
   // ------------------------------------------------------------------------------------------------ view helpers
