@@ -548,6 +548,19 @@ export const routes: Routes = [
       },
       // Approvals: every company user sees what waits for them (the steps name roles); settings are the admin's.
       {
+        path: 'vendor-billing/rate-cards', title: 'Rate Cards', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/rate-card-list').then((m) => m.RateCardList)
+      },
+      {
+        path: 'vendor-billing/rate-cards/new', title: 'New Rate Card', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/rate-card-editor').then((m) => m.RateCardEditor)
+      },
+      {
+        // Approvers who are not admins open a card waiting for them from Approvals; the API decides who may read it.
+        path: 'vendor-billing/rate-cards/:id', title: 'Rate Card', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/vendor-billing/rate-card-editor').then((m) => m.RateCardEditor)
+      },
+      {
         path: 'approvals', title: 'Approvals', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/approvals/approval-inbox').then((m) => m.ApprovalInbox)
       },
