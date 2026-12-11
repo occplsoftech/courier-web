@@ -49,9 +49,11 @@ describe('Shipment Booking report', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     (el.querySelector('[data-qty]') as HTMLElement).click();
     expect(navigate).not.toHaveBeenCalled();
-    (el.querySelector('[data-awb]') as HTMLElement).click();
-    expect(navigate).toHaveBeenCalledTimes(1);
+    // AWB and tracking no. open the shipment in a new tab: the browser follows the link, the report stays put.
     expect(el.querySelector('[data-awb]')?.getAttribute('href')).toBe('/shipments/s1');
+    expect(el.querySelector('[data-awb]')?.getAttribute('target')).toBe('_blank');
+    expect(el.querySelector('[data-forwarder] a')?.getAttribute('href')).toBe('/shipments/s1');
+    expect(el.querySelector('[data-forwarder] a')?.getAttribute('target')).toBe('_blank');
     expect(el.textContent).toContain('411030');
     expect(el.textContent).toContain('HO PUNE');
     expect(el.textContent).toContain('MUMBAI');
