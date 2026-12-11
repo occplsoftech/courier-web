@@ -251,7 +251,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   <span>FOV Applicable</span>
                 </label>
                 @if (clientFov() != null) {
-                  <p class="hint pref-box__note">The client's own FOV rule is added automatically: ₹{{ clientFov() | number: '1.2-2' }}.</p>
+                  <p class="hint pref-box__note">The client's own FOV rule is added automatically@if (!hideAmounts()) {: ₹{{ clientFov() | number: '1.2-2' }}}.</p>
                 } @else {
                   <p class="hint pref-box__note">0.2% of Invoice Value (or Declared Value), minimum ₹100, added to charges automatically.</p>
                 }
@@ -450,16 +450,17 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <div class="svcs" role="group" aria-label="Available services for this destination">
                   <div class="svcs__head">
                     <h2 class="sum__title">Choose a service</h2>
-                    <span class="svcs__note">{{ serviceRatesLoading() ? 'Updating rates…' : 'Rates for this destination, GST included' }}</span>
+                    <span class="svcs__note">{{ serviceRatesLoading() ? 'Updating rates…' : hideAmounts() ? 'Services available for this destination' : 'Rates for this destination, GST included' }}</span>
                   </div>
                   @if (availableRates().length) {
                     <div class="svcs__grid">
                       @for (r of availableRates(); track r.serviceTypeId) {
                         <article class="svc-card" [class.svc-card--on]="c('serviceTypeId').value === r.serviceTypeId">
-                          @if (r === cheapestRate()) { <span class="svc-card__lowest">↓ Lowest</span> }
+                          @if (!hideAmounts() && r === cheapestRate()) { <span class="svc-card__lowest">↓ Lowest</span> }
                           <span class="svc-card__icon"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon></span>
                           <h3>{{ r.label }}</h3>
                           <p class="svc-card__sub">{{ packageCode() }}@if (r.days != null) { · {{ r.days === 0 ? 'same day' : r.days + (r.days === 1 ? ' day' : ' days') }} }</p>
+                          @if (!hideAmounts()) {
                           <strong class="svc-card__price">₹{{ r.estimate | number: '1.2-2' }}</strong>
                           <small>₹{{ (r.estimate ?? 0) / weight().chargeable | number: '1.2-2' }} / kg · {{ weight().chargeable | number: '1.0-3' }} kg chargeable</small>
                           <details class="svc-card__breakup">
@@ -473,6 +474,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                               <tr class="tot"><td>Total</td><td class="amt">₹{{ r.estimate | number: '1.2-2' }}</td></tr>
                             </tbody></table>
                           </details>
+                          }
                           <button type="button" class="svc-card__pick" [attr.aria-pressed]="c('serviceTypeId').value === r.serviceTypeId"
                                   (click)="pickService(r.serviceTypeId)">{{ c('serviceTypeId').value === r.serviceTypeId ? '✓ Selected' : 'Select' }}</button>
                         </article>
@@ -526,7 +528,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             }
 
             <div class="sum__body">
-              @if (freightCalc(); as f) {
+              @if (hideAmounts()) {
+                <!-- Credit booking by a branch-level user: no rate, freight factor or charges (the server sends none either). -->
+              } @else if (freightCalc(); as f) {
                 <div class="factor-row">
                   <span class="sum__lbl">Rate / KG
                     <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }}, increase only)</span>
@@ -558,6 +562,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <p class="hint">Pricing…</p>
               } @else if (pricingError()) {
                 <p class="err">{{ pricingError() }}</p>
+              } @else if (hideAmounts()) {
+                <p class="amt-hidden" data-amounts-hidden><mat-icon>lock</mat-icon>Credit (To Be Billed) booking: its rate and charges are billed to the client and are shown to the company admin only.</p>
               } @else if (pricing(); as p) {
                 <div class="matched">
                   @if (p.matchedRouteCode) { <span class="chip">Route {{ p.matchedRouteCode }}</span> }
@@ -766,6 +772,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
       padding:10px 16px; font:600 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
     .img__btn mat-icon { font-size:18px; width:18px; height:18px; }
     .img__preview { position:relative; display:inline-block; }
+    .amt-hidden { display:flex; align-items:flex-start; gap:8px; margin:8px 0; color:var(--text-muted, #6b7280); font-size:13px; }
+    .amt-hidden mat-icon { font-size:18px; width:18px; height:18px; flex:none; }
     .img__preview img { display:block; max-width:220px; max-height:160px; border-radius:var(--r-field);
       border:1px solid var(--surface-border); }
     .img__remove { position:absolute; top:-8px; right:-8px; width:26px; height:26px; border-radius:50%;
@@ -894,6 +902,13 @@ export class ShipmentCreate implements OnInit {
    *  saved value still comes from the create/update response. */
   protected readonly expectedDeliveryPreview = signal<string | null>(null);
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
+  /** Payment modes that bill a credit client (To Be Billed): `requiresCreditAccount` on the master. */
+  private readonly creditModeIds = signal<ReadonlySet<string>>(new Set());
+  private readonly paymentModeId = signal<string | null>(null);
+  /** A credit (To Be Billed) booking by a branch-level user: its rates and charges stay off screen, as the server
+   *  leaves them out of the preview for that user (only the company admin sees them). */
+  protected readonly hideAmounts = computed(() => !this.auth.seesCreditAmounts()
+    && this.paymentModeId() != null && this.creditModeIds().has(this.paymentModeId()!));
 
   protected readonly items = signal<ShipmentItemRequest[]>([]);
   protected readonly weight = signal({ actual: 0, volumetric: 0, chargeable: 0 });
@@ -1457,6 +1472,10 @@ export class ShipmentCreate implements OnInit {
       .subscribe(() => this.updateDeliveryPreview());
     this.initBusinessBooking();
     if (this.isBusinessBooking || this.businessMode()) this.toggleBusinessMode(true);
+    this.masters.paymentModeDirectory().subscribe((modes) =>
+      this.creditModeIds.set(new Set(modes.filter((m) => m.requiresCreditAccount).map((m) => String(m.id)))));
+    this.paymentModeId.set(this.c('paymentModeId').value ?? null);
+    this.c('paymentModeId').valueChanges.subscribe((v) => this.paymentModeId.set(v ?? null));
     this.masters.options('payment-modes').subscribe((o) => {
       this.paymentModeOptions.set(o);
       const paid = o.find((opt) => opt.label.endsWith('(PAID)'));
