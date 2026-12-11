@@ -565,6 +565,23 @@ export const routes: Routes = [
         loadComponent: () => import('@features/vendor-billing/cost-line-list').then((m) => m.CostLineList)
       },
       {
+        path: 'vendor-billing/statements', title: 'Partner Statements', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/statement-list').then((m) => m.StatementList)
+      },
+      {
+        // Approvers who are not admins open a statement waiting for them from Approvals; the API decides who may read it.
+        path: 'vendor-billing/statements/:id', title: 'Partner Statement', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/vendor-billing/statement-detail').then((m) => m.StatementDetail)
+      },
+      {
+        path: 'vendor-billing/notes', title: 'Notes and Disputes', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/note-list').then((m) => m.NoteList)
+      },
+      {
+        path: 'vendor-billing/notes/:id', title: 'Adjustment Note', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/vendor-billing/note-view').then((m) => m.NoteView)
+      },
+      {
         path: 'approvals', title: 'Approvals', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/approvals/approval-inbox').then((m) => m.ApprovalInbox)
       },
