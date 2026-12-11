@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { CashHandoverDialog } from './cash-handover-dialog';
 import { MyPettyCash, cashShipments, weekStart } from './my-petty-cash';
 
@@ -16,17 +17,18 @@ const row = { userId: ME, userName: 'Sandhya', openingOutstanding: 120, cashColl
 
 function render(branchId: string | null = 'b1') {
   const open = vi.fn(() => ({ afterClosed: () => of({ id: 'new' }) }));
+  const dialogs = { confirm: vi.fn(() => of(true)), prompt: vi.fn(() => of('short by 100')), previewImage: vi.fn() };
   TestBed.configureTestingModule({
     imports: [MyPettyCash],
     providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
-      { provide: MatDialog, useValue: { open } },
+      { provide: MatDialog, useValue: { open } }, { provide: DialogService, useValue: dialogs },
       { provide: AuthService, useValue: { user: signal({ userId: ME, branchId }), displayName: signal('Sandhya'),
         hasAnyRole: () => false, roles: signal(['OPERATOR']) } }]
   });
   TestBed.overrideComponent(MyPettyCash, { set: { providers: [{ provide: MatDialog, useValue: { open } }] } });
   const f = TestBed.createComponent(MyPettyCash);
   f.detectChanges();
-  return { f, el: f.nativeElement as HTMLElement, http: TestBed.inject(HttpTestingController), open };
+  return { f, el: f.nativeElement as HTMLElement, http: TestBed.inject(HttpTestingController), open, dialogs };
 }
 
 function answer(http: HttpTestingController) {
@@ -75,6 +77,8 @@ describe('MyPettyCash', () => {
     expect(hand).toContain('Awaiting Sangita');
     expect(hand).toContain('Approved by Priya');
     expect(hand).not.toContain('Tea');
+    // Own pending handover: decided by Sangita, so no buttons here.
+    expect(el.querySelector('[data-approve]')).toBeNull();
 
     const exp = el.querySelector('[data-section="expenses"]')!.textContent!;
     expect(exp).toContain('Auto-approved');
@@ -95,6 +99,40 @@ describe('MyPettyCash', () => {
     (el.querySelector('[data-expense] button') as HTMLElement).click();
     expect(open).toHaveBeenCalledWith(CashHandoverDialog, expect.objectContaining({
       data: expect.objectContaining({ outstanding: 240, kind: 'EXPENSE' }) }));
+  });
+
+  it('cash handed to me and still pending shows Approve / Reject, which decide it and reload', () => {
+    const { f, el, http, dialogs } = render();
+    const incoming = { id: 'in1', userId: 'ravi', userName: 'Ravi', toUserId: ME, kind: 'HANDOVER', mode: 'CASH', amount: 700,
+      status: 'PENDING', submittedAt: '2026-12-09T11:00:00Z', handoverDate: '2026-12-09' };
+    const flushAll = (handovers: unknown[]) => http.match(() => true).forEach((r) => r.flush({ success: true,
+      data: r.request.url.endsWith('/user-performance') ? { rows: [row] } : r.request.url.endsWith('/cash-handovers') ? handovers : [] }));
+    flushAll([incoming, { ...incoming, id: 'in2', status: 'APPROVED' }]);
+    f.detectChanges();
+
+    const hand = el.querySelector('[data-section="handovers"]')!;
+    expect(hand.textContent).toContain('Waiting for you');
+    expect(hand.querySelectorAll('[data-approve]').length).toBe(1);
+    expect(hand.querySelectorAll('[data-reject]').length).toBe(1);
+
+    (hand.querySelector('[data-approve]') as HTMLButtonElement).click();
+    expect(dialogs.confirm).toHaveBeenCalled();
+    const approve = http.expectOne((r) => r.url.endsWith('/cash-handovers/in1/approve'));
+    expect(approve.request.method).toBe('POST');
+    approve.flush({ success: true, data: { ...incoming, status: 'APPROVED' } });
+    flushAll([{ ...incoming, status: 'APPROVED' }]);
+    f.detectChanges();
+    expect(el.querySelector('[data-approve]')).toBeNull();
+
+    f.componentInstance.load();
+    flushAll([incoming]);
+    f.detectChanges();
+    (el.querySelector('[data-reject]') as HTMLButtonElement).click();
+    expect(dialogs.prompt).toHaveBeenCalled();
+    const reject = http.expectOne((r) => r.url.endsWith('/cash-handovers/in1/reject'));
+    expect(reject.request.body).toEqual({ reason: 'short by 100' });
+    reject.flush({ success: true, data: { ...incoming, status: 'REJECTED' } });
+    flushAll([]);
   });
 
   it('a user with no branch is told so and nothing is asked', () => {
