@@ -162,7 +162,8 @@ export class BulkTrackingReport implements OnInit {
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
   view(r: BulkTrackRow): void {
-    if (r.found && r.shipment) this.router.navigate(['/shipments', r.shipment.id]);
+    // New tab, so the batch of results stays on screen while each shipment is checked.
+    if (r.found && r.shipment) window.open(this.router.serializeUrl(this.router.createUrlTree(['/shipments', r.shipment.id])), '_blank');
   }
 
   exportCsv(): void {
