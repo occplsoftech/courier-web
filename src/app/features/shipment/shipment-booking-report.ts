@@ -63,8 +63,8 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)">
         <ng-template #row let-s>
-          <td><a class="mono awb" data-awb [routerLink]="['/shipments', s.id]">{{ s.shipmentNumber }}</a>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
-          <td data-forwarder>{{ forwarders(s).join(' / ') || '—' }}</td>
+          <td><a class="mono awb" data-awb [routerLink]="['/shipments', s.id]" target="_blank" rel="noopener">{{ s.shipmentNumber }}</a>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
+          <td data-forwarder>@if (forwarders(s).length) { <a class="mono awb" [routerLink]="['/shipments', s.id]" target="_blank" rel="noopener">{{ forwarders(s).join(' / ') }}</a> } @else { — }</td>
           <td>{{ s.bookingDate | date: 'dd-MM-yyyy' }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td class="num" data-qty>{{ s.numberOfPackages ?? '—' }}</td>
