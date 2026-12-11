@@ -561,6 +561,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/vendor-billing/rate-card-editor').then((m) => m.RateCardEditor)
       },
       {
+        path: 'vendor-billing/cost-lines', title: 'Cost Lines', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/cost-line-list').then((m) => m.CostLineList)
+      },
+      {
         path: 'approvals', title: 'Approvals', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/approvals/approval-inbox').then((m) => m.ApprovalInbox)
       },
