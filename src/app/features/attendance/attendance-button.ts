@@ -46,12 +46,14 @@ export class AttendanceButton {
 
   constructor() {
     this.att.clear();   // a new sign-in must not show the person before
+    // The hours keep moving whenever the button shows, even when the Attendance page loaded them (owner, 2026-12-12).
+    const timer = setInterval(() => this.att.tick(), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     if (!inject(PermissionService).isCompanyStaff()) return;
     this.att.refresh();
     // The same person may have marked on the phone, or a new day may have begun, while this tab was in the background.
     const onShow = () => { if (document.visibilityState === 'visible') this.att.refresh(); };
     document.addEventListener('visibilitychange', onShow);
-    const timer = setInterval(() => this.att.tick(), 30_000);
-    inject(DestroyRef).onDestroy(() => { document.removeEventListener('visibilitychange', onShow); clearInterval(timer); });
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('visibilitychange', onShow));
   }
 }
