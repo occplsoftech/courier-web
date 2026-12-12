@@ -30,8 +30,12 @@ export interface DisputeRow {
   id: string; costLineId: string; lineRef: string | null; leg: Leg | null; lineAmount: number | null; reason: string;
   partnerAmount: number | null; status: DisputeStatus; outcome: DisputeOutcome | null; resolution: string | null; noteNo: string | null;
   createdAt: string; statementId: string | null; statementNo: string | null; partnerName: string | null;
+  /** A photo or PDF the partner attached (portal), and whether the partner raised it themselves. */
+  evidence?: boolean; byPartner?: boolean;
 }
-export interface InvoiceView { invoiceNo: string; invoiceDate: string; gstin: string | null; taxable: number; gst: number; matched: boolean; mismatch: string[]; }
+export interface InvoiceView { invoiceNo: string; invoiceDate: string; gstin: string | null; taxable: number; gst: number; matched: boolean; mismatch: string[];
+  /** A copy of the invoice is on file; the partner sent it through the portal. */
+  file?: boolean; byPartner?: boolean; }
 export interface PaymentView {
   direction: 'PAID' | 'RECEIVED'; amount: number; paidOn: string; mode: PaymentMode; reference: string | null; bankLabel: string | null;
   remarks: string | null;

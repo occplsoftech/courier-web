@@ -143,6 +143,8 @@ export const NAVIGATION: NavNode[] = [
       // Deliveries, earnings and statements also serve a partner's own login (BRANCH_MANAGER): the
       // server scopes them to the caller's own branch, so these carry no permission gate.
       { id: 'pdp-my-rates', title: 'My Rates', icon: 'request_quote', route: '/pdp/my-rates', roles: [AppRole.BRANCH_MANAGER] },
+      // Vendor billing partner portal: the partner's own cost lines and statements (accept, dispute, send the GST invoice).
+      { id: 'partner-billing', title: 'My Billing', icon: 'receipt', route: '/partner-billing', roles: [AppRole.BRANCH_MANAGER], partnerOnly: true },
       { id: 'pdp-deliveries', title: 'Partner Deliveries', icon: 'moving', route: '/pdp/deliveries', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] },
       { id: 'pdp-earnings', title: 'Partner Earnings', icon: 'payments', route: '/pdp/earnings', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] },
       { id: 'pdp-billing', title: 'Partner Billing', icon: 'receipt_long', route: '/pdp/billing', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] }
@@ -389,7 +391,8 @@ export const NAVIGATION: NavNode[] = [
   {
     // Vendor and co-loader billing (docs/superpowers/specs/2026-12-11-vendor-billing-design.md in courier-service).
     // Phase 1: the partner payee master and approvals; phase 2: rate cards; phase 3: cost lines; phase 4: statements,
-    // notes, invoices, payments and TDS. Collections and the partner portal follow.
+    // notes, invoices, payments and TDS; phase 5: collections; phase 6: monthly fixed deals; phase 7: reports (the
+    // partner portal sits under PDP Management as My Billing).
     id: 'vendor-billing', title: 'Vendor Billing', icon: 'request_quote', order: 6.05,
     children: [
       { id: 'billing-partners', title: 'Billing Partners', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
@@ -398,6 +401,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'cost-lines', title: 'Cost Lines', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
       { id: 'partner-statements', title: 'Statements', icon: 'description', route: '/vendor-billing/statements', roles: COMPANY_ONLY },
       { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
+      { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
       // Whoever holds an approval step's role decides it, so every company user can open the inbox.
       { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
       { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }

@@ -17,6 +17,7 @@ import {
   StatementLine, actionsFor, byLeg, netLabel, paymentProblem, periodLabel
 } from './statement.model';
 import { StatementService } from './statement.service';
+import { openFile } from './partner-portal.model';
 import { gstLabel } from './vendor-billing.model';
 
 /**
@@ -103,7 +104,9 @@ import { gstLabel } from './vendor-billing.model';
               <h2>Partner's GST invoice</h2>
               @if (d.invoice; as inv) {
                 <p>{{ inv.invoiceNo }} of {{ inv.invoiceDate | date: 'd MMM y' }} · ₹{{ inv.taxable | number: '1.2-2' }} + GST ₹{{ inv.gst | number: '1.2-2' }}
-                  · @if (inv.matched) { <span class="st" data-s="MATCHED">Matches</span> } @else { <span class="st" data-s="INVOICE_RECEIVED">Does not match</span> }</p>
+                  · @if (inv.matched) { <span class="st" data-s="MATCHED">Matches</span> } @else { <span class="st" data-s="INVOICE_RECEIVED">Does not match</span> }
+                  @if (inv.byPartner) { <span class="sub"> · sent by the partner</span> }
+                  @if (inv.file) { · <button type="button" class="lnk" (click)="invoiceCopy()">Open the copy</button> }</p>
                 @if (inv.mismatch.length) { <ul class="bad">@for (m of inv.mismatch; track $index) { <li>{{ m }}</li> }</ul> }
               }
               @if (admin && acts().invoice) {
@@ -193,7 +196,8 @@ import { gstLabel } from './vendor-billing.model';
             <table class="t">
               <thead><tr><th>Work</th><th>Partner says</th><th class="num">Ours</th><th class="num">Theirs</th><th>Outcome</th></tr></thead>
               <tbody>@for (x of d.disputes; track x.id) {
-                <tr><td><b>{{ x.lineRef }}</b></td><td>{{ x.reason }}</td>
+                <tr><td><b>{{ x.lineRef }}</b>@if (x.byPartner) { <div class="sub">raised by the partner</div> }</td>
+                  <td>{{ x.reason }}@if (x.evidence) { <div><button type="button" class="lnk" (click)="evidence(x.id)">Open the attachment</button></div> }</td>
                   <td class="num">{{ x.lineAmount == null ? '—' : '₹' + (x.lineAmount | number: '1.2-2') }}</td>
                   <td class="num">{{ x.partnerAmount == null ? '—' : '₹' + (x.partnerAmount | number: '1.2-2') }}</td>
                   <td>@if (x.status === 'OPEN') { <span class="st" data-s="OPEN">Open</span> @if (admin) { · <a routerLink="/vendor-billing/notes" [queryParams]="{ tab: 'disputes' }">resolve</a> } }
@@ -217,6 +221,7 @@ import { gstLabel } from './vendor-billing.model';
     .leg { margin: 18px 0 6px; font: 600 15px var(--font-sans); } .leg:first-of-type { margin-top: 0; }
     .dis { background: var(--surface-muted); }
     .mt { margin-top: 12px; }
+    .lnk { border: 0; background: none; padding: 0; color: var(--brand-primary, #1f4fd8); font: 600 14px var(--font-sans); cursor: pointer; text-decoration: underline; }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   `]
 })
@@ -338,6 +343,9 @@ export class StatementDetail {
     const p = { ...this.pay(), reference: this.pay().reference?.trim() || null, remarks: this.pay().remarks?.trim() || null };
     this.run(s.net > 0 ? this.service.pay(this.id, p) : this.service.receive(this.id, p), s.net > 0 ? 'Payment recorded.' : 'Receipt recorded.');
   }
+
+  protected invoiceCopy(): void { openFile(this.service.invoiceFile(this.id), (m) => this.notify.error(m)); }
+  protected evidence(disputeId: string): void { openFile(this.service.evidence(disputeId), (m) => this.notify.error(m)); }
 
   protected withdraw(): void {
     if (!confirm('Withdraw this statement? Its lines and notes go back to wait for the next statement.')) return;

@@ -36,6 +36,12 @@ export interface NavNode {
    */
   companyStaff?: boolean;
 
+  /**
+   * Only for a partner's user (a pickup-and-delivery partner branch): the partner's own billing pages. Hidden from
+   * company staff even when their role matches.
+   */
+  partnerOnly?: boolean;
+
   children?: NavNode[];
   badge?: string;
 
