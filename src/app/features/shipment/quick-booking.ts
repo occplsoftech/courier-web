@@ -4,7 +4,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
-import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { CreateShipmentRequest, EditLock } from '@core/models/shipment.model';
 import { CustomerResponse } from '@core/models/customer.model';
@@ -402,9 +401,9 @@ export class QuickBooking {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly settings = inject(SettingsService);
   private readonly branchId = inject(AuthService).user()?.branchId ?? null;
-  /** A branch manager books without seeing the rate (the company admin always sees it). */
-  protected readonly showRates = !inject(AuthService).hasAnyRole([AppRole.BRANCH_MANAGER])
-    || inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN]);
+  /** Every Quick Booking is To Be Billed (credit): only the company admin sees its rate; branch-level users
+   *  (branch/hub manager, operators) book without it. */
+  protected readonly showRates = inject(AuthService).seesCreditAmounts();
 
   protected readonly types = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },

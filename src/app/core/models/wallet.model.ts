@@ -167,6 +167,10 @@ export interface WalletTransaction {
   createdBy?: string | null;
   createdByName?: string | null;
   createdAt: string;
+  /** For an entry of a shipment: its receiver and the destination area and city. */
+  receiverName?: string | null;
+  receiverArea?: string | null;
+  receiverCity?: string | null;
 }
 
 /**
