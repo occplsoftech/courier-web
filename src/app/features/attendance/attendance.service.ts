@@ -24,6 +24,8 @@ export interface MyAttendance {
   open?: { id: string; in: string; inPlace?: string };
   totals: { present: number; absent: number; late: number; workedMinutes: number; early: number; overtimeMinutes: number };
   days: AttendanceDay[];
+  /** The server's time when this was read; the open In is counted from it, not from this computer's clock. */
+  serverNow?: string;
 }
 export interface AttendanceRow {
   userId: string; date: string; name: string; employeeId?: string; branch?: string; department?: string; status: DayStatus;
@@ -56,6 +58,11 @@ export class AttendanceService {
   readonly marking = signal(false);
   /** Moves the hours so far; set by `tick`. */
   private readonly now = signal(Date.now());
+  /**
+   * Server clock minus this computer's clock, in ms. A computer whose clock is behind (or ahead) would otherwise show
+   * "In · 0 m" hours after Mark In (owner, 2026-12-12), since the In time is the server's.
+   */
+  private skew = 0;
 
   readonly today = computed(() => this.me()?.days.find((d) => d.date === this.me()!.today) ?? null);
   /** The day of the open In: today, or yesterday for someone still In after midnight. */
@@ -69,13 +76,18 @@ export class AttendanceService {
     return open ? (this.openDay()?.workedMinutes ?? 0) + minutesSince(open.in, this.now()) : this.today()?.workedMinutes ?? 0;
   });
 
-  tick(): void { this.now.set(Date.now()); }
+  tick(): void { this.now.set(Date.now() + this.skew); }
   clear(): void { this._me.set(null); }
 
   /** Reads the current month again. Quiet: the button must not raise an error on every page. */
   refresh(): void {
     this.api.get<MyAttendance>('/me/attendance', undefined, this.silent).subscribe({
-      next: (m) => { this.tick(); this._me.set(m); },
+      next: (m) => {
+        const server = m.serverNow ? new Date(m.serverNow).getTime() : NaN;
+        this.skew = Number.isFinite(server) ? server - Date.now() : 0;
+        this.tick();
+        this._me.set(m);
+      },
       error: (e: { status?: number }) => { if (e.status === 403 || e.status === 404) this.clear(); }
     });
   }
