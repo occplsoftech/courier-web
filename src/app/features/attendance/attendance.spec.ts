@@ -12,7 +12,7 @@ import { AttendanceButton } from './attendance-button';
 import { AttendancePage } from './attendance-page';
 import { AttendanceReport } from './attendance-report';
 import { AttendanceSettingsCard, UserShiftCard } from './attendance-settings';
-import { AttendanceDay, MyAttendance } from './attendance.service';
+import { AttendanceDay, AttendanceService, MyAttendance } from './attendance.service';
 import { addDays, addMonths, clock, hours, istDate, istTime } from './attendance.util';
 
 const TODAY = istDate(Date.now());
@@ -83,6 +83,35 @@ describe('AttendanceButton', () => {
     answer('/me/attendance', me({ open: { id: 's2', in: second } },
       istDate(second) === TODAY ? { status: 'PRESENT', in: ago(300), workedMinutes: 240 } : {}));
     expect(el.textContent).toContain(istDate(second) === TODAY ? 'In · 4 h 25 m' : 'In · 25 m');
+  });
+
+  it('counts the open In from the server clock, so a computer clock that is behind still shows the hours', () => {
+    const { el, answer } = setup(AttendanceButton);
+    // In 2 h ago by the server; this computer's clock is 3 h behind the server.
+    const serverNow = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(serverNow - 3 * 3_600_000);
+    const inAt = new Date(serverNow - 120 * 60_000).toISOString();
+    answer('/me/attendance', me({ open: { id: 's1', in: inAt }, serverNow: new Date(serverNow).toISOString() }));
+    expect(el.textContent).toContain('In · 2 h 0 m');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the hours moving for a login whose top bar does not load attendance itself', () => {
+    vi.useFakeTimers();
+    const { fixture, el, http } = setup(AttendanceButton, { roles: [] });
+    http.expectNone((r) => r.url.endsWith('/me/attendance'));
+    // The Attendance page loads it instead.
+    const att = TestBed.inject(AttendanceService);
+    att.refresh();
+    const t0 = Date.now();
+    http.expectOne((r) => r.url.endsWith('/me/attendance')).flush({ success: true,
+      data: me({ open: { id: 's1', in: new Date(t0 - 30_000).toISOString() }, serverNow: new Date(t0).toISOString() }) });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('In · 0 m');
+    vi.advanceTimersByTime(90_000);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('In · 2 m');
+    vi.useRealTimers();
   });
 
   it('is not there for someone the server refuses, nor for an admin acting as someone', () => {
