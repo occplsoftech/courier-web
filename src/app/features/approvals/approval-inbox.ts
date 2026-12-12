@@ -7,7 +7,7 @@ import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { ApprovalRequest, ApprovalStatus, STATUS_LABELS, SUBJECT_LABELS, roleLabel, subjectLink } from './approval.model';
+import { ApprovalRequest, ApprovalStatus, OPEN_LABELS, STATUS_LABELS, SUBJECT_LABELS, roleLabel, subjectLink } from './approval.model';
 import { ApprovalService } from './approval.service';
 
 type Tab = 'MINE' | ApprovalStatus | 'ALL';
@@ -41,7 +41,7 @@ type Tab = 'MINE' | ApprovalStatus | 'ALL';
               <div>
                 <div class="kind">{{ subject(r) }} · <span class="st" [attr.data-s]="r.status">{{ status(r) }}</span></div>
                 <p class="summary">{{ r.summary }}
-                  @if (link(r); as l) { · <a class="open" [routerLink]="l">{{ r.subjectType === 'RATE_CARD' ? 'Open the card' : 'Open the partner' }}</a> }</p>
+                  @if (link(r); as l) { · <a class="open" [routerLink]="l">{{ openLabel[r.subjectType] }}</a> }</p>
                 <p class="meta">Asked by {{ r.makerName || 'someone' }} on {{ r.raisedAt | date: 'd MMM y, h:mm a' }}
                   @if (r.closedAt) { · closed {{ r.closedAt | date: 'd MMM y, h:mm a' }} }</p>
               </div>
@@ -100,6 +100,7 @@ export class ApprovalInbox {
   private readonly service = inject(ApprovalService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
+  protected readonly openLabel = OPEN_LABELS;
 
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'MINE', label: 'Waiting for me' }, { id: 'PENDING', label: 'All waiting' }, { id: 'APPROVED', label: 'Approved' },
