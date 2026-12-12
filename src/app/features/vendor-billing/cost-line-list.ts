@@ -43,7 +43,7 @@ import { VendorBillingService } from './vendor-billing.service';
             <input class="in" type="date" aria-label="Price handovers from" [min]="minBackfill" [max]="on" [value]="backfillFrom()"
               (change)="backfillFrom.set($any($event.target).value)" /></label>
           <button type="button" class="pill pill--main" [disabled]="busy() || !backfillFrom()" (click)="backfill()">Price from this day</button>
-          <p class="sub">Pickups, co-loader manifests and deliveries from this day are priced with the card in force on each day.
+          <p class="sub">Pickups, co-loader manifests, deliveries and returns to sender from this day are priced with the card in force on each day.
             Work already priced is left as it is, so this is safe to run again. At most 62 days back.</p>
         </section>
       }
@@ -166,7 +166,7 @@ import { VendorBillingService } from './vendor-billing.service';
     .sub { color: var(--content-muted); font-size: 14px; } .up { color: #8a5300; }
     .why { color: #8a5300; font-size: 14px; max-width: 360px; }
     .st { padding: 2px 10px; border-radius: 999px; background: var(--surface-muted); font: 600 13px var(--font-sans); white-space: nowrap; }
-    .st[data-s=PRICED] { background: var(--success-bg); color: var(--success); } .st[data-s=UNPRICED] { background: #fff4e0; color: #8a5300; }
+    .st[data-s=PRICED] { background: var(--success-bg); color: var(--success); } .st[data-s=UNPRICED] { background: #fff4e0; color: #8a5300; } .st[data-s=PROVISIONAL] { background: #e8f0fe; color: #1a4d9c; }
     .det > td { background: var(--surface-muted); }
     .det__grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
     .det h3 { margin: 4px 0 8px; font: 600 15px var(--font-sans); }
@@ -184,7 +184,7 @@ export class CostLineList {
 
   protected readonly on = today();
   protected readonly minBackfill = daysBefore(this.on, 62);
-  protected readonly statuses: CostLineStatus[] = ['PRICED', 'UNPRICED', 'REVERSED'];
+  protected readonly statuses: CostLineStatus[] = ['PRICED', 'PROVISIONAL', 'UNPRICED', 'REVERSED'];
   protected readonly statusLabel = COST_STATUS_LABEL;
   protected readonly source = SOURCE_LABEL;
   protected readonly legs = LEGS;

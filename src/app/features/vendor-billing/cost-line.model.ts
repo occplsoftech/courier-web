@@ -1,8 +1,8 @@
 import { GstType, PartnerRole } from './vendor-billing.model';
 import { Leg, RateBasis } from './rate-card.model';
 
-export type CostLineStatus = 'PRICED' | 'UNPRICED' | 'REVERSED';
-export type CostSource = 'MANIFEST_DISPATCH' | 'DELIVERY' | 'PICKUP';
+export type CostLineStatus = 'PRICED' | 'PROVISIONAL' | 'UNPRICED' | 'REVERSED';
+export type CostSource = 'MANIFEST_DISPATCH' | 'DELIVERY' | 'PICKUP' | 'RTO';
 
 /** One handover's cost for a partner (backend CostLineQueryService.LineView). */
 export interface CostLineView {
@@ -29,9 +29,12 @@ export interface CostFilter {
 }
 
 export const SOURCE_LABEL: Record<CostSource, string> = {
-  MANIFEST_DISPATCH: 'Manifest dispatched', DELIVERY: 'Delivered', PICKUP: 'Picked up'
+  MANIFEST_DISPATCH: 'Manifest dispatched', DELIVERY: 'Delivered', PICKUP: 'Picked up', RTO: 'Returned to sender'
 };
-export const COST_STATUS_LABEL: Record<CostLineStatus, string> = { PRICED: 'Priced', UNPRICED: 'Unpriced', REVERSED: 'Reversed' };
+/** PROVISIONAL: a return priced while the parcel is on its way back; billed once the booking branch scans it in. */
+export const COST_STATUS_LABEL: Record<CostLineStatus, string> = {
+  PRICED: 'Priced', PROVISIONAL: 'On its way back', UNPRICED: 'Unpriced', REVERSED: 'Reversed'
+};
 
 /** Query parameters for the API: empty filters left out. */
 export function toQuery(f: CostFilter, size = 25): Record<string, string | number> {

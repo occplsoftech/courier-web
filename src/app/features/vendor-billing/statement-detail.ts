@@ -9,7 +9,7 @@ import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { BILLING_CSS } from './billing-styles';
-import { LEGS, labelOf } from './rate-card.model';
+import { COMPONENTS, LEGS, labelOf } from './rate-card.model';
 import { today } from './rate-card-list';
 import {
   InvoiceCmd, NOTE_STATUS_LABEL, OUTCOME_LABEL, PAYMENT_MODES, PaymentCmd, STATEMENT_STATUS_LABEL, StatementDetail as Detail,
@@ -55,6 +55,7 @@ import { gstLabel } from './vendor-billing.model';
             <h2>Summary</h2>
             <dl class="sum">
               <dt>Work ({{ d.statement.lineCount }} line(s))</dt><dd>₹{{ d.linesTaxable | number: '1.2-2' }}</dd>
+              @if (d.sharesTaxable) { <dt>Share of collections</dt><dd>+₹{{ d.sharesTaxable | number: '1.2-2' }}</dd> }
               @if (d.notesTaxable) { <dt>Notes</dt><dd>{{ d.notesTaxable > 0 ? '+' : '−' }}₹{{ abs(d.notesTaxable) | number: '1.2-2' }}</dd> }
               <dt>Taxable</dt><dd><b>₹{{ d.statement.taxable | number: '1.2-2' }}</b></dd>
               @for (g of d.gst; track $index) {
@@ -68,6 +69,10 @@ import { gstLabel } from './vendor-billing.model';
               <dt class="big">{{ net(d.statement.net) }}</dt><dd class="big" [class.warn]="d.statement.net < 0">₹{{ abs(d.statement.net) | number: '1.2-2' }}</dd>
             </dl>
             @if (d.tdsWorking) { <p class="sub working">{{ d.tdsWorking }}</p> }
+            @if (d.collected) {
+              <p class="sub working">Collected by the partner on this work: ₹{{ d.collected | number: '1.2-2' }}. Settled through the
+                branch wallet, so not taken off this statement.</p>
+            }
             <p class="sub">PAN {{ d.partnerPan || 'not on file' }} · GSTIN {{ d.partnerGstin || 'not on file' }}</p>
           </section>
 
@@ -151,6 +156,22 @@ import { gstLabel } from './vendor-billing.model';
           }
         </section>
 
+        @if (d.shares.length) {
+          <section class="card">
+            <h2>Share of collections</h2>
+            <p class="sub">What the partner collected at delivery, and its share under the rate card. The share is earned on this statement;
+              the cash itself is settled through the branch wallet.</p>
+            <div class="tw"><table class="t">
+              <thead><tr><th>AWB</th><th>Collected</th><th class="num">Amount</th><th class="num">Share</th><th>GST</th><th class="num">Earned</th></tr></thead>
+              <tbody>@for (c of d.shares; track $index) {
+                <tr><td><b>{{ c.shipmentRef }}</b></td><td>{{ component(c.component) }}</td>
+                  <td class="num">₹{{ c.amount | number: '1.2-2' }}</td><td class="num">{{ c.sharePct | number: '1.0-2' }}%</td>
+                  <td class="nw">{{ gst(c.gstType, c.gstRate) }}</td><td class="num">₹{{ c.shareAmount | number: '1.2-2' }}</td></tr>
+              }</tbody>
+            </table></div>
+          </section>
+        }
+
         @if (d.notes.length) {
           <section class="card">
             <h2>Notes</h2>
@@ -215,6 +236,7 @@ export class StatementDetail {
   protected readonly abs = Math.abs;
   protected readonly gst = gstLabel;
   protected readonly legName = (l: string) => labelOf(LEGS, l as never) || l;
+  protected readonly component = (c: string) => labelOf(COMPONENTS, c as never) || c;
 
   protected readonly d = signal<Detail | null>(null);
   protected readonly failed = signal<string | null>(null);
