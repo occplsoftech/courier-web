@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AppRole } from '@core/models/role.model';
 import {
-  MASTER_DEFINITIONS, MASTER_KEYS, MasterKey, findMaster, readAccessFor, writeAccessFor
+  GLOBAL_MASTER_PERMISSIONS, MASTER_DEFINITIONS, MASTER_KEYS, MasterKey, findMaster, readAccessFor, writeAccessFor
 } from './master.config';
 
 /**
@@ -151,13 +151,15 @@ describe('master definitions', () => {
     expect(MASTER_DEFINITIONS.pincodes.columns.some((c) => c.key === 'premium')).toBe(true);
   });
 
-  it('lets a company admin edit a pincode by role alone (no GLOBAL_MASTER_UPDATE), but not create or delete one', () => {
+  it('lets a company admin add and edit a pincode by role alone (no GLOBAL_MASTER_CREATE/UPDATE), but not delete one', () => {
     const access = writeAccessFor(MASTER_DEFINITIONS.pincodes);
     expect(access.roles).toContain(AppRole.COMPANY_ADMIN);
     expect(access.permissions.update).toEqual([]);
-    expect(access.permissions.create).toEqual(['GLOBAL_MASTER_CREATE']);
+    expect(access.permissions.create).toEqual([]);
     expect(access.permissions.delete).toEqual(['GLOBAL_MASTER_DELETE']);
     expect(writeAccessFor(MASTER_DEFINITIONS.states).permissions.update).toEqual(['GLOBAL_MASTER_UPDATE']);
+    expect(writeAccessFor(MASTER_DEFINITIONS.states).permissions.create).toEqual(['GLOBAL_MASTER_CREATE']);
+    expect(GLOBAL_MASTER_PERMISSIONS.create).toEqual(['GLOBAL_MASTER_CREATE']); // the shared constant is not mutated
   });
 
   it('reads geography as SUPER_ADMIN + COMPANY_ADMIN, writes it as SUPER_ADMIN only', () => {
