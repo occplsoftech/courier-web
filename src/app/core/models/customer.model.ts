@@ -146,10 +146,11 @@ export interface CreateCustomerRequest extends CustomerBusinessFields {
 
 /**
  * Body of PUT /customers/{id} — mirrors backend `UpdateCustomerRequest`. Full replacement
- * of the editable fields; carries `version`. `customerCode` is immutable and omitted;
- * `status` has its own lifecycle endpoints.
+ * of the editable fields; carries `version`. `customerCode` blank or omitted keeps the
+ * current code; `status` has its own lifecycle endpoints.
  */
 export interface UpdateCustomerRequest extends CustomerBusinessFields {
+  customerCode?: string | null;
   customerType: CustomerType;
   companyName?: string | null;
   firstName: string;

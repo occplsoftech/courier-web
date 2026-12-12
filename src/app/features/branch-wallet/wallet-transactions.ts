@@ -156,10 +156,10 @@ export class WalletTransactions implements OnInit {
   }
 
   private download(rows: WalletTransaction[]): void {
-    const header = ['createdAt', 'transactionNo', 'transactionType', 'subTransactionType', 'amount', 'balanceAfter', 'referenceId', 'paymentGateway'];
+    const header = ['createdAt', 'transactionNo', 'transactionType', 'subTransactionType', 'amount', 'balanceAfter', 'referenceId', 'receiverName', 'receiverArea', 'receiverCity', 'paymentGateway'];
     const lines = rows.map((t) => [
       t.createdAt, t.transactionNo, t.transactionType, subTypeLabel(t.subTransactionType), t.amount, t.balanceAfter,
-      t.referenceId, t.paymentGateway ?? ''
+      t.referenceId, t.receiverName ?? '', t.receiverArea ?? '', t.receiverCity ?? '', t.paymentGateway ?? ''
     ]);
     // balanceAfter (index 5) is a running balance, not additive — excluded from the total.
     downloadCsv(`wallet-transactions-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4]);

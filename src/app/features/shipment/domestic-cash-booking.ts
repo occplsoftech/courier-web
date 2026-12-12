@@ -517,7 +517,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (isPaidMode() && lock('paymentMethod')) {
                 <p class="client__meta">Customer paid by {{ payMethodLabel() }}. <app-edit-lock field="paymentMethod" /></p>
               } @else if (isPaidMode() && !kept) {
-                <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
+                <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()" [showQr]="false"
                   [note]="'Courier ' + (awbNumber().trim() || 'booking')" [(method)]="payMethod" [(reference)]="payRef" />
                 @if (payMethod() === 'UPI_QR' && !edit) {
                   <label class="f f--narrow"><span class="f__l">Paid into (company admin) <b class="req">*</b></span>
@@ -766,8 +766,7 @@ export class DomesticCashBooking implements OnInit {
   private readonly auth = inject(AuthService);
   /** Prices on screen: always on a cash booking; on Credit Shipment only for a company admin (owner, 2026-11-30) —
    *  branch users book a credit client without seeing the client's rates. */
-  protected readonly showRates = computed(() => !this.credit
-    || this.auth.roles().some((r) => r === 'COMPANY_ADMIN' || r === 'SUPER_ADMIN' || r === 'PLATFORM_ADMIN'));
+  protected readonly showRates = computed(() => !this.credit || this.auth.seesCreditAmounts());
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly settings = inject(SettingsService);
   private readonly notify = inject(NotificationService);

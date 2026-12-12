@@ -15,6 +15,11 @@ import { decodeJwt } from '../utils/jwt.util';
  * store library. The roles/company come from the verified access token, hydrated on
  * bootstrap from storage so a refresh keeps the session.
  */
+/** Only the company admin and platform staff see a credit (To Be Billed) shipment's amounts. */
+export function rolesSeeCreditAmounts(roles: readonly string[]): boolean {
+  return roles.some((r) => r === 'COMPANY_ADMIN' || r === 'SUPER_ADMIN' || r === 'PLATFORM_ADMIN');
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiService);
@@ -33,6 +38,10 @@ export class AuthService {
   /** The SUPER_ADMIN who opened this session, while impersonating; null otherwise. */
   readonly impersonatedBy = computed(() => this._user()?.impersonatedBy ?? null);
   readonly isImpersonating = computed(() => this.impersonatedBy() !== null);
+  /** Whether this user sees the amounts of a credit (To Be Billed) shipment: only the company admin and
+   *  platform staff do. Branch-level users (branch/hub manager, operators, viewer) book and track it without
+   *  them; the server blanks them for the same roles (courier-service `CreditAmountPolicy`). */
+  readonly seesCreditAmounts = computed(() => rolesSeeCreditAmounts(this.roles()));
 
   login(request: LoginRequest): Observable<LoginResponse> {
     return this.api.post<LoginResponse>(API.auth.login, request).pipe(
