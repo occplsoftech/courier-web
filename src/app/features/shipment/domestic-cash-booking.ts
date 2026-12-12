@@ -517,7 +517,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (isPaidMode() && lock('paymentMethod')) {
                 <p class="client__meta">Customer paid by {{ payMethodLabel() }}. <app-edit-lock field="paymentMethod" /></p>
               } @else if (isPaidMode() && !kept) {
-                <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
+                <app-counter-payment [amount]="finalAmount()" [upiId]="upiId()" [payeeName]="upiPayee()" [showQr]="false"
                   [note]="'Courier ' + (awbNumber().trim() || 'booking')" [(method)]="payMethod" [(reference)]="payRef" />
                 @if (payMethod() === 'UPI_QR' && !edit) {
                   <label class="f f--narrow"><span class="f__l">Paid into (company admin) <b class="req">*</b></span>
