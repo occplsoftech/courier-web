@@ -31,7 +31,8 @@ const detail = (over: Partial<StatementRow> = {}, more: Partial<Detail> = {}): D
     { id: 'l2', leg: 'FIRST_MILE', role: 'VENDOR', source: 'PICKUP', unitRef: 'AWB2', eventDate: '2026-11-06', laneLabel: null, basis: 'PER_KG',
       billedKg: 5, boxes: 1, cardVersion: 3, gstType: 'FORWARD', gstRate: 18, taxable: 2100 }
   ],
-  notes: [], disputes: [], invoice: null, payment: null, approvalId: null, linesTaxable: 5100, notesTaxable: 0, ...more
+  notes: [], disputes: [], invoice: null, payment: null, approvalId: null, linesTaxable: 5100, notesTaxable: 0,
+  sharesTaxable: 0, collected: 0, shares: [], ...more
 });
 
 const partner = (over: Partial<BillingPartner> = {}) => ({ id: 'p1', name: 'Pune Express', roles: ['VENDOR'], ...over }) as BillingPartner;
@@ -183,6 +184,20 @@ describe('StatementDetail', () => {
     expect(text()).toContain('Less TDS (194C at 1%)');
     expect(text()).toContain('First mile');
     expect(text()).toContain('Mark as sent');
+  });
+
+  it('shows the share of collections as earned and what was collected as information only', () => {
+    const { text } = setup(detail({}, { sharesTaxable: 100, collected: 1200, linesTaxable: 5000, shares: [
+      { costLineId: 'l1', shipmentRef: 'AWB1', component: 'TOPAY_FREIGHT', amount: 1000, sharePct: 0, shareAmount: 0, gstType: 'FORWARD', gstRate: 18 },
+      { costLineId: 'l1', shipmentRef: 'AWB1', component: 'TOPAY_CHARGE', amount: 100, sharePct: 50, shareAmount: 50, gstType: 'FORWARD', gstRate: 18 },
+      { costLineId: 'l1', shipmentRef: 'AWB1', component: 'DOCKET', amount: 100, sharePct: 50, shareAmount: 50, gstType: 'FORWARD', gstRate: 18 }
+    ] }));
+    expect(text()).toContain('Share of collections+₹100.00');
+    expect(text()).toContain('Collected by the partner on this work: ₹1,200.00');
+    expect(text()).toContain('not taken off this statement');
+    expect(text()).toContain('To-pay charge');
+    expect(text()).toContain('Docket');
+    expect(text()).toContain('50%');
   });
 
   it('takes a disputed line off the statement', () => {
