@@ -1126,6 +1126,8 @@ export interface DeliverRequest {
   overrideNote?: string | null;
   /** For a shipment booked with installation: true = installed (the Installation Charges are added), false = not. */
   installed?: boolean | null;
+  /** More POD photos besides photoUrl (each from pod-upload), at most 9. */
+  morePhotoUrls?: string[] | null;
 }
 
 export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'OTHER';
