@@ -766,8 +766,7 @@ export class DomesticCashBooking implements OnInit {
   private readonly auth = inject(AuthService);
   /** Prices on screen: always on a cash booking; on Credit Shipment only for a company admin (owner, 2026-11-30) —
    *  branch users book a credit client without seeing the client's rates. */
-  protected readonly showRates = computed(() => !this.credit
-    || this.auth.roles().some((r) => r === 'COMPANY_ADMIN' || r === 'SUPER_ADMIN' || r === 'PLATFORM_ADMIN'));
+  protected readonly showRates = computed(() => !this.credit || this.auth.seesCreditAmounts());
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly settings = inject(SettingsService);
   private readonly notify = inject(NotificationService);
