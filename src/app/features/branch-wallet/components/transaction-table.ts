@@ -8,7 +8,7 @@ import { WalletTransaction, formatMoney, prettyToken } from '@core/models/wallet
 
 /**
  * Wallet ledger table. Columns: Date, Transaction No, Type, Sub Type, Amount (signed +
- * coloured), Balance After, Reference, Payment Status. A "receipt" action is offered only
+ * coloured), Balance After, Reference, Customer / To Location (receiver name, area, city), Payment Status. A "receipt" action is offered only
  * on entries with a settled payment (or no payment attached at all, e.g. a manual credit).
  * Presentational; sort + actions bubble up to the page.
  */
@@ -32,6 +32,14 @@ import { WalletTransaction, formatMoney, prettyToken } from '@core/models/wallet
         </td>
         <td class="mono">{{ money(t.balanceAfter) }}</td>
         <td>{{ t.referenceId || '—' }}</td>
+        <td>
+          @if (t.receiverName || t.receiverArea || t.receiverCity) {
+            <div class="rcv">{{ t.receiverName || '—' }}</div>
+            <div class="tc__sub">{{ place(t) }}</div>
+          } @else {
+            <span class="dash">—</span>
+          }
+        </td>
         <td class="col-actions">
           <button class="rcpt" (click)="receipt.emit(t)" aria-label="Download receipt" title="Download receipt">
             <mat-icon>receipt_long</mat-icon>
@@ -48,6 +56,7 @@ import { WalletTransaction, formatMoney, prettyToken } from '@core/models/wallet
     .amt--cr { color:var(--success); }
     .amt--dr { color:var(--danger); }
     .dash { color:var(--content-muted); }
+    .rcv { font:600 16px var(--font-sans); }
     .col-actions { text-align:right; width:48px; }
     .rcpt { border:0; background:transparent; cursor:pointer; color:var(--content-muted); display:inline-flex; padding:4px; border-radius:8px; }
     .rcpt:hover { background:var(--surface-muted); color:var(--brand-600); }
@@ -72,9 +81,12 @@ export class TransactionTable {
     { key: 'amount', header: 'Amount', sortable: true, align: 'left' },
     { key: 'balanceAfter', header: 'Balance After' },
     { key: 'referenceId', header: 'Reference' },
+    { key: 'receiver', header: 'Customer / To Location' },
     { key: 'actions', header: '', width: '48px', align: 'right' }
   ];
 
   pretty(v: string): string { return prettyToken(v); }
+  /** "Area, City" of a shipment entry's destination. */
+  place(t: WalletTransaction): string { return [t.receiverArea, t.receiverCity].filter(Boolean).join(', '); }
   money(n: number): string { return formatMoney(n, this.currency()); }
 }
