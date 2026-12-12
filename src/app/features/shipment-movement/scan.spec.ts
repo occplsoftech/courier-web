@@ -257,7 +257,7 @@ describe('awbOf (DRS / manifest print AWB column)', () => {
 describe('Scan: DRS and Manifest tabs', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] }));
 
-  it('DRS tab: a Self DRS (made by the delivery boy) prints from "Verify & Print"; others from "Print"', () => {
+  it('DRS tab: a Self DRS shows "Verify & Print", which records who verified it, then prints; others show "Print"', () => {
     const f = TestBed.createComponent(Scan);
     const c = f.componentInstance as unknown as Record<string, any>;
     const run = (n: string, selfMade: boolean) => ({ deliveryUserId: 'u1', coLoaderId: null, deliveryBranchId: 'b', runDate: '2026-12-01',
@@ -271,8 +271,19 @@ describe('Scan: DRS and Manifest tabs', () => {
     expect(card('DESK1').querySelector('[data-verify-print]')).toBeNull();
     expect(card('DESK1').querySelector('[aria-label="Print DESK1"]')?.textContent).toContain('Print');
     const print = vi.spyOn(c as any, 'printDrs').mockImplementation(() => undefined);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     (card('SELF1').querySelector('[data-verify-print]') as HTMLButtonElement).click();
-    expect(print).toHaveBeenCalledWith(expect.objectContaining({ drsNumber: 'SELF1' }));
+    const http = TestBed.inject(HttpTestingController);
+    const req = http.expectOne((r) => r.url.endsWith('/drs/SELF1/verify'));
+    expect(req.request.method).toBe('POST');
+    req.flush({ success: true, data: { verifiedBy: 'me', verifiedByName: 'Priya Desk', verifiedAt: '2026-12-12T06:30:00Z' } });
+    expect(print).toHaveBeenCalledWith(expect.objectContaining({ drsNumber: 'SELF1', verifiedByName: 'Priya Desk' }), null);
+    f.detectChanges();
+    // Verified: the card says who, and the button is a plain Print again.
+    expect(card('SELF1').querySelector('[data-verified-by]')?.textContent).toContain('Priya Desk');
+    expect(card('SELF1').querySelector('[data-verify-print]')).toBeNull();
+    expect(card('SELF1').querySelector('[aria-label="Print SELF1"]')).not.toBeNull();
+    open.mockRestore();
   });
 
   it('DRS tab: a run with every shipment delivered is not listed; 20 cards a page, the next 20 on scrolling to the bottom', () => {

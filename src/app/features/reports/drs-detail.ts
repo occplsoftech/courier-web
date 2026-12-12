@@ -33,6 +33,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <p class="text-caption">
               @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
               {{ deliveryBy() }} · {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
+              @if (d.selfMade) { · <span data-verified>{{ d.verifiedBy ? 'Verified & printed by ' + (d.verifiedByName || 'staff') + ' on ' + (d.verifiedAt | date: 'd MMM y, h:mm a') : 'Not verified yet' }}</span> }
             </p>
           }
         </div>

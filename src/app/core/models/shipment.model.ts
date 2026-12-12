@@ -1188,6 +1188,9 @@ export interface TimelineStep {
 /** One row of GET /shipment-movement/drs — a DRS "run" (delivery user + delivery branch +
  *  calendar day), grouped server-side from `DeliveryAssignment` rows. There is no separate
  *  DRS/batch table — see `MEMORY/modules/shipment-movement.md`. Mirrors `DrsSummaryResponse`. */
+/** Self DRS "Verify & Print" (V259): who checked and printed it, and when. */
+export interface DrsVerification { verifiedBy: string; verifiedByName: string | null; verifiedAt: string; }
+
 export interface DrsSummary {
   /** Null when a co-loader (coLoaderId) or a vendor (vendorBranchId) delivers the run. */
   deliveryUserId: string | null;
@@ -1201,6 +1204,10 @@ export interface DrsSummary {
   pendingCount: number;
   /** The delivery boy made this DRS himself in the app (Make my DRS). */
   selfMade?: boolean;
+  /** Self DRS "Verify & Print" (V259): the staff user who checked and printed it, and when; null until then. */
+  verifiedBy?: string | null;
+  verifiedByName?: string | null;
+  verifiedAt?: string | null;
 }
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
@@ -1242,6 +1249,10 @@ export interface DrsDetail {
   vehicleId?: string | null;
   /** The delivery boy made this DRS himself in the app (Make my DRS). */
   selfMade?: boolean;
+  /** Self DRS "Verify & Print" (V259): the staff user who checked and printed it, and when; null until then. */
+  verifiedBy?: string | null;
+  verifiedByName?: string | null;
+  verifiedAt?: string | null;
 }
 
 /** Admin-side PAID / TO_PAY switch state for one shipment, at any status but cancelled or returning — see
