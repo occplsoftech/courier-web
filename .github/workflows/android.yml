@@ -47,6 +47,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Keeps Gradle's downloads between runs (Maven Central rate-limits busy runners).
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm install -g npm@11
       - run: npm ci
       - name: App settings
