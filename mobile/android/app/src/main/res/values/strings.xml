@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OCCPL Courier</string>
+    <string name="title_activity_main">OCCPL Courier</string>
+    <string name="package_name">com.occpl.courier</string>
+    <string name="custom_url_scheme">com.occpl.courier</string>
+</resources>

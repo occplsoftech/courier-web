@@ -7,6 +7,7 @@ import { authInterceptor } from '@core/interceptors/auth.interceptor';
 import { requestIdInterceptor } from '@core/interceptors/request-id.interceptor';
 import { loadingInterceptor } from '@core/interceptors/loading.interceptor';
 import { errorInterceptor } from '@core/interceptors/error.interceptor';
+import { provideAndroidApp } from '@core/services/android-app';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -20,6 +21,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([
       requestIdInterceptor, authInterceptor, loadingInterceptor, errorInterceptor
     ])),
-    provideAnimationsAsync()
+    provideAnimationsAsync(),
+    // Android app (mobile/): the back button goes back a page.
+    provideAndroidApp()
   ]
 };
