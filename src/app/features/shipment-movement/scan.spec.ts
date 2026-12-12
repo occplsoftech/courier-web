@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { Scan, awbOf, destinationOf } from './scan';
 
 describe('Scan', () => {
@@ -255,6 +256,24 @@ describe('awbOf (DRS / manifest print AWB column)', () => {
 
 describe('Scan: DRS and Manifest tabs', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] }));
+
+  it('DRS tab: a Self DRS (made by the delivery boy) prints from "Verify & Print"; others from "Print"', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const run = (n: string, selfMade: boolean) => ({ deliveryUserId: 'u1', coLoaderId: null, deliveryBranchId: 'b', runDate: '2026-12-01',
+      drsNumber: n, shipmentCount: 1, deliveredCount: 0, pendingCount: 1, selfMade });
+    c['drsRuns'].set([run('SELF1', true), run('DESK1', false)]);
+    c['tab'].set('drs');
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const card = (n: string) => el.querySelector(`[aria-label="DRS ${n}"]`)!;
+    expect(card('SELF1').querySelector('[data-verify-print]')?.textContent).toContain('Verify & Print');
+    expect(card('DESK1').querySelector('[data-verify-print]')).toBeNull();
+    expect(card('DESK1').querySelector('[aria-label="Print DESK1"]')?.textContent).toContain('Print');
+    const print = vi.spyOn(c as any, 'printDrs').mockImplementation(() => undefined);
+    (card('SELF1').querySelector('[data-verify-print]') as HTMLButtonElement).click();
+    expect(print).toHaveBeenCalledWith(expect.objectContaining({ drsNumber: 'SELF1' }));
+  });
 
   it('DRS tab: a run with every shipment delivered is not listed; 20 cards a page, the next 20 on scrolling to the bottom', () => {
     const f = TestBed.createComponent(Scan);

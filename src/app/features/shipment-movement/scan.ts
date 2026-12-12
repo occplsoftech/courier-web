@@ -93,7 +93,12 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                     <span class="st" [class.st--run]="d.pendingCount > 0" [class.st--ok]="!d.pendingCount">{{ d.pendingCount ? 'Out for delivery' : 'Completed' }}</span>
                     <span class="rc__sp"></span>
                     @if (d.pendingCount && d.drsNumber) { <button type="button" class="pill" (click)="editDrs(d)" [attr.aria-label]="'Edit ' + d.drsNumber"><mat-icon>edit</mat-icon>Edit</button> }
-                    <button type="button" class="pill" (click)="printDrs(d)" [attr.aria-label]="'Print ' + (d.drsNumber || 'DRS')"><mat-icon>print</mat-icon>Print</button></div>
+                    @if (d.selfMade) {
+                      <!-- Self DRS (made by the delivery boy in the app): staff check it, then print (owner, 2026-12-12). -->
+                      <button type="button" class="pill" data-verify-print (click)="printDrs(d)" [attr.aria-label]="'Verify and print ' + (d.drsNumber || 'DRS')"><mat-icon>fact_check</mat-icon>Verify &amp; Print</button>
+                    } @else {
+                      <button type="button" class="pill" (click)="printDrs(d)" [attr.aria-label]="'Print ' + (d.drsNumber || 'DRS')"><mat-icon>print</mat-icon>Print</button>
+                    }</div>
                   <div class="rc__facts"><div><span>Date</span>{{ d.runDate | date: 'd MMM y' }}</div><div><span>Branch</span>{{ branchName(d.deliveryBranchId) }}</div>
                     <div><span>Delivery by</span>{{ deliveryByLabel(d) }}</div>
                     <div><span>Vehicle</span>{{ drsOpen()[drsKey(d)] ? (vehicleLabel(drsOpen()[drsKey(d)]!.vehicleId) || '—') : '…' }}</div></div>
