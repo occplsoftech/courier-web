@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MasterRecord } from '@core/models/master.model';
 import { MasterForm } from './master-form';
 import { MASTER_DEFINITIONS } from '../master.config';
@@ -246,5 +246,59 @@ describe('MasterForm', () => {
     expect(payload!['air']).toEqual({ serviceable: true, tatHours: 48 });
     expect(payload!['doc']).toEqual({ oda: null });
     expect(payload!['airServiceable']).toBeUndefined();
+  });
+
+  describe('pincode Area from the postal lookup', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const typePincode = (code: string) => {
+      vi.useFakeTimers();
+      build(MASTER_DEFINITIONS.pincodes);
+      component.controlFor('code').setValue(code);
+      component.controlFor('name').setValue('Kothrud');
+      vi.advanceTimersByTime(600);
+      return http.expectOne((r) => r.url.includes('/global-masters/pincodes/lookup/' + code));
+    };
+    const areaShown = () => component.groups().some((g) => g.fields.some((f) => f.key === 'areaId'));
+
+    it('says why Save does nothing while no Area is set, instead of silently refusing', () => {
+      build(MASTER_DEFINITIONS.pincodes);
+      let emitted = false;
+      component.saved.subscribe(() => (emitted = true));
+      component.submit();
+      expect(emitted).toBe(false);
+      expect(component.blocked()).toContain('Enter a valid pincode first');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Enter a valid pincode first');
+    });
+
+    it('hides the Area picker when the lookup matches, and saves with the matched Area', () => {
+      typePincode('411038').flush({ success: true, data: {
+        matched: true, areaId: 'area-kothrud', areaName: 'Kothrud', cityName: 'Pune', districtName: 'Pune',
+        stateName: 'Maharashtra', countryName: 'India', postOfficeName: 'Kothrud', alternateCount: 1, areas: [] } });
+      expect(areaShown()).toBe(false);
+      let payload: Record<string, unknown> | undefined;
+      component.saved.subscribe((p) => (payload = p));
+      component.submit();
+      expect(payload!['areaId']).toBe('area-kothrud');
+      expect(component.blocked()).toBe('');
+    });
+
+    it('shows the Area picker when the postal directory has no record, and asks for it on Save', () => {
+      typePincode('999999').flush({ success: true, data: { matched: false } });
+      expect(areaShown()).toBe(true);
+      component.submit();
+      expect(component.blocked()).toBe('Pick the Area for this pincode, then save.');
+      component.controlFor('areaId').setValue('area-1');
+      let payload: Record<string, unknown> | undefined;
+      component.saved.subscribe((p) => (payload = p));
+      component.submit();
+      expect(payload!['areaId']).toBe('area-1');
+    });
+
+    it('shows the Area picker when the lookup itself fails', () => {
+      typePincode('411001').flush({ success: false }, { status: 500, statusText: 'Server Error' });
+      expect(areaShown()).toBe(true);
+    });
   });
 });

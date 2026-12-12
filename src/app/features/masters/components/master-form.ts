@@ -43,8 +43,8 @@ type PincodeLookupState =
                   @switch (pincodeLookup().status) {
                     @case ('loading') { <span class="mform__lookup--pending">Looking up area…</span> }
                     @case ('matched') { <span class="mform__lookup--ok">{{ lookupMessage() }}</span> }
-                    @case ('not-found') { <span class="mform__lookup--warn">No postal record for this pincode — an Area could not be resolved, so it cannot be created yet. Try a different pincode.</span> }
-                    @case ('error') { <span class="mform__lookup--warn">Area lookup failed — try again in a moment.</span> }
+                    @case ('not-found') { <span class="mform__lookup--warn">No postal record for this pincode, so its Area could not be found. Pick the Area below.</span> }
+                    @case ('error') { <span class="mform__lookup--warn">The Area lookup failed. Pick the Area below, or retype the pincode to try again.</span> }
                   }
                 </div>
               }
@@ -73,6 +73,10 @@ type PincodeLookupState =
         </app-card>
       }
 
+      @if (blocked()) {
+        <p class="mform__blocked" role="alert">{{ blocked() }}</p>
+      }
+
       <div class="mform__actions">
         <app-button variant="stroked" type="button" (pressed)="cancelled.emit()">Cancel</app-button>
         <app-button type="submit" [loading]="saving()" [disabled]="saving()">
@@ -89,6 +93,7 @@ type PincodeLookupState =
     .mform__lookup--pending { color:var(--content-muted); }
     .mform__lookup--ok { color:var(--success, #2e7d32); }
     .mform__lookup--warn { color:var(--content-muted); }
+    .mform__blocked { margin:0 0 12px; color:var(--status-danger, #c62828); font-size:13px; }
     .mform__areas-wrap { overflow-x:auto; }
     .mform__areas { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); }
     .mform__areas th { text-align:left; font:500 15px var(--font-sans); color:var(--content-muted);
@@ -111,6 +116,8 @@ export class MasterForm implements OnInit {
    * list, not a shape every master could reuse.
    */
   readonly pincodeLookup = signal<PincodeLookupState>({ status: 'idle' });
+  /** Why the last Save was refused before reaching the server; empty when it was not. */
+  readonly blocked = signal('');
   readonly lookupMessage = computed(() => {
     const state = this.pincodeLookup();
     return state.status === 'matched' ? state.message : '';
@@ -138,10 +145,11 @@ export class MasterForm implements OnInit {
 
   /**
    * Fields laid out by their `group`, in declaration order. Pincode's `areaId` is
-   * excluded here — auto-fetch is the only way it's ever set now, so it stays a real,
-   * validated form control (see `buildControl`/`payload`) with nothing rendered for it;
-   * a group left with zero visible fields (Pincode's old "Placement" card, now that
-   * `areaId` was its only field) is dropped rather than shown as an empty card.
+   * normally excluded here — the postal lookup sets it — but it stays a real, validated
+   * form control (see `buildControl`/`payload`). When the lookup finds nothing or fails,
+   * the Area picker is shown so the pincode can still be saved (the server's documented
+   * fallback). A group left with zero visible fields (Pincode's "Placement" card while
+   * `areaId` is hidden) is dropped rather than shown as an empty card.
    */
   readonly groups = computed(() => {
     const ordered: { name: string; fields: MasterField[] }[] = [];
@@ -156,7 +164,10 @@ export class MasterForm implements OnInit {
   });
 
   private isHiddenField(field: MasterField): boolean {
-    if (this.def().key === 'pincodes' && field.key === 'areaId') return true;
+    if (this.def().key === 'pincodes' && field.key === 'areaId') {
+      const status = this.pincodeLookup().status;
+      return !!this.record() || (status !== 'not-found' && status !== 'error');
+    }
     // A transient field (Country/State narrowing City's District) only helps a create
     // form find the right option — an edit form has nothing to re-derive it from and
     // falls back to the plain unscoped list on the field it's actually persisted on.
@@ -322,9 +333,27 @@ export class MasterForm implements OnInit {
   submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.blocked.set(this.blockedReason());
       return;
     }
+    this.blocked.set('');
     this.saved.emit(this.payload());
+  }
+
+  /**
+   * Names what stops the save. Without it a field the form does not show (Pincode's Area,
+   * set by the postal lookup) left Save doing nothing at all.
+   */
+  private blockedReason(): string {
+    const invalid = this.def().fields.filter((f) => this.form.get(f.key)?.invalid);
+    if (this.def().key === 'pincodes' && invalid.some((f) => f.key === 'areaId')) {
+      const status = this.pincodeLookup().status;
+      if (status === 'loading') return 'Still looking up the Area for this pincode. Wait a moment, then save.';
+      if (status === 'not-found' || status === 'error') return 'Pick the Area for this pincode, then save.';
+      return 'Enter a valid pincode first: its Area is filled in from the postal directory.';
+    }
+    const labels = invalid.map((f) => f.label);
+    return labels.length ? `Check these fields: ${labels.join(', ')}.` : 'Check the highlighted fields.';
   }
 
   /**
