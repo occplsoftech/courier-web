@@ -145,6 +145,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'pdp-my-rates', title: 'My Rates', icon: 'request_quote', route: '/pdp/my-rates', roles: [AppRole.BRANCH_MANAGER] },
       // Vendor billing partner portal: the partner's own cost lines and statements (accept, dispute, send the GST invoice).
       { id: 'partner-billing', title: 'My Billing', icon: 'receipt', route: '/partner-billing', roles: [AppRole.BRANCH_MANAGER], partnerOnly: true },
+      // Phase 8: manifests coming to the vendor's hub, checked in box by box.
+      { id: 'hub-manifests', title: 'Receive Manifests', icon: 'move_to_inbox', route: '/partner-billing/manifests', roles: [AppRole.BRANCH_MANAGER], partnerOnly: true },
       { id: 'pdp-deliveries', title: 'Partner Deliveries', icon: 'moving', route: '/pdp/deliveries', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] },
       { id: 'pdp-earnings', title: 'Partner Earnings', icon: 'payments', route: '/pdp/earnings', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] },
       { id: 'pdp-billing', title: 'Partner Billing', icon: 'receipt_long', route: '/pdp/billing', roles: [...COMPANY_ONLY, AppRole.BRANCH_MANAGER] }
@@ -303,6 +305,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
       { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
       { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING },
+      // Vendor billing phase 8: box weights partners are paid on (a typed weight keeps a photo of the reading).
+      { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING },
       { id: 'dispatch', title: 'Trip Hire Challan (THC)', icon: 'outbound', route: '/movement/trip-hire-challan', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING },
       { id: 'receive', title: 'In Scan', icon: 'move_to_inbox', route: '/movement/in-scan', permission: 'MANIFEST_RECEIVE', roles: OPS_DELIVERY_DESK },
       { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK },
@@ -401,6 +405,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'cost-lines', title: 'Cost Lines', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
       { id: 'partner-statements', title: 'Statements', icon: 'description', route: '/vendor-billing/statements', roles: COMPANY_ONLY },
       { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
+      { id: 'box-exceptions', title: 'Short and Extra Boxes', icon: 'inventory', route: '/vendor-billing/box-exceptions', roles: COMPANY_ONLY },
       { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
       // Whoever holds an approval step's role decides it, so every company user can open the inbox.
       { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },

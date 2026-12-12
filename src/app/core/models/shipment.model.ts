@@ -892,7 +892,16 @@ export interface Manifest {
   shipmentCount: number;
   totalWeight: number;
   totalPackages: number;
+  /** Forwarding (vendor billing phase 8): seal, transport mode, vendor pickup from our office, vendor hub check-in. */
+  sealNumber?: string | null;
+  transportMode?: TransportMode | null;
+  vendorPickupAt?: string | null;
+  hubReceivedAt?: string | null;
+  /** DRAFT, IN_TRANSIT, RECEIVED_AT_HUB or COMPLETED. */
+  stage?: string | null;
 }
+
+export type TransportMode = 'ROAD' | 'RAIL' | 'AIR';
 
 /** Body of POST /manifests — mirrors backend `CreateManifestRequest`. */
 export interface CreateManifestRequest {
@@ -1054,6 +1063,10 @@ export interface DispatchManifestRequest {
   bagsCount?: number | null;
   /** "With Forwarder No.": shipment id → the co-loader's own number for that AWB. */
   forwarderNumbers?: Record<string, string> | null;
+  /** Vendor billing phase 8: seal and transport mode; the manifest's vendor collects it from our office (OTP verified). */
+  sealNumber?: string | null;
+  transportMode?: TransportMode | null;
+  vendorPickup?: boolean | null;
   departureTime?: string | null;
   fuelCost?: number | null;
   driverAdvance?: number | null;
