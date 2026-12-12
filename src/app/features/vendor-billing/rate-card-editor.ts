@@ -9,9 +9,12 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
+import { Customer } from '@core/models/customer.model';
+import { BusinessCustomerService } from '../business-customer/business-customer.service';
 import {
-  ADDON_CALCS, ADDON_CODES, Addon, BASES, COMPONENTS, CardForm, CardView, LANES, LEGS, LaneKind, Leg, LineForm, RateBasis,
-  RateField, SimParcel, SimResult, blankCard, blankLine, blankParcel, fieldsFor, laneText, nextSlab, statusLabel, toCardForm,
+  ADDON_CALCS, ADDON_CODES, Addon, BASES, COMPONENTS, CardForm, CardView, FIXED_MODES, FixedCustomer, LANES, LEGS, LaneKind, Leg,
+  LineForm, RateBasis, RateField, SimParcel, SimResult, blankCard, blankFixedCustomer, blankLine, blankParcel, fieldsFor, laneText,
+  nextSlab, statusLabel, toCardForm,
   toRequest
 } from './rate-card.model';
 import { RateCardService } from './rate-card.service';
@@ -133,6 +136,7 @@ function rateLabel(b: RateBasis): string {
                   <select class="in" [attr.aria-label]="'Leg of line ' + (i + 1)" (change)="patch(l.key, { leg: $any($event.target).value })">
                     @for (o of legs; track o.value) { <option [value]="o.value" [selected]="l.leg === o.value">{{ o.label }}</option> }
                   </select></label>
+                @if (l.basis !== 'MONTHLY_FIXED') {
                 <label class="f"><span class="f__l">To</span>
                   <select class="in" [attr.aria-label]="'Lane of line ' + (i + 1)" (change)="patch(l.key, { lane: $any($event.target).value })">
                     @for (o of lanes; track o.value) { <option [value]="o.value" [selected]="l.lane === o.value">{{ o.label }}</option> }
@@ -158,6 +162,7 @@ function rateLabel(b: RateBasis): string {
                 <label class="f"><span class="f__l">From city (optional): {{ l.originCityName || 'any' }}</span>
                   <span class="row"><input class="in" inputmode="numeric" maxlength="6" placeholder="A pincode in it" (change)="find(l.key, 'ORIGIN', $any($event.target).value)" />
                     @if (l.originCityId) { <button type="button" class="ico" aria-label="Any origin" (click)="patch(l.key, { originCityId: null, originCityName: null })"><mat-icon>close</mat-icon></button> }</span></label>
+                }
                 <label class="f"><span class="f__l">Priced</span>
                   <select class="in" [attr.aria-label]="'Basis of line ' + (i + 1)" (change)="patch(l.key, { basis: $any($event.target).value })">
                     @for (o of bases; track o.value) { <option [value]="o.value" [selected]="l.basis === o.value">{{ o.label }}</option> }
@@ -179,6 +184,52 @@ function rateLabel(b: RateBasis): string {
                   }
                 }
               </div>
+              @if (l.basis === 'MONTHLY_FIXED') {
+                <div class="g">
+                  <label class="f"><span class="f__l">Charged</span>
+                    <select class="in" [attr.aria-label]="'Fixed mode of line ' + (i + 1)" (change)="patch(l.key, { fixedMode: $any($event.target).value })">
+                      @for (o of fixedModes; track o.value) { <option [value]="o.value" [selected]="l.fixedMode === o.value">{{ o.label }}</option> }
+                    </select></label>
+                  @if (l.fixedMode === 'GROUP') {
+                    <label class="f"><span class="f__l">Group's monthly ₹</span>
+                      <input class="in" inputmode="decimal" aria-label="Group amount" [value]="l.groupAmount ?? ''" (input)="patchNum(l.key, 'groupAmount', $event)" /></label>
+                    <label class="f"><span class="f__l">LR cap for the group (optional)</span>
+                      <input class="in" inputmode="numeric" aria-label="Group LR cap" [value]="l.groupLrCap ?? ''" (input)="patchNum(l.key, 'groupLrCap', $event)" /></label>
+                    <label class="f"><span class="f__l">₹ per LR above the cap</span>
+                      <input class="in" inputmode="decimal" aria-label="Group rate above cap" [value]="l.groupOverCapRate ?? ''" (input)="patchNum(l.key, 'groupOverCapRate', $event)" /></label>
+                    <label class="chk"><input type="checkbox" aria-label="Group pro-rata" [checked]="l.groupProrate" (change)="patch(l.key, { groupProrate: $any($event.target).checked })" />
+                      Pro-rata for part months (the days at least one customer was covered)</label>
+                  }
+                </div>
+                <div class="fxc"><table class="slabs">
+                  <thead><tr><th>Customer</th>@if (l.fixedMode === 'PER_CUSTOMER') { <th>Monthly ₹</th> }<th>Covered from</th><th>to</th>
+                    @if (l.fixedMode === 'PER_CUSTOMER') { <th>Pro-rata</th><th>LR cap</th><th>₹ above cap</th> }<th></th></tr></thead>
+                  <tbody>@for (c of l.customers; track $index; let j = $index) {
+                    <tr><td class="nm">{{ c.customerName }}</td>
+                      @if (l.fixedMode === 'PER_CUSTOMER') {
+                        <td><input class="in in--s" inputmode="decimal" [attr.aria-label]="'Monthly amount of ' + c.customerName" [value]="c.monthlyAmount ?? ''" (input)="fixedNum(l.key, j, 'monthlyAmount', $event)" /></td>
+                      }
+                      <td><input class="in in--s" type="date" [attr.aria-label]="'Covered from of ' + c.customerName" [value]="c.coveredFrom ?? ''" (change)="fixed(l.key, j, { coveredFrom: $any($event.target).value || null })" /></td>
+                      <td><input class="in in--s" type="date" [attr.aria-label]="'Covered to of ' + c.customerName" [value]="c.coveredTo ?? ''" (change)="fixed(l.key, j, { coveredTo: $any($event.target).value || null })" /></td>
+                      @if (l.fixedMode === 'PER_CUSTOMER') {
+                        <td><input type="checkbox" [attr.aria-label]="'Pro-rata for ' + c.customerName" [checked]="c.prorate" (change)="fixed(l.key, j, { prorate: $any($event.target).checked })" /></td>
+                        <td><input class="in in--s" inputmode="numeric" [attr.aria-label]="'LR cap of ' + c.customerName" [value]="c.lrCap ?? ''" (input)="fixedNum(l.key, j, 'lrCap', $event)" /></td>
+                        <td><input class="in in--s" inputmode="decimal" [attr.aria-label]="'Rate above cap of ' + c.customerName" [value]="c.overCapRate ?? ''" (input)="fixedNum(l.key, j, 'overCapRate', $event)" /></td>
+                      }
+                      <td><button type="button" class="ico" [attr.aria-label]="'Untick ' + c.customerName" (click)="untick(l.key, j)"><mat-icon>close</mat-icon></button></td></tr>
+                  }</tbody>
+                </table></div>
+                @if (editable()) {
+                  <label class="f f--tick"><span class="f__l">Tick a business customer</span>
+                    <select class="in" [attr.aria-label]="'Tick a customer on line ' + (i + 1)" (change)="tick(l.key, $any($event.target).value); $any($event.target).value = ''">
+                      <option value="">Choose…</option>
+                      @for (c of untickedFor(l); track c.id) { <option [value]="c.id">{{ c.displayName }}</option> }
+                    </select></label>
+                }
+                <p class="hint">Shipments of a ticked customer on this leg cost nothing on their own while it is covered; on the 1st each customer
+                  (or the group) is charged the month's amount, pro-rata if it was covered part of the month, plus each LR above the cap.
+                  A month with no shipments is still charged.</p>
+              }
               @if (has(l, 'slabs')) {
                 <table class="slabs">
                   <thead><tr><th>From kg</th><th>Up to kg</th><th>₹ per kg</th><th></th></tr></thead>
@@ -316,6 +367,9 @@ function rateLabel(b: RateBasis): string {
     .line__head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; } .line__head .ico { margin-left: auto; }
     .slabs { border-collapse: collapse; margin: 12px 0 8px; } .slabs th { text-align: left; font: 600 13px var(--font-sans); color: var(--content-muted); padding: 4px 6px; }
     .slabs td { padding: 3px 6px; }
+    .fxc { max-width: 100%; overflow-x: auto; } .fxc .in--s { min-width: 110px; } .fxc .nm { font: 500 15px var(--font-sans); white-space: nowrap; }
+    .chk { display: flex; gap: 8px; align-items: center; font: 400 14px var(--font-sans); grid-column: span 2; }
+    .f--tick { max-width: 360px; }
     .hint { margin: 8px 0 0; color: var(--content-muted); font: 400 14px var(--font-sans); }
     .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--surface-border); background: var(--surface); color: var(--content-fg); border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font-sans); cursor: pointer; text-decoration: none; }
     .pill mat-icon { font-size: 18px; width: 18px; height: 18px; }
@@ -349,6 +403,10 @@ export class RateCardEditor {
   protected readonly addonCalcs = ADDON_CALCS;
   protected readonly components = COMPONENTS;
   protected readonly gstTypes = GST_TYPES;
+  protected readonly fixedModes = FIXED_MODES;
+  private readonly customerService = inject(BusinessCustomerService);
+  protected readonly bizCustomers = signal<Customer[]>([]);
+  private bizLoaded = false;
   protected readonly num = num;
 
   protected readonly view = signal<CardView | null>(null);
@@ -399,6 +457,17 @@ export class RateCardEditor {
     this.view.set(v);
     this.f.set(toCardForm(v));
     if (v.lines.length) this.simLeg.set(v.lines[0].leg);
+    if (v.canEdit && v.lines.some((l) => l.basis === 'MONTHLY_FIXED')) this.loadCustomers();
+  }
+
+  /** The active business customers, loaded once the card has a monthly fixed line to tick them on. */
+  private loadCustomers(): void {
+    if (this.bizLoaded) return;
+    this.bizLoaded = true;
+    this.customerService.businessCustomers().subscribe({
+      next: (p) => this.bizCustomers.set(p.content),
+      error: () => { this.bizLoaded = false; this.notify.error('Could not load the business customers.'); }
+    });
   }
 
   // ---------------------------------------------------------------- header
@@ -433,6 +502,7 @@ export class RateCardEditor {
 
   protected patch(key: number, p: Partial<LineForm>): void {
     this.f.update((f) => ({ ...f, lines: f.lines.map((l) => (l.key === key ? { ...l, ...p } : l)) }));
+    if (p.basis === 'MONTHLY_FIXED') this.loadCustomers();
     if (p.basis === 'SLAB_KG') {
       const l = this.f().lines.find((x) => x.key === key);
       if (l && !l.slabs.length) this.patch(key, { slabs: [{ fromKg: 0, toKg: null, rate: null }] });
@@ -445,6 +515,28 @@ export class RateCardEditor {
     this.f.update((f) => ({ ...f, lines: [...f.lines, blankLine(last?.leg ?? 'LAST_MILE')] }));
   }
   protected removeLine(key: number): void { this.f.update((f) => ({ ...f, lines: f.lines.filter((l) => l.key !== key) })); }
+
+  protected untickedFor(l: LineForm): Customer[] {
+    const ticked = new Set(l.customers.map((c) => c.customerId));
+    return this.bizCustomers().filter((c) => !ticked.has(c.id));
+  }
+  protected tick(key: number, customerId: string): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    const c = this.bizCustomers().find((x) => x.id === customerId);
+    if (!l || !c) return;
+    this.patch(key, { customers: [...l.customers, { ...blankFixedCustomer(this.f().validFrom || null), customerId: c.id, customerName: c.displayName }] });
+  }
+  protected untick(key: number, j: number): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    if (l) this.patch(key, { customers: l.customers.filter((_, i) => i !== j) });
+  }
+  protected fixed(key: number, j: number, p: Partial<FixedCustomer>): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    if (l) this.patch(key, { customers: l.customers.map((c, i) => (i === j ? { ...c, ...p } : c)) });
+  }
+  protected fixedNum(key: number, j: number, k: 'monthlyAmount' | 'lrCap' | 'overCapRate', e: Event): void {
+    this.fixed(key, j, { [k]: num((e.target as HTMLInputElement).value) });
+  }
 
   protected addSlab(key: number): void {
     const l = this.f().lines.find((x) => x.key === key);
