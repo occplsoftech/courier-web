@@ -582,6 +582,19 @@ export const routes: Routes = [
         loadComponent: () => import('@features/vendor-billing/note-view').then((m) => m.NoteView)
       },
       {
+        path: 'vendor-billing/reports', title: 'Billing Reports', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/billing-reports').then((m) => m.BillingReports)
+      },
+      // Partner portal: a partner branch's manager sees its own lines and statements; the API checks the branch.
+      {
+        path: 'partner-billing', title: 'My Billing', canActivate: [roleGuard], data: { roles: [AppRole.BRANCH_MANAGER] },
+        loadComponent: () => import('@features/vendor-billing/partner-billing').then((m) => m.PartnerBilling)
+      },
+      {
+        path: 'partner-billing/statements/:id', title: 'My Statement', canActivate: [roleGuard], data: { roles: [AppRole.BRANCH_MANAGER] },
+        loadComponent: () => import('@features/vendor-billing/partner-statement').then((m) => m.PartnerStatement)
+      },
+      {
         path: 'approvals', title: 'Approvals', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/approvals/approval-inbox').then((m) => m.ApprovalInbox)
       },
