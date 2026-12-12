@@ -35,7 +35,12 @@ export function upiLink(upiId: string, payee: string | null, amount: number, not
             It turns Paid by itself once Razorpay confirms. The branch wallet is not charged.</p>
         }
         @case ('UPI_QR') {
-          @if (upiId()) {
+          @if (!showQr()) {
+            <p class="cp__hint" data-upi-own>The customer pays <strong>₹{{ amount() | number: '1.2-2' }}</strong> into the company admin's own QR/UPI.
+              No QR is shown here. Check the money has arrived before booking.</p>
+            <label class="cp__f"><span>UPI reference (UTR) — optional</span>
+              <input class="cp__i" inputmode="numeric" maxlength="30" [value]="reference()" (input)="reference.set($any($event.target).value)" placeholder="12-digit reference" /></label>
+          } @else if (upiId()) {
             <div class="cp__qr">
               <div class="cp__img" [innerHTML]="qrSvg()"></div>
               <div class="cp__qri">
@@ -87,6 +92,11 @@ export class CounterPayment {
   readonly payeeName = input<string | null>(null);
   /** Shown in the customer's UPI app as the payment note. */
   readonly note = input('Courier booking');
+  /**
+   * false (cash booking, owner 2026-12-12): QR/UPI means the customer paid into a company admin's own QR, so no QR is
+   * drawn here; the booking records whose QR it was and a cash handover is made for it.
+   */
+  readonly showQr = input(true);
   readonly method = model<CounterPaymentMethod>('CASH');
   readonly reference = model('');
 

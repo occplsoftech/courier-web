@@ -26,6 +26,23 @@ describe('Paid booking: how the customer pays', () => {
     expect(el.textContent).toContain('branch wallet is not charged');
   });
 
+  it('cash booking (showQr off): QR/UPI draws no QR, even with a company UPI ID, and still takes the UTR', () => {
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(CounterPayment);
+    f.componentRef.setInput('amount', 780);
+    f.componentRef.setInput('upiId', 'occpl@okaxis');
+    f.componentRef.setInput('showQr', false);
+    f.componentInstance.method.set('UPI_QR');
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.cp__img')).toBeNull();
+    expect(el.querySelector('[data-upi-own]')!.textContent).toContain('company admin');
+    expect(el.textContent).not.toContain('No company UPI ID yet');
+    const utr = el.querySelector('.cp__i') as HTMLInputElement;
+    utr.value = '412345678901'; utr.dispatchEvent(new Event('input'));
+    expect(f.componentInstance.reference()).toBe('412345678901');
+  });
+
   it('asks for a UPI ID when the company has none', () => {
     TestBed.configureTestingModule({});
     const f = TestBed.createComponent(CounterPayment);
