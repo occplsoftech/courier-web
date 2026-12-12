@@ -67,15 +67,15 @@ function istDay(offsetDays = 0): string {
               <th class="n">Boxes</th><th class="n">Chg. wt</th><th class="n">Grand total</th><th>Bill / paid</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (s of rows(); track s.id) {
               <tr [class.off]="s.status === 'CANCELLED'" [attr.data-awb]="s.awbNo">
-                <td>{{ s.bookingDate }}</td><td class="mono"><b>{{ s.awbNo }}</b>@if (s.forwardNo) { <small>{{ s.forwardNo }}</small> }</td>
+                <td>{{ s.bookingDate }}</td><td class="mono"><a class="awb" [routerLink]="['/shipments', s.id]" target="_blank" rel="noopener" data-awb-link><b>{{ s.awbNo }}</b></a>@if (s.forwardNo) { <small>{{ s.forwardNo }}</small> }</td>
                 <td>{{ s.courierName }}</td><td>{{ s.direction === 'EXPORT' ? 'Export' : 'Import' }}</td>
                 <td>{{ s.consignerName }}</td><td>{{ s.consigneeName }}</td><td>{{ s.countryName }}</td>
                 <td class="n">{{ s.totalBoxes }}</td><td class="n">{{ s.chargeableWeight }}</td><td class="n">{{ inr(s.grandTotal) }}</td>
                 <td>{{ s.billType === 'CASH' ? 'Cash' : 'Credit' }} · {{ payLabel(s.payBy) }}</td>
-                <td><span class="st" [class.st--off]="s.status === 'CANCELLED'" [attr.title]="s.cancelReason">{{ s.status === 'CANCELLED' ? 'Cancelled' : 'Booked' }}</span></td>
+                <td><span class="st" [class.st--off]="s.status === 'CANCELLED'" [attr.title]="s.cancelReason" data-status>{{ statusLabel(s) }}</span></td>
                 <td class="r">
                   <button type="button" class="ico" (click)="print(s)" [attr.aria-label]="'Print ' + s.awbNo"><mat-icon>print</mat-icon></button>
-                  @if (canBook && s.status !== 'CANCELLED') {
+                  @if (canBook && cancellable(s)) {
                     <button type="button" class="ico" (click)="cancel(s)" [attr.aria-label]="'Cancel ' + s.awbNo" data-cancel><mat-icon>block</mat-icon></button>
                   }
                 </td></tr>
@@ -85,6 +85,7 @@ function istDay(offsetDays = 0): string {
     </div>
   `,
   styles: [`
+    .awb { color: inherit; text-decoration: none; } .awb:hover { text-decoration: underline; }
     .is { display:flex; flex-direction:column; gap:16px; }
     .is__head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; } .is__head h1 { margin:0; }
     .card { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-card); padding:18px; box-shadow:var(--shadow-clay-sm); }
@@ -164,6 +165,17 @@ export class IntlShipments {
     });
   }
 
+  /** The shipment's own status in words (Booked, Manifest created, In transit…); Cancelled for a cancelled booking. */
+  protected statusLabel(s: IntlShipment): string {
+    const st = s.status === 'CANCELLED' ? 'CANCELLED' : (s.shipmentStatus ?? s.status);
+    return st.charAt(0) + st.slice(1).toLowerCase().replace(/_/g, ' ');
+  }
+
+  /** Only a booking still waiting at its branch can be cancelled: once out-scanned it has left. */
+  protected cancellable(s: IntlShipment): boolean {
+    return s.status !== 'CANCELLED' && (s.shipmentStatus ?? 'BOOKED') === 'BOOKED';
+  }
+
   protected cancel(s: IntlShipment): void {
     this.dialog.prompt({
       title: `Cancel ${s.awbNo}?`, message: s.billType === 'CASH' && s.payBy === 'CASH'
@@ -183,7 +195,7 @@ export class IntlShipments {
       'Boxes', 'Actual kg', 'Chargeable kg', 'Total', 'Fuel %', 'Fuel', 'Sub total', 'CGST', 'SGST', 'IGST', 'Grand total', 'Bill', 'Paid by', 'Ref no', 'Status'];
     const lines = this.rows().map((s) => [s.bookingDate, s.awbNo, s.forwardNo ?? '', s.courierName, s.forwarder ?? '', s.direction,
       s.consignerName, s.consignerContact, s.consigneeName, s.countryName, s.totalBoxes, s.actualWeight, s.chargeableWeight, s.total,
-      s.fuelPercent, s.fuelAmount, s.subTotal, s.cgst, s.sgst, s.igst, s.grandTotal, s.billType, s.payBy, s.refNo ?? '', s.status]);
+      s.fuelPercent, s.fuelAmount, s.subTotal, s.cgst, s.sgst, s.igst, s.grandTotal, s.billType, s.payBy, s.refNo ?? '', this.statusLabel(s)]);
     downloadCsv(`international-shipments-${this.from()}-to-${this.to()}.csv`, header, lines);
   }
 }

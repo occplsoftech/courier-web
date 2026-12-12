@@ -200,6 +200,8 @@ export interface ShipmentResponse {
   podOverride?: PodOverride | null;
   /** The customer asked for installation at delivery (portal booking); null when not. */
   installation?: ShipmentInstallation | null;
+  /** Set only on an international booking (International Booking screen); it cannot be edited on a domestic booking screen. */
+  international?: ShipmentInternational | null;
   podSignatureUrl?: string | null;
   shipmentImageUrl?: string | null;
   /** Drives whether an E-Way Bill is mandatory — see `ShipmentEwayBillInfo`/`ewayBillRequired`. */
@@ -560,9 +562,23 @@ export interface ShipmentCheckout {
   payment: ShipmentPayment;
 }
 
+/** An international export / import booking's own details. */
+export interface ShipmentInternational {
+  direction: 'EXPORT' | 'IMPORT';
+  courierName: string | null;
+  forwarder: string | null;
+  countryCode: string | null;
+  countryName: string | null;
+  consigneeCompany: string | null;
+  consigneeEmail: string | null;
+  consigneeZipcode: string | null;
+  billType: 'CASH' | 'CREDIT' | null;
+  payBy: string | null;
+}
+
 /** How a shipment was booked: one of the booking screens, or something the system booked itself. */
 export type BookingScreen = 'SHIPMENT_BOOKING' | 'BUSINESS_BOOKING' | 'MSRTC' | 'QUICK' | 'CASH' | 'CREDIT';
-export type BookedVia = BookingScreen | 'BULK' | 'PORTAL' | 'PARTNER_API' | 'OLD_SOFTWARE';
+export type BookedVia = BookingScreen | 'BULK' | 'PORTAL' | 'PARTNER_API' | 'OLD_SOFTWARE' | 'INTERNATIONAL';
 
 export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
