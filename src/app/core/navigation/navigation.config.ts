@@ -388,12 +388,13 @@ export const NAVIGATION: NavNode[] = [
 
   {
     // Vendor and co-loader billing (docs/superpowers/specs/2026-12-11-vendor-billing-design.md in courier-service).
-    // Phase 1: the partner payee master and approvals; phase 2: rate cards; bills, payments and TDS follow.
+    // Phase 1: the partner payee master and approvals; phase 2: rate cards; phase 3: cost lines; bills, payments and TDS follow.
     id: 'vendor-billing', title: 'Vendor Billing', icon: 'request_quote', order: 6.05,
     children: [
       { id: 'billing-partners', title: 'Billing Partners', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
       { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
       { id: 'rate-cards', title: 'Rate Cards', icon: 'price_change', route: '/vendor-billing/rate-cards', roles: COMPANY_ONLY },
+      { id: 'cost-lines', title: 'Cost Lines', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
       // Whoever holds an approval step's role decides it, so every company user can open the inbox.
       { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
       { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }

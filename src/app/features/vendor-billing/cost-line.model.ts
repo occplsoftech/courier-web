@@ -1,0 +1,67 @@
+import { GstType, PartnerRole } from './vendor-billing.model';
+import { Leg, RateBasis } from './rate-card.model';
+
+export type CostLineStatus = 'PRICED' | 'UNPRICED' | 'REVERSED';
+export type CostSource = 'MANIFEST_DISPATCH' | 'DELIVERY' | 'PICKUP';
+
+/** One handover's cost for a partner (backend CostLineQueryService.LineView). */
+export interface CostLineView {
+  id: string; partnerId: string | null; partnerName: string | null; doneBy: string | null; role: PartnerRole; leg: Leg;
+  source: CostSource; unitType: 'MANIFEST' | 'SHIPMENT'; unitRef: string; eventDate: string; status: CostLineStatus;
+  reason: string | null; cardVersion: number | null; cardId: string | null; laneLabel: string | null; basis: RateBasis | null;
+  billedKg: number | null; boxes: number | null; freight: number | null; addonsTotal: number | null; taxable: number | null;
+  gstType: GstType | null; gstRate: number | null; gstAmount: number | null; payable: number | null;
+  pdpAmount: number | null; pdpStatus: string | null; open: boolean;
+}
+export interface StatusTotal { status: CostLineStatus; lines: number; taxable: number; gst: number; }
+export interface CostLinePage {
+  page: { content: CostLineView[]; page: number; size: number; totalElements: number; totalPages: number; first: boolean; last: boolean; hasNext: boolean };
+  totals: StatusTotal[];
+}
+export interface CostBox { label: string; shipmentNumber: string; billedKg: number | null; amount: number | null; live: boolean; }
+export interface CostLineDetail { line: CostLineView; working: string[]; addonsJson: string | null; boxes: CostBox[]; }
+export interface AddonAmount { code: string; amount: number; working: string; }
+export interface PriceResult { priced: number; unpriced: number; }
+export interface Backfill { priced: number; unpriced: number; handovers: number; }
+
+export interface CostFilter {
+  partnerId: string; leg: Leg | ''; status: CostLineStatus | ''; from: string; to: string; q: string; page: number;
+}
+
+export const SOURCE_LABEL: Record<CostSource, string> = {
+  MANIFEST_DISPATCH: 'Manifest dispatched', DELIVERY: 'Delivered', PICKUP: 'Picked up'
+};
+export const COST_STATUS_LABEL: Record<CostLineStatus, string> = { PRICED: 'Priced', UNPRICED: 'Unpriced', REVERSED: 'Reversed' };
+
+/** Query parameters for the API: empty filters left out. */
+export function toQuery(f: CostFilter, size = 25): Record<string, string | number> {
+  const q: Record<string, string | number> = { page: f.page, size };
+  if (f.partnerId) q['partnerId'] = f.partnerId;
+  if (f.leg) q['leg'] = f.leg;
+  if (f.status) q['status'] = f.status;
+  if (f.from) q['from'] = f.from;
+  if (f.to) q['to'] = f.to;
+  if (f.q.trim()) q['q'] = f.q.trim();
+  return q;
+}
+
+/** The line's add-ons, read from the stored JSON; an unreadable value gives none. */
+export function addonsOf(json: string | null): AddonAmount[] {
+  if (!json) return [];
+  try { const a = JSON.parse(json); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+
+/** Cost line minus the PDP earning for the same work (parallel run); null when either is missing. */
+export function pdpDifference(l: CostLineView): number | null {
+  if (l.taxable == null || l.pdpAmount == null) return null;
+  return Math.round((l.taxable - l.pdpAmount) * 100) / 100;
+}
+
+export function firstOfMonth(today: string): string { return today.slice(0, 8) + '01'; }
+
+/** The day {@code n} days before a yyyy-mm-dd day (calendar arithmetic, no time zone). */
+export function daysBefore(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d - n));
+  return t.toISOString().slice(0, 10);
+}

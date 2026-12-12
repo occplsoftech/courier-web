@@ -1,0 +1,270 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import {
+  COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, SOURCE_LABEL, addonsOf,
+  daysBefore, firstOfMonth, pdpDifference
+} from './cost-line.model';
+import { CostLineService } from './cost-line.service';
+import { ADDON_CODES, AddonCode, LEGS, labelOf } from './rate-card.model';
+import { today } from './rate-card-list';
+import { BillingPartner, gstLabel } from './vendor-billing.model';
+import { VendorBillingService } from './vendor-billing.service';
+
+/**
+ * Vendor Billing → Cost Lines: what each partner is owed for each pickup, manifest and delivery, priced from its approved
+ * rate card when the handover happens. Unpriced work waits here with its reason; PDP earnings are shown beside it while
+ * both run in parallel.
+ */
+@Component({
+  selector: 'app-cost-line-list',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, DecimalPipe, MatIconModule, RouterLink, UiPagination],
+  template: `
+    <div class="cl">
+      <header class="page__head">
+        <div><h1 class="text-h1">Cost Lines</h1>
+          <p class="text-caption">What each vendor and co-loader is owed for each pickup, manifest and delivery, priced from its approved rate card.</p></div>
+        <div class="head-acts">
+          <button type="button" class="pill" [disabled]="busy()" (click)="priceUnpriced()"><mat-icon>refresh</mat-icon> Price unpriced</button>
+          <button type="button" class="pill" [disabled]="busy()" (click)="showBackfill.set(!showBackfill())"><mat-icon>history</mat-icon> Price past work</button>
+        </div>
+      </header>
+
+      @if (showBackfill()) {
+        <section class="card bf">
+          <label class="fld"><span>Price handovers from</span>
+            <input class="in" type="date" aria-label="Price handovers from" [min]="minBackfill" [max]="on" [value]="backfillFrom()"
+              (change)="backfillFrom.set($any($event.target).value)" /></label>
+          <button type="button" class="pill pill--main" [disabled]="busy() || !backfillFrom()" (click)="backfill()">Price from this day</button>
+          <p class="sub">Pickups, co-loader manifests and deliveries from this day are priced with the card in force on each day.
+            Work already priced is left as it is, so this is safe to run again. At most 62 days back.</p>
+        </section>
+      }
+
+      <section class="tot" aria-label="Totals">
+        @for (s of statuses; track s) {
+          <button type="button" class="tile" [class.on]="filter().status === s" (click)="set({ status: filter().status === s ? '' : s })">
+            <span class="tile__k">{{ statusLabel[s] }}</span>
+            <b>{{ total(s).lines }}</b> line(s)
+            @if (s !== 'UNPRICED') { <span class="sub">₹{{ total(s).taxable | number: '1.2-2' }} + GST ₹{{ total(s).gst | number: '1.2-2' }}</span> }
+          </button>
+        }
+      </section>
+
+      <section class="card">
+        <div class="filters">
+          <input class="in grow" type="search" placeholder="Search AWB or manifest" aria-label="Search AWB or manifest" [value]="filter().q"
+            (change)="set({ q: $any($event.target).value })" />
+          <select class="in" aria-label="Partner" [value]="filter().partnerId" (change)="set({ partnerId: $any($event.target).value })">
+            <option value="">All partners</option>
+            @for (p of partners(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+          </select>
+          <select class="in" aria-label="Leg" [value]="filter().leg" (change)="set({ leg: $any($event.target).value })">
+            <option value="">All legs</option>
+            @for (l of legs; track l.value) { <option [value]="l.value">{{ l.label }}</option> }
+          </select>
+          <select class="in" aria-label="Status" [value]="filter().status" (change)="set({ status: $any($event.target).value })">
+            <option value="">All statuses</option>
+            @for (s of statuses; track s) { <option [value]="s">{{ statusLabel[s] }}</option> }
+          </select>
+          <label class="fld fld--in"><span>From</span><input class="in" type="date" aria-label="From" [value]="filter().from" (change)="set({ from: $any($event.target).value })" /></label>
+          <label class="fld fld--in"><span>To</span><input class="in" type="date" aria-label="To" [value]="filter().to" (change)="set({ to: $any($event.target).value })" /></label>
+        </div>
+
+        @if (loading()) { <p class="muted">Loading…</p> }
+        @else if (!data()?.page?.content?.length) {
+          <p class="muted">No cost lines in this period. Lines are written when a partner picks up, a co-loader manifest is dispatched or a partner delivers.</p>
+        } @else {
+          <table class="t">
+            <thead><tr><th>Date</th><th>Work</th><th>Partner</th><th>Leg</th><th class="num">Billed kg</th><th class="num">Amount</th><th class="num">PDP today</th><th>Status</th></tr></thead>
+            <tbody>@for (l of data()!.page.content; track l.id) {
+              <tr class="row" [class.sel]="openId() === l.id" [class.off]="l.status === 'REVERSED'" tabindex="0" (click)="open(l)" (keydown.enter)="open(l)">
+                <td class="nw">{{ l.eventDate | date: 'd MMM y' }}</td>
+                <td><b>{{ l.unitRef }}</b><div class="sub">{{ source[l.source] }}@if (l.unitType === 'MANIFEST') { · one LR }</div></td>
+                <td>{{ l.partnerName || l.doneBy || '—' }}<div class="sub">{{ l.role === 'VENDOR' ? 'Vendor' : 'Co-loader' }}</div></td>
+                <td>{{ leg(l) }}</td>
+                <td class="num">{{ l.billedKg == null ? '—' : (l.billedKg | number: '1.0-3') }}</td>
+                <td class="num">@if (l.taxable != null) { ₹{{ l.taxable | number: '1.2-2' }} } @else { — }</td>
+                <td class="num">@if (l.pdpAmount != null) { ₹{{ l.pdpAmount | number: '1.2-2' }}
+                  @if (diff(l); as d) { <div class="sub" [class.up]="d > 0">{{ d > 0 ? '+' : '' }}{{ d | number: '1.2-2' }}</div> } } @else { — }</td>
+                <td><span class="st" [attr.data-s]="l.status">{{ statusLabel[l.status] }}</span>
+                  @if (l.status === 'UNPRICED') { <div class="why">{{ l.reason }}</div> }</td>
+              </tr>
+              @if (openId() === l.id) {
+                <tr class="det"><td colspan="8">
+                  @if (detail(); as d) {
+                    <div class="det__grid">
+                      <div>
+                        <h3>How it was worked out</h3>
+                        @if (d.line.status === 'PRICED') {
+                          <p class="sub">Rate card v{{ d.line.cardVersion }} · {{ d.line.laneLabel || 'lane' }} ·
+                            <a [routerLink]="['/vendor-billing/rate-cards', d.line.cardId]">open the card</a></p>
+                        } @else if (d.line.status === 'REVERSED') { <p class="why">Reversed: {{ d.line.reason }}</p> }
+                        @else { <p class="why">{{ d.line.reason }}</p> }
+                        @if (d.working.length) { <ol class="steps">@for (s of d.working; track $index) { <li>{{ s }}</li> }</ol> }
+                        @if (d.line.status === 'PRICED') {
+                          <dl class="sum">
+                            <dt>Freight</dt><dd>₹{{ d.line.freight | number: '1.2-2' }}</dd>
+                            @for (a of addons(d); track $index) { <dt>{{ addonName(a.code) }}</dt><dd>₹{{ a.amount | number: '1.2-2' }}</dd> }
+                            <dt>Taxable</dt><dd><b>₹{{ d.line.taxable | number: '1.2-2' }}</b></dd>
+                            <dt>GST</dt><dd>{{ gst(d.line) }} · ₹{{ d.line.gstAmount | number: '1.2-2' }}</dd>
+                            <dt>Payable to partner</dt><dd><b>₹{{ d.line.payable | number: '1.2-2' }}</b></dd>
+                            @if (d.line.pdpAmount != null) { <dt>PDP earning (today)</dt><dd>₹{{ d.line.pdpAmount | number: '1.2-2' }} · {{ d.line.pdpStatus }}</dd> }
+                          </dl>
+                        }
+                      </div>
+                      <div>
+                        <h3>Boxes</h3>
+                        <table class="t t--in">
+                          <thead><tr><th>Box</th><th class="num">Billed kg</th><th class="num">Share</th></tr></thead>
+                          <tbody>@for (b of d.boxes; track b.label) {
+                            <tr [class.off]="!b.live"><td>{{ b.label }}</td><td class="num">{{ b.billedKg == null ? '—' : (b.billedKg | number: '1.0-3') }}</td>
+                              <td class="num">{{ b.amount == null ? '—' : '₹' + (b.amount | number: '1.2-2') }}</td></tr>
+                          }</tbody>
+                        </table>
+                      </div>
+                    </div>
+                  } @else { <p class="muted">Loading…</p> }
+                </td></tr>
+              }
+            }</tbody>
+          </table>
+          @if (data()!.page.totalPages > 1) { <app-pagination [page]="data()!.page" (pageChange)="set({ page: $event }, false)" /> }
+        }
+      </section>
+    </div>
+  `,
+  styles: [`
+    .cl { display: flex; flex-direction: column; gap: 16px; }
+    .head-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--r-card); padding: 20px; box-shadow: var(--shadow-clay-sm); }
+    .bf { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; } .bf .sub { flex-basis: 100%; margin: 0; }
+    .tot { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .tile { text-align: left; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--r-card); padding: 14px 16px; cursor: pointer; font: 400 15px var(--font-sans); color: var(--content-fg); }
+    .tile.on { border-color: var(--brand-primary, #1f4fd8); box-shadow: 0 0 0 1px var(--brand-primary, #1f4fd8); }
+    .tile__k { color: var(--content-muted); font: 600 13px var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
+    .tile b { font-size: 22px; }
+    .filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+    .in { height: 44px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: var(--r-field); background: var(--surface); color: var(--content-fg); font: 400 16px var(--font-sans); min-width: 0; }
+    .grow { flex: 1 1 200px; } .filters select.in { flex: 0 1 190px; }
+    .fld { display: flex; flex-direction: column; gap: 4px; font: 600 13px var(--font-sans); color: var(--content-muted); }
+    .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--surface-border); background: var(--surface); color: var(--content-fg); border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font-sans); cursor: pointer; text-decoration: none; }
+    .pill--main { background: var(--brand-primary, #1f4fd8); border-color: transparent; color: #fff; height: 44px; }
+    .pill mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .t { width: 100%; border-collapse: collapse; } .t th, .t td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--surface-border); font: 400 15px var(--font-sans); vertical-align: top; }
+    .t th { color: var(--content-muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+    .num { text-align: right !important; white-space: nowrap; } .nw { white-space: nowrap; }
+    .row { cursor: pointer; } .row:hover, .row.sel { background: var(--surface-muted); }
+    .off td { color: var(--content-muted); text-decoration: line-through; }
+    .sub { color: var(--content-muted); font-size: 14px; } .up { color: #8a5300; }
+    .why { color: #8a5300; font-size: 14px; max-width: 360px; }
+    .st { padding: 2px 10px; border-radius: 999px; background: var(--surface-muted); font: 600 13px var(--font-sans); white-space: nowrap; }
+    .st[data-s=PRICED] { background: var(--success-bg); color: var(--success); } .st[data-s=UNPRICED] { background: #fff4e0; color: #8a5300; }
+    .det > td { background: var(--surface-muted); }
+    .det__grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
+    .det h3 { margin: 4px 0 8px; font: 600 15px var(--font-sans); }
+    .steps { margin: 0 0 12px; padding-left: 20px; font: 400 14px/1.6 var(--font-sans); }
+    .sum { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font: 400 15px var(--font-sans); } .sum dt { color: var(--content-muted); } .sum dd { margin: 0; }
+    .t--in td, .t--in th { padding: 6px; font-size: 14px; }
+    .muted { color: var(--content-muted); margin: 0; }
+    @media (max-width: 900px) { .t { display: block; overflow-x: auto; } .det__grid { grid-template-columns: 1fr; } }
+  `]
+})
+export class CostLineList {
+  private readonly service = inject(CostLineService);
+  private readonly partnersApi = inject(VendorBillingService);
+  private readonly notify = inject(NotificationService);
+
+  protected readonly on = today();
+  protected readonly minBackfill = daysBefore(this.on, 62);
+  protected readonly statuses: CostLineStatus[] = ['PRICED', 'UNPRICED', 'REVERSED'];
+  protected readonly statusLabel = COST_STATUS_LABEL;
+  protected readonly source = SOURCE_LABEL;
+  protected readonly legs = LEGS;
+
+  protected readonly filter = signal<CostFilter>({ partnerId: '', leg: '', status: '', from: firstOfMonth(this.on), to: this.on, q: '', page: 0 });
+  protected readonly data = signal<CostLinePage | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly busy = signal(false);
+  protected readonly partners = signal<BillingPartner[]>([]);
+  protected readonly openId = signal<string | null>(null);
+  protected readonly detail = signal<CostLineDetail | null>(null);
+  protected readonly showBackfill = signal(false);
+  protected readonly backfillFrom = signal(firstOfMonth(this.on));
+
+  private readonly totals = computed(() => new Map((this.data()?.totals ?? []).map((t) => [t.status, t])));
+  protected readonly total = (s: CostLineStatus) => this.totals().get(s) ?? { status: s, lines: 0, taxable: 0, gst: 0 };
+  protected readonly leg = (l: CostLineView) => labelOf(LEGS, l.leg);
+  protected readonly diff = (l: CostLineView) => pdpDifference(l);
+  protected readonly addons = (d: CostLineDetail) => addonsOf(d.addonsJson);
+  protected readonly addonName = (c: string) => labelOf(ADDON_CODES, c as AddonCode) || c;
+  protected readonly gst = (l: CostLineView) => gstLabel(l.gstType, l.gstRate);
+
+  constructor() {
+    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Cost Lines' }]);
+    this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
+    this.load();
+  }
+
+  /** Changes filters; any change but paging goes back to the first page. */
+  protected set(change: Partial<CostFilter>, resetPage = true): void {
+    this.filter.update((f) => ({ ...f, ...change, ...(resetPage ? { page: 0 } : {}) }));
+    this.openId.set(null);
+    this.load();
+  }
+
+  private load(): void {
+    const f = this.filter();
+    if (f.from && f.to && f.from > f.to) { this.notify.error('The start date is after the end date.'); return; }
+    this.loading.set(true);
+    this.service.search(f).subscribe({
+      next: (r) => { this.data.set(r); this.loading.set(false); },
+      error: (e: HttpErrorResponse) => { this.loading.set(false); this.notify.error(e.error?.message ?? 'Could not load the cost lines.'); }
+    });
+  }
+
+  protected open(l: CostLineView): void {
+    if (this.openId() === l.id) { this.openId.set(null); return; }
+    this.openId.set(l.id);
+    this.detail.set(null);
+    this.service.get(l.id).subscribe({
+      next: (d) => { if (this.openId() === l.id) this.detail.set(d); },
+      error: () => this.notify.error('Could not open the cost line.')
+    });
+  }
+
+  protected priceUnpriced(): void {
+    this.busy.set(true);
+    this.service.priceUnpriced().subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.notify.success(r.priced + r.unpriced === 0 ? 'Nothing was waiting to be priced.'
+          : `${r.priced} line(s) priced; ${r.unpriced} still unpriced.`);
+        this.load();
+      },
+      error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'Could not price the unpriced lines.'); }
+    });
+  }
+
+  protected backfill(): void {
+    const from = this.backfillFrom();
+    if (!confirm(`Price every partner pickup, co-loader manifest and delivery from ${from} that has no cost line yet?`)) return;
+    this.busy.set(true);
+    this.service.backfill(from).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.showBackfill.set(false);
+        this.notify.success(`${r.handovers} handover(s) looked at: ${r.priced} line(s) priced, ${r.unpriced} unpriced.`);
+        this.set({ from: from < this.filter().from ? from : this.filter().from });
+      },
+      error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'Could not price the past work.'); }
+    });
+  }
+}
