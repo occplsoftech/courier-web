@@ -1,0 +1,253 @@
+/** Vendor billing phase 2: partner rate cards. Mirrors RateCardController / RateCardService. */
+import { GstType, PartnerRole } from './vendor-billing.model';
+
+export type Leg = 'FIRST_MILE' | 'LINEHAUL' | 'LAST_MILE' | 'RTO' | 'REVERSE_PICKUP';
+export type RateBasis = 'PER_KG' | 'SLAB_KG' | 'BASE_PLUS_KG' | 'PER_BOX' | 'BOX_MIN_PLUS_KG' | 'PER_LR' | 'PER_TRIP'
+  | 'PCT_OF_VALUE' | 'PCT_OF_FORWARD' | 'FREE';
+export type WeightType = 'CHARGEABLE' | 'ACTUAL';
+export type CompareLevel = 'PIECE' | 'LR';
+export type BillingUnit = 'SHIPMENT_LR' | 'MANIFEST_LR';
+export type RateCardStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'RETIRED';
+export type AddonCode = 'DOCKET' | 'FUEL' | 'ODA' | 'HANDLING' | 'OFFICE_PICKUP' | 'FOV' | 'REATTEMPT' | 'DEMURRAGE' | 'APPOINTMENT' | 'OTHER';
+export type AddonCalc = 'PER_LR' | 'PER_BOX' | 'PER_KG' | 'PCT_OF_FREIGHT' | 'PCT_OF_VALUE' | 'PER_ATTEMPT' | 'PER_DAY' | 'PER_PICKUP';
+export type CollectionComponent = 'TOPAY_FREIGHT' | 'TOPAY_CHARGE' | 'DOCKET' | 'COD' | 'COD_FEE';
+export type LaneKind = 'DEFAULT' | 'PINCODES' | 'CITY' | 'DISTRICT' | 'ZONE';
+
+export interface CardSummary {
+  id: string; partnerId: string; partnerName: string | null; partnerRole: PartnerRole; cardVersion: number;
+  validFrom: string; validTo: string | null; status: RateCardStatus; source: string; billingUnit: BillingUnit;
+  gstType: GstType; gstRate: number; approvalId: string | null; updatedAt: string | null;
+}
+
+export interface Slab { fromKg: number | null; toKg: number | null; rate: number | null; }
+
+export interface LineView {
+  id: string; leg: Leg; destPincodes: string | null; originCityId: string | null; originCityName: string | null;
+  destCityId: string | null; destCityName: string | null; destDistrictId: string | null; destDistrictName: string | null;
+  destZone: string | null; laneLabel: string | null; basis: RateBasis; rate: number | null; boxRate: number | null;
+  minKg: number | null; minCharge: number | null; excessRate: number | null; baseAmount: number | null; baseKg: number | null;
+  extraKgStep: number | null; pct: number | null; fallbackBasis: RateBasis | null; fallbackRate: number | null; slabs: Slab[];
+}
+
+export interface Addon { leg: Leg | null; code: AddonCode | null; calc: AddonCalc | null; value: number | null; minValue: number | null; }
+export interface Share { component: CollectionComponent | null; vendorSharePct: number | null; }
+
+export interface CardView {
+  card: CardSummary; weightType: WeightType; volumetricDivisor: number | null; cftFactor: number | null;
+  compareLevel: CompareLevel; roundingStep: number; notes: string | null; previousCardId: string | null;
+  submittedAt: string | null; approvedAt: string | null; canEdit: boolean; lines: LineView[]; addons: Addon[]; shares: Share[];
+}
+
+/** A line as the editor holds it: the lane names are kept for display only. */
+export interface LineForm {
+  key: number; leg: Leg; lane: LaneKind; destPincodes: string; destCityId: string | null; destCityName: string | null;
+  destDistrictId: string | null; destDistrictName: string | null; destZone: string;
+  originCityId: string | null; originCityName: string | null; basis: RateBasis;
+  rate: number | null; boxRate: number | null; minKg: number | null; minCharge: number | null; excessRate: number | null;
+  baseAmount: number | null; baseKg: number | null; extraKgStep: number | null; pct: number | null;
+  fallbackBasis: RateBasis | null; fallbackRate: number | null; slabs: Slab[];
+}
+
+export interface CardForm {
+  partnerId: string | null; partnerRole: PartnerRole; validFrom: string; validTo: string | null; billingUnit: BillingUnit;
+  weightType: WeightType; volumetricDivisor: number | null; cftFactor: number | null; compareLevel: CompareLevel;
+  roundingStep: number | null; gstType: GstType | null; gstRate: number | null; notes: string | null;
+  lines: LineForm[]; addons: Addon[]; shares: Share[];
+}
+
+/** RateCardCommand as the API takes it. */
+export interface RateCardRequest {
+  partnerId: string | null; partnerRole: PartnerRole; validFrom: string; validTo: string | null; billingUnit: BillingUnit;
+  weightType: WeightType; volumetricDivisor: number | null; cftFactor: number | null; compareLevel: CompareLevel;
+  roundingStep: number | null; gstType: GstType | null; gstRate: number | null; notes: string | null;
+  lines: Omit<LineView, 'id' | 'originCityName' | 'destCityName' | 'destDistrictName' | 'laneLabel'>[];
+  addons: Addon[]; shares: Share[];
+}
+
+export interface PlaceRef {
+  pincode: string; placeName: string | null; cityId: string | null; cityName: string | null; districtId: string | null;
+  districtName: string | null; zone: string | null; oda: boolean;
+}
+
+export interface SimPiece { actualKg: number | null; l: number | null; w: number | null; h: number | null; }
+export interface SimParcel {
+  ref: string | null; pieces: SimPiece[]; declaredValue: number | null; oda: boolean | null; attempts: number;
+  demurrageDays: number; appointment: boolean; officePickup: boolean; forwardFreight: number | null;
+}
+export interface SimRequest { leg: Leg; destPincode: string | null; originPincode: string | null; parcels: SimParcel[]; trips: number | null; }
+export interface AddonAmount { code: AddonCode; amount: number; working: string; }
+export interface RatingResult {
+  leg: Leg; lineId: string; laneLevel: string; laneLabel: string; basis: RateBasis; billedKg: number; boxes: number;
+  freight: number; addons: AddonAmount[]; total: number; billedKgByParcel: Record<string, number>; steps: string[];
+}
+export interface SimResult { destination: PlaceRef | null; origin: PlaceRef | null; result: RatingResult; }
+
+export interface CopyLine { partner: string; result: 'CREATED' | 'SKIPPED'; cardId: string | null; lines: number; notes: string[]; }
+export interface CopyReport { created: number; skipped: number; partners: CopyLine[]; }
+
+// ---------------------------------------------------------------- labels
+
+export const LEGS: { value: Leg; label: string }[] = [
+  { value: 'FIRST_MILE', label: 'First mile (pickup)' }, { value: 'LINEHAUL', label: 'Linehaul' },
+  { value: 'LAST_MILE', label: 'Last mile (delivery)' }, { value: 'RTO', label: 'RTO (return)' },
+  { value: 'REVERSE_PICKUP', label: 'Reverse pickup' }
+];
+export const BASES: { value: RateBasis; label: string }[] = [
+  { value: 'PER_KG', label: 'Per kg' }, { value: 'SLAB_KG', label: 'Per kg by weight slab' },
+  { value: 'BASE_PLUS_KG', label: 'Base + per extra kg' }, { value: 'PER_BOX', label: 'Per box' },
+  { value: 'BOX_MIN_PLUS_KG', label: 'Per box, + per kg above a weight' }, { value: 'PER_LR', label: 'Per LR (flat)' },
+  { value: 'PER_TRIP', label: 'Per trip' }, { value: 'PCT_OF_VALUE', label: '% of declared value' },
+  { value: 'PCT_OF_FORWARD', label: '% of forward freight' }, { value: 'FREE', label: 'Free' }
+];
+export const ADDON_CODES: { value: AddonCode; label: string }[] = [
+  { value: 'DOCKET', label: 'Docket' }, { value: 'FUEL', label: 'Fuel surcharge' }, { value: 'ODA', label: 'ODA' },
+  { value: 'HANDLING', label: 'Handling / mathadi' }, { value: 'OFFICE_PICKUP', label: 'Pickup from office' },
+  { value: 'FOV', label: 'FOV (risk)' }, { value: 'REATTEMPT', label: 'Re-attempt' }, { value: 'DEMURRAGE', label: 'Demurrage' },
+  { value: 'APPOINTMENT', label: 'Appointment delivery' }, { value: 'OTHER', label: 'Other' }
+];
+export const ADDON_CALCS: { value: AddonCalc; label: string }[] = [
+  { value: 'PER_LR', label: '₹ per LR' }, { value: 'PER_BOX', label: '₹ per box' }, { value: 'PER_KG', label: '₹ per kg' },
+  { value: 'PCT_OF_FREIGHT', label: '% of freight' }, { value: 'PCT_OF_VALUE', label: '% of value' },
+  { value: 'PER_ATTEMPT', label: '₹ per attempt' }, { value: 'PER_DAY', label: '₹ per day' }, { value: 'PER_PICKUP', label: '₹ per pickup' }
+];
+export const COMPONENTS: { value: CollectionComponent; label: string }[] = [
+  { value: 'TOPAY_FREIGHT', label: 'To-pay freight' }, { value: 'TOPAY_CHARGE', label: 'To-pay charge' },
+  { value: 'DOCKET', label: 'Docket' }, { value: 'COD', label: 'COD amount' }, { value: 'COD_FEE', label: 'COD fee' }
+];
+export const LANES: { value: LaneKind; label: string }[] = [
+  { value: 'DEFAULT', label: 'Everywhere else (default)' }, { value: 'PINCODES', label: 'Pincodes' },
+  { value: 'CITY', label: 'City' }, { value: 'DISTRICT', label: 'District' }, { value: 'ZONE', label: 'Zone' }
+];
+export const STATUS_LABEL: Record<RateCardStatus, string> = {
+  DRAFT: 'Draft', PENDING_APPROVAL: 'Waiting for approval', APPROVED: 'Approved', RETIRED: 'Retired'
+};
+
+export const labelOf = <T extends string>(list: { value: T; label: string }[], v: T | null | undefined): string =>
+  list.find((x) => x.value === v)?.label ?? (v ?? '—');
+
+/** Which inputs a basis needs (others are cleared on save). */
+export type RateField = 'rate' | 'boxRate' | 'minKg' | 'minCharge' | 'excessRate' | 'baseAmount' | 'baseKg' | 'extraKgStep' | 'pct' | 'fallback' | 'slabs';
+export function fieldsFor(b: RateBasis): RateField[] {
+  switch (b) {
+    case 'PER_KG': return ['rate', 'minKg', 'minCharge'];
+    case 'SLAB_KG': return ['slabs', 'minKg', 'minCharge'];
+    case 'BASE_PLUS_KG': return ['baseAmount', 'baseKg', 'rate', 'extraKgStep', 'minCharge'];
+    case 'PER_BOX': return ['rate', 'minCharge'];
+    case 'BOX_MIN_PLUS_KG': return ['boxRate', 'minKg', 'excessRate', 'minCharge'];
+    case 'PER_LR': case 'PER_TRIP': return ['rate', 'minCharge'];
+    case 'PCT_OF_VALUE': return ['pct', 'minCharge'];
+    case 'PCT_OF_FORWARD': return ['pct', 'minCharge', 'fallback'];
+    case 'FREE': return [];
+  }
+}
+
+/** Status of a card as people read it: an approved card that has ended reads "Ended". */
+export function statusLabel(c: CardSummary, today: string): string {
+  if (c.status === 'APPROVED' && c.validTo && c.validTo < today) return 'Ended';
+  if (c.status === 'APPROVED' && c.validFrom > today) return 'Approved · starts later';
+  if (c.status === 'APPROVED') return 'In use';
+  return STATUS_LABEL[c.status];
+}
+
+// ---------------------------------------------------------------- form <-> API
+
+let seq = 0;
+export function blankLine(leg: Leg = 'LAST_MILE'): LineForm {
+  return {
+    key: ++seq, leg, lane: 'DEFAULT', destPincodes: '', destCityId: null, destCityName: null, destDistrictId: null,
+    destDistrictName: null, destZone: '', originCityId: null, originCityName: null, basis: 'PER_KG', rate: null, boxRate: null,
+    minKg: null, minCharge: null, excessRate: null, baseAmount: null, baseKg: null, extraKgStep: null, pct: null,
+    fallbackBasis: null, fallbackRate: null, slabs: []
+  };
+}
+
+export function laneOf(l: LineView): LaneKind {
+  if (l.destPincodes) return 'PINCODES';
+  if (l.destCityId) return 'CITY';
+  if (l.destDistrictId) return 'DISTRICT';
+  if (l.destZone) return 'ZONE';
+  return 'DEFAULT';
+}
+
+export function toLineForm(l: LineView): LineForm {
+  return {
+    ...blankLine(l.leg), lane: laneOf(l), destPincodes: (l.destPincodes ?? '').split(',').join(', '),
+    destCityId: l.destCityId, destCityName: l.destCityName, destDistrictId: l.destDistrictId, destDistrictName: l.destDistrictName,
+    destZone: l.destZone ?? '', originCityId: l.originCityId, originCityName: l.originCityName, basis: l.basis, rate: l.rate,
+    boxRate: l.boxRate, minKg: l.minKg, minCharge: l.minCharge, excessRate: l.excessRate, baseAmount: l.baseAmount,
+    baseKg: l.baseKg, extraKgStep: l.extraKgStep, pct: l.pct, fallbackBasis: l.fallbackBasis, fallbackRate: l.fallbackRate,
+    slabs: l.slabs.map((s) => ({ ...s }))
+  };
+}
+
+export function toCardForm(v: CardView): CardForm {
+  return {
+    partnerId: v.card.partnerId, partnerRole: v.card.partnerRole, validFrom: v.card.validFrom, validTo: v.card.validTo,
+    billingUnit: v.card.billingUnit, weightType: v.weightType, volumetricDivisor: v.volumetricDivisor, cftFactor: v.cftFactor,
+    compareLevel: v.compareLevel, roundingStep: v.roundingStep, gstType: v.card.gstType, gstRate: v.card.gstRate, notes: v.notes,
+    lines: v.lines.map(toLineForm), addons: v.addons.map((a) => ({ ...a })), shares: v.shares.map((s) => ({ ...s }))
+  };
+}
+
+export function blankCard(partnerId: string | null, role: PartnerRole, today: string): CardForm {
+  return {
+    partnerId, partnerRole: role, validFrom: today, validTo: null, billingUnit: role === 'CO_LOADER' ? 'MANIFEST_LR' : 'SHIPMENT_LR',
+    weightType: 'CHARGEABLE', volumetricDivisor: 4500, cftFactor: null, compareLevel: 'PIECE', roundingStep: 1, gstType: null,
+    gstRate: null, notes: null, lines: [blankLine(role === 'CO_LOADER' ? 'LINEHAUL' : 'LAST_MILE')], addons: [], shares: []
+  };
+}
+
+/** The request: only the chosen lane and the basis's own fields are sent. */
+export function toRequest(f: CardForm): RateCardRequest {
+  return {
+    partnerId: f.partnerId, partnerRole: f.partnerRole, validFrom: f.validFrom, validTo: f.validTo || null, billingUnit: f.billingUnit,
+    weightType: f.weightType, volumetricDivisor: f.weightType === 'CHARGEABLE' ? f.volumetricDivisor : null,
+    cftFactor: f.weightType === 'CHARGEABLE' ? f.cftFactor : null, compareLevel: f.compareLevel, roundingStep: f.roundingStep,
+    gstType: f.gstType, gstRate: f.gstType && f.gstType !== 'NONE' ? f.gstRate : null, notes: f.notes?.trim() || null,
+    lines: f.lines.map((l) => {
+      const has = new Set(fieldsFor(l.basis));
+      const keep = (k: RateField, v: number | null) => (has.has(k) ? v : null);
+      return {
+        leg: l.leg,
+        destPincodes: l.lane === 'PINCODES' ? l.destPincodes.trim() || null : null,
+        originCityId: l.originCityId,
+        destCityId: l.lane === 'CITY' ? l.destCityId : null,
+        destDistrictId: l.lane === 'DISTRICT' ? l.destDistrictId : null,
+        destZone: l.lane === 'ZONE' ? l.destZone.trim().toUpperCase() || null : null,
+        basis: l.basis, rate: keep('rate', l.rate), boxRate: keep('boxRate', l.boxRate), minKg: keep('minKg', l.minKg),
+        minCharge: keep('minCharge', l.minCharge), excessRate: keep('excessRate', l.excessRate),
+        baseAmount: keep('baseAmount', l.baseAmount), baseKg: keep('baseKg', l.baseKg), extraKgStep: keep('extraKgStep', l.extraKgStep),
+        pct: keep('pct', l.pct), fallbackBasis: has.has('fallback') ? l.fallbackBasis : null,
+        fallbackRate: has.has('fallback') && l.fallbackBasis ? l.fallbackRate : null,
+        slabs: has.has('slabs') ? l.slabs.filter((s) => s.fromKg != null || s.toKg != null || s.rate != null) : []
+      };
+    }),
+    addons: f.addons.filter((a) => a.code || a.value != null),
+    shares: f.shares.filter((s) => s.component || s.vendorSharePct != null)
+  };
+}
+
+/** The next slab follows on from the last one. */
+export function nextSlab(slabs: Slab[]): Slab {
+  const last = slabs[slabs.length - 1];
+  return { fromKg: last ? last.toKg ?? null : 0, toKg: null, rate: null };
+}
+
+/** A line's lane in words, for the read-only view and the simulator. */
+export function laneText(l: LineForm): string {
+  const dest = (() => {
+    switch (l.lane) {
+      case 'PINCODES': return l.destPincodes.trim() ? `Pincodes ${l.destPincodes.trim()}` : 'Pincodes (none yet)';
+      case 'CITY': return l.destCityName ? `City ${l.destCityName}` : 'City (pick one)';
+      case 'DISTRICT': return l.destDistrictName ? `District ${l.destDistrictName}` : 'District (pick one)';
+      case 'ZONE': return l.destZone.trim() ? `Zone ${l.destZone.trim().toUpperCase()}` : 'Zone (enter one)';
+      default: return 'Everywhere else';
+    }
+  })();
+  return l.originCityName ? `${dest} · from ${l.originCityName}` : dest;
+}
+
+export function blankParcel(): SimParcel {
+  return { ref: null, pieces: [{ actualKg: null, l: null, w: null, h: null }], declaredValue: null, oda: null, attempts: 0,
+    demurrageDays: 0, appointment: false, officePickup: false, forwardFreight: null };
+}

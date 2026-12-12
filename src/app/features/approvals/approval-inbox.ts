@@ -1,23 +1,26 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { ApprovalRequest, ApprovalStatus, STATUS_LABELS, SUBJECT_LABELS, roleLabel } from './approval.model';
+import { ApprovalRequest, ApprovalStatus, STATUS_LABELS, SUBJECT_LABELS, roleLabel, subjectLink } from './approval.model';
 import { ApprovalService } from './approval.service';
 
 type Tab = 'MINE' | ApprovalStatus | 'ALL';
 
 /**
- * Approvals: changes that need a second person (bank accounts now; rate cards, adjustments and statements later). The
+ * Approvals: changes that need a second person (bank accounts and rate cards now; adjustments and statements later). The
  * person who asked never approves; each step is decided by its role. "Waiting for me" lists only what you may decide.
  */
 @Component({
   selector: 'app-approval-inbox',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiButton],
+  imports: [DatePipe, RouterLink, UiButton],
   template: `
     <div class="ai">
       <header class="page__head"><div><h1 class="text-h1">Approvals</h1>
@@ -37,7 +40,8 @@ type Tab = 'MINE' | ApprovalStatus | 'ALL';
             <div class="top">
               <div>
                 <div class="kind">{{ subject(r) }} · <span class="st" [attr.data-s]="r.status">{{ status(r) }}</span></div>
-                <p class="summary">{{ r.summary }}</p>
+                <p class="summary">{{ r.summary }}
+                  @if (link(r); as l) { · <a class="open" [routerLink]="l">{{ r.subjectType === 'RATE_CARD' ? 'Open the card' : 'Open the partner' }}</a> }</p>
                 <p class="meta">Asked by {{ r.makerName || 'someone' }} on {{ r.raisedAt | date: 'd MMM y, h:mm a' }}
                   @if (r.closedAt) { · closed {{ r.closedAt | date: 'd MMM y, h:mm a' }} }</p>
               </div>
@@ -77,6 +81,7 @@ type Tab = 'MINE' | ApprovalStatus | 'ALL';
     .card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--r-card); padding: 18px 20px; box-shadow: var(--shadow-clay-sm); }
     .kind { font: 600 14px var(--font-sans); color: var(--content-muted); text-transform: uppercase; letter-spacing: .04em; }
     .summary { margin: 6px 0 4px; font: 500 17px var(--font-sans); overflow-wrap: anywhere; }
+    .open { font: 600 15px var(--font-sans); white-space: nowrap; }
     .meta { margin: 0; color: var(--content-muted); font: 400 14px var(--font-sans); }
     .st { padding: 2px 10px; border-radius: 999px; background: var(--surface-muted); text-transform: none; letter-spacing: 0; }
     .st[data-s=PENDING] { background: #fff4e0; color: #8a5300; } .st[data-s=APPROVED] { background: var(--success-bg); color: var(--success); }
@@ -94,6 +99,7 @@ type Tab = 'MINE' | ApprovalStatus | 'ALL';
 export class ApprovalInbox {
   private readonly service = inject(ApprovalService);
   private readonly notify = inject(NotificationService);
+  private readonly perms = inject(PermissionService);
 
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'MINE', label: 'Waiting for me' }, { id: 'PENDING', label: 'All waiting' }, { id: 'APPROVED', label: 'Approved' },
@@ -123,6 +129,7 @@ export class ApprovalInbox {
     else this.service.search(t === 'ALL' ? null : t).subscribe({ next: (p) => done(p.content), error: fail });
   }
 
+  protected link(r: ApprovalRequest): string[] | null { return subjectLink(r, this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] })); }
   protected subject(r: ApprovalRequest): string { return SUBJECT_LABELS[r.subjectType] ?? r.subjectType; }
   protected status(r: ApprovalRequest): string { return STATUS_LABELS[r.status]; }
   protected decisionAt(r: ApprovalRequest, step: number) { return r.decisions.find((d) => d.stepNo === step) ?? null; }

@@ -1,5 +1,5 @@
 /** Maker-checker approvals. Mirrors ApprovalController. */
-export type ApprovalSubjectType = 'PARTNER_BANK';
+export type ApprovalSubjectType = 'PARTNER_BANK' | 'RATE_CARD';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
 export interface ApprovalDecision {
@@ -15,7 +15,13 @@ export interface ApprovalRequest {
 
 export interface ApprovalPolicy { subjectType: ApprovalSubjectType; stepRoles: string[]; adminMayDecideAnyStep: boolean; configured: boolean; }
 
-export const SUBJECT_LABELS: Record<ApprovalSubjectType, string> = { PARTNER_BANK: 'Partner bank account' };
+export const SUBJECT_LABELS: Record<ApprovalSubjectType, string> = { PARTNER_BANK: 'Partner bank account', RATE_CARD: 'Rate card' };
+
+/** Where to see what is being approved. A rate card opens for its approvers; a partner only for company admins. */
+export function subjectLink(r: { subjectType: ApprovalSubjectType; subjectId: string }, admin: boolean): string[] | null {
+  if (r.subjectType === 'RATE_CARD') return ['/vendor-billing/rate-cards', r.subjectId];
+  return admin ? ['/vendor-billing/partners', r.subjectId] : null;
+}
 export const STATUS_LABELS: Record<ApprovalStatus, string> = { PENDING: 'Waiting', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
 
 /** "ACCOUNTS" → "Accounts", "COMPANY_ADMIN" → "Company Admin". */
