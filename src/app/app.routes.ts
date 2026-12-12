@@ -590,6 +590,20 @@ export const routes: Routes = [
         path: 'partner-billing', title: 'My Billing', canActivate: [roleGuard], data: { roles: [AppRole.BRANCH_MANAGER] },
         loadComponent: () => import('@features/vendor-billing/partner-billing').then((m) => m.PartnerBilling)
       },
+      // Phase 8: the vendor hub checks a manifest's boxes in; an admin does it for a co-loader or a vendor without a login.
+      {
+        path: 'partner-billing/manifests', title: 'Receive Manifests', canActivate: [roleGuard], data: { roles: [AppRole.BRANCH_MANAGER] },
+        loadComponent: () => import('@features/vendor-billing/hub-manifests').then((m) => m.HubManifests)
+      },
+      {
+        path: 'partner-billing/manifests/:id', title: 'Receive Manifest', canActivate: [roleGuard],
+        data: { roles: [AppRole.BRANCH_MANAGER, AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/hub-receipt').then((m) => m.HubReceipt)
+      },
+      {
+        path: 'vendor-billing/box-exceptions', title: 'Short and Extra Boxes', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/box-exceptions').then((m) => m.BoxExceptions)
+      },
       {
         path: 'partner-billing/statements/:id', title: 'My Statement', canActivate: [roleGuard], data: { roles: [AppRole.BRANCH_MANAGER] },
         loadComponent: () => import('@features/vendor-billing/partner-statement').then((m) => m.PartnerStatement)
@@ -880,6 +894,10 @@ export const routes: Routes = [
       {
         path: 'movement/loading-sheet', title: 'Loading Sheet', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
         loadComponent: () => import('@features/shipment-movement/loading-sheet').then((m) => m.LoadingSheet)
+      },
+      {
+        path: 'movement/weigh-boxes', title: 'Weigh Boxes', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        loadComponent: () => import('@features/shipment-movement/weigh-boxes').then((m) => m.WeighBoxes)
       },
       {
         path: 'movement/trip-hire-challan', title: 'Trip Hire Challan (THC)', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
