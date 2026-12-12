@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// Release signing: CI writes the keystore from GitHub secrets and passes these; without them only debug builds are made.
+def releaseKeystore = System.getenv("ANDROID_KEYSTORE_FILE")
+
 android {
     namespace = "com.occpl.courier"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -17,8 +20,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeystore) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
