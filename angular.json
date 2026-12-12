@@ -93,6 +93,9 @@
             "tsConfig": "tsconfig.spec.json",
             "buildTarget": "::development",
             "runner": "vitest",
+            "setupFiles": [
+              "src/testing/web-storage.setup.ts"
+            ],
             "include": [
               "src/**/*.spec.ts"
             ]
