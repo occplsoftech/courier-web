@@ -1,0 +1,168 @@
+import { Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { environment } from '@env/environment';
+import { PartnerList } from './partner-list';
+import { PartnerForm, blankPartner, previewTdsRate } from './partner-form';
+import { PartnerImport } from './partner-import';
+import { gstLabel, rolesLabel } from './vendor-billing.model';
+
+const API = environment.apiBaseUrl;
+const partner = (over: Record<string, unknown> = {}) => ({
+  id: 'p1', name: 'Pune Express', status: 'ACTIVE', roles: ['VENDOR'], vendorBranchId: 'b1', vendorBranchCode: 'PDP1',
+  vendorBranchName: 'Pune Express', coLoaderId: null, coLoaderName: null, contactPerson: null, mobile: '9876543210', email: null,
+  city: 'Pune', pickupFromOffice: false, creditDays: 30, notes: null, gstin: null, vendorGstType: 'NONE', vendorGstRate: null,
+  coLoaderGstType: 'NONE', coLoaderGstRate: null, pan: null, constitution: null, tdsSection: '194C', tdsRate: null,
+  effectiveTdsRate: 20, tdsSingleThreshold: 30000, tdsAnnualThreshold: 100000, tdsExempt: false, tdsExemptReason: null,
+  carryNegativeBalance: true, bankReviewRequired: false, activeBank: null, pendingBank: null, ...over
+});
+const options = {
+  vendorBranches: [
+    { id: 'b1', code: 'PDP1', name: 'Pune Express', active: true, partnerId: 'p1', partnerName: 'Pune Express' },
+    { id: 'b2', code: 'PDP2', name: 'Nashik Movers', active: true, partnerId: null, partnerName: null }],
+  coLoaders: [{ id: 'c1', code: null, name: 'Blue Dart', active: true, partnerId: null, partnerName: null }]
+};
+
+function setup<T>(cmp: Type<T>, id: string | null = null) {
+  TestBed.configureTestingModule({
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id ? { id } : {}) } } }]
+  });
+  const f = TestBed.createComponent(cmp);
+  f.detectChanges();
+  return { f, c: f.componentInstance as unknown as Record<string, any>, http: TestBed.inject(HttpTestingController) };
+}
+
+describe('Vendor billing labels and TDS preview', () => {
+  it('names roles and GST', () => {
+    expect(rolesLabel(['VENDOR', 'CO_LOADER'])).toBe('Vendor + Co-loader');
+    expect(rolesLabel(['CO_LOADER'])).toBe('Co-loader');
+    expect(gstLabel('NONE', 18)).toBe('No GST');
+    expect(gstLabel('RCM', 5)).toBe('RCM 5%');
+    expect(gstLabel('FORWARD', 18)).toBe('GST 18%');
+  });
+
+  it('previews the TDS rate as the backend works it out', () => {
+    const r = blankPartner();
+    expect(previewTdsRate(r)).toBe(20);
+    r.pan = 'ABCDE1234F';
+    expect(previewTdsRate(r)).toBe(2);
+    r.constitution = 'HUF';
+    expect(previewTdsRate(r)).toBe(1);
+    r.tdsRate = 0.75;
+    expect(previewTdsRate(r)).toBe(0.75);
+    r.tdsExempt = true;
+    expect(previewTdsRate(r)).toBe(0);
+  });
+});
+
+describe('Billing Partners list', () => {
+  it('filters by text, role and status, and deactivates', () => {
+    const { c, http, f } = setup(PartnerList);
+    http.expectOne(`${API}/billing-partners`).flush({ success: true, data: [
+      partner(), partner({ id: 'p2', name: 'Blue Dart', roles: ['CO_LOADER'], vendorBranchId: null, vendorBranchCode: null, coLoaderName: 'Blue Dart', mobile: null }),
+      partner({ id: 'p3', name: 'Old Vendor', status: 'INACTIVE' }),
+      partner({ id: 'p4', name: 'Trackon', pendingBank: { id: 'k', accountHolder: 'T', accountNumber: 'XXXX1234', ifsc: 'SBIN0001234', bankName: null, status: 'PENDING' } })] });
+    f.detectChanges();
+    expect(c['shown']().map((p: { id: string }) => p.id)).toEqual(['p1', 'p2', 'p4']);
+    expect(c['reviewCount']()).toBe(1);
+    c['role'].set('CO_LOADER');
+    expect(c['shown']().map((p: { id: string }) => p.id)).toEqual(['p2']);
+    c['role'].set('ALL'); c['showInactive'].set(true); c['q'].set('pdp1');
+    expect(c['shown']().map((p: { id: string }) => p.id)).toEqual(['p1', 'p3', 'p4']);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Awaiting approval');
+
+    c['toggle'](c['rows']()[0]);
+    http.expectOne(`${API}/billing-partners/p1/deactivate`).flush({ success: true, data: partner({ status: 'INACTIVE' }) });
+    expect(c['rows']()[0].status).toBe('INACTIVE');
+  });
+});
+
+describe('Billing Partner form', () => {
+  it('adds a partner: name from the picked branch, linked options locked, then opens it for the bank account', () => {
+    const { c, http } = setup(PartnerForm);
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    expect(c['takenByOther'](options.vendorBranches[0])).toBe(true);
+    expect(c['optionLabel'](options.vendorBranches[0])).toBe('Pune Express (PDP1) · linked to Pune Express');
+    c['save']();
+    http.expectNone(`${API}/billing-partners`);
+    c['set']('vendorBranchId', 'b2');
+    expect(c['f']().name).toBe('Nashik Movers');
+    c['set']('vendorGstType', 'FORWARD'); c['set']('gstin', '27abcde1234f1z5');
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    c['save']();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url === `${API}/billing-partners`);
+    expect(req.request.body).toMatchObject({ name: 'Nashik Movers', vendorBranchId: 'b2', vendorGstType: 'FORWARD', gstin: '27ABCDE1234F1Z5', coLoaderGstType: 'NONE', creditDays: 30 });
+    req.flush({ success: true, data: partner({ id: 'p9' }) });
+    expect(nav).toHaveBeenCalledWith(['/vendor-billing/partners', 'p9']);
+  });
+
+  it('edits a partner and sends a bank account for approval', () => {
+    const { c, http, f } = setup(PartnerForm, 'p1');
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    http.expectOne(`${API}/billing-partners/p1`).flush({ success: true, data: partner({
+      activeBank: { id: 'a', accountHolder: 'Pune Express', accountNumber: 'XXXXXXXX9012', ifsc: 'SBIN0001234', bankName: 'SBI', status: 'ACTIVE' } }) });
+    f.detectChanges();
+    expect(c['takenByOther'](options.vendorBranches[0])).toBe(false);
+    expect(f.nativeElement.textContent).toContain('XXXXXXXX9012');
+
+    c['bankNumber'].set('12AB'); c['bankIfsc'].set('SBIN0001234');
+    c['proposeBank']();
+    http.expectNone(`${API}/billing-partners/p1/bank`);
+    c['bankNumber'].set('1234 5678 9013'); c['bankIfsc'].set('hdfc0000123');
+    c['proposeBank']();
+    const bank = http.expectOne(`${API}/billing-partners/p1/bank`);
+    expect(bank.request.body).toEqual({ accountHolder: 'Pune Express', accountNumber: '123456789013', ifsc: 'HDFC0000123', bankName: null });
+    bank.flush({ success: true, data: { approvalRequestId: 'r1' } });
+    http.expectOne(`${API}/billing-partners/p1`).flush({ success: true, data: partner({
+      pendingBank: { id: 'n', accountHolder: 'Pune Express', accountNumber: 'XXXXXXXX9013', ifsc: 'HDFC0000123', bankName: null, status: 'PENDING' } }) });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Waiting for approval');
+
+    c['set']('creditDays', 15);
+    c['save']();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/billing-partners/p1`);
+    expect(put.request.body.creditDays).toBe(15);
+    put.flush({ success: true, data: partner({ creditDays: 15 }) });
+    expect(c['saved']().creditDays).toBe(15);
+  });
+
+  it('keeps showing a saved link that is no longer in the choices', () => {
+    const { c, http } = setup(PartnerForm, 'p2');
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    http.expectOne(`${API}/billing-partners/p2`).flush({ success: true, data: partner({ id: 'p2', coLoaderId: 'gone', coLoaderName: 'Old CL', roles: ['VENDOR', 'CO_LOADER'] }) });
+    expect(c['missing']('coLoader')).toEqual({ id: 'gone', name: 'Old CL · no longer available' });
+    expect(c['missing']('vendor')).toBeNull();
+  });
+
+  it('asks for a reason when TDS is exempt', () => {
+    const { c, http } = setup(PartnerForm);
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    c['set']('name', 'X'); c['set']('coLoaderId', 'c1'); c['set']('tdsExempt', true);
+    expect(c['problem']()).toBe('Say why no TDS is deducted.');
+    c['set']('tdsExemptReason', 'Transporter declaration');
+    expect(c['problem']()).toBeNull();
+  });
+});
+
+describe('Import Partners', () => {
+  it('checks the file, then imports', () => {
+    const { c, http, f } = setup(PartnerImport);
+    const files = { 0: new File(['x'], 'partners.xlsx'), length: 1, item: () => null } as unknown as FileList;
+    c['choose'](files);
+    const report = { applied: false, rows: 2, create: 1, update: 0, errors: 1, lines: [
+      { row: 2, name: 'Pune Express', role: 'Vendor', action: 'CREATE', createsCoLoader: false, problems: [] },
+      { row: 3, name: 'Ghost', role: 'Vendor', action: 'ERROR', createsCoLoader: false, problems: ['No Pickup-Delivery Partner branch has code NOPE.'] }] };
+    http.expectOne(`${API}/billing-partners/import/preview`).flush({ success: true, data: report });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('No Pickup-Delivery Partner branch has code NOPE.');
+    c['apply']();
+    http.expectOne(`${API}/billing-partners/import`).flush({ success: true, data: { ...report, applied: true } });
+    f.detectChanges();
+    expect(c['done']().applied).toBe(true);
+    expect(f.nativeElement.textContent).toContain('1 added');
+  });
+});
