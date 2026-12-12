@@ -1,0 +1,16 @@
+{
+  "name": "courier-android",
+  "private": true,
+  "description": "Android app shell (Capacitor) that opens the courier web app. Built by .github/workflows/android.yml.",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

@@ -1,0 +1,102 @@
+# Android app (mobile/): a Capacitor shell that opens the courier web app, so web releases reach phones without a new APK.
+# Builds the APK and attaches it to the run as an artifact to download and install. Signed with the release key when the
+# secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD exist (see
+# mobile/README.md); otherwise a test (debug-signed) APK, named "-test".
+# The address comes from the GitHub environment's COURIER_URL variable, the same one the Release workflow uses: dev by
+# default; production once it is live (run by hand with target = production).
+# Debug signing: each run's key can differ, so a phone may need the old app removed before installing a new one.
+
+name: Android app
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which server the app opens (dev or production).
+        type: choice
+        options: [dev, production]
+        default: dev
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build the APK (${{ inputs.target || 'dev' }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.target || 'dev' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          # Keeps Gradle's downloads between runs (Maven Central rate-limits busy runners).
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+      - run: npm install -g npm@11
+      - run: npm ci
+      - name: App settings
+        env:
+          COURIER_URL: ${{ vars.COURIER_URL }}
+        run: node make-config.mjs
+      - run: npx cap sync android
+      - name: Signing key
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release key found: signed APK."
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "::notice::No release key in the secrets: building a test (debug-signed) APK."
+          fi
+      - name: Build
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ steps.sign.outputs.mode == 'release' && format('{0}/release.jks', runner.temp) || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TASK: ${{ steps.sign.outputs.mode == 'release' && 'assembleRelease' || 'assembleDebug' }}
+        run: ./gradlew --no-daemon "$TASK" -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+      - name: Name the APK
+        env:
+          MODE: ${{ steps.sign.outputs.mode }}
+          NAME: occpl-courier-${{ inputs.target || 'dev' }}-1.0.${{ github.run_number }}
+        run: |
+          mkdir -p out
+          if [ "$MODE" = release ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "out/$NAME.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "out/$NAME-test.apk"
+          fi
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: occpl-courier-${{ inputs.target || 'dev' }}-1.0.${{ github.run_number }}${{ steps.sign.outputs.mode == 'release' && '' || '-test' }}
+          path: mobile/out/*.apk
+          if-no-files-found: error
+          retention-days: 30
