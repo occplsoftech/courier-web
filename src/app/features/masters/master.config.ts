@@ -147,10 +147,11 @@ export interface MasterDefinition {
    */
   writeRoles?: AppRole[];
   /**
-   * Edit needs only a role in {@link writeRoles}, not the platform's GLOBAL_MASTER_UPDATE (which a company admin never
-   * holds): the server's pincode update is role-only (SUPER_ADMIN or COMPANY_ADMIN). Create / delete keep the permission.
+   * Actions that need only a role in {@link writeRoles}, not the platform's GLOBAL_MASTER_* permission (which a company
+   * admin never holds): the server's pincode create and update are role-only (SUPER_ADMIN or COMPANY_ADMIN). Actions
+   * not listed keep the permission.
    */
-  roleOnlyUpdate?: boolean;
+  roleOnly?: ('create' | 'update')[];
   singular: string;
   plural: string;
   icon: string;
@@ -359,7 +360,7 @@ export const MASTER_DEFINITIONS: Record<MasterKey, MasterDefinition> = {
   },
 
   pincodes: {
-    key: 'pincodes', global: true, writeRoles: [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN], roleOnlyUpdate: true,
+    key: 'pincodes', global: true, writeRoles: [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN], roleOnly: ['create', 'update'],
     apiPath: '/global-masters/pincodes', singular: 'Pincode', plural: 'Pincodes',
     icon: 'markunread_mailbox', group: 'Geography',
     description: 'Postal codes, each belonging to one area. The code is the pincode itself.',
@@ -649,7 +650,10 @@ export function writeAccessFor(def: MasterDefinition): {
   permissions: typeof MASTER_PERMISSIONS;
 } {
   if (def.global) {
-    const permissions = def.roleOnlyUpdate ? { ...GLOBAL_MASTER_PERMISSIONS, update: [] as string[] } : GLOBAL_MASTER_PERMISSIONS;
+    const permissions = { ...GLOBAL_MASTER_PERMISSIONS };
+    for (const action of def.roleOnly ?? []) {
+      permissions[action] = [];
+    }
     return { roles: def.writeRoles ?? GLOBAL_MASTER_WRITERS, permissions };
   }
   return { roles: MASTER_WRITERS, permissions: MASTER_PERMISSIONS };
