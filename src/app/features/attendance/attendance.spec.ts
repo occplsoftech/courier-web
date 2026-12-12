@@ -200,6 +200,41 @@ describe('AttendanceReport', () => {
     expect(rows[1][heads.indexOf('Overtime')]).toBe(hours(115));
     expect(el.querySelector('.totals')!.textContent).toContain('Left early');
   });
+
+  it('lists only the rows of a card picked, and again everyone on a second click', () => {
+    const { http, el, answer, press, fixture } = setup(AttendanceReport, { admin: true });
+    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    answer('/attendance', { ...empty, totals: { ...empty.totals, late: 2 } });
+    press('Late');
+    const req = http.expectOne((r) => r.url.endsWith('/attendance'));
+    expect(req.request.params.get('show')).toBe('LATE');
+    req.flush({ success: true, data: { ...empty, totals: { ...empty.totals, late: 2 } } });
+    fixture.detectChanges();
+    expect(el.querySelector('.totals button.on')!.textContent).toContain('Late');
+    expect(el.textContent).toContain('Clear filters');
+    press('Late');
+    const again = http.expectOne((r) => r.url.endsWith('/attendance'));
+    expect(again.request.params.has('show')).toBe(false);
+  });
+
+  it('filters by a column like Excel and downloads the same rows', async () => {
+    const { http, el, answer, press, fixture } = setup(AttendanceReport, { admin: true });
+    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    answer('/attendance', empty);
+    const att = el.querySelector<HTMLSelectElement>('select[aria-label="Filter attendance"]')!;
+    att.value = 'ABSENT'; att.dispatchEvent(new Event('change'));
+    http.expectOne((r) => r.url.endsWith('/attendance') && r.params.get('status') === 'ABSENT').flush({ success: true, data: empty });
+    const name = el.querySelector<HTMLInputElement>('input[aria-label="Filter name"]')!;
+    name.value = 'gite'; name.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 400));
+    const req = http.expectOne((r) => r.url.endsWith('/attendance'));
+    expect([req.request.params.get('status'), req.request.params.get('name')]).toEqual(['ABSENT', 'gite']);
+    req.flush({ success: true, data: empty });
+    fixture.detectChanges();
+    press('Download Excel');
+    const p = http.expectOne((r) => r.url.endsWith('/attendance/export')).request.params;
+    expect([p.get('status'), p.get('name')]).toEqual(['ABSENT', 'gite']);
+  });
 });
 
 describe('Shift settings', () => {
