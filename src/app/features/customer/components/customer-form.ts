@@ -49,8 +49,8 @@ function upperPattern(pattern: RegExp) {
 
 /**
  * Reactive create/edit editor for a customer. Validators mirror CreateCustomerRequest /
- * UpdateCustomerRequest. `customerCode` is create-only (blank generates one server-side;
- * shown read-only in edit since it is immutable). GST is required only when `customerType`
+ * UpdateCustomerRequest. `customerCode`: blank generates one server-side on create; on edit it
+ * can be changed (blank keeps the current code; the server rejects one another customer has). GST is required only when `customerType`
  * is BUSINESS — enforced here too so the error surfaces before the API round-trip, mirroring
  * the server's `Customer.applyInvariants()` rule.
  */
@@ -66,8 +66,13 @@ function upperPattern(pattern: RegExp) {
           @if (isCreate()) {
             <app-input [control]="c('customerCode')" label="Customer Code" placeholder="Blank generates one" [maxLength]="50" />
           } @else {
-            <div class="stat"><span class="stat__l">Customer Code</span>
-              <span class="stat__v mono">{{ customer()?.customerCode || '—' }}</span><span class="stat__h">Immutable</span></div>
+            <div class="code-edit">
+              <app-input [control]="c('customerCode')" label="Customer Code" placeholder="Blank keeps the current code" [maxLength]="50"
+                         errorMessage="3-50 letters, digits, space, hyphen or underscore" />
+              @if (codeChanged()) {
+                <span class="code-edit__hint" data-code-hint>New shipments use the new code; shipments already booked keep their numbers.</span>
+              }
+            </div>
           }
           <app-select [control]="c('customerType')" label="Customer Type" [options]="types" placeholder="Select a type" />
           @if (isBusiness()) {
@@ -166,10 +171,8 @@ function upperPattern(pattern: RegExp) {
     .cform { display:flex; flex-direction:column; gap:16px; padding-bottom:88px; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; }
     .cform__prefs { display:flex; gap:24px; flex-wrap:wrap; }
-    .stat { display:flex; flex-direction:column; gap:6px; justify-content:center; }
-    .stat__l { font:500 16px var(--font-sans); color:var(--content-fg); }
-    .stat__v { font:600 17px var(--font-sans); color:var(--content-fg); }
-    .stat__h { font:400 15px var(--font-sans); color:var(--content-muted); }
+    .code-edit { display:flex; flex-direction:column; gap:4px; }
+    .code-edit__hint { font:400 15px var(--font-sans); color:var(--warning-700, #8a5a00); }
     .mono { font-family:var(--font-mono, ui-monospace); }
     .cform__bar { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between;
       gap:16px; padding:14px 16px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -218,11 +221,18 @@ export class CustomerForm {
   protected readonly form: FormGroup = this.build();
   private readonly typeValue = signal<CustomerType>('INDIVIDUAL');
   protected readonly isBusiness = computed(() => this.typeValue() === 'BUSINESS');
+  private readonly codeValue = signal('');
+  /** Edit only: the typed code differs from the saved one (same normalisation as the server's). */
+  protected readonly codeChanged = computed(() => {
+    const typed = this.codeValue().trim().toUpperCase().replace(/ /g, '_');
+    return !!typed && typed !== (this.customer()?.customerCode ?? '');
+  });
 
   constructor() {
     effect(() => { const c = this.customer(); if (c && this.mode() === 'edit') this.hydrate(c); });
     effect(() => { const z = this.initialZoneType(); untracked(() => this.zoneType.set(z)); });
     this.form.get('customerType')!.valueChanges.subscribe((v) => this.typeValue.set(v));
+    this.form.get('customerCode')!.valueChanges.subscribe((v) => this.codeValue.set(v ?? ''));
     effect(() => {
       const t = this.initialType();
       if (this.mode() === 'create' && this.form.get('customerType')!.pristine) {
@@ -236,6 +246,7 @@ export class CustomerForm {
   private hydrate(cust: CustomerResponse): void {
     if (this.hydrated()) return;
     this.form.patchValue({
+      customerCode: cust.customerCode ?? '',
       customerType: cust.customerType, companyName: cust.companyName ?? '',
       firstName: cust.firstName, middleName: cust.middleName ?? '', lastName: cust.lastName,
       mobile: cust.mobile, alternateMobile: cust.alternateMobile ?? '', email: cust.email ?? '',
@@ -307,7 +318,7 @@ export class CustomerForm {
     if (this.isCreate()) {
       this.saved.emit({ customerCode: trim(v.customerCode), ...common });
     } else {
-      this.saved.emit({ ...common, version: this.customer()!.version });
+      this.saved.emit({ ...common, customerCode: trim(v.customerCode), version: this.customer()!.version });
     }
   }
 }
