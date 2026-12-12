@@ -98,6 +98,16 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           }
         }
 
+        @if (shipment()!.international; as intl) {
+          <div class="sv__intl" role="note" data-international>
+            <mat-icon>public</mat-icon>
+            <span><b>International {{ intl.direction === 'IMPORT' ? 'import' : 'export' }}</b>
+              · {{ intl.countryName }}@if (intl.courierName) { · {{ intl.courierName }}@if (intl.forwarder) { ({{ intl.forwarder }}) } }
+              @if (intl.consigneeCompany) { · {{ intl.consigneeCompany }} }
+              · <a routerLink="/shipments/international">International Shipments</a></span>
+          </div>
+        }
+
         <!-- Booking at a glance: route, payment mode, forwarding no., booking branch and who booked it. -->
         <app-booking-summary-card
           [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
@@ -555,6 +565,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .sv__link:hover { color:var(--brand-600); }
     .sv__link mat-icon { font-size:18px; width:18px; height:18px; }
     .sv__spacer { flex:1; }
+    .sv__intl { display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:var(--color-surface-2, #f3f4f8); font-size:13px; }
+    .sv__intl mat-icon { font-size:18px; width:18px; height:18px; }
     .sv__grid-parties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; align-items:start; }
     .tl { display:flex; flex-direction:column; }
@@ -681,7 +693,8 @@ export class ShipmentView implements OnInit {
   /** Anyone with edit rights edits a BOOKED shipment; the company admin may correct one at any status but cancelled. */
   readonly canEdit = computed(() => {
     const st = this.shipment()?.status;
-    if (!st || !this.can().update) return false;
+    // An international booking has no domestic booking screen to edit it on.
+    if (!st || !this.can().update || this.shipment()?.international) return false;
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
   /** The package description: every item's name, as the booking screens save it. */

@@ -50,6 +50,18 @@ describe('IntlShipments', () => {
     expect(el.querySelector('[data-empty]')).not.toBeNull();
   });
 
+  it('links the AWB to its shipment in a new tab, shows the live status, and only a booking still at its branch can be cancelled', () => {
+    const { fixture, http, el } = create([AppRole.BOOKING_OPERATOR]);
+    http.expectOne((r) => r.url.endsWith('/international/shipments')).flush({ success: true,
+      data: [{ ...ROW, shipmentStatus: 'IN_TRANSIT' }] });
+    fixture.detectChanges();
+    const link = el.querySelector<HTMLAnchorElement>('[data-awb-link]')!;
+    expect(link.getAttribute('href')).toBe('/shipments/s1');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(el.querySelector('[data-status]')!.textContent).toContain('In transit');
+    expect(el.querySelector('[data-cancel]')).toBeNull();
+  });
+
   it('a viewer without booking rights sees no cancel button', () => {
     const { fixture, http, el } = create([AppRole.ACCOUNTS]);
     http.expectOne((r) => r.url.endsWith('/international/shipments')).flush({ success: true, data: [ROW] });

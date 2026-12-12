@@ -50,7 +50,11 @@ export interface IntlShipment {
   consigneeEmail: string | null; totalBoxes: number; actualWeight: number; chargeableWeight: number;
   freight: number; destination: number; ess: number; transport: number; clearance: number; other: number; total: number;
   fuelPercent: number; fuelAmount: number; subTotal: number; cgst: number; sgst: number; igst: number; grandTotal: number;
-  payBy: IntlPayBy; refNo: string | null; status: 'BOOKED' | 'CANCELLED'; cancelReason: string | null;
+  payBy: IntlPayBy; refNo: string | null; status: 'BOOKED' | 'CANCELLED';
+  /** The shipment's own status (BOOKED, MANIFEST_CREATED, IN_TRANSIT, DELIVERED…): a booking is a shipment, so it is tracked,
+   *  out-scanned and delivered as one. Missing from an older backend. */
+  shipmentStatus?: string | null;
+  cancelReason: string | null;
   createdAt: string; createdBy: string | null; packages: IntlPackage[] | null;
 }
 
