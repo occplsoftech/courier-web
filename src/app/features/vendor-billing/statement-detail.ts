@@ -11,6 +11,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { BILLING_CSS } from './billing-styles';
 import { COMPONENTS, LEGS, labelOf } from './rate-card.model';
 import { today } from './rate-card-list';
+import { fixedText } from './cost-line.model';
 import {
   InvoiceCmd, NOTE_STATUS_LABEL, OUTCOME_LABEL, PAYMENT_MODES, PaymentCmd, STATEMENT_STATUS_LABEL, StatementDetail as Detail,
   StatementLine, actionsFor, byLeg, netLabel, paymentProblem, periodLabel
@@ -133,7 +134,7 @@ import { gstLabel } from './vendor-billing.model';
               <tbody>@for (l of g.lines; track l.id) {
                 <tr>
                   <td class="nw">{{ l.eventDate | date: 'd MMM' }}</td>
-                  <td><b>{{ l.unitRef }}</b>@if (l.boxes) { <div class="sub">{{ l.boxes }} box(es)</div> }</td>
+                  <td><b>{{ l.unitRef }}</b>@if (fixed(l); as fx) { <div class="sub">{{ fx }}</div> } @else if (l.boxes) { <div class="sub">{{ l.boxes }} box(es)</div> }</td>
                   <td>{{ l.laneLabel || '—' }}@if (l.cardVersion) { <div class="sub">card v{{ l.cardVersion }}</div> }</td>
                   <td class="num">{{ l.billedKg == null ? '—' : (l.billedKg | number: '1.0-3') }}</td>
                   <td class="nw">{{ gst(l.gstType, l.gstRate) }}</td>
@@ -235,6 +236,7 @@ export class StatementDetail {
   protected readonly net = netLabel;
   protected readonly abs = Math.abs;
   protected readonly gst = gstLabel;
+  protected readonly fixed = fixedText;
   protected readonly legName = (l: string) => labelOf(LEGS, l as never) || l;
   protected readonly component = (c: string) => labelOf(COMPONENTS, c as never) || c;
 

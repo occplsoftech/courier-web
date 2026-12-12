@@ -7,7 +7,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import {
-  COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, SOURCE_LABEL, addonsOf,
+  COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, SOURCE_LABEL, addonsOf, fixedText,
   daysBefore, firstOfMonth, pdpDifference
 } from './cost-line.model';
 import { CostLineService } from './cost-line.service';
@@ -87,7 +87,8 @@ import { VendorBillingService } from './vendor-billing.service';
             <tbody>@for (l of data()!.page.content; track l.id) {
               <tr class="row" [class.sel]="openId() === l.id" [class.off]="l.status === 'REVERSED'" tabindex="0" (click)="open(l)" (keydown.enter)="open(l)">
                 <td class="nw">{{ l.eventDate | date: 'd MMM y' }}</td>
-                <td><b>{{ l.unitRef }}</b><div class="sub">{{ source[l.source] }}@if (l.unitType === 'MANIFEST') { · one LR }</div></td>
+                <td><b>{{ l.unitRef }}</b><div class="sub">{{ source[l.source] }}@if (l.unitType === 'MANIFEST') { · one LR }
+                  @if (fixed(l); as fx) { · {{ fx }} } @else if (l.basis === 'MONTHLY_FIXED') { · covered by the monthly charge }</div></td>
                 <td>{{ l.partnerName || l.doneBy || '—' }}<div class="sub">{{ l.role === 'VENDOR' ? 'Vendor' : 'Co-loader' }}</div></td>
                 <td>{{ leg(l) }}</td>
                 <td class="num">{{ l.billedKg == null ? '—' : (l.billedKg | number: '1.0-3') }}</td>
@@ -120,6 +121,7 @@ import { VendorBillingService } from './vendor-billing.service';
                           </dl>
                         }
                       </div>
+                      @if (d.boxes.length) {
                       <div>
                         <h3>Boxes</h3>
                         <table class="t t--in">
@@ -130,6 +132,7 @@ import { VendorBillingService } from './vendor-billing.service';
                           }</tbody>
                         </table>
                       </div>
+                      }
                     </div>
                   } @else { <p class="muted">Loading…</p> }
                 </td></tr>
@@ -187,6 +190,7 @@ export class CostLineList {
   protected readonly statuses: CostLineStatus[] = ['PRICED', 'PROVISIONAL', 'UNPRICED', 'REVERSED'];
   protected readonly statusLabel = COST_STATUS_LABEL;
   protected readonly source = SOURCE_LABEL;
+  protected readonly fixed = fixedText;
   protected readonly legs = LEGS;
 
   protected readonly filter = signal<CostFilter>({ partnerId: '', leg: '', status: '', from: firstOfMonth(this.on), to: this.on, q: '', page: 0 });
