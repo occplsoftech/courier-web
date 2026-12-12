@@ -533,6 +533,28 @@ export const routes: Routes = [
         path: 'masters/co-loaders', title: 'Co-Loaders', canActivate: [roleGuard], data: { roles: UPDATERS },
         loadComponent: () => import('@features/manifest/co-loaders').then((m) => m.CoLoaders)
       },
+      // Vendor Billing (phase 1): the partner payee master and its Excel import — company admins.
+      {
+        path: 'vendor-billing/partners', title: 'Billing Partners', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/partner-list').then((m) => m.PartnerList)
+      },
+      {
+        path: 'vendor-billing/partners/import', title: 'Import Partners', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/partner-import').then((m) => m.PartnerImport)
+      },
+      {
+        path: 'vendor-billing/partners/:id', title: 'Billing Partner', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/partner-form').then((m) => m.PartnerForm)
+      },
+      // Approvals: every company user sees what waits for them (the steps name roles); settings are the admin's.
+      {
+        path: 'approvals', title: 'Approvals', canActivate: [companyStaffGuard],
+        loadComponent: () => import('@features/approvals/approval-inbox').then((m) => m.ApprovalInbox)
+      },
+      {
+        path: 'approvals/settings', title: 'Approval Settings', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/approvals/approval-policies').then((m) => m.ApprovalPolicies)
+      },
       {
         path: 'masters/vehicles', title: 'Vehicles', canActivate: [roleGuard], data: { roles: UPDATERS },
         loadComponent: () => import('@features/manifest/vehicle-list').then((m) => m.VehicleList)
