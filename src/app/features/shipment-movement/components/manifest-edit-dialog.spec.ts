@@ -50,15 +50,43 @@ describe('Edit Manifest (draft)', () => {
     expect(box.value).toBe('');
   });
 
+  const flushAsk = (http: HttpTestingController, blocked = false) => {
+    // Opening the confirm step saves the draft, then prices the manifest.
+    http.expectOne((r) => r.method === 'PATCH').flush({ data: {} });
+    http.expectOne((r) => r.method === 'PUT').flush({ data: null });
+    const est = http.expectOne((r) => r.url.endsWith('/manifests/m1/cost-estimate'));
+    expect(est.request.params.get('coLoaderId')).toBe('cl1');
+    est.flush({ data: { pricedOn: '2026-12-12', blocked, legs: [{ leg: 'LINEHAUL', role: 'CO_LOADER', partnerName: 'Shree Cargo',
+      billingPartner: true, taxable: 900, gst: 0, problems: blocked ? 1 : 0,
+      lines: [{ ref: 'MFT-1', taxable: 900, gst: 0, problem: blocked ? 'No co-loader rate for Pune' : null, fixed: false }] }] } });
+  };
+
   it('Dispatch saves the trip details and numbers, then dispatches with them', () => {
-    const { c, http } = setup([ship('a1', 'DT-1')], true);
+    const { f, c, http } = setup([ship('a1', 'DT-1')], true);
     expect(c['confirming']()).toBe(true);
+    flushAsk(http);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Partner cost about ₹900.00 before GST');
+    c['seal'].set(' S-77 ');
+    c['mode'].set('ROAD');
     c['dispatch']();
     const patch = http.expectOne((r) => r.method === 'PATCH');
     expect(patch.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 2 });
     patch.flush({ data: {} });
     http.expectOne((r) => r.method === 'PUT').flush({ data: null });
     const d = http.expectOne((r) => r.url.endsWith('/dispatch'));
-    expect(d.request.body).toMatchObject({ manifestId: 'm1', coLoaderId: 'cl1', bagsCount: 2 });
+    expect(d.request.body).toMatchObject({ manifestId: 'm1', coLoaderId: 'cl1', bagsCount: 2, sealNumber: 'S-77', transportMode: 'ROAD', vendorPickup: false });
+  });
+
+  it('an unpriced parcel keeps the manifest from leaving', () => {
+    const { f, http } = setup([ship('a1', 'DT-1')], true);
+    flushAsk(http, true);
+    f.detectChanges();
+    const text = f.nativeElement.textContent as string;
+    expect(text).toContain('1 parcel has no rate');
+    expect(text).toContain('No co-loader rate for Pune');
+    const buttons = [...f.nativeElement.querySelectorAll('app-button')] as HTMLElement[];
+    const go = buttons.filter((b) => b.textContent?.includes('DISPATCH')).pop()!;
+    expect(go.querySelector('button')!.disabled).toBe(true);
   });
 });

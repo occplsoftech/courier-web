@@ -13,6 +13,9 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { startBarcodeCamera } from '@shared/utils/barcode-camera.util';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { ShipmentMovementService } from '../shipment-movement.service';
+import { ForwardingService } from '@features/vendor-billing/forwarding.service';
+import { CostEstimate, LegEstimate, VendorPickupOtp, estimateSummary, legTitle } from '@features/vendor-billing/forwarding.model';
+import { TransportMode } from '@core/models/shipment.model';
 
 export interface Opt { value: string; label: string; }
 
@@ -40,6 +43,10 @@ export interface Opt { value: string; label: string; }
             <app-select [control]="vehicleCtl" label="Vehicle" [options]="vehicles()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
             <app-select [control]="driverCtl" label="Driver" [options]="users()" [allowEmpty]="true" emptyLabel="None" placeholder="None" />
             <label class="f"><span class="f__l">Bags</span><input class="in" id="me-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
+          </div>
+          <div class="g3">
+            <label class="f"><span class="f__l">Seal No.</span><input class="in" id="me-seal" maxlength="40" [value]="seal()" (input)="seal.set($any($event.target).value)" placeholder="Seal on the vehicle or bag" /></label>
+            <div id="me-mode"><app-select [control]="modeCtl" label="Mode" [options]="modes" [allowEmpty]="true" emptyLabel="Not given" placeholder="Not given" /></div>
           </div>
           <div class="seg" role="radiogroup" aria-label="Forwarder number">
             <button type="button" role="radio" class="opt" id="me-fwd-no" [class.opt--on]="!withFwd()" [attr.aria-checked]="!withFwd()" (click)="withFwd.set(false)"><span class="dot"></span><b>Without Forwarder No.</b></button>
@@ -91,11 +98,51 @@ export interface Opt { value: string; label: string; }
           <h2 id="me-title" class="dlg__t">Dispatch {{ manifest().manifestNumber }}?</h2>
           <p class="sum">To <b>{{ toLabel() }}</b> · Co-loader <b>{{ label(coLoaders(), coLoaderId()) || 'None' }}</b>
             @if (vehicleId() || driverId()) { · {{ label(vehicles(), vehicleId()) || '—' }} / {{ label(users(), driverId()) || '—' }} }
-            · {{ rows().length }} shipment(s) · {{ totalQty() }} pcs · {{ totalWt() | number: '1.0-2' }} kg · {{ bags() || 0 }} bag(s)</p>
+            · {{ rows().length }} shipment(s) · {{ totalQty() }} pcs · {{ totalWt() | number: '1.0-2' }} kg · {{ bags() || 0 }} bag(s)
+            @if (seal().trim()) { · Seal <b>{{ seal().trim() }}</b> } @if (mode()) { · {{ label(modes, mode()) }} }</p>
           <p class="muted">The shipments move to Outscan and show in the branch's Pending Inscan. The manifest is locked after this.</p>
+          <section class="est" aria-live="polite" aria-label="Partner cost">
+            @if (estimating()) { <p class="muted">Working out what the partners are paid…</p> }
+            @else if (estimateError()) { <p class="muted">{{ estimateError() }}</p> }
+            @else if (estimate(); as e) {
+              <p class="est__sum" id="me-est" [class.est__sum--bad]="e.blocked">{{ summary() }}</p>
+              @for (l of e.legs; track l.leg + l.role) {
+                <details class="leg" [open]="l.billingPartner && l.problems > 0">
+                  <summary><b>{{ title(l) }}</b>
+                    @if (l.billingPartner) { <span>₹{{ l.taxable | number: '1.2-2' }}@if (l.gst) { + GST ₹{{ l.gst | number: '1.2-2' }} }</span> }
+                    @else { <span class="muted">not billed here</span> }
+                    @if (l.billingPartner && l.problems) { <span class="bad">{{ l.problems }} without a rate</span> }</summary>
+                  <div class="tw tw--sm"><table class="t"><tbody>
+                    @for (x of l.lines; track x.ref) {
+                      <tr><td class="mono">{{ x.ref }}</td>
+                        <td>@if (x.problem) { <span [class.bad]="l.billingPartner">{{ x.problem }}</span> } @else if (x.fixed) { <span class="muted">Monthly fixed</span> } @else { ₹{{ x.taxable | number: '1.2-2' }} }</td></tr>
+                    }
+                  </tbody></table></div>
+                </details>
+              }
+            }
+          </section>
+          @if (canVendorPickup()) {
+            <label class="chk"><input type="checkbox" id="me-vp" [checked]="vendorPickup()" (change)="setVendorPickup($any($event.target).checked)" />
+              The vendor collects it from our office (confirmed by an OTP sent to the vendor)</label>
+            @if (vendorPickup()) {
+              <div class="otp">
+                @if (otpOk()) { <span class="ok">✓ Vendor pickup confirmed</span> }
+                @else {
+                  <app-button variant="stroked" icon="sms" [loading]="otpBusy()" (pressed)="sendOtp()">{{ otp() ? 'Send again' : 'Send OTP to the vendor' }}</app-button>
+                  @if (otp(); as o) {
+                    <span class="muted">Sent to {{ o.vendorName }} ({{ o.maskedMobile }}), valid {{ o.expiresInMinutes }} min.</span>
+                    <input class="in otp__in" id="me-otp" inputmode="numeric" maxlength="4" placeholder="Code" [value]="otpCode()"
+                           (input)="otpCode.set(digits($event))" aria-label="Code the vendor reads out" />
+                    <app-button icon="check" [loading]="otpBusy()" [disabled]="otpCode().length !== 4" (pressed)="verifyOtp()">Verify</app-button>
+                  }
+                }
+              </div>
+            }
+          }
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
-          <div class="acts"><button type="button" class="txt" (click)="confirming.set(false)">CANCEL</button>
-            <app-button icon="local_shipping" [loading]="busy()" (pressed)="dispatch()">DISPATCH</app-button></div>
+          <div class="acts"><button type="button" class="txt" (click)="cancelDispatch()">CANCEL</button>
+            <app-button icon="local_shipping" [loading]="busy()" [disabled]="blocked() || estimating()" (pressed)="dispatch()">DISPATCH</app-button></div>
         }
       </div>
       @if (camera()) {
@@ -163,7 +210,16 @@ export interface Opt { value: string; label: string; }
     .cam__view { position: relative; aspect-ratio: 3 / 4; background: #000; } .cam__view video { width: 100%; height: 100%; object-fit: cover; }
     .cam__frame { position: absolute; left: 10%; right: 10%; top: 32%; height: 34%; border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 999px rgb(0 0 0 / 35%); }
     .cam__msg { margin: 0; padding: 12px 16px; text-align: center; color: #d5d7ea; }
-    @media (max-width: 760px) { .g5 { grid-template-columns: 1fr 1fr; } .seg { grid-template-columns: 1fr 1fr; } .dlg { padding: 18px 16px; } }
+    .g3 { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 12px; }
+    .est { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--surface-border); border-radius: 12px; padding: 10px 12px; }
+    .est__sum { margin: 0; font: 600 15px var(--font-sans); } .est__sum--bad { color: var(--danger); }
+    .leg summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 4px 0; }
+    .bad { color: var(--danger); font-weight: 600; } .tw--sm { max-height: 200px; margin-top: 4px; }
+    .chk { display: flex; align-items: center; gap: 8px; font: 500 15px var(--font-sans); cursor: pointer; }
+    .chk input { width: 18px; height: 18px; accent-color: var(--brand-600); }
+    .otp { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-muted); border-radius: var(--r-field); }
+    .otp__in { width: 110px; letter-spacing: 4px; text-align: center; } .ok { font: 600 15px var(--font-sans); color: var(--success-600, #1a7f37); }
+    @media (max-width: 760px) { .g3 { grid-template-columns: 1fr 1fr; } .g5 { grid-template-columns: 1fr 1fr; } .seg { grid-template-columns: 1fr 1fr; } .dlg { padding: 18px 16px; } }
   `]
 })
 export class ManifestEditDialog implements OnInit {
@@ -186,6 +242,7 @@ export class ManifestEditDialog implements OnInit {
   /** Every scanned AWB that could not go on the manifest, newest first, with why (kept while the dialog is open). */
   protected readonly notAdded = signal<NotAdded[]>([]);
   private readonly movement = inject(ShipmentMovementService);
+  private readonly forwarding = inject(ForwardingService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -207,6 +264,26 @@ export class ManifestEditDialog implements OnInit {
   protected readonly busy = signal(false);
   protected readonly confirming = signal(false);
 
+  // Vendor billing phase 8: seal and mode, the partner cost before it leaves, and a vendor collecting from our office.
+  protected readonly seal = signal('');
+  protected readonly mode = signal('');
+  protected readonly modeCtl = controlFor(this.mode);
+  protected readonly modes: Opt[] = [{ value: 'ROAD', label: 'Road' }, { value: 'RAIL', label: 'Rail' }, { value: 'AIR', label: 'Air' }];
+  protected readonly estimate = signal<CostEstimate | null>(null);
+  protected readonly estimating = signal(false);
+  protected readonly estimateError = signal<string | null>(null);
+  protected readonly summary = computed(() => estimateSummary(this.estimate()));
+  protected readonly vendorPickup = signal(false);
+  protected readonly otp = signal<VendorPickupOtp | null>(null);
+  protected readonly otpCode = signal('');
+  protected readonly otpOk = signal(false);
+  protected readonly otpBusy = signal(false);
+  /** A vendor on the manifest and no co-loader: the vendor may collect it from our office. */
+  protected readonly canVendorPickup = computed(() => !!this.vendorId() && !this.coLoaderId());
+  /** Nothing leaves while a billing partner cannot be paid for a parcel, or a vendor pickup is not confirmed. */
+  protected readonly blocked = computed(() => this.estimate()?.blocked === true || (this.vendorPickup() && !this.otpOk()));
+  protected title(l: LegEstimate): string { return legTitle(l); }
+
   protected readonly totalQty = computed(() => this.rows().reduce((a, s) => a + (s.numberOfPackages ?? 1), 0));
   protected readonly totalWt = computed(() => this.rows().reduce((a, s) => a + Number(s.actualWeight ?? s.chargeableWeight ?? 0), 0));
   protected readonly fwdDone = computed(() => this.rows().filter((s) => this.fwdOf(s.id)).length);
@@ -225,6 +302,8 @@ export class ManifestEditDialog implements OnInit {
     this.vehicleId.set(m.vehicleId ?? '');
     this.driverId.set(m.driverUserId ?? '');
     this.bags.set(m.bagsCount != null ? String(m.bagsCount) : '');
+    this.seal.set(m.sealNumber ?? '');
+    this.mode.set(m.transportMode ?? '');
     this.destroyRef.onDestroy(() => this.closeCamera());
     this.load(true);
   }
@@ -334,6 +413,49 @@ export class ManifestEditDialog implements OnInit {
     if (!!this.vehicleId() !== !!this.driverId()) { this.error.set('Give both the vehicle and the driver, or neither.'); return; }
     this.error.set(null);
     this.confirming.set(true);
+    this.resetHandover();
+    // The draft is saved first: the estimate and the vendor's OTP read the co-loader and vendor from it.
+    this.estimating.set(true);
+    this.save$().pipe(switchMap(() => this.forwarding.estimate(this.manifest().id, this.coLoaderId() || null))).subscribe({
+      next: (e) => { this.estimating.set(false); this.estimate.set(e); },
+      error: (e: HttpErrorResponse) => {
+        this.estimating.set(false);
+        // Ops users without cost access still dispatch; the server checks the rates again as it leaves.
+        this.estimateError.set(e.status === 403 ? 'The partner cost is not shown to you; rates are checked as it leaves.'
+          : e.error?.message ?? 'Could not work out the partner cost; rates are checked as it leaves.');
+      }
+    });
+  }
+  private resetHandover(): void {
+    this.estimate.set(null);
+    this.estimateError.set(null);
+    this.vendorPickup.set(false);
+    this.otp.set(null);
+    this.otpCode.set('');
+    this.otpOk.set(false);
+  }
+  protected cancelDispatch(): void { this.confirming.set(false); this.resetHandover(); }
+  protected setVendorPickup(on: boolean): void {
+    this.vendorPickup.set(on);
+    if (!on) { this.otp.set(null); this.otpCode.set(''); this.otpOk.set(false); }
+  }
+  protected sendOtp(): void {
+    this.otpBusy.set(true);
+    this.error.set(null);
+    this.forwarding.vendorPickupOtp(this.manifest().id).subscribe({
+      next: (o) => { this.otpBusy.set(false); this.otp.set(o); this.otpCode.set(''); },
+      error: (e: HttpErrorResponse) => { this.otpBusy.set(false); this.error.set(e.error?.message ?? 'Could not send the OTP.'); }
+    });
+  }
+  protected verifyOtp(): void {
+    const o = this.otp();
+    if (!o || this.otpCode().length !== 4) return;
+    this.otpBusy.set(true);
+    this.error.set(null);
+    this.movement.verifyDispatchOtp(this.manifest().id, o.vendorUserId, this.otpCode()).subscribe({
+      next: () => { this.otpBusy.set(false); this.otpOk.set(true); },
+      error: (e: HttpErrorResponse) => { this.otpBusy.set(false); this.error.set(e.error?.message ?? 'Incorrect OTP.'); }
+    });
   }
   protected dispatch(): void {
     const m = this.manifest();
@@ -341,6 +463,8 @@ export class ManifestEditDialog implements OnInit {
     this.error.set(null);
     this.save$().pipe(switchMap(() => this.movement.dispatch({ manifestId: m.id, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null,
       coLoaderId: this.coLoaderId() || null, forwardingNumber: m.forwardingNumber ?? null, bagsCount: this.bags() ? Number(this.bags()) : null,
+      sealNumber: this.seal().trim() || null, transportMode: (this.mode() || null) as TransportMode | null,
+      vendorPickup: this.vendorPickup() && this.otpOk(),
       departureTime: null, fuelCost: null, driverAdvance: null, tollAmount: null, otherAmount: null }))).subscribe({
       next: (r) => { this.busy.set(false); this.changed.emit(`Manifest ${r.manifestNumber} dispatched to ${this.toLabel()} — ${this.rows().length} shipment(s) outscanned.`); this.closed.emit(); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.error.set(e.error?.message ?? 'Could not dispatch.'); }
