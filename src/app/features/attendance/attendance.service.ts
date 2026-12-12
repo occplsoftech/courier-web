@@ -35,7 +35,13 @@ export interface AttendanceReport {
   totals: { present: number; absent: number; late: number; notIn: number; notMarkedOut: number; early: number };
   rows: Page<AttendanceRow>;
 }
-export interface AttendanceQuery { from: string; to: string; branchId?: string; departmentId?: string; search?: string; }
+/** A summary card picked: only its rows are listed (the totals stay those of the whole report). */
+export type AttendanceShow = 'PRESENT' | 'ABSENT' | 'LATE' | 'EARLY' | 'NOT_IN' | 'NOT_MARKED_OUT';
+export interface AttendanceQuery {
+  from: string; to: string; branchId?: string; departmentId?: string; search?: string;
+  /** Narrow the rows, not the totals: a card, then the column filters of the table, as in Excel. */
+  show?: AttendanceShow | ''; date?: string; name?: string; branch?: string; department?: string; status?: DayStatus | '';
+}
 export interface AttendanceSettings { shiftStart: string; shiftEnd: string; weeklyOff: string[]; }
 /** One person's own shift. Each empty value = the company's; an empty weekly off list = no weekly off. */
 export interface Shift { shiftStart?: string | null; shiftEnd?: string | null; weeklyOff?: string[] | null; }
