@@ -183,6 +183,41 @@ describe('RateCardEditor', () => {
     expect(f.nativeElement.textContent).toContain('Freight: 3 kg × 8 = 24.00');
   });
 
+  it('ticks business customers on a monthly fixed line and sends only what the mode uses', () => {
+    const { f, c, http } = setup(RateCardEditor, 'c1');
+    http.expectOne(`${API}/rate-cards/c1`).flush({ success: true, data: view() });
+    f.detectChanges();
+    c['addLine']();
+    const key = c['f']().lines[1].key;
+    c['patch'](key, { basis: 'MONTHLY_FIXED' });
+    http.expectOne((r) => r.url === `${API}/customers`).flush({ success: true, data: {
+      content: [{ id: 'k1', displayName: 'Apex Traders' }, { id: 'k2', displayName: 'Kiran Stores' }], page: 0, size: 100,
+      totalElements: 2, totalPages: 1, first: true, last: true, hasNext: false } });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Tick a business customer');
+    c['tick'](key, 'k1');
+    c['tick'](key, 'k2');
+    expect(c['untickedFor'](c['f']().lines[1])).toEqual([]);
+    c['fixed'](key, 0, { monthlyAmount: 15000, lrCap: 10, overCapRate: 120 });
+    c['fixed'](key, 1, { monthlyAmount: 8000, coveredFrom: '2026-11-16' });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Monthly fixed · 2 customers');
+    expect(f.nativeElement.textContent).toContain('Apex Traders');
+
+    let line = toRequest(c['f']()).lines[1];
+    expect(line.customers[0]).toEqual({ customerId: 'k1', monthlyAmount: 15000, coveredFrom: '2026-01-01', coveredTo: null,
+      prorate: true, lrCap: 10, overCapRate: 120 });
+    expect(line).toEqual(expect.objectContaining({ fixedMode: 'PER_CUSTOMER', groupAmount: null, destPincodes: null }));
+
+    c['patch'](key, { fixedMode: 'GROUP', groupAmount: 25000, groupLrCap: 15, groupOverCapRate: 120 });
+    line = toRequest(c['f']()).lines[1];
+    expect(line).toEqual(expect.objectContaining({ fixedMode: 'GROUP', groupAmount: 25000, groupProrate: true, groupLrCap: 15 }));
+    expect(line.customers.every((x) => x.monthlyAmount == null && x.lrCap == null)).toBe(true);
+    c['untick'](key, 0);
+    expect(c['f']().lines[1].customers.map((x: { customerId: string }) => x.customerId)).toEqual(['k2']);
+    expect(toRequest(c['f']()).lines[0].customers).toEqual([]);
+  });
+
   it('creates a new card for a partner and opens it', () => {
     const { c, http } = setup(RateCardEditor);
     http.expectOne(`${API}/billing-partners`).flush({ success: true, data: [

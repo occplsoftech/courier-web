@@ -3,7 +3,9 @@ import { GstType, PartnerRole } from './vendor-billing.model';
 
 export type Leg = 'FIRST_MILE' | 'LINEHAUL' | 'LAST_MILE' | 'RTO' | 'REVERSE_PICKUP';
 export type RateBasis = 'PER_KG' | 'SLAB_KG' | 'BASE_PLUS_KG' | 'PER_BOX' | 'BOX_MIN_PLUS_KG' | 'PER_LR' | 'PER_TRIP'
-  | 'PCT_OF_VALUE' | 'PCT_OF_FORWARD' | 'FREE';
+  | 'PCT_OF_VALUE' | 'PCT_OF_FORWARD' | 'FREE' | 'MONTHLY_FIXED';
+/** A monthly fixed line charges each ticked customer its own amount, or the ticked customers together one amount. */
+export type FixedMode = 'PER_CUSTOMER' | 'GROUP';
 export type WeightType = 'CHARGEABLE' | 'ACTUAL';
 export type CompareLevel = 'PIECE' | 'LR';
 export type BillingUnit = 'SHIPMENT_LR' | 'MANIFEST_LR';
@@ -19,6 +21,12 @@ export interface CardSummary {
   gstType: GstType; gstRate: number; approvalId: string | null; updatedAt: string | null;
 }
 
+/** A business customer ticked on a monthly fixed line. */
+export interface FixedCustomer {
+  customerId: string | null; customerName: string | null; monthlyAmount: number | null; coveredFrom: string | null;
+  coveredTo: string | null; prorate: boolean; lrCap: number | null; overCapRate: number | null;
+}
+
 export interface Slab { fromKg: number | null; toKg: number | null; rate: number | null; }
 
 export interface LineView {
@@ -27,6 +35,8 @@ export interface LineView {
   destZone: string | null; laneLabel: string | null; basis: RateBasis; rate: number | null; boxRate: number | null;
   minKg: number | null; minCharge: number | null; excessRate: number | null; baseAmount: number | null; baseKg: number | null;
   extraKgStep: number | null; pct: number | null; fallbackBasis: RateBasis | null; fallbackRate: number | null; slabs: Slab[];
+  fixedMode?: FixedMode | null; groupAmount?: number | null; groupProrate?: boolean | null; groupLrCap?: number | null;
+  groupOverCapRate?: number | null; customers?: FixedCustomer[];
 }
 
 export interface Addon { leg: Leg | null; code: AddonCode | null; calc: AddonCalc | null; value: number | null; minValue: number | null; }
@@ -46,6 +56,8 @@ export interface LineForm {
   rate: number | null; boxRate: number | null; minKg: number | null; minCharge: number | null; excessRate: number | null;
   baseAmount: number | null; baseKg: number | null; extraKgStep: number | null; pct: number | null;
   fallbackBasis: RateBasis | null; fallbackRate: number | null; slabs: Slab[];
+  fixedMode: FixedMode; groupAmount: number | null; groupProrate: boolean; groupLrCap: number | null;
+  groupOverCapRate: number | null; customers: FixedCustomer[];
 }
 
 export interface CardForm {
@@ -60,7 +72,8 @@ export interface RateCardRequest {
   partnerId: string | null; partnerRole: PartnerRole; validFrom: string; validTo: string | null; billingUnit: BillingUnit;
   weightType: WeightType; volumetricDivisor: number | null; cftFactor: number | null; compareLevel: CompareLevel;
   roundingStep: number | null; gstType: GstType | null; gstRate: number | null; notes: string | null;
-  lines: Omit<LineView, 'id' | 'originCityName' | 'destCityName' | 'destDistrictName' | 'laneLabel'>[];
+  lines: (Omit<LineView, 'id' | 'originCityName' | 'destCityName' | 'destDistrictName' | 'laneLabel' | 'customers'>
+    & { customers: Omit<FixedCustomer, 'customerName'>[] })[];
   addons: Addon[]; shares: Share[];
 }
 
@@ -97,7 +110,11 @@ export const BASES: { value: RateBasis; label: string }[] = [
   { value: 'BASE_PLUS_KG', label: 'Base + per extra kg' }, { value: 'PER_BOX', label: 'Per box' },
   { value: 'BOX_MIN_PLUS_KG', label: 'Per box, + per kg above a weight' }, { value: 'PER_LR', label: 'Per LR (flat)' },
   { value: 'PER_TRIP', label: 'Per trip' }, { value: 'PCT_OF_VALUE', label: '% of declared value' },
-  { value: 'PCT_OF_FORWARD', label: '% of forward freight' }, { value: 'FREE', label: 'Free' }
+  { value: 'PCT_OF_FORWARD', label: '% of forward freight' }, { value: 'FREE', label: 'Free' },
+  { value: 'MONTHLY_FIXED', label: 'Monthly fixed (ticked customers)' }
+];
+export const FIXED_MODES: { value: FixedMode; label: string }[] = [
+  { value: 'PER_CUSTOMER', label: 'An amount for each customer' }, { value: 'GROUP', label: 'One amount for the group' }
 ];
 export const ADDON_CODES: { value: AddonCode; label: string }[] = [
   { value: 'DOCKET', label: 'Docket' }, { value: 'FUEL', label: 'Fuel surcharge' }, { value: 'ODA', label: 'ODA' },
@@ -137,7 +154,7 @@ export function fieldsFor(b: RateBasis): RateField[] {
     case 'PER_LR': case 'PER_TRIP': return ['rate', 'minCharge'];
     case 'PCT_OF_VALUE': return ['pct', 'minCharge'];
     case 'PCT_OF_FORWARD': return ['pct', 'minCharge', 'fallback'];
-    case 'FREE': return [];
+    case 'FREE': case 'MONTHLY_FIXED': return [];
   }
 }
 
@@ -157,8 +174,13 @@ export function blankLine(leg: Leg = 'LAST_MILE'): LineForm {
     key: ++seq, leg, lane: 'DEFAULT', destPincodes: '', destCityId: null, destCityName: null, destDistrictId: null,
     destDistrictName: null, destZone: '', originCityId: null, originCityName: null, basis: 'PER_KG', rate: null, boxRate: null,
     minKg: null, minCharge: null, excessRate: null, baseAmount: null, baseKg: null, extraKgStep: null, pct: null,
-    fallbackBasis: null, fallbackRate: null, slabs: []
+    fallbackBasis: null, fallbackRate: null, slabs: [], fixedMode: 'PER_CUSTOMER', groupAmount: null, groupProrate: true,
+    groupLrCap: null, groupOverCapRate: null, customers: []
   };
+}
+
+export function blankFixedCustomer(from: string | null): FixedCustomer {
+  return { customerId: null, customerName: null, monthlyAmount: null, coveredFrom: from, coveredTo: null, prorate: true, lrCap: null, overCapRate: null };
 }
 
 export function laneOf(l: LineView): LaneKind {
@@ -176,7 +198,9 @@ export function toLineForm(l: LineView): LineForm {
     destZone: l.destZone ?? '', originCityId: l.originCityId, originCityName: l.originCityName, basis: l.basis, rate: l.rate,
     boxRate: l.boxRate, minKg: l.minKg, minCharge: l.minCharge, excessRate: l.excessRate, baseAmount: l.baseAmount,
     baseKg: l.baseKg, extraKgStep: l.extraKgStep, pct: l.pct, fallbackBasis: l.fallbackBasis, fallbackRate: l.fallbackRate,
-    slabs: l.slabs.map((s) => ({ ...s }))
+    slabs: l.slabs.map((s) => ({ ...s })), fixedMode: l.fixedMode ?? 'PER_CUSTOMER', groupAmount: l.groupAmount ?? null,
+    groupProrate: l.groupProrate ?? true, groupLrCap: l.groupLrCap ?? null, groupOverCapRate: l.groupOverCapRate ?? null,
+    customers: (l.customers ?? []).map((c) => ({ ...c }))
   };
 }
 
@@ -207,6 +231,21 @@ export function toRequest(f: CardForm): RateCardRequest {
     lines: f.lines.map((l) => {
       const has = new Set(fieldsFor(l.basis));
       const keep = (k: RateField, v: number | null) => (has.has(k) ? v : null);
+      const fixed = l.basis === 'MONTHLY_FIXED';
+      const group = fixed && l.fixedMode === 'GROUP';
+      if (fixed) {
+        return {
+          leg: l.leg, destPincodes: null, originCityId: null, destCityId: null, destDistrictId: null, destZone: null,
+          basis: l.basis, rate: null, boxRate: null, minKg: null, minCharge: null, excessRate: null, baseAmount: null, baseKg: null,
+          extraKgStep: null, pct: null, fallbackBasis: null, fallbackRate: null, slabs: [],
+          fixedMode: l.fixedMode, groupAmount: group ? l.groupAmount : null, groupProrate: group ? l.groupProrate : null,
+          groupLrCap: group ? l.groupLrCap : null, groupOverCapRate: group ? l.groupOverCapRate : null,
+          customers: l.customers.map((c) => ({
+            customerId: c.customerId, monthlyAmount: group ? null : c.monthlyAmount, coveredFrom: c.coveredFrom || null,
+            coveredTo: c.coveredTo || null, prorate: c.prorate, lrCap: group ? null : c.lrCap, overCapRate: group ? null : c.overCapRate
+          }))
+        };
+      }
       return {
         leg: l.leg,
         destPincodes: l.lane === 'PINCODES' ? l.destPincodes.trim() || null : null,
@@ -219,7 +258,8 @@ export function toRequest(f: CardForm): RateCardRequest {
         baseAmount: keep('baseAmount', l.baseAmount), baseKg: keep('baseKg', l.baseKg), extraKgStep: keep('extraKgStep', l.extraKgStep),
         pct: keep('pct', l.pct), fallbackBasis: has.has('fallback') ? l.fallbackBasis : null,
         fallbackRate: has.has('fallback') && l.fallbackBasis ? l.fallbackRate : null,
-        slabs: has.has('slabs') ? l.slabs.filter((s) => s.fromKg != null || s.toKg != null || s.rate != null) : []
+        slabs: has.has('slabs') ? l.slabs.filter((s) => s.fromKg != null || s.toKg != null || s.rate != null) : [],
+        fixedMode: null, groupAmount: null, groupProrate: null, groupLrCap: null, groupOverCapRate: null, customers: []
       };
     }),
     addons: f.addons.filter((a) => a.code || a.value != null),
@@ -235,6 +275,10 @@ export function nextSlab(slabs: Slab[]): Slab {
 
 /** A line's lane in words, for the read-only view and the simulator. */
 export function laneText(l: LineForm): string {
+  if (l.basis === 'MONTHLY_FIXED') {
+    const n = l.customers.length;
+    return `Monthly fixed · ${n} customer${n === 1 ? '' : 's'}${l.fixedMode === 'GROUP' ? ' as a group' : ''}`;
+  }
   const dest = (() => {
     switch (l.lane) {
       case 'PINCODES': return l.destPincodes.trim() ? `Pincodes ${l.destPincodes.trim()}` : 'Pincodes (none yet)';

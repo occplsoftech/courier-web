@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
 import { CostLineList } from './cost-line-list';
-import { CostLinePage, CostLineView, addonsOf, daysBefore, firstOfMonth, pdpDifference, toQuery } from './cost-line.model';
+import { CostLinePage, CostLineView, addonsOf, daysBefore, fixedText, firstOfMonth, pdpDifference, toQuery } from './cost-line.model';
 
 const API = environment.apiBaseUrl;
 
@@ -40,6 +40,13 @@ describe('Cost line model', () => {
     expect(pdpDifference(line({ pdpAmount: null }))).toBeNull();
     expect(addonsOf('[{"code":"FUEL","amount":10,"working":"10%"}]')[0].code).toBe('FUEL');
     expect(addonsOf('nonsense')).toEqual([]);
+  });
+
+  it('names a month\'s fixed charge by its LRs and days', () => {
+    expect(fixedText({ fixedLrs: 14, fixedDays: 30 })).toBe('14 LRs · 30 days');
+    expect(fixedText({ fixedLrs: 1, fixedDays: 1 })).toBe('1 LR · 1 day');
+    expect(fixedText({ fixedLrs: 0, fixedDays: null })).toBe('0 LRs');
+    expect(fixedText({})).toBeNull();
   });
 
   it('works out days', () => {

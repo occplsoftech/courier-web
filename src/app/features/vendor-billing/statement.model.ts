@@ -19,7 +19,7 @@ export interface GstGroup { type: GstType; rate: number; taxable: number; gst: n
 export interface StatementLine {
   id: string; leg: Leg; role: PartnerRole; source: string; unitRef: string; eventDate: string; laneLabel: string | null;
   basis: string | null; billedKg: number | null; boxes: number | null; cardVersion: number | null; gstType: GstType | null;
-  gstRate: number | null; taxable: number;
+  gstRate: number | null; taxable: number; fixedLrs?: number | null; fixedDays?: number | null;
 }
 export interface NoteRow {
   id: string; noteNo: string; partnerId: string; partnerName: string | null; role: PartnerRole; type: NoteType; amount: number;

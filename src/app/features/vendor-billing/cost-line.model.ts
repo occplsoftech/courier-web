@@ -2,16 +2,18 @@ import { GstType, PartnerRole } from './vendor-billing.model';
 import { Leg, RateBasis } from './rate-card.model';
 
 export type CostLineStatus = 'PRICED' | 'PROVISIONAL' | 'UNPRICED' | 'REVERSED';
-export type CostSource = 'MANIFEST_DISPATCH' | 'DELIVERY' | 'PICKUP' | 'RTO';
+export type CostSource = 'MANIFEST_DISPATCH' | 'DELIVERY' | 'PICKUP' | 'RTO' | 'MONTHLY_FIXED';
+/** CUSTOMER and GROUP: a month's fixed charge for one customer or for a group of customers. */
+export type CostUnitType = 'MANIFEST' | 'SHIPMENT' | 'CUSTOMER' | 'GROUP';
 
 /** One handover's cost for a partner (backend CostLineQueryService.LineView). */
 export interface CostLineView {
   id: string; partnerId: string | null; partnerName: string | null; doneBy: string | null; role: PartnerRole; leg: Leg;
-  source: CostSource; unitType: 'MANIFEST' | 'SHIPMENT'; unitRef: string; eventDate: string; status: CostLineStatus;
+  source: CostSource; unitType: CostUnitType; unitRef: string; eventDate: string; status: CostLineStatus;
   reason: string | null; cardVersion: number | null; cardId: string | null; laneLabel: string | null; basis: RateBasis | null;
   billedKg: number | null; boxes: number | null; freight: number | null; addonsTotal: number | null; taxable: number | null;
   gstType: GstType | null; gstRate: number | null; gstAmount: number | null; payable: number | null;
-  pdpAmount: number | null; pdpStatus: string | null; open: boolean;
+  pdpAmount: number | null; pdpStatus: string | null; open: boolean; fixedLrs?: number | null; fixedDays?: number | null;
 }
 export interface StatusTotal { status: CostLineStatus; lines: number; taxable: number; gst: number; }
 export interface CostLinePage {
@@ -29,8 +31,18 @@ export interface CostFilter {
 }
 
 export const SOURCE_LABEL: Record<CostSource, string> = {
-  MANIFEST_DISPATCH: 'Manifest dispatched', DELIVERY: 'Delivered', PICKUP: 'Picked up', RTO: 'Returned to sender'
+  MANIFEST_DISPATCH: 'Manifest dispatched', DELIVERY: 'Delivered', PICKUP: 'Picked up', RTO: 'Returned to sender',
+  MONTHLY_FIXED: 'Monthly fixed'
 };
+
+/** A month's fixed charge in words ("14 LRs · 30 days"); null for any other line. */
+export function fixedText(l: { fixedLrs?: number | null; fixedDays?: number | null }): string | null {
+  if (l.fixedLrs == null && l.fixedDays == null) return null;
+  const lrs = l.fixedLrs ?? 0;
+  const parts = [`${lrs} LR${lrs === 1 ? '' : 's'}`];
+  if (l.fixedDays != null) parts.push(`${l.fixedDays} day${l.fixedDays === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
 /** PROVISIONAL: a return priced while the parcel is on its way back; billed once the booking branch scans it in. */
 export const COST_STATUS_LABEL: Record<CostLineStatus, string> = {
   PRICED: 'Priced', PROVISIONAL: 'On its way back', UNPRICED: 'Unpriced', REVERSED: 'Reversed'
