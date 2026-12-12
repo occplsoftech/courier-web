@@ -38,6 +38,10 @@ export class StatementService {
   withdraw(id: string) { return this.api.delete<void>(`${BASE}/${id}`); }
   toPay() { return this.api.get<ToPay[]>(`${BASE}/to-pay`); }
   bankFile(ids: string[]) { return this.api.postBlob(`${BASE}/bank-file`, { ids }); }
+  /** A short-lived link to the partner's invoice copy. */
+  invoiceFile(id: string) { return this.api.get<{ url: string }>(`${BASE}/${id}/invoice-file`); }
+  /** A short-lived link to the photo or PDF attached to a dispute. */
+  evidence(disputeId: string) { return this.api.get<{ url: string }>(`/line-disputes/${disputeId}/evidence`); }
   tds(fy: number) { return this.api.get<TdsRow[]>(`${BASE}/tds-register`, { fy }); }
 
   notes(f: { partnerId: string; status: NoteStatus | ''; page: number }) {
