@@ -175,6 +175,7 @@ describe('QuickBooking', () => {
   ];
 
   it('shows every rated service as a card, cheapest first, and the ones with no rate below', () => {
+    vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(true);
     const { f, c } = make();
     ready(c);
     c['rates'].set(RATES);
@@ -186,26 +187,23 @@ describe('QuickBooking', () => {
     expect(el.querySelector('.svc__off')?.textContent).toContain('PRM');
   });
 
-  it('shows the rate to the admin and to booking staff, but not to a branch manager', () => {
-    const asRoles = (roles: string[]) => {
-      vi.spyOn(TestBed.inject(AuthService), 'hasAnyRole').mockImplementation((wanted: string[]) => wanted.some((r) => roles.includes(r)));
+  it('shows the rate (always To Be Billed) only to a user who sees credit amounts', () => {
+    const asUser = (sees: boolean) => {
+      vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(sees);
       const { f, c } = make();
       ready(c);
       c['rates'].set(RATES);
       f.detectChanges();
       return f.nativeElement as HTMLElement;
     };
-    const bm = asRoles(['BRANCH_MANAGER']);
-    expect(bm.querySelectorAll('[data-svc]').length).toBe(2);           // the services can still be picked
-    expect(bm.querySelector('[data-svc-price]')).toBeNull();
-    expect(bm.querySelector('[data-qb-services]')!.textContent).not.toContain('₹');
-    expect(bm.querySelector('.svc__low')).toBeNull();
+    const el = asUser(false);
+    expect(el.querySelectorAll('[data-svc]').length).toBe(2);           // the services can still be picked
+    expect(el.querySelector('[data-svc-price]')).toBeNull();
+    expect(el.querySelector('[data-qb-services]')!.textContent).not.toContain('₹');
+    expect(el.querySelector('.svc__low')).toBeNull();
     vi.restoreAllMocks();
-    const admin = asRoles(['COMPANY_ADMIN', 'BRANCH_MANAGER']);
+    const admin = asUser(true);
     expect(admin.querySelector('[data-svc-price]')?.textContent).toContain('₹210');
-    vi.restoreAllMocks();
-    const operator = asRoles(['BOOKING_OPERATOR']);
-    expect(operator.querySelector('[data-svc-price]')).not.toBeNull();
   });
 
   it('selects the cheapest service by default when the rates arrive; another card can be picked', () => {

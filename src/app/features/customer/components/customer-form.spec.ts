@@ -87,3 +87,49 @@ describe('CustomerForm — GST is mandatory only for a business customer', () =>
     expect(picked).toBeUndefined();
   });
 });
+
+describe('CustomerForm — the customer code can be changed on edit', () => {
+  let fixture: ComponentFixture<CustomerForm>;
+  const existing = {
+    id: 'c1', customerCode: 'OCCPL0013', customerType: 'BUSINESS', companyName: 'Acme',
+    firstName: 'Asha', lastName: 'Shah', mobile: '9876543210', gstNumber: '27ABCDE1234F1Z5',
+    whatsappEnabled: true, smsEnabled: true, emailEnabled: true, version: 4
+  };
+
+  const form = () => fixture.componentInstance as unknown as {
+    form: { patchValue: (v: object) => void; get: (n: string) => { value: string } }; submit: () => void };
+  const emitted = (): Record<string, unknown> | undefined => {
+    let body: Record<string, unknown> | undefined;
+    fixture.componentInstance.saved.subscribe((b) => (body = b as unknown as Record<string, unknown>));
+    form().submit();
+    return body;
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [CustomerForm], providers: [provideNoopAnimations()] });
+    fixture = TestBed.createComponent(CustomerForm);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('customer', existing);
+    fixture.detectChanges();
+  });
+
+  it('shows the current code in an editable field and sends it back unchanged', () => {
+    expect(form().form.get('customerCode').value).toBe('OCCPL0013');
+    expect(fixture.nativeElement.querySelector('[data-code-hint]')).toBeNull();
+    const body = emitted();
+    expect(body!['customerCode']).toBe('OCCPL0013');
+    expect(body!['version']).toBe(4);
+  });
+
+  it('sends a new code and warns that only new shipments use it', () => {
+    form().form.patchValue({ customerCode: 'ACME01' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-code-hint]')?.textContent).toContain('keep their numbers');
+    expect(emitted()!['customerCode']).toBe('ACME01');
+  });
+
+  it('a cleared code is sent as null, which keeps the current code', () => {
+    form().form.patchValue({ customerCode: '' });
+    expect(emitted()!['customerCode']).toBeNull();
+  });
+});
