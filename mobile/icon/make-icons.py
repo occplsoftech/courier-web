@@ -2,7 +2,8 @@
 
     python3 mobile/icon/make-icons.py
 
-With mobile/icon/logo.png (square, at least 512 px, transparent or white background) the logo goes on a white tile;
+With mobile/icon/logo.png (square, at least 512 px, transparent or white background) the logo goes on a white tile,
+and the splash shows mobile/icon/logo-full.png (the logo with its name, any shape) when there is one;
 without it, an "OCCPL" lettermark on the brand gradient (the web app's --occpl-gradient-brand). Writes every density of
 ic_launcher, ic_launcher_round, the adaptive-icon foreground and background colour, and the splash images. Needs Pillow.
 """
@@ -12,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = Path(__file__).resolve().parent
 RES = HERE.parent / 'android' / 'app' / 'src' / 'main' / 'res'
 LOGO = HERE / 'logo.png'
+LOGO_FULL = HERE / 'logo-full.png'
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 GRADIENT = [(0.0, (0xE0, 0x25, 0x50)), (0.55, (0xB3, 0x12, 0x3A)), (1.0, (0x7A, 0x0E, 0x33))]
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
@@ -32,12 +34,13 @@ def gradient(w, h):
     return img
 
 
-def art(size):
-    """The artwork alone (no tile), transparent, filling about 60% of the canvas: the adaptive icon's safe zone."""
+def art(size, fill=0.6):
+    """The artwork alone (no tile), transparent. 60% of the canvas keeps it in the adaptive icon's safe zone; the plain
+    square and round icons are not cropped, so they draw the logo larger."""
     img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     if LOGO.exists():
         logo = Image.open(LOGO).convert('RGBA')
-        logo.thumbnail((int(size * 0.6), int(size * 0.6)), Image.LANCZOS)
+        logo.thumbnail((int(size * fill), int(size * fill)), Image.LANCZOS)
         img.alpha_composite(logo, ((size - logo.width) // 2, (size - logo.height) // 2))
         return img
     d = ImageDraw.Draw(img)
@@ -57,7 +60,7 @@ def background(size):
 
 def tile(size, round_=False):
     full = background(BIG).convert('RGBA')
-    full.alpha_composite(art(BIG).resize((BIG, BIG), Image.LANCZOS))
+    full.alpha_composite(art(BIG, 0.78 if LOGO.exists() else 0.6))
     mask = Image.new('L', (BIG, BIG), 0)
     md = ImageDraw.Draw(mask)
     if round_:
@@ -71,6 +74,11 @@ def tile(size, round_=False):
 
 def splash(w, h):
     img = background(max(w, h)).crop((0, 0, w, h)).convert('RGBA') if LOGO.exists() else gradient(w, h).convert('RGBA')
+    if LOGO_FULL.exists():
+        full = Image.open(LOGO_FULL).convert('RGBA')
+        full.thumbnail((int(w * 0.7), int(h * 0.45)), Image.LANCZOS)
+        img.alpha_composite(full, ((w - full.width) // 2, (h - full.height) // 2))
+        return img.convert('RGB')
     side = int(min(w, h) * 0.6)
     a = art(BIG).resize((side, side), Image.LANCZOS)
     img.alpha_composite(a, ((w - side) // 2, (h - side) // 2))
