@@ -5,7 +5,7 @@ import { API } from '@core/config/api-endpoints';
 import { ReturnCase, UndeliveredCase,
   BulkMovementResult, DispatchManifestRequest, DispatchManifestResponse,
   InScanRequest, OutForDeliveryRequest, DeliverRequest, ShipmentResponse,
-  DrsSummary, DrsDetail, OverrideStatusRequest, OverrideStatusResponse, DeliveryUpdationRow
+  DrsSummary, DrsDetail, DrsVerification, OverrideStatusRequest, OverrideStatusResponse, DeliveryUpdationRow
 } from '@core/models/shipment.model';
 import { UserService, Lookup } from '@features/users/user.service';
 
@@ -123,6 +123,10 @@ export class ShipmentMovementService {
   /** Edit DRS: Pending Delivery parcels join an existing DRS (same number, delivery boy, vehicle and day). */
   addToDrs(drsNumber: string, shipmentIds: string[]) {
     return this.api.post<BulkMovementResult>(`${API.shipmentMovement}/drs/${encodeURIComponent(drsNumber)}/shipments`, { shipmentIds });
+  }
+  /** Self DRS: Verify & Print records the caller as the one who checked and printed it (the first one stays). */
+  verifyDrs(drsNumber: string) {
+    return this.api.post<DrsVerification>(`${API.shipmentMovement}/drs/${encodeURIComponent(drsNumber)}/verify`, {});
   }
   /** Edit DRS: an undelivered parcel comes off the run, back to Pending Delivery. */
   removeFromDrs(drsNumber: string, shipmentId: string) {

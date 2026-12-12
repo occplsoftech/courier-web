@@ -55,6 +55,7 @@ import { Lookup } from '@features/users/user.service';
         <ng-template #row let-r>
           <td class="mono">{{ r.drsNumber ?? '—' }}
             @if (r.selfMade) { <span class="self-drs" title="The delivery boy made this DRS himself in the app">Self DRS</span> }
+            @if (r.selfMade) { <span class="verified" data-verified>{{ r.verifiedBy ? 'Verified by ' + (r.verifiedByName || 'staff') : 'Not verified yet' }}</span> }
           </td>
           <td>{{ deliveryBy(r) }}</td>
           <td class="mono">{{ userContact(r.deliveryUserId) }}</td>
@@ -75,6 +76,7 @@ import { Lookup } from '@features/users/user.service';
     .cfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); padding-bottom:8px; white-space:nowrap; }
     .num { text-align:right; }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .verified { display:block; margin-top:2px; font:500 13px var(--font-sans); color:var(--content-muted); }
     .self-drs { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; font:600 13px var(--font-sans);
       color:#6D28D9; background:#EDE9FE; white-space:nowrap; vertical-align:middle; }
   `]

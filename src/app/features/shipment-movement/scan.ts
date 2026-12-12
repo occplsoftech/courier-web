@@ -93,9 +93,15 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                     <span class="st" [class.st--run]="d.pendingCount > 0" [class.st--ok]="!d.pendingCount">{{ d.pendingCount ? 'Out for delivery' : 'Completed' }}</span>
                     <span class="rc__sp"></span>
                     @if (d.pendingCount && d.drsNumber) { <button type="button" class="pill" (click)="editDrs(d)" [attr.aria-label]="'Edit ' + d.drsNumber"><mat-icon>edit</mat-icon>Edit</button> }
-                    <button type="button" class="pill" (click)="printDrs(d)" [attr.aria-label]="'Print ' + (d.drsNumber || 'DRS')"><mat-icon>print</mat-icon>Print</button></div>
+                    @if (d.selfMade && !d.verifiedBy) {
+                      <!-- Self DRS (made by the delivery boy in the app): staff check it, then print; who did it is kept (owner, 2026-12-12). -->
+                      <button type="button" class="pill" data-verify-print [disabled]="verifying() === d.drsNumber" (click)="verifyAndPrint(d)" [attr.aria-label]="'Verify and print ' + (d.drsNumber || 'DRS')"><mat-icon>fact_check</mat-icon>Verify &amp; Print</button>
+                    } @else {
+                      <button type="button" class="pill" (click)="printDrs(d)" [attr.aria-label]="'Print ' + (d.drsNumber || 'DRS')"><mat-icon>print</mat-icon>Print</button>
+                    }</div>
                   <div class="rc__facts"><div><span>Date</span>{{ d.runDate | date: 'd MMM y' }}</div><div><span>Branch</span>{{ branchName(d.deliveryBranchId) }}</div>
                     <div><span>Delivery by</span>{{ deliveryByLabel(d) }}</div>
+                    @if (d.selfMade && d.verifiedBy) { <div data-verified-by><span>Verified &amp; printed by</span>{{ d.verifiedByName || 'Staff' }} · {{ d.verifiedAt | date: 'd MMM, h:mm a' }}</div> }
                     <div><span>Vehicle</span>{{ drsOpen()[drsKey(d)] ? (vehicleLabel(drsOpen()[drsKey(d)]!.vehicleId) || '—') : '…' }}</div></div>
                   <div class="rc__tot"><span><b>{{ d.shipmentCount }}</b> shipments</span><span class="ok"><b>{{ d.deliveredCount }}</b> delivered</span>
                     <span class="run"><b>{{ d.pendingCount }}</b> pending</span>
@@ -771,6 +777,8 @@ export class Scan {
 
   // ---- DRS and Manifest tabs
   protected readonly drsRuns = signal<DrsSummary[]>([]);
+  /** The Self DRS whose Verify & Print is being saved. */
+  protected readonly verifying = signal<string | null>(null);
   protected readonly drsWho = signal('');
   protected readonly drsWhoCtl = controlFor(this.drsWho);
   /** Delivery Boy filter: staff, co-loaders and vendors in one list (type-to-search once it is long). */
@@ -906,6 +914,28 @@ export class Scan {
     })).pipe(map((l) => new Map(l)));
   }
   private printBlocked(ok: boolean): void { if (!ok) this.notify.error('Pop-up blocked — allow pop-ups to print.'); }
+
+  /**
+   * Self DRS: records who verified and printed it (kept on the DRS, the first one stays), then prints it. The print
+   * window opens on the click so a pop-up blocker lets it through.
+   */
+  protected verifyAndPrint(d: DrsSummary): void {
+    if (!d.drsNumber) { this.printDrs(d); return; }
+    const win = openPrintWindow();
+    this.verifying.set(d.drsNumber);
+    this.movement.verifyDrs(d.drsNumber).subscribe({
+      next: (v) => {
+        this.verifying.set(null);
+        this.drsRuns.update((runs) => runs.map((r) => r.drsNumber === d.drsNumber ? { ...r, ...v } : r));
+        this.printDrs({ ...d, ...v }, win);
+      },
+      error: (e) => {
+        this.verifying.set(null);
+        win?.close();
+        this.notify.error(e?.error?.message ?? 'Could not verify this DRS.');
+      }
+    });
+  }
 
   /** Delivery Run Sheet, as the company's sample: DRS ID, Delivery Person, Date; Sr No, AWB, Consignee, To Pay, COD, Remark. */
   protected printDrs(d: DrsSummary, target?: Window | null): void {
