@@ -1,0 +1,69 @@
+# Android app (mobile/): a Capacitor shell that opens the courier web app, so web releases reach phones without a new APK.
+# Builds a test (debug-signed) APK and attaches it to the run as an artifact to download and install.
+# The address comes from the GitHub environment's COURIER_URL variable, the same one the Release workflow uses: dev by
+# default; production once it is live (run by hand with target = production).
+# Debug signing: each run's key can differ, so a phone may need the old app removed before installing a new one. A
+# release key (secrets) replaces this before the app goes to everyone.
+
+name: Android app
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which server the app opens (dev or production).
+        type: choice
+        options: [dev, production]
+        default: dev
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build the APK (${{ inputs.target || 'dev' }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.target || 'dev' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install -g npm@11
+      - run: npm ci
+      - name: App settings
+        env:
+          COURIER_URL: ${{ vars.COURIER_URL }}
+        run: node make-config.mjs
+      - run: npx cap sync android
+      - name: Build
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon assembleDebug -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/occpl-courier-${{ inputs.target || 'dev' }}-1.0.${{ github.run_number }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: occpl-courier-${{ inputs.target || 'dev' }}-1.0.${{ github.run_number }}
+          path: mobile/out/*.apk
+          if-no-files-found: error
+          retention-days: 30
