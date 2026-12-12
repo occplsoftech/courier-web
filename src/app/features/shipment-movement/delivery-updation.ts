@@ -48,6 +48,8 @@ const UNDELIVERED: { value: string; label: string; reason: UndeliveredReason; no
   { value: 'OTHER', label: 'Other', reason: 'OTHER' }
 ];
 const MAX_PHOTO = 2 * 1024 * 1024;
+/** Photos one delivery may carry: the main one and 9 more (the server's limit). */
+const MAX_PHOTOS = 10;
 
 function today(): string {
   const d = new Date();
@@ -74,7 +76,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
  * Delivery Updation, as in the previous software: three tabs.
  *  - Pending for Delivery: shipments out for delivery; click one to record its outcome (delivered with proof, received
  *    by, relation, date and photo; undelivered with the reason; or return to office / RTO).
- *  - Update DRS: a delivery run's shipments at once, each with its outcome, one photo for the run.
+ *  - Update DRS: a delivery run's shipments at once, each with its outcome, the run's photos (up to 10) for all.
  *  - Delivered: closed deliveries with how they were proved.
  */
 @Component({
@@ -225,11 +227,13 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
             </div>
             @if (form.outcome === 'DELIVERED') {
               <div class="photo">
-                <input #ph type="file" accept="image/*" hidden (change)="pickPhoto(ph.files)" />
-                <app-button variant="stroked" icon="photo_camera" (pressed)="ph.click()">{{ photoFile() ? 'Change photo' : 'Upload photo' }}</app-button>
-                @if (photoFile(); as p) { <span class="muted">{{ p.name }}</span> }
+                <input #ph type="file" accept="image/*" multiple hidden (change)="pickPhoto(ph.files); ph.value = ''" />
+                <app-button variant="stroked" icon="photo_camera" [disabled]="photoFiles().length >= maxPhotos" (pressed)="ph.click()">{{ photoFiles().length ? 'Add photos' : 'Upload photos' }}</app-button>
+                @for (p of photoFiles(); track $index) {
+                  <span class="chip">{{ p.name }}<button type="button" class="chip__x" [attr.aria-label]="'Remove ' + p.name" (click)="removePhoto($index)"><mat-icon>close</mat-icon></button></span>
+                }
               </div>
-              @if (!photoFile()) {
+              @if (!photoFiles().length) {
                 <div class="grid">
                   <label class="f">No photo? Deliver without POD
                     <select [(ngModel)]="form.overrideReason">
@@ -281,11 +285,16 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
               </table>
             </div>
             <div class="photo photo--col">
-              <input #dph type="file" accept="image/*" hidden (change)="pickDrsPhoto(dph.files); dph.value = ''" />
-              <app-button variant="stroked" icon="photo_camera" (pressed)="dph.click()">Select Photo</app-button>
-              @if (photoFile(); as p) { <span class="muted">Selected: {{ p.name }}</span> }
-              <app-button icon="cloud_upload" [loading]="uploading()" [disabled]="!photoFile() || uploading()" (pressed)="uploadDrsPhoto()">{{ uploading() ? 'Uploading...' : 'Upload Photo' }}</app-button>
-              @if (drsPhotoUrl()) { <span class="ok">Photo uploaded.</span> }
+              <input #dph type="file" accept="image/*" multiple hidden (change)="pickDrsPhoto(dph.files); dph.value = ''" />
+              <app-button variant="stroked" icon="photo_camera" [disabled]="photoFiles().length + drsPhotoUrls().length >= maxPhotos" (pressed)="dph.click()">Select Photos</app-button>
+              <app-button icon="cloud_upload" [loading]="uploading()" [disabled]="!photoFiles().length || uploading()" (pressed)="uploadDrsPhoto()">{{ uploading() ? 'Uploading...' : 'Upload Photos' }}</app-button>
+              @if (drsPhotoUrls().length) { <span class="ok">{{ drsPhotoUrls().length }} photo(s) uploaded.</span> }
+              <span class="muted">Up to {{ maxPhotos }} photos, 2 MB each.</span>
+            </div>
+            <div class="photo">
+              @for (p of photoFiles(); track $index) {
+                <span class="chip">{{ p.name }}<button type="button" class="chip__x" [attr.aria-label]="'Remove ' + p.name" (click)="removePhoto($index)"><mat-icon>close</mat-icon></button></span>
+              }
             </div>
             @if (drsNeedsOverride()) {
               <div class="grid">
@@ -366,6 +375,10 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
     .f--date { flex-direction:row; align-items:center; gap:10px; }
     .photo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
     .photo--col { margin-top:14px; }
+    .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 6px 4px 12px; border-radius:16px; background:var(--surface-muted, #f1f2f6);
+      font:500 14px var(--font-sans); color:var(--content-fg); max-width:260px; }
+    .chip__x { border:0; background:none; cursor:pointer; display:inline-flex; padding:2px; color:var(--content-muted); border-radius:50%; }
+    .chip__x mat-icon { font-size:18px; width:18px; height:18px; } .chip__x:hover { background:var(--surface-border); }
     .ok { color:var(--success, #1a7f37); font-weight:600; }
     .err { margin:0; color:var(--danger); font:500 15px var(--font-sans); white-space:normal; }
     .pod { max-width:100%; border-radius:10px; }
@@ -396,15 +409,17 @@ export class DeliveryUpdation implements OnInit {
   protected readonly current = signal<DeliveryUpdationRow | null>(null);
   protected readonly drs = signal<DrsDetail | null>(null);
   protected readonly drsLines = signal<DrsLine[]>([]);
-  protected readonly photoFile = signal<File | null>(null);
+  protected readonly maxPhotos = MAX_PHOTOS;
+  /** Photos chosen, not uploaded yet. */
+  protected readonly photoFiles = signal<File[]>([]);
   /** Update DRS: one override (reason and note) for every delivered row that has no photo. */
   protected readonly drsOverrideReason = signal<PodOverrideReason | ''>('');
   protected readonly drsOverrideNote = signal('');
   protected readonly photo = signal<string | null>(null);
   protected readonly saving = signal(false);
-  /** Update DRS: the run's photo is uploaded on its own first (Upload Photo), as in the old software. */
+  /** Update DRS: the run's photos are uploaded on their own first (Upload Photos), as in the old software. */
   protected readonly uploading = signal(false);
-  protected readonly drsPhotoUrl = signal<string | null>(null);
+  protected readonly drsPhotoUrls = signal<string[]>([]);
   protected readonly dialogError = signal<string | null>(null);
   protected form: UpdateForm = this.blank();
   protected drsDate = today();
@@ -489,19 +504,41 @@ export class DeliveryUpdation implements OnInit {
 
   protected open(r: DeliveryUpdationRow): void {
     this.form = this.blank();
-    this.photoFile.set(null);
+    this.photoFiles.set([]);
     this.dialogError.set(null);
     this.current.set(r);
   }
 
-  protected close(): void { this.current.set(null); this.photoFile.set(null); }
+  protected close(): void { this.current.set(null); this.photoFiles.set([]); }
 
   protected pickPhoto(files: FileList | null): void {
-    const f = files?.[0];
-    if (!f) return;
-    if (!f.type.startsWith('image/')) { this.notify.error('Choose an image file.'); return; }
-    if (f.size > MAX_PHOTO) { this.notify.error('The photo is larger than 2 MB. Choose a smaller one.'); return; }
-    this.photoFile.set(f);
+    const problem = this.addPhotos(files, 0);
+    if (problem) this.notify.error(problem);
+  }
+
+  protected removePhoto(i: number): void { this.photoFiles.update((l) => l.filter((_, k) => k !== i)); }
+
+  /** Adds the image files chosen, up to the limit; returns what was refused, or null. */
+  private addPhotos(files: FileList | File[] | null, alreadyUploaded: number): string | null {
+    const picked = Array.from(files ?? []);
+    if (!picked.length) return null;
+    const ok: File[] = [];
+    const problems: string[] = [];
+    for (const f of picked) {
+      if (!f.type.startsWith('image/')) problems.push(`${f.name} is not an image.`);
+      else if (f.size > MAX_PHOTO) problems.push(`${f.name} is larger than 2 MB. Choose a smaller one.`);
+      else ok.push(f);
+    }
+    const room = MAX_PHOTOS - alreadyUploaded - this.photoFiles().length;
+    if (ok.length > room) problems.push(`At most ${MAX_PHOTOS} photos: ${ok.length - Math.max(room, 0)} not added.`);
+    if (room > 0) this.photoFiles.update((l) => [...l, ...ok.slice(0, room)]);
+    return problems.length ? problems.join(' ') : null;
+  }
+
+  /** Uploads the photos one after another for a shipment; their URLs in the same order. */
+  private uploadAll(shipmentId: string, photos: File[]): Observable<string[]> {
+    return photos.length ? from(photos).pipe(
+      concatMap((p) => this.movement.uploadPodFile(shipmentId, p, 'PHOTO').pipe(map((u) => u.url))), toArray()) : of([]);
   }
 
   protected saveOne(): void {
@@ -511,7 +548,7 @@ export class DeliveryUpdation implements OnInit {
     if (problem) { this.dialogError.set(problem); return; }
     this.saving.set(true);
     this.dialogError.set(null);
-    this.apply(r.shipmentId, this.form, this.photoFile()).subscribe({
+    this.apply(r.shipmentId, this.form, this.photoFiles()).subscribe({
       next: () => {
         this.saving.set(false);
         this.notify.success(`${r.shipmentNumber || r.trackingNumber} updated.`);
@@ -535,18 +572,21 @@ export class DeliveryUpdation implements OnInit {
     return null;
   }
 
-  /** Saves one outcome: delivered (photo first when there is one), undelivered, or return to office. */
-  private apply(shipmentId: string, f: UpdateForm, photo: File | null, photoUrl?: string | null): Observable<unknown> {
+  /** Saves one outcome: delivered (photos first when there are some), undelivered, or return to office. */
+  private apply(shipmentId: string, f: UpdateForm, photos: File[], photoUrls?: string[]): Observable<unknown> {
     const remarks = f.remarks.trim() || null;
     if (f.outcome === 'DELIVERED') {
-      const url$: Observable<string | null> = photoUrl !== undefined ? of(photoUrl)
-        : photo ? this.movement.uploadPodFile(shipmentId, photo, 'PHOTO').pipe(map((u) => u.url)) : of(null);
-      return url$.pipe(switchMap((url) => this.movement.deliver({
-        shipmentId, receiverName: f.receivedBy.trim(), remarks, photoUrl: url,
-        receiverRelation: f.relation.trim() || null, proofType: (f.proof || null) as DeliveryProof | null,
-        deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null,
-        ...overrideFields(url, f.overrideReason, f.overrideNote)
-      })));
+      const urls$: Observable<string[]> = photoUrls !== undefined ? of(photoUrls) : this.uploadAll(shipmentId, photos);
+      return urls$.pipe(switchMap((urls) => {
+        const url = urls[0] ?? null;
+        return this.movement.deliver({
+          shipmentId, receiverName: f.receivedBy.trim(), remarks, photoUrl: url,
+          ...(urls.length > 1 ? { morePhotoUrls: urls.slice(1) } : {}),
+          receiverRelation: f.relation.trim() || null, proofType: (f.proof || null) as DeliveryProof | null,
+          deliveredOn: f.deliveredOn && f.deliveredOn !== today() ? f.deliveredOn : null,
+          ...overrideFields(url, f.overrideReason, f.overrideNote)
+        });
+      }));
     }
     if (f.outcome === 'UNDELIVERED') {
       const pick = UNDELIVERED.find((u) => u.value === f.proof)!;
@@ -560,8 +600,8 @@ export class DeliveryUpdation implements OnInit {
 
   protected openDrs(d: DrsSummary): void {
     this.dialogError.set(null);
-    this.photoFile.set(null);
-    this.drsPhotoUrl.set(null);
+    this.photoFiles.set([]);
+    this.drsPhotoUrls.set([]);
     this.drsOverrideReason.set('');
     this.drsOverrideNote.set('');
     this.drsDate = today();
@@ -575,11 +615,11 @@ export class DeliveryUpdation implements OnInit {
     });
   }
 
-  protected closeDrs(): void { this.drs.set(null); this.drsLines.set([]); this.photoFile.set(null); this.drsPhotoUrl.set(null); }
+  protected closeDrs(): void { this.drs.set(null); this.drsLines.set([]); this.photoFiles.set([]); this.drsPhotoUrls.set([]); }
 
   /** The override fields show while some chosen row is Delivered and no photo is attached. */
   protected drsNeedsOverride(): boolean {
-    return !this.photoFile() && !this.drsPhotoUrl()
+    return !this.photoFiles().length && !this.drsPhotoUrls().length
       && this.drsLines().some((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && l.outcome === 'DELIVERED');
   }
 
@@ -587,24 +627,24 @@ export class DeliveryUpdation implements OnInit {
     return outcome === 'DELIVERED' ? 'Delivered' : outcome === 'RTO' ? 'RTO' : outcome === 'UNDELIVERED' ? 'Undelivered' : 'Updated';
   }
 
-  protected pickDrsPhoto(files: FileList | null): void {
-    const f = files?.[0];
-    if (!f) return;
-    if (!f.type.startsWith('image/')) { this.dialogError.set('Choose an image file.'); return; }
-    if (f.size > MAX_PHOTO) { this.dialogError.set('Image Too Large: the uploaded image is larger than 2 MB. Please upload a smaller image.'); return; }
-    this.dialogError.set(null);
-    this.photoFile.set(f);
-    this.drsPhotoUrl.set(null);
+  /** Select Photos: several at once (or again to add more), up to 10 for the run with those already uploaded. */
+  protected pickDrsPhoto(files: FileList | File[] | null): void {
+    this.dialogError.set(this.addPhotos(files, this.drsPhotoUrls().length));
   }
 
-  /** Upload Photo: stores the run's photo once; Update then attaches it to every delivered shipment. */
+  /** Upload Photos: stores the run's photos once; Update then attaches them to every delivered shipment. */
   protected uploadDrsPhoto(): void {
-    const photo = this.photoFile();
+    const photos = this.photoFiles();
     const first = this.drsLines().find((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY') ?? this.drsLines()[0];
-    if (!photo || !first) return;
+    if (!photos.length || !first) return;
     this.uploading.set(true);
-    this.movement.uploadPodFile(first.row.shipmentId, photo, 'PHOTO').subscribe({
-      next: (u) => { this.uploading.set(false); this.drsPhotoUrl.set(u.url); this.notify.success('Photo uploaded successfully!'); },
+    this.uploadAll(first.row.shipmentId, photos).subscribe({
+      next: (urls) => {
+        this.uploading.set(false);
+        this.drsPhotoUrls.update((u) => [...u, ...urls]);
+        this.photoFiles.set([]);
+        this.notify.success(urls.length === 1 ? 'Photo uploaded successfully!' : `${urls.length} photos uploaded successfully!`);
+      },
       error: (e: HttpErrorResponse) => { this.uploading.set(false); this.dialogError.set(e.error?.message ?? 'Failed to upload photo.'); }
     });
   }
@@ -613,7 +653,7 @@ export class DeliveryUpdation implements OnInit {
     return this.drsLines().filter((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && !!l.outcome).length;
   }
 
-  /** Saves every chosen outcome in turn; one photo (uploaded once) goes with every delivered shipment. */
+  /** Saves every chosen outcome in turn; the run's photos (uploaded once) go with every delivered shipment. */
   protected saveDrs(): void {
     const lines = this.drsLines().filter((l) => !l.done && l.row.status === 'OUT_FOR_DELIVERY' && !!l.outcome);
     for (const l of lines) {
@@ -624,7 +664,7 @@ export class DeliveryUpdation implements OnInit {
       l.proof = l.outcome === 'UNDELIVERED' ? 'OTHER' : '';
       l.error = null;
     }
-    const noPhoto = !this.photoFile() && !this.drsPhotoUrl();
+    const noPhoto = !this.photoFiles().length && !this.drsPhotoUrls().length;
     if (noPhoto && lines.some((l) => l.outcome === 'DELIVERED') && overrideNoteMissing(this.drsOverrideReason(), this.drsOverrideNote())) {
       this.dialogError.set(OVERRIDE_NOTE_MESSAGE);
       return;
@@ -634,13 +674,14 @@ export class DeliveryUpdation implements OnInit {
     this.saving.set(true);
     this.dialogError.set(null);
     const firstDelivered = lines.find((l) => l.outcome === 'DELIVERED');
-    const photo = this.photoFile();
-    // The photo uploaded with Upload Photo; one selected but not uploaded yet is uploaded now.
-    const url$: Observable<string | null> = this.drsPhotoUrl() ? of(this.drsPhotoUrl())
-      : photo && firstDelivered ? this.movement.uploadPodFile(firstDelivered.row.shipmentId, photo, 'PHOTO').pipe(map((u) => u.url)) : of(null);
-    url$.pipe(
-      switchMap((url) => from(lines).pipe(
-        concatMap((l) => this.apply(l.row.shipmentId, l, null, url).pipe(
+    const pending = this.photoFiles();
+    // The photos uploaded with Upload Photos, then any selected but not uploaded yet, uploaded now.
+    const urls$: Observable<string[]> = pending.length && firstDelivered
+      ? this.uploadAll(firstDelivered.row.shipmentId, pending).pipe(map((more) => [...this.drsPhotoUrls(), ...more]))
+      : of(this.drsPhotoUrls());
+    urls$.pipe(
+      switchMap((urls) => from(lines).pipe(
+        concatMap((l) => this.apply(l.row.shipmentId, l, [], urls).pipe(
           map(() => { l.done = true; l.error = null; return true; }),
           catchError((e: HttpErrorResponse) => { l.error = e.error?.message ?? 'Not updated.'; return of(false); }))),
         toArray()))
