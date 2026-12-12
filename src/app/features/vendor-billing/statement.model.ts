@@ -1,5 +1,5 @@
 import { GstType, PartnerRole } from './vendor-billing.model';
-import { Leg } from './rate-card.model';
+import { CollectionComponent, Leg } from './rate-card.model';
 
 /** Partner statements, adjustment notes and disputes (backend StatementController / StatementQueryService). */
 export type StatementStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'INVOICE_RECEIVED' | 'MATCHED' | 'PENDING_APPROVAL' | 'APPROVED'
@@ -41,6 +41,12 @@ export interface StatementDetail {
   tdsSection: string | null; tdsRate: number | null; tdsBase: number; tdsWorking: string | null; collections: number;
   broughtFromNo: string | null; lines: StatementLine[]; notes: NoteRow[]; disputes: DisputeRow[]; invoice: InvoiceView | null;
   payment: PaymentView | null; approvalId: string | null; linesTaxable: number; notesTaxable: number;
+  sharesTaxable: number; collected: number; shares: ShareRow[];
+}
+/** A to-pay or COD amount the partner collected on a line on the statement, with the card's share of it (earned, not deducted). */
+export interface ShareRow {
+  costLineId: string; shipmentRef: string; component: CollectionComponent; amount: number; sharePct: number; shareAmount: number;
+  gstType: GstType; gstRate: number;
 }
 export interface Generated { period: string; created: number; existing: number; unpriced: number; statementIds: string[]; }
 export interface ToPay {

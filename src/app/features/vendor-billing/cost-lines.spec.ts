@@ -67,6 +67,17 @@ describe('CostLineList', () => {
     expect(text).toContain('₹100.00 + GST ₹18.00');
   });
 
+  it('shows returns on their way back apart from priced work', () => {
+    const { f, http } = setup();
+    http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: { ...page([line({ id: 'l3', leg: 'RTO', source: 'RTO',
+      status: 'PROVISIONAL', taxable: 50, pdpAmount: null })]), totals: [{ status: 'PROVISIONAL', lines: 1, taxable: 50, gst: 0 }] } });
+    f.detectChanges();
+    const text = f.nativeElement.textContent as string;
+    expect(text).toContain('On its way back');
+    expect(text).toContain('Returned to sender');
+    expect(text).toContain('₹50.00 + GST ₹0.00');
+  });
+
   it('opens a line with its working and boxes', () => {
     const { f, c, http } = setup();
     http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: page([line()]) });
