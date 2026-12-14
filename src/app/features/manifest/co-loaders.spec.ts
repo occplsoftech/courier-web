@@ -19,6 +19,9 @@ describe('Co-Loaders: Shipway courier', () => {
     } else {
       c.flush({ message: 'Connect Shipway in Courier Integrations first.' }, { status: 400, statusText: 'Bad Request' });
     }
+    // The branch ticks (several branches per co-loader) load the assignments and the branch directory.
+    http.match((r) => r.url.endsWith('/branch-assignments')).forEach((r) => r.flush({ data: [] }));
+    http.match((r) => r.url.includes('/branches/directory')).forEach((r) => r.flush({ data: { content: [] } }));
     f.detectChanges();
     return { f, el: f.nativeElement as HTMLElement, c: f.componentInstance as unknown as Record<string, any> };
   }
@@ -38,7 +41,7 @@ describe('Co-Loaders: Shipway courier', () => {
     const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/co-loaders'));
     expect(req.request.body.shipwayCarrierId).toBe(3);
     expect(req.request.body.shipwayCarrierName).toBe('Bluedart');
-    req.flush({ data: {} });
+    req.flush({ data: { id: 'c9', name: 'BLUEDART', active: true } });
     http.expectOne((r) => r.url.endsWith('/co-loaders')).flush({ data: [] });
   });
 
