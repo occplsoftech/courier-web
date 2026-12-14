@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { map, of, switchMap } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthService } from '@core/auth/auth.service';
@@ -49,6 +50,7 @@ export class BranchCreate implements OnInit {
   protected readonly presetType: BranchType | null = (BRANCH_TYPES as string[]).includes(this.route.snapshot.queryParamMap.get('type') ?? '')
     ? (this.route.snapshot.queryParamMap.get('type') as BranchType) : null;
 
+  private readonly form = viewChild(BranchForm);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly managers = signal<Lookup[]>([]);
@@ -63,7 +65,9 @@ export class BranchCreate implements OnInit {
 
   save(body: CreateBranchRequest | UpdateBranchRequest): void {
     this.saving.set(true);
-    this.service.create(body as CreateBranchRequest).subscribe({
+    this.service.create(body as CreateBranchRequest).pipe(
+      switchMap((b) => (this.form()?.saveBranchTicks(b.id) ?? of(null)).pipe(map(() => b)))
+    ).subscribe({
       next: (b) => {
         this.saving.set(false);
         // The wallet is provisioned after the branch commits, so it is not in this

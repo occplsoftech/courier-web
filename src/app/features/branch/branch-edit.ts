@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { BranchResponse, CreateBranchRequest, UpdateBranchRequest } from '@core/models/branch.model';
@@ -40,6 +40,7 @@ export class BranchEdit implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
+  private readonly form = viewChild(BranchForm);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly branch = signal<BranchResponse | null>(null);
@@ -65,7 +66,9 @@ export class BranchEdit implements OnInit {
 
   save(body: CreateBranchRequest | UpdateBranchRequest): void {
     this.saving.set(true);
-    this.service.update(this.id, body as UpdateBranchRequest).subscribe({
+    this.service.update(this.id, body as UpdateBranchRequest).pipe(
+      switchMap((b) => (this.form()?.saveBranchTicks(this.id) ?? of(null)).pipe(map(() => b)))
+    ).subscribe({
       next: () => { this.saving.set(false); this.notify.success('Branch updated.'); this.router.navigate(['/branches', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);

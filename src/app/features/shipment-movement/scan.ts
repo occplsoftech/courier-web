@@ -1,3 +1,4 @@
+import { BranchAssignment, BranchAssignmentService, TickedDeliveryBoy, listedAt, ticksOf } from '@core/services/branch-assignment.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
 import { UiSelect } from '@shared/components/ui-select/ui-select';
@@ -269,9 +270,9 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                 @if (!selectedInscanned().length) { <p class="err">Select inscanned parcels to put on a DRS.</p> }
                 @else {
                   <!-- Like a manifest: a delivery boy, plus an optional co-loader and vendor (any combination, at least one), plus the vehicle. -->
-                  <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="users()" placeholder="Type a delivery boy's name" /></div>
-                  <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
-                  <div class="f" id="sc-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="vendorOpts()" [allowEmpty]="true" emptyLabel="None" placeholder="Select vendor" /></div>
+                  <div class="f" id="sc-boy"><app-autocomplete [control]="boyCtl" label="Delivery Boy" [options]="pickUsers()" placeholder="Type a delivery boy's name" /></div>
+                  <div class="f" id="sc-drs-cl"><app-select [control]="drsCoLoaderCtl" label="Co-Loader" [options]="pickCoLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="Select co-loader" /></div>
+                  <div class="f" id="sc-drs-vendor"><app-select [control]="drsVendorCtl" label="Vendor" [options]="pickVendors()" [allowEmpty]="true" emptyLabel="None" placeholder="Select vendor" /></div>
                   <p class="hint">Co-Loader and Vendor are optional, as on a manifest; pick at least one of the three. A vendor's name goes on the DRS; your branch still updates the delivery.</p>
                   <label class="f"><span class="f__l">Vehicle No</span>
                     <select class="in" id="sc-drs-veh" (change)="drsVehicleId.set($any($event.target).value)">
@@ -346,7 +347,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
       }
       @if (assignOpen()) {
         <app-outscan-assign-dialog [pending]="lists().out" [preselected]="selectedIds()" [defaultBranchId]="outDestination()" [branches]="branchOptions()"
-          [hubIds]="hubIds()" [coLoaders]="coLoaderOpts()" [vendors]="vendorOpts()" [vehicles]="vehicles()" [users]="users()" [myBranchId]="branchId!" [notAddedBefore]="notAdded()"
+          [hubIds]="hubIds()" [coLoaders]="pickCoLoaders()" [vendors]="pickVendors()" [vehicles]="vehicles()" [users]="pickUsers()" [myBranchId]="branchId!" [notAddedBefore]="notAdded()"
           (done)="onAssigned($event)" (closed)="assignOpen.set(false)" />
       }
       @if (lastDone(); as d) {
@@ -487,6 +488,7 @@ export class Scan {
   private readonly movement = inject(ShipmentMovementService);
   private readonly vehicleService = inject(VehicleService);
   private readonly coLoaderService = inject(CoLoaderService);
+  private readonly branchAssignments = inject(BranchAssignmentService);
   private readonly masters = inject(MasterDataService);
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly auth = inject(AuthService);
@@ -611,7 +613,12 @@ export class Scan {
     });
     this.coLoaderService.list().subscribe({ next: (c) => this.coLoaderOpts.set(c.map((x) => ({ value: x.id, label: x.name }))), error: () => undefined });
     this.vehicleService.list(true).subscribe({ next: (v) => this.vehicles.set(v.map((x) => ({ value: x.id, label: x.vehicleNumber }))), error: () => undefined });
-    this.movement.userOptions().subscribe({ next: (u) => this.users.set(u.map((x) => ({ value: x.id, label: x.label }))), error: () => undefined });
+    this.movement.userOptions().subscribe({ next: (u) => {
+      this.users.set(u.map((x) => ({ value: x.id, label: x.label })));
+      this.homeBranch.set(new Map(u.map((x) => [x.id, x.branchId ?? null])));
+    }, error: () => undefined });
+    this.branchAssignments.all().subscribe({ next: (rows) => this.assigned.set(rows), error: () => undefined });
+    this.branchAssignments.deliveryBoysAt(this.branchId).subscribe({ next: (b) => this.tickedBoys.set(b), error: () => undefined });
     this.reload();
     setTimeout(() => document.getElementById('sc-scan')?.focus());
   }
@@ -729,6 +736,27 @@ export class Scan {
   protected readonly selectedIds = computed(() => [...this.selected()]);
   protected readonly hubIds = computed(() => [...this.branchTypes().entries()].filter(([, t]) => t === 'HUB').map(([id]) => id));
   protected readonly coLoaderOpts = signal<Opt[]>([]);
+  private readonly assigned = signal<BranchAssignment[]>([]);
+  private readonly homeBranch = signal<Map<string, string | null>>(new Map());
+  /** Delivery boys from other branches ticked for this one (not in a branch user's own user list). */
+  private readonly tickedBoys = signal<TickedDeliveryBoy[]>([]);
+  /** Pickers for a new DRS / outscan: only the co-loaders, vendors and delivery boys ticked for this branch (or for
+   *  none). The full lists stay for names and for editing an existing manifest. */
+  protected readonly pickCoLoaders = computed(() => {
+    const t = ticksOf(this.assigned(), 'CO_LOADER');
+    return this.coLoaderOpts().filter((o) => listedAt(t, o.value, this.branchId));
+  });
+  protected readonly pickVendors = computed(() => {
+    const t = ticksOf(this.assigned(), 'VENDOR');
+    return this.vendorOpts().filter((o) => listedAt(t, o.value, this.branchId));
+  });
+  protected readonly pickUsers = computed(() => {
+    const t = ticksOf(this.assigned(), 'DELIVERY_BOY');
+    const home = this.homeBranch();
+    const own = this.users().filter((o) => listedAt(t, o.value, this.branchId, home.get(o.value)));
+    const have = new Set(own.map((o) => o.value));
+    return [...own, ...this.tickedBoys().filter((b) => !have.has(b.id)).map((b) => ({ value: b.id, label: b.name }))];
+  });
   /** Vendors: the company's active Pickup-Delivery Partner branches. */
   protected readonly vendorOpts = signal<Opt[]>([]);
   protected openAssign(): void {

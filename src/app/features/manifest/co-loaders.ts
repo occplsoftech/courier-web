@@ -1,6 +1,7 @@
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
+import { switchMap } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -8,6 +9,8 @@ import { NotificationService } from '@core/services/notification.service';
 import { CoLoader, ShipwayCarrier } from '@core/models/shipment.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CoLoaderService } from './co-loader.service';
+import { BranchTicks } from '@shared/components/branch-ticks/branch-ticks';
+import { BranchAssignmentService, BranchTicks as TickMap } from '@core/services/branch-assignment.service';
 
 /**
  * Masters → Co-Loaders: outside transporters / agents a branch hands parcels to at outscan (Scan → Assign to Branch)
@@ -17,7 +20,7 @@ import { CoLoaderService } from './co-loader.service';
   selector: 'app-co-loaders',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPagination, MatIconModule, UiButton],
+  imports: [UiPagination, MatIconModule, UiButton, BranchTicks],
   template: `
     <div class="cl">
       <header class="page__head"><div><h1 class="text-h1">Co-Loaders</h1>
@@ -40,6 +43,8 @@ import { CoLoaderService } from './co-loader.service';
             <p class="f hint" data-shipway-hint>{{ carriersHint() }} to track this co-loader's shipments automatically.</p>
           }
         </div>
+        <app-branch-ticks class="ticks" memberType="CO_LOADER" [memberId]="editing()?.id ?? null"
+                          label="Branches this co-loader works for (listed at outscan / DRS / manifest of these branches)" />
         <div class="acts">
           @if (editing()) { <button type="button" class="pill" (click)="reset()">Cancel</button> }
           <app-button [icon]="editing() ? 'save' : 'add'" [loading]="busy()" (pressed)="save()">{{ editing() ? 'Save' : 'Add co-loader' }}</app-button>
@@ -49,9 +54,9 @@ import { CoLoaderService } from './co-loader.service';
       <section class="card">
         @if (!rows().length) { <p class="muted">No co-loaders yet. Add the transporters and agents your branches hand parcels to.</p> }
         @else {
-          <table class="t"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Notes</th><th>Shipway</th><th>Status</th><th></th></tr></thead>
+          <table class="t"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Notes</th><th>Shipway</th><th>Branches</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (c of rowsPager.rows(); track c.id) {
-              <tr [class.off]="!c.active"><td><b>{{ c.name }}</b></td><td>{{ c.contactPerson || '—' }}</td><td>{{ c.phone || '—' }}</td><td>{{ c.notes || '—' }}</td><td data-shipway-cell>{{ c.shipwayCarrierName || '—' }}</td>
+              <tr [class.off]="!c.active"><td><b>{{ c.name }}</b></td><td>{{ c.contactPerson || '—' }}</td><td>{{ c.phone || '—' }}</td><td>{{ c.notes || '—' }}</td><td data-shipway-cell>{{ c.shipwayCarrierName || '—' }}</td><td>{{ branchesOf(c.id) }}</td>
                 <td><span class="st" [class.st--off]="!c.active">{{ c.active ? 'Active' : 'Off' }}</span></td>
                 <td class="r"><button type="button" class="ico" (click)="edit(c)" [attr.aria-label]="'Edit ' + c.name"><mat-icon>edit</mat-icon></button>
                   <button type="button" class="pill" (click)="toggle(c)">{{ c.active ? 'Switch off' : 'Switch on' }}</button></td></tr>
@@ -68,6 +73,7 @@ import { CoLoaderService } from './co-loader.service';
     .g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .f { display: flex; flex-direction: column; gap: 6px; } .f__l { font: 500 14px var(--font-sans); color: var(--content-muted); } .req { color: var(--danger); }
     .in { height: 44px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: var(--r-field); background: var(--surface); color: var(--content-fg); font: 400 16px var(--font-sans); }
+    .ticks { display: block; margin-top: 14px; }
     .acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
     .pill { border: 1px solid var(--surface-border); background: var(--surface); color: var(--content-fg); border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font-sans); cursor: pointer; }
     .ico { border: 0; background: none; cursor: pointer; color: var(--content-muted); }
@@ -84,6 +90,9 @@ export class CoLoaders {
   protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(CoLoaderService);
   private readonly notify = inject(NotificationService);
+  private readonly assignments = inject(BranchAssignmentService);
+  private readonly ticks = viewChild.required(BranchTicks);
+  private readonly tickMap = signal<TickMap>(new Map());
 
   protected readonly rows = signal<CoLoader[]>([]);
   protected readonly editing = signal<CoLoader | null>(null);
@@ -110,6 +119,13 @@ export class CoLoaders {
 
   private load(): void {
     this.service.list(true).subscribe({ next: (r) => this.rows.set(r), error: () => this.notify.error('Could not load the co-loaders.') });
+    this.assignments.ticks('CO_LOADER').subscribe({ next: (t) => this.tickMap.set(t), error: () => this.tickMap.set(new Map()) });
+  }
+
+  /** "All branches", or how many are ticked. */
+  protected branchesOf(id: string): string {
+    const n = this.tickMap().get(id)?.size ?? 0;
+    return n ? `${n} branch${n === 1 ? '' : 'es'}` : 'All branches';
   }
 
   protected edit(c: CoLoader): void {
@@ -132,7 +148,9 @@ export class CoLoaders {
     if (chosen) { body.shipwayCarrierId = chosen.id; body.shipwayCarrierName = chosen.name; }
     else if (e?.shipwayCarrierId && this.carriers()) { body.shipwayCarrierId = 0; }
     this.busy.set(true);
-    (e ? this.service.update(e.id, body) : this.service.create(body)).subscribe({
+    (e ? this.service.update(e.id, body) : this.service.create(body)).pipe(
+      switchMap((saved) => this.ticks().saveFor(saved?.id ?? e!.id))
+    ).subscribe({
       next: () => { this.busy.set(false); this.notify.success(e ? 'Co-loader saved.' : 'Co-loader added.'); this.reset(); this.load(); },
       error: (err: HttpErrorResponse) => { this.busy.set(false); this.notify.error(err.error?.message ?? 'Could not save the co-loader.'); }
     });

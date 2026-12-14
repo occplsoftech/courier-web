@@ -145,7 +145,7 @@ export class ShipmentMovementService {
     return this.users
       .listAll({ sort: 'firstName,asc', status: 'ACTIVE' })
       .pipe(map((p): Lookup[] => p.content.map((u) => ({
-        id: u.id, label: u.displayName, hint: u.designation || u.email
+        id: u.id, label: u.displayName, hint: u.designation || u.email, branchId: u.branchId ?? null
       }))));
   }
 

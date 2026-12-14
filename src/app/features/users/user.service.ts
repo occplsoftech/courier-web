@@ -13,7 +13,7 @@ import { Department } from '@core/models/department.model';
 import { Page, PageQuery } from '@core/models/page.model';
 
 /** A minimal option for placement/manager/role dropdowns. */
-export interface Lookup { id: string; label: string; hint?: string; branchType?: BranchType; }
+export interface Lookup { id: string; label: string; hint?: string; branchType?: BranchType; /** A user's home branch. */ branchId?: string | null; }
 
 /**
  * Company user administration — talks to /api/v1/users via ApiService. Mirrors the 15

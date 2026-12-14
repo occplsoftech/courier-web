@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { CreateUserRequest, UpdateUserRequest } from '@core/models/user.model';
@@ -37,6 +37,7 @@ export class UserCreate implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
 
+  private readonly form = viewChild(UserForm);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly roles = signal<CompanyRole[]>([]);
@@ -61,7 +62,9 @@ export class UserCreate implements OnInit {
 
   save(body: CreateUserRequest | UpdateUserRequest): void {
     this.saving.set(true);
-    this.service.create(body as CreateUserRequest).subscribe({
+    this.service.create(body as CreateUserRequest).pipe(
+      switchMap((u) => (this.form()?.saveBranchTicks(u.id) ?? of(null)).pipe(map(() => u)))
+    ).subscribe({
       next: (u) => {
         this.saving.set(false);
         this.notify.success(u.passwordGenerated

@@ -7,10 +7,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { BranchAssignmentService, listedAt, ticksOf } from '@core/services/branch-assignment.service';
 import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
 import { printLetterhead } from '@shared/utils/letterhead-print.util';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -202,6 +203,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly branchAssignments = inject(BranchAssignmentService);
   private readonly shipmentService = inject(ShipmentService);
   private readonly masterData = inject(MasterDataService);
   private readonly vehicleService = inject(VehicleService);
@@ -288,8 +290,18 @@ export class OutForDelivery implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'DRS' }]);
-    this.movementService.userOptions().subscribe((u) =>
-      this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
+    // Delivery boys ticked for other branches only are left out (Delivery branches on the user form).
+    forkJoin({
+      u: this.movementService.userOptions(),
+      a: this.branchAssignments.all().pipe(catchError(() => of([]))),
+      extra: this.branchAssignments.deliveryBoysAt(this.auth.user()?.branchId).pipe(catchError(() => of([])))
+    }).subscribe(({ u, a, extra }) => {
+      const ticks = ticksOf(a, 'DELIVERY_BOY');
+      const own = u.filter((x) => listedAt(ticks, x.id, this.auth.user()?.branchId, x.branchId)).map((x) => ({ value: x.id, label: x.label }));
+      const have = new Set(own.map((o) => o.value));
+      // Delivery boys from other branches ticked for this one: not in a branch user's own user list.
+      this.userOptions.set([...own, ...extra.filter((b) => !have.has(b.id)).map((b) => ({ value: b.id, label: b.name }))]);
+    });
     this.vehicleService.list(true).subscribe((v) =>
       this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.vehicleNumber }))));
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.companyLetterhead.set(c));
