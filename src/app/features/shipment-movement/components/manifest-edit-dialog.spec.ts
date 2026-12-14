@@ -89,4 +89,15 @@ describe('Edit Manifest (draft)', () => {
     const go = buttons.filter((b) => b.textContent?.includes('DISPATCH')).pop()!;
     expect(go.querySelector('button')!.disabled).toBe(true);
   });
+
+  it('names a Pickup-Delivery Partner destination instead of calling it Direct delivery', () => {
+    const { f, c } = setup([ship('a1')]);
+    expect(c['toLabel']()).toBe('the delivery branch');
+    f.componentRef.setInput('vendors', [{ value: 'pun', label: 'Nagpur Express (NAG-PDP)' }]);
+    expect(c['toLabel']()).toBe('Nagpur Express (NAG-PDP)');
+    f.componentRef.setInput('branches', [{ value: 'pun', label: 'Pune Hub (PUN)' }]);
+    expect(c['toLabel']()).toBe('Pune Hub (PUN)');
+    f.componentRef.setInput('manifest', { id: 'm1', manifestNumber: 'MFT-1', deliveryBranchId: null, status: 'CREATED' });
+    expect(c['toLabel']()).toBe('Direct delivery');
+  });
 });
