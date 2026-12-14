@@ -67,6 +67,12 @@ describe('DRS Detail: partner status from Shipway', () => {
     expect(el.querySelector('[data-partner]')?.textContent).toContain('In Transit');
   });
 
+  it('has no Check now on a delivery-user run nobody tracks yet', () => {
+    const { el } = render([row(null)], false);
+    expect(el.querySelector('[data-check-now]')).toBeNull();
+    expect(el.querySelector('[data-partner]')).toBeNull();
+  });
+
   it('has no Check now or Partner status on a run without forwarding numbers', () => {
     const { el } = render([{ ...row(null), forwarderNumber: null }], false);
     expect(el.querySelector('[data-check-now]')).toBeNull();

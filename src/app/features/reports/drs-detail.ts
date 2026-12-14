@@ -140,9 +140,10 @@ export class DrsDetailPage implements OnInit {
   /** The Forwarder No. column shows only when a number was added ("With Forwarder No." runs). */
   protected readonly hasFwd = computed(() => (this.detail()?.shipments ?? []).some((s) => !!s.forwarderNumber));
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
-  /** Forwarded shipments (co-loader run, or a delivery user standing for a courier): they may be tracked through Shipway. */
-  protected readonly forwardedRun = computed(() => this.hasFwd());
-  protected readonly canCheck = computed(() => this.hasFwd() && !!this.detail()?.drsNumber);
+  /** Forwarded shipments tracked through Shipway: a co-loader run, or a delivery user's run Shipway already tracks. */
+  protected readonly forwardedRun = computed(() => this.hasFwd()
+    && (!!this.coLoaderId || (this.detail()?.shipments ?? []).some((s) => !!s.partnerStatus)));
+  protected readonly canCheck = computed(() => this.forwardedRun() && !!this.detail()?.drsNumber);
   protected readonly checking = signal(false);
 
   private readonly branches = signal<Map<string, string>>(new Map());

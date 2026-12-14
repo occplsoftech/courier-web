@@ -2,14 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { AuthService } from '@core/auth/auth.service';
 import { ShipwayUserCouriers } from './shipway-user-couriers';
 
 describe('Shipway: delivery users that stand for a courier', () => {
   let http: HttpTestingController;
   const DNS = 'u-dns';
 
-  function render(mappings: unknown[] = []) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()] });
+  function render(mappings: unknown[] = [], admin = true) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
+      { provide: AuthService, useValue: { hasAnyRole: (r: string[]) => admin && r.includes('COMPANY_ADMIN') } }] });
     http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(ShipwayUserCouriers);
     f.detectChanges();
@@ -43,6 +45,13 @@ describe('Shipway: delivery users that stand for a courier', () => {
     expect(c['rows']().length).toBe(1);
   });
 
+  it('shows the list but no add or remove to a branch manager', () => {
+    const { el } = render([{ userId: DNS, carrierId: 3, carrierName: 'Bluedart' }], false);
+    expect(el.querySelector('[data-user-courier]')).not.toBeNull();
+    expect(el.querySelector('.suc__add')).toBeNull();
+    expect(el.querySelector('.suc__rm')).toBeNull();
+  });
+
   it('removes a mapping', () => {
     const { c } = render([{ userId: DNS, carrierId: 3, carrierName: 'Bluedart' }]);
     c['remove']({ userId: DNS, carrierId: 3, carrierName: 'Bluedart' });
@@ -52,7 +61,8 @@ describe('Shipway: delivery users that stand for a courier', () => {
   });
 
   it('asks to connect Shipway first when the courier list is refused', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
+      { provide: AuthService, useValue: { hasAnyRole: () => true } }] });
     http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(ShipwayUserCouriers);
     f.detectChanges();

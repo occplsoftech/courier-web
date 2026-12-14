@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { ShipwayCarrier, ShipwayUserCourier } from '@core/models/shipment.model';
 import { NotificationService } from '@core/services/notification.service';
+import { AuthService } from '@core/auth/auth.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CoLoaderService } from '@features/manifest/co-loader.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
@@ -28,11 +29,11 @@ import { Lookup } from '@features/users/user.service';
         <ul class="suc__list">
           @for (r of rows(); track r.userId) {
             <li data-user-courier><span>{{ userLabel(r.userId) }}</span><span class="suc__arrow">→</span><b>{{ r.carrierName || ('Courier ' + r.carrierId) }}</b>
-              <button type="button" class="suc__rm" (click)="remove(r)" [attr.aria-label]="'Remove ' + userLabel(r.userId)"><mat-icon>close</mat-icon></button></li>
+              @if (canEdit) { <button type="button" class="suc__rm" (click)="remove(r)" [attr.aria-label]="'Remove ' + userLabel(r.userId)"><mat-icon>close</mat-icon></button> }</li>
           }
         </ul>
       }
-      @if (carriers(); as list) {
+      @if (canEdit && carriers(); as list) {
         <div class="suc__add">
           <select class="in" aria-label="Delivery user" [value]="userId()" (change)="userId.set($any($event.target).value)">
             <option value="">Delivery user…</option>
@@ -61,6 +62,8 @@ import { Lookup } from '@features/users/user.service';
 export class ShipwayUserCouriers {
   private readonly service = inject(CoLoaderService);
   private readonly notify = inject(NotificationService);
+  /** Only a company admin may change the list (the API refuses others). */
+  protected readonly canEdit = inject(AuthService).hasAnyRole(['COMPANY_ADMIN']);
 
   protected readonly users = signal<Lookup[]>([]);
   /** Shipway's couriers; null until loaded or while Shipway is not connected. */
