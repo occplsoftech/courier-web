@@ -49,6 +49,17 @@ export interface ShipmentItem {
 }
 
 /** List-row projection — mirrors backend `ShipmentSummaryResponse` (GET /shipments). */
+/** The co-loader's courier's latest status from Shipway (null when not tracked). outcome: FLAGGED = Cancelled / Lost at the courier. */
+export interface PartnerStatus {
+  courier?: string | null;
+  code?: string | null;
+  text?: string | null;
+  at?: string | null;
+  checkedAt?: string | null;
+  outcome?: 'NONE' | 'DELIVERED' | 'RTO' | 'FLAGGED' | null;
+  error?: string | null;
+}
+
 export interface Shipment {
   id: string;
   shipmentNumber: string;
@@ -202,6 +213,8 @@ export interface ShipmentResponse {
   installation?: ShipmentInstallation | null;
   /** Set only on an international booking (International Booking screen); it cannot be edited on a domestic booking screen. */
   international?: ShipmentInternational | null;
+  /** Shipway partner status, only on a shipment handed to a co-loader that is tracked. */
+  partnerStatus?: PartnerStatus | null;
   podSignatureUrl?: string | null;
   shipmentImageUrl?: string | null;
   /** Drives whether an E-Way Bill is mandatory — see `ShipmentEwayBillInfo`/`ewayBillRequired`. */
@@ -1267,6 +1280,8 @@ export interface DrsShipmentRow {
   toCity?: string | null;
   /** The co-loader's own number ("With Forwarder No."), null when none. */
   forwarderNumber?: string | null;
+  /** Shipway partner status, null when not tracked. */
+  partnerStatus?: PartnerStatus | null;
 }
 
 /** Body of GET /shipment-movement/drs/detail — mirrors `DrsDetailResponse`. */
@@ -1433,6 +1448,15 @@ export interface CoLoader {
   phone?: string | null;
   notes?: string | null;
   active: boolean;
+  /** Shipway's Carrier Id: this co-loader's forwarded shipments are tracked through Shipway; null = not tracked. */
+  shipwayCarrierId?: number | null;
+  shipwayCarrierName?: string | null;
+}
+
+/** One courier in Shipway's list (GET /shipway/carriers). */
+export interface ShipwayCarrier {
+  id: number;
+  name: string;
 }
 
 /** One step on a shipment's Activity list (GET /shipments/{id}/activity). {@code reference}: manifest, DRS, invoice, ticket… no. */

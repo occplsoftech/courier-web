@@ -5,7 +5,8 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { DrsDetail } from '@core/models/shipment.model';
+import { DrsDetail, PartnerStatus } from '@core/models/shipment.model';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CoLoaderService } from '@features/manifest/co-loader.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -37,7 +38,12 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             </p>
           }
         </div>
-        <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
+        <div class="head-acts">
+          @if (canCheck()) {
+            <app-button data-check-now variant="stroked" icon="sync" [loading]="checking()" (pressed)="checkNow()">Check now</app-button>
+          }
+          <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
+        </div>
       </header>
 
       @if (loading()) {
@@ -50,7 +56,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <table class="tbl">
               <thead>
                 <tr>
-                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
+                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (coLoaderRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
                   <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
                 </tr>
               </thead>
@@ -60,6 +66,16 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                     <td>{{ shipmentsPager.offset() + i + 1 }}</td>
                     <td class="mono">{{ s.shipmentNumber }}</td>
                     @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
+                    @if (coLoaderRun()) {
+                      <td data-partner class="partner" [class.partner--flag]="s.partnerStatus?.outcome === 'FLAGGED'" [class.partner--err]="!!s.partnerStatus?.error">
+                        @if (s.partnerStatus; as p) {
+                          <span class="partner__text">{{ partnerText(p) }}</span>
+                          <span class="partner__meta">{{ p.courier || 'Shipway' }}@if (p.checkedAt) { · checked {{ p.checkedAt | date: 'd MMM, h:mm a' }} }</span>
+                          @if (p.outcome === 'FLAGGED') { <span class="partner__meta">Check with the courier and update by hand.</span> }
+                          @if (p.error) { <span class="partner__meta">{{ p.error }}</span> }
+                        } @else { — }
+                      </td>
+                    }
                     <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
                     <td>{{ s.receiverName }}</td>
                     <td class="tbl--address">{{ s.receiverAddress || '—' }}</td>
@@ -74,7 +90,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                 }
               </tbody>
               <tfoot>
-                <tr><td colspan="9">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
+                <tr><td [attr.colspan]="9 + (hasFwd() ? 1 : 0) + (coLoaderRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
               </tfoot>
             </table>
         @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }
@@ -84,6 +100,12 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
     </div>
   `,
   styles: [`
+    .head-acts { display:flex; gap:8px; flex-wrap:wrap; }
+    .partner { white-space:normal; min-width:180px; }
+    .partner__text { display:block; font-weight:600; }
+    .partner__meta { display:block; font-size:13px; color:var(--content-muted); }
+    .partner--flag .partner__text { color:var(--danger); }
+    .partner--err .partner__meta:last-child { color:var(--warning, #B45309); }
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -118,6 +140,10 @@ export class DrsDetailPage implements OnInit {
   /** The Forwarder No. column shows only when a number was added ("With Forwarder No." runs). */
   protected readonly hasFwd = computed(() => (this.detail()?.shipments ?? []).some((s) => !!s.forwarderNumber));
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
+  /** A co-loader run: shipments may be tracked through Shipway. */
+  protected readonly coLoaderRun = computed(() => !!this.coLoaderId);
+  protected readonly canCheck = computed(() => this.coLoaderRun() && !!this.detail()?.drsNumber && this.hasFwd());
+  protected readonly checking = signal(false);
 
   private readonly branches = signal<Map<string, string>>(new Map());
   private readonly users = signal<Map<string, string>>(new Map());
@@ -138,6 +164,10 @@ export class DrsDetailPage implements OnInit {
     }
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));
 
+    this.reload();
+  }
+
+  private reload(): void {
     const { deliveryUserId, deliveryBranchId, runDate } = this.route.snapshot.params;
     const drsNumber = this.route.snapshot.queryParamMap.get('drs');
     this.movementService.drsDetail(deliveryUserId === '-' ? null : deliveryUserId, deliveryBranchId, runDate, this.coLoaderId, drsNumber).subscribe({
@@ -154,6 +184,26 @@ export class DrsDetailPage implements OnInit {
   }
   protected branchLabel(id: string): string { return this.branches().get(id) ?? id; }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
+
+  protected partnerText(p: PartnerStatus): string {
+    if (p.text) return p.text;
+    if (p.code) return p.code;
+    return p.error ? 'Not registered with Shipway' : 'Waiting for the first check';
+  }
+
+  protected checkNow(): void {
+    const drs = this.detail()?.drsNumber;
+    if (!drs) return;
+    this.checking.set(true);
+    this.coLoaderService.shipwayCheck(drs).subscribe({
+      next: (r) => {
+        this.checking.set(false);
+        this.notify.success(r.asked ? `Asked Shipway about ${r.asked} shipment(s).` : 'Nothing on this DRS is tracked through Shipway yet.');
+        this.reload();
+      },
+      error: (err: HttpErrorResponse) => { this.checking.set(false); this.notify.error(err.error?.message ?? 'Could not check with Shipway.'); }
+    });
+  }
 
   back(): void { this.router.navigate(['/reports/drs']); }
 }

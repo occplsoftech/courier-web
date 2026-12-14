@@ -108,6 +108,14 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           </div>
         }
 
+        @if (partnerLine(); as pl) {
+          <div class="sv__intl sv__partner" role="note" data-partner-status [class.sv__partner--flag]="pl.flagged">
+            <mat-icon>{{ pl.flagged ? 'report' : 'local_shipping' }}</mat-icon>
+            <span><b>Partner status</b> · {{ pl.text }}@if (pl.checkedAt) { · checked {{ pl.checkedAt | date: 'd MMM, h:mm a' }} }
+              @if (pl.note) { · <span class="sv__partner-note">{{ pl.note }}</span> }</span>
+          </div>
+        }
+
         <!-- Booking at a glance: route, payment mode, forwarding no., booking branch and who booked it. -->
         <app-booking-summary-card
           [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
@@ -566,6 +574,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .sv__link mat-icon { font-size:18px; width:18px; height:18px; }
     .sv__spacer { flex:1; }
     .sv__intl { display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:var(--color-surface-2, #f3f4f8); font-size:13px; }
+    .sv__partner--flag { background:var(--danger-bg, #FEE2E2); color:var(--danger, #B91C1C); }
+    .sv__partner-note { font-weight:600; }
     .sv__intl mat-icon { font-size:18px; width:18px; height:18px; }
     .sv__grid-parties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; align-items:start; }
@@ -824,6 +834,20 @@ export class ShipmentView implements OnInit {
   });
   /** Forwarding No.: the co-loader's number for this AWB (outscan), then the courier partner's AWB when it was
    *  forwarded to one, each once. */
+  /** The co-loader's courier's latest status from Shipway; null when the shipment is not tracked. */
+  protected readonly partnerLine = computed(() => {
+    const p = this.shipment()?.partnerStatus;
+    if (!p) return null;
+    const status = p.text || p.code || (p.error ? 'Not registered with Shipway' : 'Waiting for the first check');
+    const flagged = p.outcome === 'FLAGGED';
+    return {
+      text: `${p.courier || 'Shipway'}: ${status}`,
+      checkedAt: p.checkedAt ?? null,
+      flagged,
+      note: flagged ? 'Check with the courier and update by hand.' : (p.error ?? null)
+    };
+  });
+
   readonly forwardingNumbers = computed(() => {
     const s = this.shipment();
     if (!s) return [] as string[];
