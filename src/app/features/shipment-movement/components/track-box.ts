@@ -62,6 +62,21 @@ export class TrackBox {
     this.notFound.set(false);
     this.lastQuery.set(raw);
 
+    // The direct lookup is company-wide, so a branch user can track any shipment (Shipment No., AWB or a package
+    // label), not only the ones their own branch touches. The list search is branch-scoped, so it is only the
+    // fallback for partial numbers.
+    this.shipmentService.getByTrackingNumber(encodeURIComponent(raw)).subscribe({
+      next: (s) => { this.searching.set(false); this.router.navigate(['/shipments', s.id]); },
+      error: (e: HttpErrorResponse) => {
+        if (e.status === 404) { this.searchList(raw); return; }
+        this.searching.set(false);
+        this.notFound.set(true);
+        this.notify.error(e.error?.message ?? 'Track failed.');
+      }
+    });
+  }
+
+  private searchList(raw: string): void {
     this.shipmentService.list({ page: 0, size: 5, search: raw }).subscribe({
       next: (p) => {
         this.searching.set(false);
