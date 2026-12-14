@@ -56,7 +56,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <table class="tbl">
               <thead>
                 <tr>
-                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (coLoaderRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
+                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (forwardedRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
                   <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
                 </tr>
               </thead>
@@ -66,7 +66,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                     <td>{{ shipmentsPager.offset() + i + 1 }}</td>
                     <td class="mono">{{ s.shipmentNumber }}</td>
                     @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
-                    @if (coLoaderRun()) {
+                    @if (forwardedRun()) {
                       <td data-partner class="partner" [class.partner--flag]="s.partnerStatus?.outcome === 'FLAGGED'" [class.partner--err]="!!s.partnerStatus?.error">
                         @if (s.partnerStatus; as p) {
                           <span class="partner__text">{{ partnerText(p) }}</span>
@@ -90,7 +90,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                 }
               </tbody>
               <tfoot>
-                <tr><td [attr.colspan]="9 + (hasFwd() ? 1 : 0) + (coLoaderRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
+                <tr><td [attr.colspan]="9 + (hasFwd() ? 1 : 0) + (forwardedRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
               </tfoot>
             </table>
         @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }
@@ -140,9 +140,9 @@ export class DrsDetailPage implements OnInit {
   /** The Forwarder No. column shows only when a number was added ("With Forwarder No." runs). */
   protected readonly hasFwd = computed(() => (this.detail()?.shipments ?? []).some((s) => !!s.forwarderNumber));
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
-  /** A co-loader run: shipments may be tracked through Shipway. */
-  protected readonly coLoaderRun = computed(() => !!this.coLoaderId);
-  protected readonly canCheck = computed(() => this.coLoaderRun() && !!this.detail()?.drsNumber && this.hasFwd());
+  /** Forwarded shipments (co-loader run, or a delivery user standing for a courier): they may be tracked through Shipway. */
+  protected readonly forwardedRun = computed(() => this.hasFwd());
+  protected readonly canCheck = computed(() => this.hasFwd() && !!this.detail()?.drsNumber);
   protected readonly checking = signal(false);
 
   private readonly branches = signal<Map<string, string>>(new Map());

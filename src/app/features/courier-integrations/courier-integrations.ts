@@ -11,6 +11,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { apiMessage } from '@features/communication/api-error';
 import { CourierIntegration, CourierIntegrationService } from './courier-integration.service';
 import { RouterLink } from '@angular/router';
+import { ShipwayUserCouriers } from './shipway-user-couriers';
 
 interface Card {
   info: CourierIntegration;
@@ -26,7 +27,7 @@ interface Card {
   selector: 'app-courier-integrations',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatSlideToggleModule, DatePipe, UiCard, UiInput, UiButton, RouterLink],
+  imports: [ReactiveFormsModule, MatSlideToggleModule, DatePipe, UiCard, UiInput, UiButton, RouterLink, ShipwayUserCouriers],
   template: `
     <div class="page">
       <header class="page__head">
@@ -54,7 +55,7 @@ interface Card {
                 }
               </div>
 
-              @if (card.info.available) {
+              @if (card.info.available && card.info.code !== 'SHIPWAY') {
                 <div class="logo">
                   <span class="logo__box">
                     @if (card.info.logoDataUrl) { <img [src]="card.info.logoDataUrl" [alt]="card.info.name + ' logo'" /> }
@@ -85,7 +86,7 @@ interface Card {
                 <p class="text-caption">{{ card.info.note }}</p>
                 <form [formGroup]="card.form" (ngSubmit)="save(card)" class="ci__form">
                   <label class="flag"><mat-slide-toggle [formControl]="ctl(card, 'enabled')" />
-                    <span><strong>Enabled</strong><em>Offer this courier to your customers</em></span></label>
+                    <span><strong>Enabled</strong><em>{{ card.info.code === 'SHIPWAY' ? 'Track forwarded shipments through Shipway' : 'Offer this courier to your customers' }}</em></span></label>
 
                   @for (f of card.info.fields; track f.key) {
                     <div class="ci__field">
@@ -120,6 +121,8 @@ interface Card {
                     <span class="hint">Save your changes to test them.</span>
                   }
                 </form>
+
+                @if (card.info.code === 'SHIPWAY') { <app-shipway-user-couriers /> }
 
                 <div class="hook">
                   <strong>Status updates</strong>
