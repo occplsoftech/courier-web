@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LegacyShipmentImport } from './legacy-shipment-import';
 import { LegacyImportReport } from './legacy-import.service';
 
@@ -93,5 +93,20 @@ describe('Import Old Shipments', () => {
     const { c, http } = create();
     c.choose([new File(['x'], 'data.csv')] as unknown as FileList);
     http.expectNone((r) => r.url.endsWith('/preview'));
+  });
+
+  it('downloads the template from the server', () => {
+    const { fixture, c, http } = create();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const button = [...fixture.nativeElement.querySelectorAll('app-button')].find((b: HTMLElement) => b.textContent?.includes('Download template'));
+    expect(button).toBeTruthy();
+    c.downloadTemplate();
+    const req = http.expectOne((r) => r.url.endsWith('/legacy-shipments/import/template'));
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['x']));
+    expect(click).toHaveBeenCalled();
+    click.mockRestore();
   });
 });
