@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { CoLoader } from '@core/models/shipment.model';
+import { CoLoader, ShipwayCarrier } from '@core/models/shipment.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CoLoaderService } from './co-loader.service';
 
@@ -30,6 +30,15 @@ import { CoLoaderService } from './co-loader.service';
           <label class="f"><span class="f__l">Contact person</span><input class="in" maxlength="150" [value]="contact()" (input)="contact.set($any($event.target).value)" /></label>
           <label class="f"><span class="f__l">Phone</span><input class="in" maxlength="20" inputmode="tel" [value]="phone()" (input)="phone.set($any($event.target).value)" /></label>
           <label class="f"><span class="f__l">Notes</span><input class="in" maxlength="500" [value]="notes()" (input)="notes.set($any($event.target).value)" /></label>
+          @if (carriers(); as list) {
+            <label class="f"><span class="f__l">Shipway courier</span>
+              <select class="in" data-shipway-courier [value]="shipwayId()" (change)="shipwayId.set($any($event.target).value)">
+                <option value="">None (status updated by hand)</option>
+                @for (k of list; track k.id) { <option [value]="'' + k.id" [selected]="'' + k.id === shipwayId()">{{ k.name }}</option> }
+              </select></label>
+          } @else if (carriersHint()) {
+            <p class="f hint" data-shipway-hint>{{ carriersHint() }} to track this co-loader's shipments automatically.</p>
+          }
         </div>
         <div class="acts">
           @if (editing()) { <button type="button" class="pill" (click)="reset()">Cancel</button> }
@@ -40,9 +49,9 @@ import { CoLoaderService } from './co-loader.service';
       <section class="card">
         @if (!rows().length) { <p class="muted">No co-loaders yet. Add the transporters and agents your branches hand parcels to.</p> }
         @else {
-          <table class="t"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Notes</th><th>Status</th><th></th></tr></thead>
+          <table class="t"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Notes</th><th>Shipway</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (c of rowsPager.rows(); track c.id) {
-              <tr [class.off]="!c.active"><td><b>{{ c.name }}</b></td><td>{{ c.contactPerson || '—' }}</td><td>{{ c.phone || '—' }}</td><td>{{ c.notes || '—' }}</td>
+              <tr [class.off]="!c.active"><td><b>{{ c.name }}</b></td><td>{{ c.contactPerson || '—' }}</td><td>{{ c.phone || '—' }}</td><td>{{ c.notes || '—' }}</td><td data-shipway-cell>{{ c.shipwayCarrierName || '—' }}</td>
                 <td><span class="st" [class.st--off]="!c.active">{{ c.active ? 'Active' : 'Off' }}</span></td>
                 <td class="r"><button type="button" class="ico" (click)="edit(c)" [attr.aria-label]="'Edit ' + c.name"><mat-icon>edit</mat-icon></button>
                   <button type="button" class="pill" (click)="toggle(c)">{{ c.active ? 'Switch off' : 'Switch on' }}</button></td></tr>
@@ -66,6 +75,7 @@ import { CoLoaderService } from './co-loader.service';
     .t th { color: var(--content-muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; } .r { text-align: right; white-space: nowrap; }
     .off td { color: var(--content-muted); } .st { padding: 2px 10px; border-radius: 999px; background: var(--success-bg); color: var(--success); font: 600 13px var(--font-sans); }
     .st--off { background: var(--surface-muted); color: var(--content-muted); } .muted { color: var(--content-muted); margin: 0; }
+    .hint { margin: 0; align-self: end; color: var(--content-muted); font: 400 14px var(--font-sans); }
     @media (max-width: 900px) { .g { grid-template-columns: 1fr; } .t { display: block; overflow-x: auto; } }
   `]
 })
@@ -82,10 +92,20 @@ export class CoLoaders {
   protected readonly contact = signal('');
   protected readonly phone = signal('');
   protected readonly notes = signal('');
+  /** Shipway's couriers; null until loaded or when Shipway is not connected. */
+  protected readonly carriers = signal<ShipwayCarrier[] | null>(null);
+  protected readonly carriersHint = signal<string | null>(null);
+  /** The chosen Shipway Carrier Id, as the select's value ('' = none). */
+  protected readonly shipwayId = signal('');
 
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Masters' }, { label: 'Co-Loaders' }]);
     this.load();
+    this.service.shipwayCarriers().subscribe({
+      next: (list) => this.carriers.set(list),
+      error: (err: HttpErrorResponse) => this.carriersHint.set(err.status === 400
+        ? 'Connect Shipway in Courier Integrations' : 'Shipway\'s courier list could not be loaded')
+    });
   }
 
   private load(): void {
@@ -95,18 +115,22 @@ export class CoLoaders {
   protected edit(c: CoLoader): void {
     this.editing.set(c);
     this.name.set(c.name); this.contact.set(c.contactPerson ?? ''); this.phone.set(c.phone ?? ''); this.notes.set(c.notes ?? '');
+    this.shipwayId.set(c.shipwayCarrierId ? String(c.shipwayCarrierId) : '');
     setTimeout(() => document.getElementById('cl-name')?.focus());
   }
 
   protected reset(): void {
     this.editing.set(null);
-    this.name.set(''); this.contact.set(''); this.phone.set(''); this.notes.set('');
+    this.name.set(''); this.contact.set(''); this.phone.set(''); this.notes.set(''); this.shipwayId.set('');
   }
 
   protected save(): void {
     if (!this.name().trim()) { this.notify.error('Enter the name of the co-loader.'); return; }
-    const body = { name: this.name().trim(), contactPerson: this.contact().trim(), phone: this.phone().trim(), notes: this.notes().trim() };
     const e = this.editing();
+    const body: Partial<CoLoader> = { name: this.name().trim(), contactPerson: this.contact().trim(), phone: this.phone().trim(), notes: this.notes().trim() };
+    const chosen = this.carriers()?.find((k) => String(k.id) === this.shipwayId());
+    if (chosen) { body.shipwayCarrierId = chosen.id; body.shipwayCarrierName = chosen.name; }
+    else if (e?.shipwayCarrierId && this.carriers()) { body.shipwayCarrierId = 0; }
     this.busy.set(true);
     (e ? this.service.update(e.id, body) : this.service.create(body)).subscribe({
       next: () => { this.busy.set(false); this.notify.success(e ? 'Co-loader saved.' : 'Co-loader added.'); this.reset(); this.load(); },
