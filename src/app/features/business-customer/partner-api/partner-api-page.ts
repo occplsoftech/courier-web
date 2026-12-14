@@ -27,7 +27,7 @@ import { PartnerApiService, PartnerArea, PartnerEvent, PartnerKey, PartnerSettin
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">API &amp; Webhooks{{ s() ? ' — ' + s()!.customerName : '' }}</h1>
-          <p class="text-caption">The customer's own system books with an access key and secret, gets the AWB at once, and receives every status change.</p></div>
+          <p class="text-caption">The customer's own system books with an access key and secret, gets the Shipment No. at once, and receives every status change.</p></div>
       </header>
 
       @if (shown(); as sh) {
@@ -48,11 +48,11 @@ import { PartnerApiService, PartnerArea, PartnerEvent, PartnerKey, PartnerSettin
       <app-card title="1 · Access" [subtitle]="s()?.configured ? (s()!.enabled ? 'On: the customer can call the API.' : 'Off: every call is refused.') : 'Not set up yet: pick the pickup hub and save.'">
         <div class="grid">
           <div><app-select [control]="hubCtl" label="Pickup hub (every API booking is booked here) *" [options]="branchOpts()" placeholder="Select the hub" /></div>
-          <label class="f"><span class="f__l">AWB prefix</span>
+          <label class="f"><span class="f__l">Shipment No. prefix</span>
             <input class="in" id="pa-prefix" maxlength="12" [value]="prefix()" (input)="prefix.set($any($event.target).value.toUpperCase())" /></label>
-          <label class="f"><span class="f__l">Next AWB number</span>
+          <label class="f"><span class="f__l">Next Shipment No.</span>
             <input class="in" id="pa-next" inputmode="numeric" [value]="next()" (input)="next.set($any($event.target).value)" /></label>
-          <div class="f"><span class="f__l">Next AWB will be</span><div class="in in--ro mono" data-next-awb>{{ nextAwb() }}</div></div>
+          <div class="f"><span class="f__l">Next Shipment No. will be</span><div class="in in--ro mono" data-next-awb>{{ nextAwb() }}</div></div>
         </div>
         <label class="chk"><input type="checkbox" id="pa-enabled" [checked]="enabled()" (change)="enabled.set($any($event.target).checked)" /> API access on</label>
         <div class="acts"><app-button icon="save" [loading]="busy()" (pressed)="saveSettings()">Save</app-button></div>
@@ -111,7 +111,7 @@ import { PartnerApiService, PartnerArea, PartnerEvent, PartnerKey, PartnerSettin
         </div>
         @if (events().length) {
           <div class="tw tw--log"><table class="t">
-            <thead><tr><th>When</th><th>AWB</th><th>Update</th><th>Result</th><th>Tries</th><th>Answer</th><th></th></tr></thead>
+            <thead><tr><th>When</th><th>Shipment No.</th><th>Update</th><th>Result</th><th>Tries</th><th>Answer</th><th></th></tr></thead>
             <tbody>@for (e of events(); track e.id) {
               <tr><td>{{ e.occurredAt | date: 'd MMM, HH:mm:ss' }}</td><td class="mono">{{ e.awb || '—' }}</td><td>{{ e.event }}</td>
                 <td><span class="st" [class.st--ok]="e.state === 'SENT'" [class.st--bad]="e.state === 'FAILED'">{{ stateLabel(e) }}</span></td>

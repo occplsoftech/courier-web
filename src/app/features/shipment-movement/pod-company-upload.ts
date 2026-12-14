@@ -41,7 +41,7 @@ import { PinIllustration } from '@shared/components/illustrations/pin-illustrati
       @if (!shipment()) {
         <app-card title="Find Shipment">
           <form [formGroup]="searchForm" class="df" (ngSubmit)="find()">
-            <app-input [control]="sc('query')" label="Tracking No. / Shipment No." [required]="true" />
+            <app-input [control]="sc('query')" label="Shipment No." [required]="true" />
             <div class="df__bar">
               <app-button icon="search" type="submit" [loading]="searching()" [disabled]="searchForm.invalid">Find</app-button>
             </div>

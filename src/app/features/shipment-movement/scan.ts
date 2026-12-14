@@ -287,10 +287,10 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                   @if (drsWithFwd()) {
                     <div class="fwdlist" role="group" aria-label="Forwarder numbers">
                       @for (r of selectedInscanned(); track r.id; let i = $index) {
-                        <label class="fwdrow" [class.fwdrow--miss]="!drsFwdOf(r.id)"><span class="mono">{{ r.trackingNumber || r.shipmentNumber }}</span>
+                        <label class="fwdrow" [class.fwdrow--miss]="!drsFwdOf(r.id)"><span class="mono">{{ r.shipmentNumber || r.trackingNumber }}</span>
                           <input class="in" [id]="'sc-fwd-' + i" maxlength="60" [value]="drsFwdOf(r.id)" placeholder="Forwarder No. *"
                                  (input)="setDrsFwd(r.id, $any($event.target).value)" (keydown.enter)="nextDrsFwd(i); $event.preventDefault()"
-                                 [attr.aria-label]="'Forwarder number for ' + (r.trackingNumber || r.shipmentNumber)" /></label>
+                                 [attr.aria-label]="'Forwarder number for ' + (r.shipmentNumber || r.trackingNumber)" /></label>
                       }
                       <p class="hint">{{ drsFwdDone() }} of {{ selectedInscanned().length }} entered</p>
                     </div>
@@ -1071,7 +1071,7 @@ export class Scan {
     let forwarderNumbers: Record<string, string> | null = null;
     if (this.drsWithFwd()) {
       const missing = rows.filter((s) => !this.drsFwdOf(s.id));
-      if (missing.length) { this.actionError.set(`Enter the forwarder number for ${missing.map((s) => s.trackingNumber || s.shipmentNumber).join(', ')}.`); return; }
+      if (missing.length) { this.actionError.set(`Enter the forwarder number for ${missing.map((s) => s.shipmentNumber || s.trackingNumber).join(', ')}.`); return; }
       forwarderNumbers = Object.fromEntries(rows.map((s) => [s.id, this.drsFwdOf(s.id)]));
     }
     const printWindow = print ? openPrintWindow() : null;   // at the click, so the browser lets it open; filled once the DRS exists

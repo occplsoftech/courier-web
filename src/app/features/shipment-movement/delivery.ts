@@ -78,7 +78,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
       } @else if (!shipment()) {
         <app-card>
           <div class="filters">
-            <app-input [control]="searchControl" label="Search" placeholder="Tracking / Shipment No. / Receiver" />
+            <app-input [control]="searchControl" label="Search" placeholder="Shipment No. / Receiver" />
             <app-select [control]="statusControl" label="Status" [options]="statusOptions" />
           </div>
         </app-card>

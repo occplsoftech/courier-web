@@ -62,7 +62,7 @@ import { gstLabel, rolesLabel } from './vendor-billing.model';
         <section class="card">
           <h2>Work priced for you</h2>
           <div class="filters">
-            <input class="in grow" type="search" placeholder="Search AWB or manifest" aria-label="Search AWB or manifest" [value]="filter().q"
+            <input class="in grow" type="search" placeholder="Search Shipment No. or manifest" aria-label="Search Shipment No. or manifest" [value]="filter().q"
               (change)="set({ q: $any($event.target).value })" />
             <select class="in" aria-label="Leg" [value]="filter().leg" (change)="set({ leg: $any($event.target).value })">
               <option value="">All legs</option>

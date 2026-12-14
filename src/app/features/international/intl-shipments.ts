@@ -31,7 +31,7 @@ function istDay(offsetDays = 0): string {
     <div class="is">
       <header class="is__head">
         <div><h1 class="text-h1">International Shipments</h1>
-          <p class="text-caption">Export and import bookings. The airway number is the shipment number.</p></div>
+          <p class="text-caption">Export and import bookings. The courier's airway number is the Shipment No.</p></div>
         @if (canBook) { <a class="pill pill--dark" routerLink="/shipments/international/new"><mat-icon>add</mat-icon> New booking</a> }
       </header>
 
@@ -46,7 +46,7 @@ function istDay(offsetDays = 0): string {
         <label class="f"><span class="f__l">From</span><input class="in" type="date" [value]="from()" (change)="from.set(v($event)); load()" /></label>
         <label class="f"><span class="f__l">To</span><input class="in" type="date" [value]="to()" (change)="to.set(v($event)); load()" /></label>
         <label class="f grow"><span class="f__l">Search</span>
-          <input class="in" [value]="q()" (input)="q.set(v($event))" (keyup.enter)="load()" placeholder="AWB, forward no, consigner or consignee" /></label>
+          <input class="in" [value]="q()" (input)="q.set(v($event))" (keyup.enter)="load()" placeholder="Shipment No., forward no, consigner or consignee" /></label>
         <div class="acts">
           <app-button icon="search" (pressed)="load()">Search</app-button>
           <app-button icon="download" variant="stroked" [disabled]="!rows().length" (pressed)="exportCsv()">Export</app-button>
@@ -63,7 +63,7 @@ function istDay(offsetDays = 0): string {
         @else if (!rows().length) { <p class="muted" data-empty>No international bookings in this period.</p> }
         @else {
           <div class="scroll"><table class="t">
-            <thead><tr><th>Date</th><th>AWB</th><th>Courier</th><th>Type</th><th>Consigner</th><th>Consignee</th><th>Country</th>
+            <thead><tr><th>Date</th><th>Shipment No.</th><th>Courier</th><th>Type</th><th>Consigner</th><th>Consignee</th><th>Country</th>
               <th class="n">Boxes</th><th class="n">Chg. wt</th><th class="n">Grand total</th><th>Bill / paid</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (s of rows(); track s.id) {
               <tr [class.off]="s.status === 'CANCELLED'" [attr.data-awb]="s.awbNo">
@@ -191,7 +191,7 @@ export class IntlShipments {
   }
 
   protected exportCsv(): void {
-    const header = ['Date', 'AWB', 'Forward no', 'Courier', 'Forwarder', 'Type', 'Consigner', 'Consigner contact', 'Consignee', 'Country',
+    const header = ['Date', 'Shipment No.', 'Forward no', 'Courier', 'Forwarder', 'Type', 'Consigner', 'Consigner contact', 'Consignee', 'Country',
       'Boxes', 'Actual kg', 'Chargeable kg', 'Total', 'Fuel %', 'Fuel', 'Sub total', 'CGST', 'SGST', 'IGST', 'Grand total', 'Bill', 'Paid by', 'Ref no', 'Status'];
     const lines = this.rows().map((s) => [s.bookingDate, s.awbNo, s.forwardNo ?? '', s.courierName, s.forwarder ?? '', s.direction,
       s.consignerName, s.consignerContact, s.consigneeName, s.countryName, s.totalBoxes, s.actualWeight, s.chargeableWeight, s.total,

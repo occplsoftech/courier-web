@@ -60,7 +60,7 @@ import { VendorBillingService } from './vendor-billing.service';
 
       <section class="card">
         <div class="filters">
-          <input class="in grow" type="search" placeholder="Search AWB or manifest" aria-label="Search AWB or manifest" [value]="filter().q"
+          <input class="in grow" type="search" placeholder="Search Shipment No. or manifest" aria-label="Search Shipment No. or manifest" [value]="filter().q"
             (change)="set({ q: $any($event.target).value })" />
           <select class="in" aria-label="Partner" [value]="filter().partnerId" (change)="set({ partnerId: $any($event.target).value })">
             <option value="">All partners</option>

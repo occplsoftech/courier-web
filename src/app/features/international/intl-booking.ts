@@ -99,7 +99,7 @@ function todayIst(): string {
                   <option value="">Choose…</option>
                   @for (c of couriers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
                 </select></label>
-              <label class="f"><span class="f__l">Airway No (AWB) <b class="req">*</b></span>
+              <label class="f"><span class="f__l">Shipment No. <b class="req">*</b></span>
                 <input class="in mono" id="ib-awb" maxlength="40" [value]="awbNo()" (input)="awbNo.set(v($event).toUpperCase())" placeholder="Courier's airway number" /></label>
               <label class="f"><span class="f__l">Product</span>
                 <select class="in" [value]="product()" (change)="product.set($any(v($event)))">
