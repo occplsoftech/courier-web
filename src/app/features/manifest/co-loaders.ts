@@ -112,7 +112,8 @@ export class CoLoaders {
     this.load();
     this.service.shipwayCarriers().subscribe({
       next: (list) => this.carriers.set(list),
-      error: (err: HttpErrorResponse) => this.carriersHint.set(err.status === 400
+      // Not connected yet: the server answers 422 (business rule) with "Connect Shipway in Courier Integrations first."
+      error: (err: HttpErrorResponse) => this.carriersHint.set(err.status === 400 || err.status === 422
         ? 'Connect Shipway in Courier Integrations' : 'Shipway\'s courier list could not be loaded')
     });
   }
