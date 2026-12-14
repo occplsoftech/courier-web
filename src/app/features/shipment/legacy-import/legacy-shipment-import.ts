@@ -23,9 +23,10 @@ type Filter = 'ALL' | LegacyAction;
       <header class="page__head">
         <div><h1 class="text-h1">Import Old Shipments</h1>
           <p class="text-caption">Bring shipments from the old software in with their current status, and keep working on them here.</p></div>
+        <div class="page__actions"><app-button icon="download" variant="stroked" (pressed)="downloadTemplate()">Download template</app-button></div>
       </header>
 
-      <app-card title="1 · File" subtitle="The old software's shipment export (.xlsx, sheet with Order ID, Customer Name, Status, Branch …). Up to 5000 rows.">
+      <app-card title="1 · File" subtitle="The old software's shipment export, or the template filled in (.xlsx, sheet with Order ID, Customer Name, Status, Branch …). Up to 5000 rows.">
         <div class="file">
           <input #f type="file" accept=".xlsx" hidden (change)="choose(f.files); f.value = ''" />
           <app-button icon="upload" [disabled]="busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
@@ -168,6 +169,20 @@ export class LegacyShipmentImport implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'OCCPL Operation' }, { label: 'Import Old Shipments' }]);
+  }
+
+  protected downloadTemplate(): void {
+    this.service.template().subscribe({
+      next: (b) => {
+        const url = URL.createObjectURL(b);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'old-shipments-template.xlsx';
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => this.notify.error('The template could not be downloaded.')
+    });
   }
 
   protected choose(files: FileList | null): void {

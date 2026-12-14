@@ -47,6 +47,11 @@ function form(file: File, branches: Record<string, string>): FormData {
 export class LegacyImportService {
   private readonly api = inject(ApiService);
 
+  /** A blank sheet with every column read, two sample rows and the values understood. */
+  template() {
+    return this.api.getBlob(`${BASE}/template`);
+  }
+
   preview(file: File, branches: Record<string, string>) {
     return this.api.post<LegacyImportReport>(`${BASE}/preview`, form(file, branches));
   }
