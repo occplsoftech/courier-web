@@ -291,10 +291,16 @@ export class OutForDelivery implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'DRS' }]);
     // Delivery boys ticked for other branches only are left out (Delivery branches on the user form).
-    forkJoin({ u: this.movementService.userOptions(), a: this.branchAssignments.all().pipe(catchError(() => of([]))) }).subscribe(({ u, a }) => {
+    forkJoin({
+      u: this.movementService.userOptions(),
+      a: this.branchAssignments.all().pipe(catchError(() => of([]))),
+      extra: this.branchAssignments.deliveryBoysAt(this.auth.user()?.branchId).pipe(catchError(() => of([])))
+    }).subscribe(({ u, a, extra }) => {
       const ticks = ticksOf(a, 'DELIVERY_BOY');
-      this.userOptions.set(u.filter((x) => listedAt(ticks, x.id, this.auth.user()?.branchId, x.branchId))
-        .map((x) => ({ value: x.id, label: x.label })));
+      const own = u.filter((x) => listedAt(ticks, x.id, this.auth.user()?.branchId, x.branchId)).map((x) => ({ value: x.id, label: x.label }));
+      const have = new Set(own.map((o) => o.value));
+      // Delivery boys from other branches ticked for this one: not in a branch user's own user list.
+      this.userOptions.set([...own, ...extra.filter((b) => !have.has(b.id)).map((b) => ({ value: b.id, label: b.name }))]);
     });
     this.vehicleService.list(true).subscribe((v) =>
       this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.vehicleNumber }))));

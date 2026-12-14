@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, shareReplay } from 'rxjs';
+import { Observable, map, of, shareReplay } from 'rxjs';
 import { ApiService } from './api.service';
 
 export type BranchMemberType = 'CO_LOADER' | 'VENDOR' | 'DELIVERY_BOY';
@@ -8,6 +8,9 @@ export interface BranchAssignment { memberType: BranchMemberType; memberId: stri
 
 /** Member id → the branches it is ticked for. A member missing from the map is listed at every branch. */
 export type BranchTicks = Map<string, Set<string>>;
+
+/** An active delivery boy ticked for a branch (he may be placed at another branch). */
+export interface TickedDeliveryBoy { id: string; name: string; homeBranchId: string | null; }
 
 const BASE = '/branch-assignments';
 
@@ -29,6 +32,13 @@ export class BranchAssignmentService {
   /** The assignments of one kind, by member. */
   ticks(type: BranchMemberType): Observable<BranchTicks> {
     return this.all().pipe(map((rows) => ticksOf(rows, type)));
+  }
+
+  /** The active delivery boys ticked for `branchId`, added to that branch's Delivery Boy picker. A branch user's own
+   *  user list holds only users placed at the branch, so one from another branch would otherwise be missing. */
+  deliveryBoysAt(branchId: string | null | undefined): Observable<TickedDeliveryBoy[]> {
+    if (!branchId) return of([]);
+    return this.api.get<TickedDeliveryBoy[]>(`${BASE}/delivery-boys`, { branchId }).pipe(map((r) => r ?? []));
   }
 
   /** Makes `branchIds` exactly the member's branches; empty = every branch. */

@@ -1,4 +1,4 @@
-import { BranchAssignment, BranchAssignmentService, listedAt, ticksOf } from '@core/services/branch-assignment.service';
+import { BranchAssignment, BranchAssignmentService, TickedDeliveryBoy, listedAt, ticksOf } from '@core/services/branch-assignment.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
 import { UiSelect } from '@shared/components/ui-select/ui-select';
@@ -618,6 +618,7 @@ export class Scan {
       this.homeBranch.set(new Map(u.map((x) => [x.id, x.branchId ?? null])));
     }, error: () => undefined });
     this.branchAssignments.all().subscribe({ next: (rows) => this.assigned.set(rows), error: () => undefined });
+    this.branchAssignments.deliveryBoysAt(this.branchId).subscribe({ next: (b) => this.tickedBoys.set(b), error: () => undefined });
     this.reload();
     setTimeout(() => document.getElementById('sc-scan')?.focus());
   }
@@ -737,6 +738,8 @@ export class Scan {
   protected readonly coLoaderOpts = signal<Opt[]>([]);
   private readonly assigned = signal<BranchAssignment[]>([]);
   private readonly homeBranch = signal<Map<string, string | null>>(new Map());
+  /** Delivery boys from other branches ticked for this one (not in a branch user's own user list). */
+  private readonly tickedBoys = signal<TickedDeliveryBoy[]>([]);
   /** Pickers for a new DRS / outscan: only the co-loaders, vendors and delivery boys ticked for this branch (or for
    *  none). The full lists stay for names and for editing an existing manifest. */
   protected readonly pickCoLoaders = computed(() => {
@@ -750,7 +753,9 @@ export class Scan {
   protected readonly pickUsers = computed(() => {
     const t = ticksOf(this.assigned(), 'DELIVERY_BOY');
     const home = this.homeBranch();
-    return this.users().filter((o) => listedAt(t, o.value, this.branchId, home.get(o.value)));
+    const own = this.users().filter((o) => listedAt(t, o.value, this.branchId, home.get(o.value)));
+    const have = new Set(own.map((o) => o.value));
+    return [...own, ...this.tickedBoys().filter((b) => !have.has(b.id)).map((b) => ({ value: b.id, label: b.name }))];
   });
   /** Vendors: the company's active Pickup-Delivery Partner branches. */
   protected readonly vendorOpts = signal<Opt[]>([]);

@@ -30,3 +30,24 @@ describe('branch assignments', () => {
     expect(listedAt(t, 'boy-1', 'mumbai', 'pune')).toBe(false);
   });
 });
+
+describe('BranchAssignmentService.deliveryBoysAt', () => {
+  it('asks for the delivery boys ticked for a branch, and nothing without a branch', async () => {
+    const { TestBed } = await import('@angular/core/testing');
+    const { provideHttpClient } = await import('@angular/common/http');
+    const { HttpTestingController, provideHttpClientTesting } = await import('@angular/common/http/testing');
+    const { firstValueFrom } = await import('rxjs');
+    const { BranchAssignmentService } = await import('./branch-assignment.service');
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const service = TestBed.inject(BranchAssignmentService);
+    const http = TestBed.inject(HttpTestingController);
+
+    expect(await firstValueFrom(service.deliveryBoysAt(null))).toEqual([]);
+
+    const got = firstValueFrom(service.deliveryBoysAt('pune'));
+    const req = http.expectOne((r) => r.url.endsWith('/branch-assignments/delivery-boys') && r.params.get('branchId') === 'pune');
+    req.flush({ success: true, data: [{ id: 'boy-2', name: 'Sunil', homeBranchId: 'mumbai' }] });
+    expect((await got).map((b) => b.name)).toEqual(['Sunil']);
+    http.verify();
+  });
+});
