@@ -1453,6 +1453,13 @@ export interface CoLoader {
   shipwayCarrierName?: string | null;
 }
 
+/** A delivery user that stands for a courier ("Dns Bluedart") and its Shipway courier (GET /shipway/user-couriers). */
+export interface ShipwayUserCourier {
+  userId: string;
+  carrierId: number;
+  carrierName?: string | null;
+}
+
 /** One courier in Shipway's list (GET /shipway/carriers). */
 export interface ShipwayCarrier {
   id: number;

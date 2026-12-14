@@ -61,8 +61,21 @@ describe('DRS Detail: partner status from Shipway', () => {
     expect(req.request.urlWithParams).toContain('drsNumber=DRS000123');
   });
 
-  it('has no Check now on a delivery boy run', () => {
+  it('a delivery-user run with forwarding numbers ("Dns Bluedart") gets Partner status and Check now', () => {
+    const { el } = render([row({ courier: 'Bluedart', code: 'INT', text: 'In Transit', at: null, checkedAt: null, outcome: 'NONE', error: null })], false);
+    expect(el.querySelector('[data-check-now]')).not.toBeNull();
+    expect(el.querySelector('[data-partner]')?.textContent).toContain('In Transit');
+  });
+
+  it('has no Check now on a delivery-user run nobody tracks yet', () => {
     const { el } = render([row(null)], false);
     expect(el.querySelector('[data-check-now]')).toBeNull();
+    expect(el.querySelector('[data-partner]')).toBeNull();
+  });
+
+  it('has no Check now or Partner status on a run without forwarding numbers', () => {
+    const { el } = render([{ ...row(null), forwarderNumber: null }], false);
+    expect(el.querySelector('[data-check-now]')).toBeNull();
+    expect(el.querySelector('[data-partner]')).toBeNull();
   });
 });

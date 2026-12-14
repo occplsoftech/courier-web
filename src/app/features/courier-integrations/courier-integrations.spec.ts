@@ -34,6 +34,18 @@ describe('CourierIntegrations', () => {
     return fixture;
   }
 
+  it('Shipway card: tracking wording, no logo, and the delivery-user courier list', () => {
+    const shipway = shiprocket({ code: 'SHIPWAY', name: 'Shipway (tracking)', enabled: false, connected: false, source: 'NONE',
+      statusPush: false, fields: [] });
+    const fixture = create(shipway);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Track forwarded shipments through Shipway');
+    expect(el.textContent).not.toContain('Offer this courier to your customers');
+    expect(el.querySelector('.logo')).toBeNull();
+    expect(el.querySelector('app-shipway-user-couriers')).not.toBeNull();
+    http.match(() => true).forEach((r) => r.flush({ data: [] }));
+  });
+
   it('shows each courier; one that is not built yet has no form', () => {
     const fixture = create();
     const text = fixture.nativeElement.textContent as string;

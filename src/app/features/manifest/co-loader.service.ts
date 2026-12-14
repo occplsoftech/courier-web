@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
-import { CoLoader, ShipwayCarrier } from '@core/models/shipment.model';
+import { CoLoader, ShipwayCarrier, ShipwayUserCourier } from '@core/models/shipment.model';
 
 /** Masters → Co-Loaders: GET/POST/PUT /api/v1/co-loaders. */
 @Injectable({ providedIn: 'root' })
@@ -12,5 +12,11 @@ export class CoLoaderService {
   /** Shipway's courier list; fails with 400 until Shipway is connected in Courier Integrations. */
   /** Check now: asks Shipway at once about every tracked shipment of one DRS. */
   shipwayCheck(drsNumber: string) { return this.api.post<{ asked: number }>(`/shipway/check?drsNumber=${encodeURIComponent(drsNumber)}`, null); }
+  /** Delivery users that stand for a courier ("Dns Bluedart") and their Shipway courier. */
+  shipwayUserCouriers() { return this.api.get<ShipwayUserCourier[]>('/shipway/user-couriers'); }
+  setShipwayUserCourier(userId: string, carrierId: number, carrierName: string) {
+    return this.api.put<ShipwayUserCourier>(`/shipway/user-couriers/${userId}`, { carrierId, carrierName });
+  }
+  removeShipwayUserCourier(userId: string) { return this.api.delete<void>(`/shipway/user-couriers/${userId}`); }
   shipwayCarriers() { return this.api.get<ShipwayCarrier[]>('/shipway/carriers'); }
 }

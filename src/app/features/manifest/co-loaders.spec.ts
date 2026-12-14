@@ -17,7 +17,7 @@ describe('Co-Loaders: Shipway courier', () => {
     if (carriers === 'list') {
       c.flush({ data: [{ id: 3, name: 'Bluedart' }, { id: 7, name: 'Delhivery' }] });
     } else {
-      c.flush({ message: 'Connect Shipway in Courier Integrations first.' }, { status: 400, statusText: 'Bad Request' });
+      c.flush({ message: 'Connect Shipway in Courier Integrations first.' }, { status: 422, statusText: 'Unprocessable Entity' });
     }
     // The branch ticks (several branches per co-loader) load the assignments and the branch directory.
     http.match((r) => r.url.endsWith('/branch-assignments')).forEach((r) => r.flush({ data: [] }));
