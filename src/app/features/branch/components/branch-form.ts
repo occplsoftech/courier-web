@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Observable, of } from 'rxjs';
+import { BranchTicks } from '@shared/components/branch-ticks/branch-ticks';
 import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
   Validators
@@ -63,7 +66,7 @@ function emailish(control: AbstractControl): ValidationErrors | null {
   selector: 'app-branch-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatSlideToggleModule, UiCard, UiInput, UiSelect, UiButton],
+  imports: [ReactiveFormsModule, MatSlideToggleModule, UiCard, UiInput, UiSelect, UiButton, BranchTicks],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="bform">
       <app-card title="Basic Information" subtitle="Identity and classification.">
@@ -191,6 +194,12 @@ function emailish(control: AbstractControl): ValidationErrors | null {
         </div>
       </app-card>
 
+      @if (isVendor()) {
+        <app-card title="Branches served" subtitle="Tick every branch this vendor works for. It is listed in the vendor picker at outscan / DRS / manifest of these branches only; none ticked lists it at every branch.">
+          <app-branch-ticks memberType="VENDOR" [memberId]="branch()?.id ?? null" label="Branches" />
+        </app-card>
+      }
+
       <app-card title="Notes" subtitle="Internal remarks.">
         <app-input [control]="c('remarks')" label="Remarks" placeholder="Any internal note about this branch" [maxLength]="500" />
       </app-card>
@@ -199,7 +208,7 @@ function emailish(control: AbstractControl): ValidationErrors | null {
         <span class="bform__note">@if (form.invalid && form.touched) { Fix the highlighted fields before saving. }</span>
         <div class="bform__actions">
           <app-button variant="stroked" (pressed)="cancelled.emit()">Cancel</app-button>
-          <app-button type="submit" icon="save" [loading]="saving()" [disabled]="!isCreate() && form.pristine">
+          <app-button type="submit" icon="save" [loading]="saving()" [disabled]="!isCreate() && form.pristine && !ticks()?.changed()">
             {{ isCreate() ? 'Create Branch' : 'Save Changes' }}
           </app-button>
         </div>
@@ -252,6 +261,16 @@ export class BranchForm {
   private readonly hydrated = signal(false);
 
   protected readonly form: FormGroup = this.build();
+  protected readonly ticks = viewChild(BranchTicks);
+  private readonly typeValue = toSignal(this.form.get('branchType')!.valueChanges, { initialValue: this.form.get('branchType')!.value });
+  /** A vendor: a Pickup-Delivery Partner. Only these get the "branches served" ticks. */
+  protected readonly isVendor = computed(() => (this.typeValue() ?? this.branch()?.branchType) === 'PICKUP_DELIVERY_PARTNER');
+
+  /** Saves the vendor's branch ticks for the branch just created or updated; nothing for other types. */
+  saveBranchTicks(branchId: string): Observable<unknown> {
+    const t = this.ticks();
+    return t && this.isVendor() ? t.saveFor(branchId) : of(null);
+  }
 
   protected readonly managerOptions = computed<SelectOption[]>(() =>
     this.managers().map((m) => ({ value: m.id, label: m.hint ? `${m.label} · ${m.hint}` : m.label })));

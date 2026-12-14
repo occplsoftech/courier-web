@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { CreateUserRequest, UpdateUserRequest, UserProfile } from '@core/models/user.model';
@@ -44,6 +44,7 @@ export class UserEdit implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
+  private readonly form = viewChild(UserForm);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly user = signal<UserProfile | null>(null);
@@ -77,7 +78,9 @@ export class UserEdit implements OnInit {
 
   save(body: CreateUserRequest | UpdateUserRequest): void {
     this.saving.set(true);
-    this.service.update(this.id, body as UpdateUserRequest).subscribe({
+    this.service.update(this.id, body as UpdateUserRequest).pipe(
+      switchMap(() => this.form()?.saveBranchTicks(this.id) ?? of(null))
+    ).subscribe({
       next: () => { this.saving.set(false); this.notify.success('User updated.'); this.router.navigate(['/users', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);

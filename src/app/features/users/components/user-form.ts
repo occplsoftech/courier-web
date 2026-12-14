@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Observable, of } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -10,6 +11,10 @@ import { CreateUserRequest, UpdateUserRequest, UserProfile } from '@core/models/
 import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { Lookup } from '../user.service';
+import { BranchTicks } from '@shared/components/branch-ticks/branch-ticks';
+
+/** Role codes of a delivery boy: only these users get the "delivery branches" ticks. */
+const RIDER_ROLE_CODES = new Set(['DELIVERY_PERSON', 'DELIVERY_OPERATOR']);
 
 const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const USERNAME = /^[A-Za-z0-9._-]{3,100}$/;
@@ -36,7 +41,7 @@ const GENDERS: SelectOption[] = [
   selector: 'app-user-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiAutocomplete, UiButton],
+  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiAutocomplete, UiButton, BranchTicks],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="uform">
       <app-card title="Basic Information" subtitle="Identity and name.">
@@ -108,6 +113,12 @@ const GENDERS: SelectOption[] = [
         </div>
       </app-card>
 
+      @if (isDeliveryBoy()) {
+        <app-card title="Delivery branches" subtitle="Tick every branch this delivery boy delivers for. He is listed in the Delivery Boy picker at these branches and at his own branch above; none ticked lists him at every branch.">
+          <app-branch-ticks memberType="DELIVERY_BOY" [memberId]="user()?.id ?? null" label="Branches" />
+        </app-card>
+      }
+
       <app-card title="Notes" subtitle="Internal remarks.">
         <app-input [control]="c('remarks')" label="Remarks" placeholder="Any internal note about this user" [maxLength]="500" />
       </app-card>
@@ -119,7 +130,7 @@ const GENDERS: SelectOption[] = [
         <div class="uform__actions">
           <app-button variant="stroked" (pressed)="cancelled.emit()">Cancel</app-button>
           <app-button type="submit" icon="save" [loading]="saving()"
-                      [disabled]="!isCreate() && form.pristine">
+                      [disabled]="!isCreate() && form.pristine && !ticksChanged()">
             {{ isCreate() ? 'Create User' : 'Save Changes' }}
           </app-button>
         </div>
@@ -166,6 +177,24 @@ export class UserForm {
   private hydrated = signal(false);
 
   protected readonly form: FormGroup = this.build();
+  private readonly ticks = viewChild(BranchTicks);
+  private readonly roleIdsPicked = toSignal(this.form.get('roleIds')!.valueChanges, { initialValue: [] as string[] });
+
+  /** A delivery boy: an existing user holding a rider role, or a new one with a rider role picked. */
+  protected readonly isDeliveryBoy = computed(() => {
+    if (!this.isCreate()) return (this.user()?.roles ?? []).some((r) => RIDER_ROLE_CODES.has(r));
+    const picked = new Set<string>(this.roleIdsPicked() ?? []);
+    return this.roles().some((r) => picked.has(r.id) && RIDER_ROLE_CODES.has(r.roleCode));
+  });
+
+  /** Ticks differ from what was loaded, so an edit with only ticks changed can still be saved. */
+  protected readonly ticksChanged = computed(() => !!this.ticks()?.changed());
+
+  /** Saves the delivery-branch ticks for the user just created or updated; nothing when not a delivery boy. */
+  saveBranchTicks(userId: string): Observable<unknown> {
+    const t = this.ticks();
+    return t && this.isDeliveryBoy() ? t.saveFor(userId) : of(null);
+  }
   protected readonly branchSelected = toSignal(
     this.form.get('branchId')!.valueChanges, { initialValue: this.form.get('branchId')!.value }
   );

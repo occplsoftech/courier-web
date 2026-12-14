@@ -4,10 +4,11 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { BranchAssignmentService, listedAt, ticksOf } from '@core/services/branch-assignment.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -102,6 +103,7 @@ export class PendingDelivery implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly branchAssignments = inject(BranchAssignmentService);
   private readonly router = inject(Router);
   private readonly shipmentService = inject(ShipmentService);
   private readonly masterData = inject(MasterDataService);
@@ -122,8 +124,12 @@ export class PendingDelivery implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Pending Delivery' }]);
     if (!this.myBranchId) return;
-    this.movementService.userOptions().subscribe((u) =>
-      this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
+    // Delivery boys ticked for other branches only are left out (Delivery branches on the user form).
+    forkJoin({ u: this.movementService.userOptions(), a: this.branchAssignments.all().pipe(catchError(() => of([]))) }).subscribe(({ u, a }) => {
+      const ticks = ticksOf(a, 'DELIVERY_BOY');
+      this.userOptions.set(u.filter((x) => listedAt(ticks, x.id, this.myBranchId, x.branchId))
+        .map((x) => ({ value: x.id, label: x.label })));
+    });
     this.masterData.branchDirectory().subscribe((list) =>
       this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
     this.load();
