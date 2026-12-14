@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { DrsDetailPage } from './drs-detail';
 
 describe('DRS Detail', () => {
@@ -22,5 +22,47 @@ describe('DRS Detail', () => {
 
   it('shows no Self DRS mark on an office run', () => {
     expect(render(false).querySelector('.self-drs')).toBeNull();
+  });
+});
+
+describe('DRS Detail: partner status from Shipway', () => {
+  const row = (partnerStatus: unknown) => ({ shipmentId: 's1', shipmentNumber: 'OC1', trackingNumber: 'OC1', receiverName: 'R', receiverAddress: 'A',
+    receiverContact: '1', paymentModeId: 'p', netAmount: 10, status: 'OUT_FOR_DELIVERY', deliveredAt: null, forwarderNumber: 'BD1', partnerStatus });
+
+  function render(rows: unknown[], coLoader = true) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: ActivatedRoute, useValue: { snapshot: {
+        params: { deliveryUserId: '-', deliveryBranchId: 'b', runDate: '2026-12-14' },
+        queryParamMap: convertToParamMap(coLoader ? { coLoader: 'c1', drs: 'DRS000123' } : { drs: 'DRS000123' }) } } }] });
+    const http = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(DrsDetailPage);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    f.detectChanges();
+    c['detail'].set({ deliveryUserId: null, deliveryBranchId: 'b', runDate: '2026-12-14', drsNumber: 'DRS000123', shipments: rows, selfMade: false });
+    c['loading'].set(false);
+    f.detectChanges();
+    return { f, c, http, el: f.nativeElement as HTMLElement };
+  }
+
+  it('shows the partner status column with the courier and a flagged note', () => {
+    const { el } = render([row({ courier: 'Bluedart', code: 'LOST', text: 'Shipment Lost', at: null, checkedAt: '2026-12-14T04:00:00Z', outcome: 'FLAGGED', error: null })]);
+    const cell = el.querySelector('[data-partner]') as HTMLElement;
+    expect(cell.textContent).toContain('Shipment Lost');
+    expect(cell.textContent).toContain('Bluedart');
+    expect(cell.classList.contains('partner--flag')).toBe(true);
+  });
+
+  it('Check now asks Shipway about this DRS', () => {
+    const { el, http } = render([row(null)]);
+    const host = el.querySelector('[data-check-now]') as HTMLElement;
+    expect(host).not.toBeNull();
+    (host.querySelector('button') ?? host).click();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.includes('/shipway/check'));
+    expect(req.request.urlWithParams).toContain('drsNumber=DRS000123');
+  });
+
+  it('has no Check now on a delivery boy run', () => {
+    const { el } = render([row(null)], false);
+    expect(el.querySelector('[data-check-now]')).toBeNull();
   });
 });

@@ -25,6 +25,11 @@ import { ShipmentMovementService } from './shipment-movement.service';
 import { ManifestCard } from './components/manifest-card';
 import { TruckIllustration } from '@shared/components/illustrations/truck-illustration';
 import { SettingsService } from '@features/settings/settings.service';
+import { DecimalPipe } from '@angular/common';
+import { CoLoaderService } from '@features/manifest/co-loader.service';
+import { ForwardingService } from '@features/vendor-billing/forwarding.service';
+import { CostEstimate, LegEstimate, estimateSummary, legTitle } from '@features/vendor-billing/forwarding.model';
+import { TransportMode } from '@core/models/shipment.model';
 
 /** Trip Hire Challan (THC) — renamed from "Dispatch" on direct request; the dispatch
  *  action itself is unchanged. A worklist of every open ("loading sheet created")
@@ -67,7 +72,7 @@ import { SettingsService } from '@features/settings/settings.service';
   selector: 'app-trip-hire-challan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPagination, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
+  imports: [UiPagination, DecimalPipe, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="thc-head">
@@ -144,11 +149,36 @@ import { SettingsService } from '@features/settings/settings.service';
             }
           </app-card>
 
+          <app-card title="Handover" subtitle="Filled in from the loading sheet. A co-loader trip needs no vehicle or driver of ours.">
+            <div class="df">
+              <div class="grid2">
+                <div id="thc-cl"><app-select [control]="c('coLoaderId')" label="Co-Loader" [options]="coLoaderOptions()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+                <app-input [control]="c('bagsCount')" type="number" label="Bags" placeholder="0" />
+                <label class="fld"><span class="fld__l">Seal No.</span>
+                  <input class="fld__i" id="thc-seal" maxlength="40" [formControl]="c('sealNumber')" placeholder="Seal on the vehicle or bag" /></label>
+                <div id="thc-mode"><app-select [control]="c('transportMode')" label="Mode" [options]="modes" [allowEmpty]="true" emptyLabel="Not given" placeholder="Not given" /></div>
+              </div>
+              <section class="est" aria-live="polite" aria-label="Partner cost">
+                @if (estimating()) { <p class="fld__hint">Working out what the partners are paid…</p> }
+                @else if (estimateError()) { <p class="fld__hint">{{ estimateError() }}</p> }
+                @else if (estimate(); as e) {
+                  <p class="est__sum" id="thc-est" [class.est__sum--bad]="e.blocked">{{ estimateLine() }}</p>
+                  @for (l of e.legs; track l.leg + l.role) {
+                    <p class="est__leg"><b>{{ legName(l) }}</b>
+                      @if (l.billingPartner) { ₹{{ l.taxable | number: '1.2-2' }}@if (l.gst) { + GST ₹{{ l.gst | number: '1.2-2' }} }
+                        @if (l.problems) { <span class="est__bad">· {{ l.problems }} without a rate</span> } }
+                      @else { <span class="fld__hint">not billed here</span> }</p>
+                  }
+                }
+              </section>
+            </div>
+          </app-card>
+
           <app-card title="Assign Vehicle & Driver">
             <form [formGroup]="form" (ngSubmit)="dispatch()" class="df">
               <div class="grid2">
-                <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle" />
-                <app-select [control]="c('driverUserId')" label="Driver" [options]="driverOptions()" placeholder="Select driver" />
+                <app-select [control]="c('vehicleId')" [label]="c('coLoaderId').value ? 'Vehicle (optional)' : 'Vehicle'" [options]="vehicleOptions()" [allowEmpty]="!!c('coLoaderId').value" emptyLabel="None" placeholder="Select vehicle" />
+                <app-select [control]="c('driverUserId')" [label]="c('coLoaderId').value ? 'Driver (optional)' : 'Driver'" [options]="driverOptions()" [allowEmpty]="!!c('coLoaderId').value" emptyLabel="None" placeholder="Select driver" />
               </div>
 
               <div class="otp">
@@ -179,7 +209,7 @@ import { SettingsService } from '@features/settings/settings.service';
               @if (!vehicleOptions().length) { <p class="empty">No active vehicles — add one first.</p> }
               @if (!manifestShipments().length && !loadingShipments()) { <p class="empty">No shipments left on this manifest — cannot dispatch.</p> }
               <div class="df__bar">
-                <app-button type="submit" icon="outbound" [loading]="dispatching()" [disabled]="!manifestShipments().length">Dispatch</app-button>
+                <app-button type="submit" icon="outbound" [loading]="dispatching()" [disabled]="!manifestShipments().length || estimate()?.blocked === true">Dispatch</app-button>
               </div>
             </form>
           </app-card>
@@ -274,6 +304,10 @@ import { SettingsService } from '@features/settings/settings.service';
     .fld__i:focus { outline:0; border-color:var(--brand-400); box-shadow:var(--shadow-clay-inset), 0 0 0 3px var(--brand-100); }
     .fld__i--area { height:auto; padding:10px 14px; resize:vertical; font-family:var(--font-sans); }
     .fld__hint { font:400 15px var(--font-sans); color:var(--content-muted); }
+    .est { display:flex; flex-direction:column; gap:4px; padding:12px 14px; border:1px solid var(--surface-border); border-radius:var(--r-field); }
+    .est__sum { margin:0; font:600 16px var(--font-sans); color:var(--content-fg); }
+    .est__sum--bad, .est__bad { color:var(--danger-600, #b42318); }
+    .est__leg { margin:0; font:400 16px var(--font-sans); color:var(--content-fg); }
     @media (max-width:760px){ .grid2 { grid-template-columns:1fr; } }
   `]
 })
@@ -363,9 +397,26 @@ export class TripHireChallan implements OnInit, OnDestroy {
   });
 
   readonly searchControl = new FormControl('');
+  private readonly coLoaderService = inject(CoLoaderService);
+  private readonly forwarding = inject(ForwardingService);
+  readonly coLoaderOptions = signal<SelectOption[]>([]);
+  protected readonly modes: SelectOption[] = [{ value: 'ROAD', label: 'Road' }, { value: 'RAIL', label: 'Rail' }, { value: 'AIR', label: 'Air' }];
+  /** Vendor billing phase 8: what the co-loader and vendor would be paid if this manifest left now. */
+  readonly estimate = signal<CostEstimate | null>(null);
+  readonly estimating = signal(false);
+  readonly estimateError = signal<string | null>(null);
+  protected estimateLine(): string { return estimateSummary(this.estimate()); }
+  protected legName(l: LegEstimate): string { return legTitle(l); }
+
   readonly form: FormGroup = this.fb.group({
     vehicleId: [null as string | null, Validators.required],
     driverUserId: [null as string | null, Validators.required],
+    // The handover saved on the loading sheet. Dispatch writes these back as sent, so they must
+    // start from the manifest's own values or a THC dispatch would clear them.
+    coLoaderId: [null as string | null],
+    bagsCount: [null as number | null, Validators.min(0)],
+    sealNumber: [null as string | null, Validators.maxLength(40)],
+    transportMode: [null as TransportMode | null],
     departureTime: [this.nowLocalDateTime() as string | null],
     fuelCost: [null as number | null, Validators.min(0)],
     driverAdvance: [null as number | null, Validators.min(0)],
@@ -393,6 +444,15 @@ export class TripHireChallan implements OnInit, OnDestroy {
         .filter((r) => r['collectAtDelivery'] === true && r['cashOnDelivery'] !== true)
         .map((r) => r.id))));
     this.c('driverUserId').valueChanges.subscribe(() => this.resetOtpState());
+    this.coLoaderService.list().subscribe({ next: (c) => this.coLoaderOptions.set(c.map((x) => ({ value: x.id, label: x.name }))), error: () => undefined });
+    // A co-loader carries the load, so our own vehicle and driver become optional; the estimate follows the co-loader.
+    this.c('coLoaderId').valueChanges.subscribe((id) => {
+      for (const k of ['vehicleId', 'driverUserId']) {
+        this.c(k).setValidators(id ? null : Validators.required);
+        this.c(k).updateValueAndValidity({ emitEvent: false });
+      }
+      this.loadEstimate();
+    });
     // Digits-only, 4 chars max — strips anything a paste or a non-numeric keyboard slips
     // in, since the field itself (a plain text input) doesn't block that on its own.
     this.otpControl.valueChanges.subscribe((v) => {
@@ -435,6 +495,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
     this.result.set(null);
     this.resetOtpState();
     this.c('departureTime').setValue(this.nowLocalDateTime());
+    this.prefillHandover(m);
     this.loadManifestShipments(m);
   }
 
@@ -450,6 +511,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
         this.result.set(null);
         this.resetOtpState();
         this.c('departureTime').setValue(this.nowLocalDateTime());
+        this.prefillHandover(p.content[0]);
         this.loadManifestShipments(p.content[0]);
       },
       error: (e: HttpErrorResponse) => { this.searching.set(false); this.notify.error(e.error?.message ?? 'Search failed.'); }
@@ -464,6 +526,26 @@ export class TripHireChallan implements OnInit, OnDestroy {
     this.form.reset();
     this.c('departureTime').setValue(this.nowLocalDateTime());
     this.resetOtpState();
+    this.estimate.set(null);
+    this.estimateError.set(null);
+  }
+
+  /** Starts the handover fields from what the loading sheet already holds (co-loader, bags, seal, mode). */
+  private prefillHandover(m: Manifest): void {
+    this.form.patchValue({ sealNumber: m.sealNumber ?? null, transportMode: m.transportMode ?? null, bagsCount: m.bagsCount ?? null }, { emitEvent: false });
+    // Set last: its valueChanges re-checks the vehicle/driver rules and loads the estimate.
+    this.c('coLoaderId').setValue(m.coLoaderId ?? null);
+  }
+
+  private loadEstimate(): void {
+    const m = this.manifest();
+    if (!m || m.status !== 'CREATED') { this.estimate.set(null); return; }
+    this.estimating.set(true);
+    this.estimateError.set(null);
+    this.forwarding.estimate(m.id, this.c('coLoaderId').value || null).subscribe({
+      next: (e) => { this.estimating.set(false); this.estimate.set(e); },
+      error: (e: HttpErrorResponse) => { this.estimating.set(false); this.estimate.set(null); this.estimateError.set(e.error?.message ?? 'Could not work out the partner cost.'); }
+    });
   }
 
   /** `datetime-local` wants `YYYY-MM-DDTHH:mm` in the viewer's own local time, not UTC —
@@ -602,14 +684,21 @@ export class TripHireChallan implements OnInit, OnDestroy {
       switchMap(() => {
         const v = this.form.getRawValue();
         return this.movementService.dispatch({
-          manifestId: manifest.id, vehicleId: v.vehicleId, driverUserId: v.driverUserId,
+          manifestId: manifest.id, vehicleId: v.vehicleId || null, driverUserId: v.driverUserId || null,
           departureTime: v.departureTime ? new Date(v.departureTime).toISOString() : null,
           fuelCost: v.fuelCost, driverAdvance: v.driverAdvance,
-          tollAmount: v.tollAmount, otherAmount: v.otherAmount
+          tollAmount: v.tollAmount, otherAmount: v.otherAmount,
+          coLoaderId: v.coLoaderId || null,
+          // Kept from the loading sheet: dispatch saves exactly what it is sent.
+          forwardingNumber: v.coLoaderId ? (manifest.forwardingNumber ?? null) : null,
+          bagsCount: v.bagsCount ?? null,
+          sealNumber: v.sealNumber?.trim() || null,
+          transportMode: v.transportMode || null
         });
       })
     ).subscribe({
       next: (r) => {
+        const v2 = this.form.getRawValue();
         this.dispatching.set(false);
         this.result.set(r);
         this.pendingRemovals.set([]);
@@ -617,7 +706,9 @@ export class TripHireChallan implements OnInit, OnDestroy {
           ...manifest, status: r.status, vehicleId: r.vehicleId, driverUserId: r.driverUserId,
           dispatchedAt: r.dispatchedAt, departureTime: r.departureTime,
           fuelCost: r.fuelCost, driverAdvance: r.driverAdvance,
-          tollAmount: r.tollAmount, otherAmount: r.otherAmount
+          tollAmount: r.tollAmount, otherAmount: r.otherAmount,
+          coLoaderId: v2.coLoaderId || null, bagsCount: v2.bagsCount ?? null,
+          sealNumber: v2.sealNumber?.trim() || null, transportMode: v2.transportMode || null
         };
         this.manifest.set(dispatched);
         this.notify.success(`Manifest ${r.manifestNumber} dispatched.`);

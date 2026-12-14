@@ -2,7 +2,22 @@
 export type PartnerApplicationStatus = 'NEW' | 'CONTACTED' | 'SHORTLISTED' | 'KYC_SUBMITTED' | 'APPROVED' | 'ON_HOLD' | 'REJECTED';
 export type FranchiseType = 'SUPER' | 'FRANCHISE' | 'BOOKING' | 'DELIVERY' | 'BOOKING_COUNTER';
 export type PartnerService = 'DOCUMENT' | 'PARCEL' | 'REVERSE_PICKUP';
-export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE';
+export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL';
+export type ApprovalStep = 'OPERATION' | 'TECH' | 'ADMIN_LEGAL';
+export type ApprovalDecision = 'APPROVED' | 'REJECTED';
+
+/** One of the three department approvals an application needs. {@code decision} is null while pending. */
+export interface ApprovalStepView {
+  step: ApprovalStep;
+  label: string;
+  decision: ApprovalDecision | null;
+  remarks: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  /** The signed-in user may approve or reject this step now (their department, or a company admin). */
+  canDecide: boolean;
+}
 
 export interface PartnerApplicationPincode {
   pincode: string;
@@ -105,10 +120,13 @@ export const SERVICE_LABELS: Record<PartnerService, string> = {
   DOCUMENT: 'Premium / Document', PARCEL: 'Parcel', REVERSE_PICKUP: 'Reverse pickup'
 };
 
-/** Statuses an application in {@code current} can move to — mirrors PartnerApplicationStatus.canMoveTo. */
+/**
+ * Statuses an application in {@code current} can be moved to by hand — mirrors PartnerApplicationStatus.canMoveTo.
+ * APPROVED is never offered: it follows the three department approvals.
+ */
 export function nextStatuses(current: PartnerApplicationStatus): PartnerApplicationStatus[] {
   if (current === 'APPROVED') return [];
-  return STATUSES.filter((s) => s !== 'NEW' && s !== current);
+  return STATUSES.filter((s) => s !== 'NEW' && s !== 'APPROVED' && s !== current);
 }
 
 /** ON_HOLD and REJECTED need a reason. */

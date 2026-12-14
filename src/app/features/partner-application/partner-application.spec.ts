@@ -42,6 +42,16 @@ describe('PartnerApplicationService', () => {
     n.flush({ success: true, data: {} });
   });
 
+  it('reads the three approvals and sends a step decision', () => {
+    service.approvals('a1').subscribe();
+    http.expectOne(`${base}/a1/approvals`).flush({ success: true, data: [] });
+    service.decide('a1', 'TECH', 'REJECTED', 'No GST').subscribe();
+    const r = http.expectOne(`${base}/a1/approvals`);
+    expect(r.request.method).toBe('POST');
+    expect(r.request.body).toEqual({ step: 'TECH', decision: 'REJECTED', remarks: 'No GST' });
+    r.flush({ success: true, data: [] });
+  });
+
   it('reads the summary, one application and its timeline', () => {
     service.summary().subscribe();
     http.expectOne(`${base}/summary`).flush({ success: true, data: { NEW: 1 } });
@@ -54,7 +64,8 @@ describe('PartnerApplicationService', () => {
 
 describe('partner application statuses', () => {
   it('never offers NEW or the current status, and nothing once approved', () => {
-    expect(nextStatuses('NEW')).toEqual(['CONTACTED', 'SHORTLISTED', 'KYC_SUBMITTED', 'APPROVED', 'ON_HOLD', 'REJECTED']);
+    expect(nextStatuses('NEW')).toEqual(['CONTACTED', 'SHORTLISTED', 'KYC_SUBMITTED', 'ON_HOLD', 'REJECTED']);
+    expect(nextStatuses('KYC_SUBMITTED')).not.toContain('APPROVED');
     expect(nextStatuses('REJECTED')).not.toContain('NEW');
     expect(nextStatuses('REJECTED')).toContain('CONTACTED');
     expect(nextStatuses('APPROVED')).toEqual([]);
