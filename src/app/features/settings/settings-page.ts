@@ -42,7 +42,9 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     { key: 'smsEnabled', label: 'SMS', type: 'checkbox' },
     { key: 'emailEnabled', label: 'Email', type: 'checkbox' },
     { key: 'whatsappEnabled', label: 'WhatsApp', type: 'checkbox' },
-    { key: 'pushNotificationEnabled', label: 'Push notifications', type: 'checkbox' }
+    { key: 'pushNotificationEnabled', label: 'Push notifications', type: 'checkbox' },
+    { key: 'bookingSummaryEmailEnabled', label: 'Nightly booking summary e-mail to business customers (11:30 PM)', type: 'checkbox' },
+    { key: 'bookingSummaryEmailCc', label: 'Booking summary e-mail Cc (comma-separated)', type: 'text' }
   ],
   security: [
     { key: 'passwordPolicy', label: 'Password policy', type: 'text' },
@@ -265,7 +267,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
     .kv{display:flex;flex-direction:column;gap:10px}
     .kv__row{display:flex;justify-content:space-between;gap:16px}
-    .kv__v{font:600 16px var(--font-sans);color:var(--content-fg);text-align:right}
+    .kv__v{font:600 16px var(--font-sans);color:var(--content-fg);text-align:right;min-width:0;overflow-wrap:anywhere}
     .edit{border:1px solid var(--surface-border);background:var(--surface);border-radius:8px;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;color:var(--content-muted)}
     .dcw{margin-top:12px;padding-top:12px;border-top:1px solid var(--surface-border);display:flex;flex-direction:column;gap:6px}
     .dcw__row{display:flex;gap:8px;flex-wrap:wrap}
@@ -354,7 +356,7 @@ export class SettingsPage implements OnInit {
     { key: 'shipment', title: 'Shipment', icon: 'local_shipping', desc: 'Shipment number prefixes, units and booking rules.' },
     { key: 'finance', title: 'Finance', icon: 'payments', desc: 'GST, invoicing, wallet and COD.' },
     { key: 'sla', title: 'SLA', icon: 'schedule', desc: 'Hours before a stuck shipment auto-raises a ticket.' },
-    { key: 'notification', title: 'Notification', icon: 'notifications', desc: 'SMS, email, WhatsApp and push.' },
+    { key: 'notification', title: 'Notification', icon: 'notifications', desc: 'SMS, email, WhatsApp, push and the nightly booking summary e-mail.' },
     { key: 'security', title: 'Security', icon: 'shield', desc: 'Password policy, sessions and OTP.' },
     { key: 'branding', title: 'Branding', icon: 'palette', desc: 'Logo, colours and theme.' }
   ];
@@ -656,7 +658,7 @@ export class SettingsPage implements OnInit {
     const d = this.data() as Record<string, Record<string, unknown>>;
     const s = d[section] ?? {};
     // defaultChargeableWeightKg is retired (no minimum chargeable weight); not shown.
-    return Object.entries(s).filter(([k]) => k !== 'defaultChargeableWeightKg' && k !== 'forwardMinProfitPercent').slice(0, 4).map(([k, v]) => ({
+    return Object.entries(s).filter(([k]) => k !== 'defaultChargeableWeightKg' && k !== 'forwardMinProfitPercent').slice(0, section === 'notification' ? 6 : 4).map(([k, v]) => ({
       k: k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
       v: v === null || v === undefined || v === '' ? '—' : String(v)
     }));
