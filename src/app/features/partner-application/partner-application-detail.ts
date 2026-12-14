@@ -7,14 +7,18 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
+  ApprovalStepView, FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
   SERVICE_LABELS, STATUS_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
-/** One franchise application: the applicant's answers, PIN codes, status change, notes and timeline. */
+/**
+ * One franchise application: the applicant's answers, PIN codes, the three department approvals (Operation, Tech / IT,
+ * Admin, Accounts & Legal), status change, notes and timeline.
+ */
 @Component({
   selector: 'app-partner-application-detail',
   standalone: true,
@@ -106,6 +110,36 @@ import {
           </div>
 
           <div class="col">
+            <app-card>
+              <h2 class="h2">Approvals</h2>
+              <p class="text-caption hint">Approved once Operation, Tech / IT and Admin, Accounts &amp; Legal have each approved. Any one rejecting rejects it.</p>
+              @if (approvals() === null) {
+                <p class="muted">Loading…</p>
+              } @else {
+                <ol class="steps">
+                  @for (s of approvals(); track s.step) {
+                    <li class="step" [attr.data-step]="s.step" [attr.data-decision]="s.decision || 'PENDING'">
+                      <div class="step__head">
+                        <span class="step__name">{{ s.label }}</span>
+                        <span class="pill" [attr.data-tone]="s.decision === 'APPROVED' ? 'ok' : s.decision === 'REJECTED' ? 'bad' : 'wait'">
+                          {{ s.decision === 'APPROVED' ? 'Approved' : s.decision === 'REJECTED' ? 'Rejected' : 'Pending' }}
+                        </span>
+                      </div>
+                      @if (s.decision) {
+                        <div class="tl__meta" data-decided-by>{{ s.decidedByName || '—' }} · {{ s.decidedAt | date: 'd MMM y, h:mm a' }}</div>
+                        @if (s.remarks) { <div class="tl__note">{{ s.remarks }}</div> }
+                      } @else if (s.canDecide && canUpdate()) {
+                        <div class="step__acts">
+                          <button type="button" class="btn sm" data-approve [disabled]="busy()" (click)="approveStep(s)">Approve</button>
+                          <button type="button" class="btn sm danger" data-reject [disabled]="busy()" (click)="rejectStep(s)">Reject</button>
+                        </div>
+                      }
+                    </li>
+                  }
+                </ol>
+              }
+            </app-card>
+
             @if (canUpdate()) {
               <app-card>
                 <h2 class="h2">Status</h2>
@@ -174,6 +208,17 @@ import {
     select, textarea { width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--surface-border); border-radius:10px; font:400 16px var(--font-sans); background:var(--surface); color:var(--content); }
     .btn { margin-top:12px; padding:9px 18px; border:0; border-radius:10px; background:var(--brand-700); color:#fff; font:700 16px var(--font-sans); cursor:pointer; }
     .btn.ghost { background:var(--surface-muted); color:var(--brand-700); }
+    .btn.sm { margin-top:0; padding:7px 14px; font-size:15px; }
+    .btn.danger { background:var(--danger); }
+    .hint { margin:-6px 0 12px; }
+    .steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+    .step { border:1px solid var(--surface-border); border-radius:12px; padding:10px 12px; }
+    .step__head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .step__name { font:600 16px var(--font-sans); }
+    .step__acts { display:flex; gap:8px; margin-top:10px; }
+    .pill { padding:3px 10px; border-radius:999px; font:700 13px var(--font-sans); background:var(--surface-muted); color:var(--content-muted); }
+    .pill[data-tone=ok] { background:var(--success-bg); color:var(--success); }
+    .pill[data-tone=bad] { background:var(--danger-bg, var(--surface-muted)); color:var(--danger); }
     .btn:disabled { opacity:.5; cursor:not-allowed; }
     .badge { padding:5px 14px; border-radius:999px; font:700 15px var(--font-sans); background:var(--info-bg); color:var(--info); }
     .badge[data-tone=ok] { background:var(--success-bg); color:var(--success); }
@@ -196,6 +241,7 @@ export class PartnerApplicationDetail implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly permissions = inject(PermissionService);
+  private readonly dialogs = inject(DialogService);
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly typeLabels = FRANCHISE_LABELS;
   protected readonly tone = statusTone;
@@ -204,6 +250,7 @@ export class PartnerApplicationDetail implements OnInit {
 
   readonly app = signal<PartnerApplication | null>(null);
   readonly history = signal<PartnerApplicationHistory[] | null>(null);
+  readonly approvals = signal<ApprovalStepView[] | null>(null);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
@@ -222,6 +269,7 @@ export class PartnerApplicationDetail implements OnInit {
       error: (e) => this.error.set(apiMessage(e, 'Could not load this application.'))
     });
     this.loadHistory();
+    this.loadApprovals();
   }
 
   yesNo(v: boolean | null | undefined): string {
@@ -236,6 +284,7 @@ export class PartnerApplicationDetail implements OnInit {
     switch (h.action) {
       case 'SUBMITTED': return 'Application submitted';
       case 'NOTE': return 'Note';
+      case 'APPROVAL': return 'Approval';
       default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
     }
   }
@@ -257,8 +306,37 @@ export class PartnerApplicationDetail implements OnInit {
         this.statusNote = '';
         this.notify.success(`Moved to ${STATUS_LABELS[a.status]}.`);
         this.loadHistory();
+        this.loadApprovals();
       },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not change the status.')); }
+    });
+  }
+
+  approveStep(s: ApprovalStepView): void {
+    this.dialogs.confirm({
+      title: `Approve for ${s.label}`, confirmLabel: 'Approve',
+      message: `Approve this application for ${s.label}? Once all three departments approve, it moves to Approved.`
+    }).subscribe((ok) => { if (ok) this.decide(s, 'APPROVED', null); });
+  }
+
+  rejectStep(s: ApprovalStepView): void {
+    this.dialogs.prompt({
+      title: `Reject for ${s.label}`, danger: true, confirmLabel: 'Reject', maxLength: 1000, label: 'Reason',
+      message: 'Rejecting at any step rejects the whole application. It can be reopened later.'
+    }).subscribe((reason) => { if (reason) this.decide(s, 'REJECTED', reason); });
+  }
+
+  private decide(s: ApprovalStepView, decision: 'APPROVED' | 'REJECTED', remarks: string | null): void {
+    this.busy.set(true);
+    this.service.decide(this.id(), s.step, decision, remarks).subscribe({
+      next: (steps) => {
+        this.busy.set(false);
+        this.approvals.set(steps);
+        this.notify.success(decision === 'APPROVED' ? `Approved for ${s.label}.` : `Rejected for ${s.label}.`);
+        this.reloadApp();
+        this.loadHistory();
+      },
+      error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the decision.')); }
     });
   }
 
@@ -269,6 +347,17 @@ export class PartnerApplicationDetail implements OnInit {
     this.service.addNote(this.id(), text).subscribe({
       next: () => { this.busy.set(false); this.note = ''; this.notify.success('Note added.'); this.loadHistory(); },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not add the note.')); }
+    });
+  }
+
+  private reloadApp(): void {
+    this.service.get(this.id()).subscribe({ next: (a) => this.app.set(a), error: () => undefined });
+  }
+
+  private loadApprovals(): void {
+    this.service.approvals(this.id()).subscribe({
+      next: (a) => this.approvals.set(a),
+      error: () => this.approvals.set([])
     });
   }
 
