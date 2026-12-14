@@ -288,7 +288,12 @@ export class ManifestEditDialog implements OnInit {
   protected readonly totalWt = computed(() => this.rows().reduce((a, s) => a + Number(s.actualWeight ?? s.chargeableWeight ?? 0), 0));
   protected readonly fwdDone = computed(() => this.rows().filter((s) => this.fwdOf(s.id)).length);
   protected readonly canDispatch = computed(() => !!this.rows().length && (!this.withFwd() || this.fwdDone() === this.rows().length));
-  protected readonly toLabel = computed(() => this.label(this.branches(), this.manifest().deliveryBranchId ?? '') || 'Direct delivery');
+  /** Where the manifest goes: a branch or a Pickup-Delivery Partner (the scan page lists those apart), else Direct delivery. */
+  protected readonly toLabel = computed(() => {
+    const id = this.manifest().deliveryBranchId;
+    if (!id) return 'Direct delivery';
+    return this.label(this.branches(), id) || this.label(this.vendors(), id) || 'the delivery branch';
+  });
 
   protected readonly camera = signal(false);
   protected readonly camFor = signal<string | null>(null);
