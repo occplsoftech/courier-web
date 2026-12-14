@@ -166,7 +166,7 @@ import { gstLabel } from './vendor-billing.model';
             <p class="sub">What the partner collected at delivery, and its share under the rate card. The share is earned on this statement;
               the cash itself is settled through the branch wallet.</p>
             <div class="tw"><table class="t">
-              <thead><tr><th>AWB</th><th>Collected</th><th class="num">Amount</th><th class="num">Share</th><th>GST</th><th class="num">Earned</th></tr></thead>
+              <thead><tr><th>Shipment No.</th><th>Collected</th><th class="num">Amount</th><th class="num">Share</th><th>GST</th><th class="num">Earned</th></tr></thead>
               <tbody>@for (c of d.shares; track $index) {
                 <tr><td><b>{{ c.shipmentRef }}</b></td><td>{{ component(c.component) }}</td>
                   <td class="num">₹{{ c.amount | number: '1.2-2' }}</td><td class="num">{{ c.sharePct | number: '1.0-2' }}%</td>

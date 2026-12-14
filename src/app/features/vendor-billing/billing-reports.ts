@@ -77,7 +77,7 @@ import { today } from './rate-card-list';
               <p class="sub">Partner cost is what was priced for each box (pickup, linehaul, delivery, returns), the partner's share of
                 collections, and the month's fixed charge spread evenly over the shipments it covers. Showing {{ m.shipments.length }} of {{ m.count }}; the Excel file has all of them.</p>
               <div class="tw"><table class="t">
-                <thead><tr><th>AWB</th><th>Booked</th><th>Customer</th><th>Lane</th><th class="num">Revenue</th><th class="num">Partner work</th><th class="num">Shares</th><th class="num">Fixed</th><th class="num">Margin</th></tr></thead>
+                <thead><tr><th>Shipment No.</th><th>Booked</th><th>Customer</th><th>Lane</th><th class="num">Revenue</th><th class="num">Partner work</th><th class="num">Shares</th><th class="num">Fixed</th><th class="num">Margin</th></tr></thead>
                 <tbody>@for (s of m.shipments; track s.shipmentId) {
                   <tr><td><a [routerLink]="['/shipments', s.shipmentId]"><b>{{ s.shipmentNo }}</b></a></td><td class="nw">{{ s.bookingDate | date: 'd MMM' }}</td>
                     <td>{{ s.customer }}</td><td>{{ s.lane }}</td><td class="num">₹{{ s.revenue | number: '1.2-2' }}</td>

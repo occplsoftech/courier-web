@@ -96,7 +96,7 @@ describe('Scan', () => {
     c['drsWithFwd'].set(true);
     c['setDrsFwd']('a', ' FW-1 ');
     c['generateDrs']();
-    expect(c['actionError']()).toContain('Tb');            // b has no number yet: nothing is sent
+    expect(c['actionError']()).toContain('for B.');         // b (Shipment No. B) has no number yet: nothing is sent
     http.match(() => true).forEach((r) => expect(r.request.url).not.toContain('out-for-delivery'));
     c['setDrsFwd']('b', 'FW-2');
     c['generateDrs']();

@@ -42,7 +42,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
         </div>
         @if (!selected()) {
           <div class="page__actions">
-            <app-search placeholder="Search tracking no. or shipment no…" (changed)="onSearch($event)" />
+            <app-search placeholder="Search Shipment No…" (changed)="onSearch($event)" />
             <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
           </div>
         }
