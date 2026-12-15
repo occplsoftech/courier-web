@@ -1094,7 +1094,8 @@ export class ShipmentView implements OnInit {
     forkJoin({
       history: this.service.history(this.id).pipe(catchError(() => of([] as ShipmentStatusHistoryEntry[]))),
       drs: this.service.deliveryRun(this.id).pipe(catchError(() => of(null))),
-      dir: this.movementService.userDirectory().pipe(catchError(() => of(new Map<string, { name: string; mobile: string }>())))
+      // Silent: a role without the staff-picker ticks may not read GET /users; the page then shows no contact column.
+      dir: this.movementService.userDirectory({ silent: true }).pipe(catchError(() => of(new Map<string, { name: string; mobile: string }>())))
     }).subscribe(({ history, drs, dir }) => {
       const ids: string[] = [];
       for (const h of history) if (h.manifestId && !ids.includes(h.manifestId)) ids.push(h.manifestId);

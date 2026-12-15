@@ -48,7 +48,8 @@ const EMPTY_ROOT: MenuPermissionNode = {
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">User Permissions</h1>
-          <p class="text-caption">Every user starts with their role's own defaults — override one user here without changing the role.</p></div>
+          <p class="text-caption">Every user starts with their role's own defaults — override one user here without changing the role.</p>
+          @if (canEdit) { <p class="text-caption" data-testid="next-sign-in-note">Changes apply the next time the user signs in.</p> }</div>
       </header>
 
       <app-card>

@@ -25,14 +25,18 @@ export class UserService {
   private readonly api = inject(ApiService);
 
   // ---- reads ----------------------------------------------------------------
-  list(query: PageQuery) { return this.api.page<AppUser>(API.users, query); }
+  /** `silent: true` skips the global error toast (the caller handles a refusal itself). */
+  list(query: PageQuery, opts?: { silent?: boolean }) {
+    const context = opts?.silent ? new HttpContext().set(SILENT_ERRORS, true) : undefined;
+    return this.api.page<AppUser>(API.users, query, context);
+  }
 
   /**
    * Every user matching the query, for pickers (DRS delivery boy, assignees, filters): the server returns at most 100
    * a page, so this reads page by page and joins them. `size`/`page` in the query are ignored.
    */
-  listAll(query: PageQuery = {}): Observable<Page<AppUser>> {
-    const pageOf = (page: number) => this.list({ ...query, page, size: 100 });
+  listAll(query: PageQuery = {}, opts?: { silent?: boolean }): Observable<Page<AppUser>> {
+    const pageOf = (page: number) => this.list({ ...query, page, size: 100 }, opts);
     return pageOf(0).pipe(switchMap((first) => {
       if (!(first.totalPages > 1)) return of(first);
       const rest = Array.from({ length: first.totalPages - 1 }, (_, i) => pageOf(i + 1));

@@ -53,7 +53,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (can().export) { <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button> }
           @if (can().create) { <app-button icon="add" (pressed)="create()">New Shipment</app-button> }
         </div>
       </header>
@@ -138,7 +138,9 @@ export class ShipmentList implements OnInit {
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'], orPermissions: ['OPS_SHIPMENT_SEARCH_CANCEL'] }),
     // Change booking date is widened on the server (OPS_SHIPMENT_SEARCH_UPDATE), so a ticked created role can select rows for it.
     // (Cancel above is the same: canAccess honours orPermissions for created-role-only callers.)
-    changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE'] })
+    changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE'] }),
+    // Export: unchanged (always shown) for built-in roles; a created-role-only caller needs the Shipment Search EXPORT tick.
+    export: !this.perms.onlyCreatedRoles() || this.perms.hasPermission('OPS_SHIPMENT_SEARCH_EXPORT')
   }));
   readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));
 

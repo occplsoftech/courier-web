@@ -43,6 +43,7 @@ describe('User Permissions: only a company admin changes ticks', () => {
     expect(boxes(el).length).toBeGreaterThan(0);
     expect(boxes(el).every((b) => b.disabled)).toBe(true);
     expect(hasSave(el)).toBe(false);
+    expect(el.querySelector('[data-testid=next-sign-in-note]')).toBeNull();
   });
 
   it('a company admin sees enabled ticks and the Save button', () => {
@@ -50,5 +51,6 @@ describe('User Permissions: only a company admin changes ticks', () => {
     expect(boxes(el).length).toBeGreaterThan(0);
     expect(boxes(el).every((b) => !b.disabled)).toBe(true);
     expect(hasSave(el)).toBe(true);
+    expect(el.querySelector('[data-testid=next-sign-in-note]')?.textContent).toContain('Changes apply the next time the user signs in.');
   });
 });

@@ -19,7 +19,7 @@ describe('Shipment list buttons', () => {
   const created = (...perms: string[]) => buttons(['JYOTI_ROLE'], perms);
 
   it('gives a created role with only the Search READ tick no action buttons', () => {
-    expect(created('OPS_SHIPMENT_SEARCH_READ')).toEqual({ create: false, update: false, cancel: false, changeDate: false });
+    expect(created('OPS_SHIPMENT_SEARCH_READ')).toEqual({ create: false, update: false, cancel: false, changeDate: false, export: false });
   });
 
   it('adds Cancel for the Cancel tick', () => {
@@ -41,9 +41,19 @@ describe('Shipment list buttons', () => {
 
   it('leaves a booking operator on exactly the buttons it had', () => {
     const legacy = ['SHIPMENT_CREATE', 'SHIPMENT_UPDATE', 'SHIPMENT_DELETE', 'SHIPMENT_READ'];
-    expect(buttons(['BOOKING_OPERATOR'], legacy)).toEqual({ create: true, update: true, cancel: true, changeDate: true });
+    expect(buttons(['BOOKING_OPERATOR'], legacy)).toEqual({ create: true, update: true, cancel: true, changeDate: true, export: true });
     expect(buttons(['BOOKING_OPERATOR'], ['SHIPMENT_READ', 'SHIPMENT_CREATE']))
-      .toEqual({ create: true, update: false, cancel: false, changeDate: false });
-    expect(buttons(['DELIVERY_OPERATOR'], ['SHIPMENT_READ'])).toEqual({ create: false, update: false, cancel: false, changeDate: false });
+      .toEqual({ create: true, update: false, cancel: false, changeDate: false, export: true });
+    expect(buttons(['DELIVERY_OPERATOR'], ['SHIPMENT_READ'])).toEqual({ create: false, update: false, cancel: false, changeDate: false, export: true });
+  });
+
+  it('shows Export to a created role only with the Search EXPORT tick', () => {
+    expect(created('OPS_SHIPMENT_SEARCH_READ')['export']).toBe(false);
+    expect(created('OPS_SHIPMENT_SEARCH_READ', 'OPS_SHIPMENT_SEARCH_EXPORT')['export']).toBe(true);
+  });
+
+  it('keeps Export for a built-in role, with or without the EXPORT tick, and for a created role mixed with a built-in one', () => {
+    expect(buttons(['BOOKING_OPERATOR'], ['SHIPMENT_READ'])['export']).toBe(true);
+    expect(buttons(['JYOTI_ROLE', 'BRANCH_MANAGER'], ['OPS_SHIPMENT_SEARCH_READ'])['export']).toBe(true);
   });
 });

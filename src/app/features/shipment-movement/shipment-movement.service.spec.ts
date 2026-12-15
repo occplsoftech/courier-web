@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { provideHttpClient } from '@angular/common/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { errorInterceptor } from '@core/interceptors/error.interceptor';
+import { NotificationService } from '@core/services/notification.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '@env/environment';
 import { ShipmentMovementService } from './shipment-movement.service';
@@ -61,5 +64,45 @@ describe('ShipmentMovementService', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body.receiverName).toBe('Rahul Verma');
     request.flush({ success: true, data: {} });
+  });
+});
+
+/** The shipment page reads the user directory only for a contact column; a role without the staff-picker ticks is
+ *  refused GET /users, and that refusal must not toast "You do not have permission". */
+describe('ShipmentMovementService.userDirectory: silent refusal', () => {
+  const base = environment.apiBaseUrl;
+  let service: ShipmentMovementService;
+  let http: HttpTestingController;
+  let toast: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    toast = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [ShipmentMovementService, provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(), provideRouter([]),
+        { provide: NotificationService, useValue: { error: toast, success: vi.fn(), info: vi.fn(), warn: vi.fn() } }]
+    });
+    service = TestBed.inject(ShipmentMovementService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const refuse = () => http.expectOne((r) => r.url === `${base}/users`)
+    .flush({ success: false, message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+
+  it('silent: a 403 shows no toast and reaches the caller', () => {
+    let failed = false;
+    service.userDirectory({ silent: true }).subscribe({ error: () => (failed = true) });
+    refuse();
+    expect(failed).toBe(true);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('default: other pages still toast a 403', () => {
+    service.userDirectory().subscribe({ error: () => undefined });
+    refuse();
+    expect(toast).toHaveBeenCalledWith('You do not have permission to perform this action.');
   });
 });

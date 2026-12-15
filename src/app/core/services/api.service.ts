@@ -30,9 +30,9 @@ export class ApiService {
   }
 
   /** Paged list — returns the Page<T> envelope for tables. */
-  page<T>(path: string, query?: PageQuery): Observable<Page<T>> {
+  page<T>(path: string, query?: PageQuery, context?: HttpContext): Observable<Page<T>> {
     return this.http
-      .get<ApiResponse<Page<T>>>(this.base + path, { params: toParams(query) })
+      .get<ApiResponse<Page<T>>>(this.base + path, { params: toParams(query), context })
       .pipe(map((r) => r.data));
   }
 
