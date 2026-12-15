@@ -29,6 +29,9 @@ export interface NavNode {
    */
   roles?: string[];
 
+  /** Roles that see this node whatever `permission`/`roles` say (e.g. admins, while others need `permission`). */
+  orRoles?: string[];
+
   /**
    * Shown to every company staff user, whatever their role is called — a company's own custom role
    * (e.g. a "Branch Manager" role with its own code) or a legacy system role included. Not to platform

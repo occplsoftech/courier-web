@@ -1146,8 +1146,9 @@ export const routes: Routes = [
         loadComponent: () => import('@features/communication/communication-logs').then((m) => m.CommunicationLogs)
       },
       {
-        path: 'communication/sent-messages', title: 'Sent Messages', canActivate: [roleGuard],
-        data: { roles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] },
+        // Company admins and the super admin, or anyone given SENT_MESSAGE_READ in Assign / User Permissions.
+        path: 'communication/sent-messages', title: 'Sent Messages', canActivate: [permissionGuard],
+        data: { permissions: ['SENT_MESSAGE_READ'], orRoles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] },
         loadComponent: () => import('@features/communication/sent-messages').then((m) => m.SentMessages)
       },
       {

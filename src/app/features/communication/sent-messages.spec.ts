@@ -30,3 +30,27 @@ describe('statusOf', () => {
     expect(statusOf({ status: 'SENT', logOnly: false })).toEqual({ label: 'Sent', tone: 'success' });
   });
 });
+
+describe('Sent Messages access', () => {
+  it('lets admins in by role and anyone else only with SENT_MESSAGE_READ', async () => {
+    const { PermissionService } = await import('@core/auth/permission.service');
+    const { AuthService } = await import('@core/auth/auth.service');
+    const { signal } = await import('@angular/core');
+    const roles = signal<string[]>([]);
+    const permissions = signal<string[]>([]);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: AuthService, useValue: { roles, permissions } }] });
+    const perm = TestBed.inject(PermissionService);
+    const req = { permissions: ['SENT_MESSAGE_READ'], orRoles: ['COMPANY_ADMIN', 'SUPER_ADMIN'] };
+
+    roles.set(['BRANCH_MANAGER']);
+    expect(perm.canAccess(req)).toBe(false);
+    permissions.set(['SENT_MESSAGE_READ']);
+    expect(perm.canAccess(req)).toBe(true);
+    permissions.set([]);
+    roles.set(['COMPANY_ADMIN']);
+    expect(perm.canAccess(req)).toBe(true);
+    roles.set(['SUPER_ADMIN']);
+    expect(perm.canAccess(req)).toBe(true);
+  });
+});

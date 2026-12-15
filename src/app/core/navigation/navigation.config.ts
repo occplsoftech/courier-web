@@ -443,7 +443,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'communication-templates', title: 'Templates', icon: 'description', route: '/communication/templates', roles: COMMUNICATION_ADMIN },
       { id: 'communication-logs', title: 'Logs', icon: 'history', route: '/communication/logs', roles: COMMUNICATION_READERS },
       { id: 'communication-sent', title: 'Sent Messages', icon: 'outgoing_mail', route: '/communication/sent-messages',
-        roles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] }
+        permission: 'SENT_MESSAGE_READ', orRoles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] }
     ]
   },
 
