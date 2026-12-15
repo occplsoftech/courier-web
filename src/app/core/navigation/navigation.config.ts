@@ -301,37 +301,37 @@ export const NAVIGATION: NavNode[] = [
       // booking branch (OPS_BOOKING), In Scan/Out For Delivery/Deliver at the delivery
       // branch (OPS_DELIVERY_DESK) — see MEMORY/modules/shipment-movement.md.
       // 'sorting' has no module behind it yet and stays aspirational.
-      { id: 'booking', title: 'Shipment Booking', icon: 'add_box', route: '/shipments/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
+      { id: 'booking', title: 'Shipment Booking', icon: 'add_box', route: '/shipments/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BOOKING_READ' },
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
-      { id: 'business-booking', title: 'Business Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
-      { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
-      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
-      { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING },
+      { id: 'business-booking', title: 'Business Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BUSINESS_BOOKING_READ' },
+      { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_SHIPMENT_SEARCH_READ' },
+      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_TRACK_READ' },
+      { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_LOADING_SHEET_READ' },
       // Vendor billing phase 8: box weights partners are paid on (a typed weight keeps a photo of the reading).
-      { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING },
-      { id: 'dispatch', title: 'Trip Hire Challan (THC)', icon: 'outbound', route: '/movement/trip-hire-challan', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING },
-      { id: 'receive', title: 'In Scan', icon: 'move_to_inbox', route: '/movement/in-scan', permission: 'MANIFEST_RECEIVE', roles: OPS_DELIVERY_DESK },
-      { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK },
-      { id: 'out-for-delivery', title: 'Generate DRS', icon: 'directions_run', route: '/movement/out-for-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK },
-      { id: 'delivery', title: 'Delivery', icon: 'task_alt', route: '/movement/delivery', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
-      { id: 'undelivered', title: 'Undelivered Shipments', icon: 'report', route: '/movement/undelivered', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
+      { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_WEIGH_BOXES_READ' },
+      { id: 'dispatch', title: 'Trip Hire Challan (THC)', icon: 'outbound', route: '/movement/trip-hire-challan', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_THC_READ' },
+      { id: 'receive', title: 'In Scan', icon: 'move_to_inbox', route: '/movement/in-scan', permission: 'MANIFEST_RECEIVE', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_IN_SCAN_READ' },
+      { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_PENDING_DELIVERY_READ' },
+      { id: 'out-for-delivery', title: 'Generate DRS', icon: 'directions_run', route: '/movement/out-for-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_DRS_READ' },
+      { id: 'delivery', title: 'Delivery', icon: 'task_alt', route: '/movement/delivery', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_DELIVERY_READ' },
+      { id: 'undelivered', title: 'Undelivered Shipments', icon: 'report', route: '/movement/undelivered', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_UNDELIVERED_READ' },
       // Parcels going back to their sender (Phase 12.1): Load Sheet to the booking branch, then hand back.
-      { id: 'returns', title: 'Returns (RTO)', icon: 'assignment_return', route: '/movement/returns', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK },
-      { id: 'delivery-tracking', title: 'Staff Map', icon: 'map', route: '/delivery-tracking', permission: 'DELIVERY_TRACKING_READ', roles: [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER] },
+      { id: 'returns', title: 'Returns (RTO)', icon: 'assignment_return', route: '/movement/returns', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_RETURNS_READ' },
+      { id: 'delivery-tracking', title: 'Staff Map', icon: 'map', route: '/delivery-tracking', permission: 'DELIVERY_TRACKING_READ', roles: [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER], orPermission: 'DELIVERY_TRACKING_READ' },
       // POD Auto Verification's Manual Review screen — reviewer tier only, narrower than
       // OPS_DELIVERY_DESK (which also admits the delivery operator who captures a POD but
       // must not decide their own submission). See MEMORY/modules/pod-verification.md.
       // No `permission` key on either POD leaf below: no POD module exists in the
       // catalogue (POD Review/Upload predate Menu + Permission Management and were never
       // added to it).
-      { id: 'pod-review', title: 'POD Review', icon: 'fact_check', route: '/movement/pod-review', roles: COMPANY_AND_BRANCH },
+      { id: 'pod-review', title: 'POD Review', icon: 'fact_check', route: '/movement/pod-review', roles: COMPANY_AND_BRANCH, orPermission: 'OPS_POD_REVIEW_READ' },
       // Company-level upload, no branch login required — always auto-approved. Narrower
       // than pod-review's own COMPANY_AND_BRANCH: mirrors uploadByCompany's
       // hasRole('COMPANY_ADMIN') gate exactly.
-      { id: 'pod-company-upload', title: 'Upload POD (Company)', icon: 'cloud_upload', route: '/movement/pod-company-upload', roles: COMPANY_ONLY },
+      { id: 'pod-company-upload', title: 'Upload POD (Company)', icon: 'cloud_upload', route: '/movement/pod-company-upload', roles: COMPANY_ONLY, orPermission: 'OPS_POD_COMPANY_UPLOAD_READ' },
       // Bulk POD Upload — auto-detect/match/score many PODs at once. Same COMPANY_ONLY
       // tier as pod-company-upload: mirrors bulkUpload's hasRole('COMPANY_ADMIN') gate.
-      { id: 'pod-bulk-upload', title: 'Bulk POD Upload', icon: 'upload_file', route: '/movement/pod-bulk-upload', roles: COMPANY_ONLY }
+      { id: 'pod-bulk-upload', title: 'Bulk POD Upload', icon: 'upload_file', route: '/movement/pod-bulk-upload', roles: COMPANY_ONLY, orPermission: 'OPS_POD_BULK_UPLOAD_READ' }
     ]
   },
 

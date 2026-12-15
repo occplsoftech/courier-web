@@ -1,0 +1,77 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Route, Router, provideRouter } from '@angular/router';
+import { signal } from '@angular/core';
+import { describe, expect, it } from 'vitest';
+import { AuthService } from '@core/auth/auth.service';
+import { permissionGuard } from '@core/guards/permission.guard';
+import { routes } from '../../app.routes';
+import { NavigationService } from './navigation.service';
+import { NavNode } from './navigation.model';
+
+/** A company-created role sees Operations menus (and opens their pages) through its own per-menu READ tick. */
+describe('Operations menus follow their per-menu ticks', () => {
+  const setup = (roles: string[], permissions: string[] = []) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: AuthService, useValue: { roles: signal(roles), permissions: signal(permissions), isAuthenticated: signal(true) } }]
+    });
+  };
+  const operationsFor = (roles: string[], permissions: string[] = []) => {
+    setup(roles, permissions);
+    const ops = TestBed.inject(NavigationService).menu().find((n: NavNode) => n.id === 'operations');
+    return (ops?.children ?? []).map((c) => c.id);
+  };
+  const find = (list: Route[], path: string): Route | undefined => {
+    for (const r of list) {
+      if (r.path === path) return r;
+      const hit = r.children && find(r.children, path);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const canOpen = (path: string): boolean => {
+    const route = find(routes, path)!;
+    const result = TestBed.runInInjectionContext(() =>
+      permissionGuard({ data: route.data } as never, { url: '/' + path } as never));
+    return result === true;
+  };
+
+  it('shows a created role only the menu it is ticked for', () => {
+    expect(operationsFor(['JYOTI_ROLE'], ['OPS_TRACK_READ'])).toEqual(['track']);
+  });
+
+  it('shows a created role with no ticks no Operations group', () => {
+    expect(operationsFor(['JYOTI_ROLE'])).toEqual([]);
+  });
+
+  it('keeps a built-in role on its own rules (a booking operator without any OPS tick)', () => {
+    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE'])).toEqual(['booking', 'business-booking']);
+  });
+
+  it('admits the ticked page and rejects the others', () => {
+    setup(['JYOTI_ROLE'], ['OPS_TRACK_READ']);
+    expect(canOpen('track')).toBe(true);
+    expect(canOpen('shipments/new')).toBe(false);
+    expect(canOpen('movement/pod-review')).toBe(false);
+  });
+
+  it('opens the shipment detail page from any of the menus that link to it', () => {
+    for (const code of ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ',
+      'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ']) {
+      setup(['JYOTI_ROLE'], [code]);
+      expect(canOpen('shipments/:id'), code).toBe(true);
+    }
+    setup(['JYOTI_ROLE'], ['OPS_BOOKING_READ']);
+    expect(canOpen('shipments/:id')).toBe(false);
+    expect(canOpen('shipments/:id/edit')).toBe(false);
+  });
+
+  it('still admits built-in roles by role on a ticked page', () => {
+    setup(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE']);
+    expect(canOpen('shipments/new')).toBe(true);
+    expect(canOpen('movement/pod-review')).toBe(false);
+  });
+});

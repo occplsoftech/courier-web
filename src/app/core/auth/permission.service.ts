@@ -10,6 +10,8 @@ export interface AccessRequirement {
   permissions?: string[];
   /** Roles let in whatever `roles`/`permissions` say: e.g. admins, while everyone else needs the permission. */
   orRoles?: string[];
+  /** Permission codes let in whatever `roles`/`permissions` say: a created role's per-menu tick (e.g. `OPS_TRACK_READ`). */
+  orPermissions?: string[];
 }
 
 /**
@@ -54,6 +56,7 @@ export class PermissionService {
    */
   canAccess(req: AccessRequirement): boolean {
     if (req.orRoles?.some((r) => this.roleSet().has(r))) return true;
+    if (req.orPermissions?.some((c) => this.permissionSet().has(c))) return true;
     const roles = req.roles ?? [];
     const perms = req.permissions ?? [];
     if (roles.length === 0 && perms.length === 0) return true;

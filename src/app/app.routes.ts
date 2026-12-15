@@ -638,11 +638,11 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'track', title: 'Track', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ'] },
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
-        path: 'shipments', title: 'Shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments', title: 'Shipments', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_SHIPMENT_SEARCH_READ'] },
         loadComponent: () => import('@features/shipment/shipment-list').then((m) => m.ShipmentList)
       },
       {
@@ -752,7 +752,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/bulk-tracking-report').then((m) => m.BulkTrackingReport)
       },
       {
-        path: 'shipments/new', title: 'New Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/new', title: 'New Shipment', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, orPermissions: ['OPS_BOOKING_READ'] },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
       // Domestic (CASH) Shipment: the earlier portal's five-step booking wizard, beside the single-page booking.
@@ -782,7 +782,7 @@ export const routes: Routes = [
       // Business Customer Booking: the same booking screen, but the customer is chosen first
       // (route data businessBooking) and fills the consignor + payment mode.
       {
-        path: 'business-customer/booking', title: 'Business Customer Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS, businessBooking: true },
+        path: 'business-customer/booking', title: 'Business Customer Booking', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, orPermissions: ['OPS_BUSINESS_BOOKING_READ'], businessBooking: true },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
       // MSRTC (V104): same booking / Trip Hire Challan screens, flowType MSRTC via route data;
@@ -866,7 +866,9 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/old-status-check/old-status-check').then((m) => m.OldStatusCheck)
       },
       {
-        path: 'shipments/:id', title: 'Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id', title: 'Shipment', canActivate: [permissionGuard],
+        // Reached from Shipment Search, Track, Weigh Boxes, POD upload, Delivery and POD Review: a created role with any of those menus opens it.
+        data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ', 'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ'] },
         loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
       },
       {
@@ -896,41 +898,41 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/scan').then((m) => m.Scan)
       },
       {
-        path: 'movement/loading-sheet', title: 'Loading Sheet', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/loading-sheet', title: 'Loading Sheet', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_LOADING_SHEET_READ'] },
         loadComponent: () => import('@features/shipment-movement/loading-sheet').then((m) => m.LoadingSheet)
       },
       {
-        path: 'movement/weigh-boxes', title: 'Weigh Boxes', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/weigh-boxes', title: 'Weigh Boxes', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_WEIGH_BOXES_READ'] },
         loadComponent: () => import('@features/shipment-movement/weigh-boxes').then((m) => m.WeighBoxes)
       },
       {
-        path: 'movement/trip-hire-challan', title: 'Trip Hire Challan (THC)', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/trip-hire-challan', title: 'Trip Hire Challan (THC)', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_THC_READ'] },
         loadComponent: () => import('@features/shipment-movement/trip-hire-challan').then((m) => m.TripHireChallan)
       },
       {
-        path: 'movement/in-scan', title: 'In Scan', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/in-scan', title: 'In Scan', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_IN_SCAN_READ'] },
         loadComponent: () => import('@features/shipment-movement/in-scan').then((m) => m.InScan)
       },
       {
-        path: 'movement/pending-delivery', title: 'Pending Delivery', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/pending-delivery', title: 'Pending Delivery', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_PENDING_DELIVERY_READ'] },
         loadComponent: () => import('@features/shipment-movement/pending-delivery').then((m) => m.PendingDelivery)
       },
       {
-        path: 'movement/out-for-delivery', title: 'DRS', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/out-for-delivery', title: 'DRS', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_DRS_READ'] },
         loadComponent: () => import('@features/shipment-movement/out-for-delivery').then((m) => m.OutForDelivery)
       },
       {
-        path: 'movement/undelivered', title: 'Undelivered Shipments', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/undelivered', title: 'Undelivered Shipments', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_UNDELIVERED_READ'] },
         loadComponent: () => import('@features/shipment-movement/undelivered-queue').then((m) => m.UndeliveredQueue)
       },
       {
-        path: 'movement/returns', title: 'Returns (RTO)', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/returns', title: 'Returns (RTO)', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_RETURNS_READ'] },
         loadComponent: () => import('@features/shipment-movement/returns-queue').then((m) => m.ReturnsQueue)
       },
       {
         // Branch managers (own branch) and company admins (all): DELIVERY_TRACKING_READ.
         path: 'delivery-tracking', title: 'Staff map', canActivate: [permissionGuard],
-        data: { roles: UPDATERS, permissions: ['DELIVERY_TRACKING_READ'] },
+        data: { roles: UPDATERS, permissions: ['DELIVERY_TRACKING_READ'], orPermissions: ['DELIVERY_TRACKING_READ'] },
         loadComponent: () => import('@features/delivery-tracking/delivery-tracking').then((m) => m.DeliveryTracking)
       },
       {
@@ -938,7 +940,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/delivery-updation').then((m) => m.DeliveryUpdation)
       },
       {
-        path: 'movement/delivery', title: 'Delivery', canActivate: [roleGuard], data: { roles: MOVEMENT_WRITERS },
+        path: 'movement/delivery', title: 'Delivery', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_DELIVERY_READ'] },
         loadComponent: () => import('@features/shipment-movement/delivery').then((m) => m.Delivery)
       },
       // POD Auto Verification's Manual Review screen — reviewer tier only (COMPANY_ADMIN/
@@ -946,22 +948,22 @@ export const routes: Routes = [
       // exactly (narrower than MOVEMENT_WRITERS, which also admits the booking/delivery
       // desks who may capture a POD but not decide one).
       {
-        path: 'movement/pod-review', title: 'POD Review', canActivate: [roleGuard], data: { roles: UPDATERS },
+        path: 'movement/pod-review', title: 'POD Review', canActivate: [permissionGuard], data: { roles: UPDATERS, orPermissions: ['OPS_POD_REVIEW_READ'] },
         loadComponent: () => import('@features/shipment-movement/pod-review').then((m) => m.PodReview)
       },
       // Company-level POD upload — no branch login required, always auto-approved. Mirrors
       // PodVerificationServiceImpl.uploadByCompany's own hasRole('COMPANY_ADMIN') gate.
       {
-        path: 'movement/pod-company-upload', title: 'Upload POD (Company)', canActivate: [roleGuard],
-        data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'movement/pod-company-upload', title: 'Upload POD (Company)', canActivate: [permissionGuard],
+        data: { roles: [AppRole.COMPANY_ADMIN], orPermissions: ['OPS_POD_COMPANY_UPLOAD_READ'] },
         loadComponent: () => import('@features/shipment-movement/pod-company-upload').then((m) => m.PodCompanyUpload)
       },
       // Bulk POD Upload — auto-detect/match/score many PODs at once. Mirrors
       // PodVerificationServiceImpl.bulkUpload's own hasRole('COMPANY_ADMIN') gate (same
       // REVIEWERS tier uploadByCompany/pod-review's decision form use).
       {
-        path: 'movement/pod-bulk-upload', title: 'Bulk POD Upload', canActivate: [roleGuard],
-        data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'movement/pod-bulk-upload', title: 'Bulk POD Upload', canActivate: [permissionGuard],
+        data: { roles: [AppRole.COMPANY_ADMIN], orPermissions: ['OPS_POD_BULK_UPLOAD_READ'] },
         loadComponent: () => import('@features/shipment-movement/pod-bulk-upload').then((m) => m.PodBulkUpload)
       },
       // Master data — one set of screens for all twelve lists, selected by :master.

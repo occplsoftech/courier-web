@@ -32,6 +32,9 @@ export interface NavNode {
   /** Roles that see this node whatever `permission`/`roles` say (e.g. admins, while others need `permission`). */
   orRoles?: string[];
 
+  /** A permission code that shows this node whatever `permission`/`roles` say: a created role's per-menu tick (e.g. `OPS_TRACK_READ`). */
+  orPermission?: string;
+
   /**
    * Shown to every company staff user, whatever their role is called — a company's own custom role
    * (e.g. a "Branch Manager" role with its own code) or a legacy system role included. Not to platform

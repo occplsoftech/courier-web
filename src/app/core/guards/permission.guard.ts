@@ -21,7 +21,8 @@ export const permissionGuard: CanActivateFn = (route, state) => {
   const req = {
     roles: (route.data?.['roles'] as string[] | undefined) ?? [],
     permissions: (route.data?.['permissions'] as string[] | undefined) ?? [],
-    orRoles: (route.data?.['orRoles'] as string[] | undefined) ?? []
+    orRoles: (route.data?.['orRoles'] as string[] | undefined) ?? [],
+    orPermissions: (route.data?.['orPermissions'] as string[] | undefined) ?? []
   };
   if (permissions.canAccess(req)) return true;
   return router.createUrlTree(['/unauthorized']);
