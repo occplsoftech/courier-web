@@ -33,6 +33,8 @@ FROM nginx:1.27-alpine AS runtime
 
 COPY --from=build /build/dist/courier-saas-ui/browser /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Saarthi (the mobile app) built for the browser, served at /app/ — see nginx.conf.
+COPY mobile-web /usr/share/nginx/app
 
 EXPOSE 80
 
