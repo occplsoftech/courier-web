@@ -6,6 +6,9 @@ import { BranchAssignmentService, BranchMemberType } from '@core/services/branch
 /**
  * Tick the branches a co-loader, vendor or delivery boy works for; several can be ticked. Loads the member's current
  * branches; the parent form calls {@link saveFor} after saving the member itself. None ticked = every branch.
+ *
+ * A vendor or co-loader starts with every branch ticked (new ones too). Every branch ticked is saved as no rows, which
+ * the pickers read as "every branch", so a branch opened later is served too until someone unticks it.
  */
 @Component({
   selector: 'app-branch-ticks',
@@ -15,7 +18,7 @@ import { BranchAssignmentService, BranchMemberType } from '@core/services/branch
     <fieldset class="bt" data-branch-ticks>
       <legend class="bt__l">{{ label() }}</legend>
       <div class="bt__bar">
-        <span class="bt__hint">{{ picked().size ? picked().size + ' ticked' : 'None ticked: listed at every branch' }}</span>
+        <span class="bt__hint">{{ hint() }}</span>
         <button type="button" class="bt__lnk" (click)="all()" [disabled]="!branches().length">Tick all</button>
         <button type="button" class="bt__lnk" (click)="clear()" [disabled]="!picked().size">Clear</button>
       </div>
@@ -53,10 +56,17 @@ export class BranchTicks {
   /** The ticks as loaded, so {@link saveFor} can skip an unchanged list. */
   private readonly loaded = signal<Set<string>>(new Set());
   readonly selected = computed(() => [...this.picked()]);
+  /** Vendors and co-loaders default to every branch; a delivery boy defaults to his home branch only. */
+  private readonly allByDefault = computed(() => this.memberType() !== 'DELIVERY_BOY');
+  /** Waiting for the branch list to tick every box (member with no rows yet, or a new one). */
+  private readonly fillAll = signal(false);
   /** The ticks differ from what was loaded. */
-  readonly changed = computed(() => {
-    const now = this.picked(), before = this.loaded();
-    return now.size !== before.size || [...now].some((b) => !before.has(b));
+  readonly changed = computed(() => !same(this.toSave(), this.loaded()));
+  protected readonly hint = computed(() => {
+    const n = this.picked().size;
+    if (!n) return 'None ticked: listed at every branch';
+    if (this.allByDefault() && this.everyBranch(this.picked())) return 'All branches ticked (new branches included)';
+    return n + ' ticked';
   });
 
   constructor() {
@@ -65,14 +75,22 @@ export class BranchTicks {
       .map((b) => ({ id: b.id, label: `${b.branchName} (${b.branchCode})` }))
       .sort((a, b) => a.label.localeCompare(b.label))));
     effect(() => {
+      const list = this.branches();
+      if (list.length && this.fillAll()) {
+        untracked(() => { this.picked.set(new Set(list.map((b) => b.id))); this.fillAll.set(false); });
+      }
+    });
+    effect(() => {
       const id = this.memberId();
       const type = this.memberType();
       untracked(() => {
-        if (!id) { this.picked.set(new Set()); this.loaded.set(new Set()); return; }
+        const all = type !== 'DELIVERY_BOY';
+        if (!id) { this.picked.set(new Set()); this.loaded.set(new Set()); this.fillAll.set(all); return; }
         this.service.ticks(type).subscribe((t) => {
           const set = new Set(t.get(id) ?? []);
           this.picked.set(new Set(set));
           this.loaded.set(set);
+          this.fillAll.set(all && !set.size);
         });
       });
     });
@@ -89,9 +107,24 @@ export class BranchTicks {
 
   /** Saves the ticks for `memberId` (the new id after a create); nothing to send when unchanged. */
   saveFor(memberId: string): Observable<unknown> {
-    const now = this.picked();
+    const now = this.toSave();
     const before = this.memberId() === memberId ? this.loaded() : new Set<string>();
-    if (now.size === before.size && [...now].every((b) => before.has(b))) return of(null);
+    if (same(now, before)) return of(null);
     return this.service.save(this.memberType(), memberId, [...now]);
   }
+
+  private everyBranch(set: Set<string>): boolean {
+    const list = this.branches();
+    return list.length > 0 && list.every((b) => set.has(b.id));
+  }
+
+  /** What to store: for a vendor or co-loader, every branch ticked is stored as none (= every branch, new ones too). */
+  private toSave(): Set<string> {
+    const now = this.picked();
+    return this.allByDefault() && this.everyBranch(now) ? new Set() : now;
+  }
+}
+
+function same(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((x) => b.has(x));
 }
