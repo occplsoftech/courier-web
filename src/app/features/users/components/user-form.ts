@@ -66,13 +66,17 @@ const GENDERS: SelectOption[] = [
           @if (isCreate()) {
             <app-input [control]="c('email')" label="Email" type="email" [required]="true" placeholder="asha@company.com" [maxLength]="255" />
             <app-input [control]="c('username')" label="Username" placeholder="asha.nair" [maxLength]="100" />
+          } @else if (canEditEmail()) {
+            <app-input [control]="c('email')" label="Email (used to sign in)" type="email" [required]="true" [maxLength]="255" />
+            <div class="stat"><span class="stat__l">Username</span>
+              <span class="stat__v">{{ user()?.username || '—' }}</span><span class="stat__h">Immutable</span></div>
           } @else {
             <div class="stat"><span class="stat__l">Email</span>
-              <span class="stat__v">{{ user()?.email }}</span><span class="stat__h">Immutable</span></div>
+              <span class="stat__v">{{ user()?.email }}</span><span class="stat__h">Only a company admin can change it</span></div>
             <div class="stat"><span class="stat__l">Username</span>
               <span class="stat__v">{{ user()?.username || '—' }}</span><span class="stat__h">Immutable</span></div>
           }
-          <app-input [control]="c('mobile')" label="Mobile" type="tel" placeholder="+91 90000 00000" [maxLength]="20" />
+          <app-input [control]="c('mobile')" label="Mobile (used to sign in)" type="tel" placeholder="+91 90000 00000" [maxLength]="20" />
           <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="+91 80 0000 0000" [maxLength]="20" />
         </div>
       </app-card>
@@ -167,6 +171,8 @@ export class UserForm {
   readonly hubs = input<Lookup[]>([]);
   readonly managers = input<Lookup[]>([]);
   readonly saving = input(false);
+  /** Edit mode: company admins may correct the email (a sign-in address); others see it read-only. */
+  readonly canEditEmail = input(false);
 
   readonly saved = output<CreateUserRequest | UpdateUserRequest>();
   readonly cancelled = output<void>();
@@ -240,7 +246,8 @@ export class UserForm {
       if (this.mode() !== 'edit') return;
       // Identity/security fields are create-only and not rendered in edit mode — their
       // create-mode validators (email is required) must not block an edit-mode save.
-      for (const name of ['employeeCode', 'email', 'username', 'password', 'roleIds']) {
+      const keep = this.canEditEmail() ? ['email'] : [];
+      for (const name of ['employeeCode', 'email', 'username', 'password', 'roleIds'].filter((n) => !keep.includes(n))) {
         const control = this.form.get(name)!;
         control.clearValidators();
         control.updateValueAndValidity({ emitEvent: false });
@@ -274,7 +281,7 @@ export class UserForm {
     if (this.hydrated()) return;
     this.form.patchValue({
       firstName: u.firstName ?? '', middleName: u.middleName ?? '', lastName: u.lastName ?? '',
-      displayName: u.displayName ?? '', mobile: u.mobile ?? '', alternateMobile: u.alternateMobile ?? '',
+      displayName: u.displayName ?? '', email: u.email ?? '', mobile: u.mobile ?? '', alternateMobile: u.alternateMobile ?? '',
       gender: u.gender ?? null, dateOfBirth: u.dateOfBirth ?? '', departmentId: u.departmentId ?? null,
       joiningDate: u.joiningDate ?? '',
       reportingManagerId: u.reportingManagerId ?? null, branchId: u.branchId ?? null, hubId: u.hubId ?? null,
@@ -309,6 +316,13 @@ export class UserForm {
       hubId: [null as string | null],
       remarks: ['', Validators.maxLength(500)]
     });
+  }
+
+  /** Edit mode: the typed email when a company admin changed it, else null. */
+  changedEmail(): string | null {
+    if (this.isCreate() || !this.canEditEmail()) return null;
+    const typed = (this.form.get('email')!.value as string ?? '').trim().toLowerCase();
+    return typed && typed !== (this.user()?.email ?? '').toLowerCase() ? typed : null;
   }
 
   protected submit(): void {

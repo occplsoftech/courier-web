@@ -52,6 +52,8 @@ export class UserService {
   // ---- writes ---------------------------------------------------------------
   create(body: CreateUserRequest) { return this.api.post<UserProfile>(API.users, body); }
   update(id: string, body: UpdateUserRequest) { return this.api.put<UserProfile>(`${API.users}/${id}`, body); }
+  /** Company admins: correct the email (it is a sign-in address; must be free in the company). */
+  changeEmail(id: string, email: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/email`, { email }); }
   remove(id: string) { return this.api.delete<void>(`${API.users}/${id}`); }
 
   // ---- lifecycle ------------------------------------------------------------
