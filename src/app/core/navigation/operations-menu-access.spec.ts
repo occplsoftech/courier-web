@@ -61,13 +61,18 @@ describe('Operations menus follow their per-menu ticks', () => {
 
   it('opens the shipment detail page from any of the menus that link to it', () => {
     for (const code of ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ',
-      'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ']) {
+      'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ',
+      // Booking and Business Booking navigate there once the booking is saved.
+      'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE']) {
       setup(['JYOTI_ROLE'], [code]);
       expect(canOpen('shipments/:id'), code).toBe(true);
     }
     setup(['JYOTI_ROLE'], ['OPS_BOOKING_READ']);
     expect(canOpen('shipments/:id')).toBe(false);
     expect(canOpen('shipments/:id/edit')).toBe(false);
+    // A built-in role outside SHIPMENT_READERS gains nothing from the booking ticks.
+    setup(['VIEWER'], ['OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE']);
+    expect(canOpen('shipments/:id')).toBe(false);
   });
 
   it('still admits built-in roles by role on a ticked page', () => {
