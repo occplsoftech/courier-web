@@ -134,7 +134,8 @@ export class NavigationService {
     if (!node.permission && !node.roles?.length) return true;
     return this.perm.canAccess({
       permissions: node.permission ? [node.permission] : [],
-      roles: node.roles ?? []
+      roles: node.roles ?? [],
+      orRoles: node.orRoles ?? []
     });
   }
 }

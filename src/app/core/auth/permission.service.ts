@@ -8,6 +8,8 @@ export const NOT_COMPANY_STAFF = new Set(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'CUST
 export interface AccessRequirement {
   roles?: string[];
   permissions?: string[];
+  /** Roles let in whatever `roles`/`permissions` say: e.g. admins, while everyone else needs the permission. */
+  orRoles?: string[];
 }
 
 /**
@@ -51,6 +53,7 @@ export class PermissionService {
    * match alone must not resurrect a menu/action a user's permission was revoked from.
    */
   canAccess(req: AccessRequirement): boolean {
+    if (req.orRoles?.some((r) => this.roleSet().has(r))) return true;
     const roles = req.roles ?? [];
     const perms = req.permissions ?? [];
     if (roles.length === 0 && perms.length === 0) return true;
