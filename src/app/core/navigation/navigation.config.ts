@@ -171,7 +171,9 @@ export const NAVIGATION: NavNode[] = [
       { id: 'customer-rate-structure-import', title: 'Import Rate Structure', icon: 'upload_file', route: '/business-customer/rates/structure-import', roles: COMPANY_ONLY },
       // Couriers per branch and per customer (13.2); branch managers manage their own branch.
       { id: 'courier-access', title: 'Courier access', icon: 'local_shipping', route: '/business-customer/courier-access', roles: COMPANY_AND_BRANCH },
-      { id: 'business-billing', title: 'Billing', icon: 'receipt_long', route: '/business-customer/billing', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY }
+      { id: 'business-billing', title: 'Billing', icon: 'receipt_long', route: '/business-customer/billing', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY },
+      // Credit bookings made before the customer's rates were set up, priced again (company admin on the server).
+      { id: 'recalculate-charges', title: 'Recalculate Charges', icon: 'price_change', route: '/business-customer/recalculate-charges', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY }
     ]
   },
 
