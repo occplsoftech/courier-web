@@ -89,4 +89,28 @@ describe('Operations menus follow their per-menu ticks', () => {
     const leaves = NAVIGATION.find((n) => n.id === 'operations')!.children!.filter((c) => c.route);
     expect(Object.fromEntries(leaves.map((l) => [l.id, l.orPermission]))).toEqual(expected);
   });
+
+  it('ignores the ticks of a built-in role: a booking operator with OPS_POD_REVIEW_READ gets no POD Review menu or page', () => {
+    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE', 'OPS_POD_REVIEW_READ'])).toEqual(['booking', 'business-booking']);
+    setup(['BOOKING_OPERATOR'], ['OPS_POD_REVIEW_READ']);
+    expect(canOpen('movement/pod-review')).toBe(false);
+  });
+
+  it('treats a created role mixed with a built-in role exactly like the built-in role', () => {
+    const codes = ['OPS_TRACK_READ', 'OPS_THC_READ', 'OPS_POD_REVIEW_READ', 'OPS_WEIGH_BOXES_READ'];
+    const mixed = operationsFor(['JYOTI_ROLE', 'BRANCH_MANAGER'], codes);
+    expect(mixed).toEqual(operationsFor(['BRANCH_MANAGER'], codes));
+    setup(['JYOTI_ROLE', 'HUB_MANAGER'], ['OPS_POD_REVIEW_READ']);
+    const mixedOpen = canOpen('movement/pod-review');
+    setup(['HUB_MANAGER'], ['OPS_POD_REVIEW_READ']);
+    expect(mixedOpen).toBe(canOpen('movement/pod-review'));
+  });
+
+  it('refuses a user with no roles even when it holds an OPS tick, and ignores a ROLE_ prefix on built-in roles', () => {
+    expect(operationsFor([], ['OPS_TRACK_READ'])).toEqual([]);
+    setup([], ['OPS_TRACK_READ']);
+    expect(canOpen('track')).toBe(false);
+    setup(['ROLE_BOOKING_OPERATOR'], ['OPS_TRACK_READ']);
+    expect(canOpen('track')).toBe(false);
+  });
 });
