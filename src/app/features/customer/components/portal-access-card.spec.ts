@@ -81,4 +81,48 @@ describe('PortalAccessCard', () => {
     expect(fixture.nativeElement.textContent).toContain('new@priya.test');
     expect(fixture.nativeElement.textContent).toContain('Disable access');
   });
+
+  const active = { hasAccount: true, userId: 'u1', email: 'shop@example.com', status: 'ACTIVE', lastLoginAt: null };
+
+  it('Reset password with nothing typed generates one and shows it once', () => {
+    const fixture = create(active);
+    const c = fixture.componentInstance;
+    expect(fixture.nativeElement.textContent).toContain('Reset password');
+    c.startReset();
+    c.resetPassword();
+    const req = http.expectOne(`${url}/reset-password`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush({ success: true, data: { email: 'shop@example.com', temporaryPassword: 'New-Gen-456' } });
+    http.expectOne(url).flush({ success: true, data: active });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('New-Gen-456');
+    expect(fixture.nativeElement.textContent).toContain('signed out everywhere');
+  });
+
+  it('Reset password sends a typed password and does not show it back', () => {
+    const fixture = create(active);
+    const c = fixture.componentInstance;
+    c.startReset();
+    c.resetForm.controls.password.setValue('Typed!Pass1');
+    c.resetPassword();
+    const req = http.expectOne(`${url}/reset-password`);
+    expect(req.request.body).toEqual({ password: 'Typed!Pass1' });
+    req.flush({ success: true, data: { email: 'shop@example.com', temporaryPassword: null } });
+    http.expectOne(url).flush({ success: true, data: active });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Password reset for shop@example.com');
+    expect(fixture.nativeElement.textContent).not.toContain('Typed!Pass1');
+  });
+
+  it('Reset password shows the server message (e.g. password policy)', () => {
+    const fixture = create(active);
+    const c = fixture.componentInstance;
+    c.startReset();
+    c.resetForm.controls.password.setValue('abc');
+    c.resetPassword();
+    http.expectOne(`${url}/reset-password`).flush({ message: 'Password must be at least 8 characters.' }, { status: 422, statusText: 'Unprocessable' });
+    expect(c.error()).toContain('at least 8');
+    expect(c.resetting()).toBe(true);
+  });
 });
