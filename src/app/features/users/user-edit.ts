@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 import { NotificationService } from '@core/services/notification.service';
 import { CreateUserRequest, UpdateUserRequest, UserProfile } from '@core/models/user.model';
 import { CompanyRole } from '@core/models/role.model';
@@ -22,7 +24,7 @@ import { Lookup, UserService } from './user.service';
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Edit User</h1><p class="text-caption">Update the profile. Identity, roles and password have their own actions.</p></div>
+        <div><h1 class="text-h1">Edit User</h1><p class="text-caption">Update the profile. The email and mobile are what the user signs in with. Roles and password have their own actions.</p></div>
       </header>
       @if (loading()) {
         <app-loader [minHeight]="280" caption="Loading…" />
@@ -31,7 +33,7 @@ import { Lookup, UserService } from './user.service';
       } @else {
         <app-user-shift class="shift" [userId]="user()!.id" />
         <app-user-form mode="edit" [user]="user()" [departments]="departments()" [branches]="branches()" [hubs]="hubs()"
-                       [managers]="managers()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
+                       [managers]="managers()" [saving]="saving()" [canEditEmail]="canEditEmail()" (saved)="save($event)" (cancelled)="cancel()" />
       }
     </div>
   `,
@@ -43,6 +45,9 @@ export class UserEdit implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly perms = inject(PermissionService);
+  /** The email endpoint is company-admin only (it is a sign-in address). */
+  readonly canEditEmail = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] }));
 
   private readonly form = viewChild(UserForm);
   readonly loading = signal(true);
@@ -78,8 +83,11 @@ export class UserEdit implements OnInit {
 
   save(body: CreateUserRequest | UpdateUserRequest): void {
     this.saving.set(true);
+    const email = this.form()?.changedEmail() ?? null;
+    // Profile first (it carries the version the form was read at), then the email, which bumps the version.
     this.service.update(this.id, body as UpdateUserRequest).pipe(
-      switchMap(() => this.form()?.saveBranchTicks(this.id) ?? of(null))
+      switchMap(() => this.form()?.saveBranchTicks(this.id) ?? of(null)),
+      switchMap(() => email ? this.service.changeEmail(this.id, email) : of(null))
     ).subscribe({
       next: () => { this.saving.set(false); this.notify.success('User updated.'); this.router.navigate(['/users', this.id]); },
       error: (err: HttpErrorResponse) => {

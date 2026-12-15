@@ -34,3 +34,17 @@ describe('UserService.listAll', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('UserService.changeEmail', () => {
+  it('PATCHes the new email to /users/{id}/email', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const svc = TestBed.inject(UserService);
+    const http = TestBed.inject(HttpTestingController);
+    svc.changeEmail('u1', 'new@occpl.test').subscribe();
+    const req = http.expectOne((r) => r.url.endsWith('/users/u1/email'));
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ email: 'new@occpl.test' });
+    req.flush({ success: true, data: { id: 'u1', email: 'new@occpl.test' } });
+    http.verify();
+  });
+});
