@@ -6,7 +6,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
-import { PortalAccess, PortalAccessGranted, PortalAccessService } from '../portal-access.service';
+import { PortalAccess, PortalAccessGranted, PortalAccessService, PortalPasswordReset } from '../portal-access.service';
 
 /**
  * Customer shipping portal sign-in for one business customer. A company administrator creates it here; the customer
@@ -38,7 +38,34 @@ import { PortalAccess, PortalAccessGranted, PortalAccessService } from '../porta
             <dt>Last sign-in</dt><dd>{{ access()!.lastLoginAt ? (access()!.lastLoginAt | date:'medium') : 'Never' }}</dd>
           </dl>
           @if (access()!.status !== 'DISABLED') {
-            <div class="bar"><app-button variant="stroked" icon="block" (pressed)="revoke()">Disable access</app-button></div>
+            @if (resetDone(); as r) {
+              <div class="granted" role="status">
+                <strong>Password reset for {{ r.email }}.</strong>
+                <p>The customer was signed out everywhere and signs in with the new password from now on.</p>
+                @if (r.temporaryPassword) {
+                  <p>New password (shown only now):</p>
+                  <div class="pw"><code>{{ r.temporaryPassword }}</code>
+                    <app-button variant="stroked" icon="content_copy" (pressed)="copyText(r.temporaryPassword)">Copy</app-button></div>
+                  <p class="muted">Share it only with the customer.</p>
+                }
+              </div>
+            }
+            @if (resetting()) {
+              <form [formGroup]="resetForm" (ngSubmit)="resetPassword()" class="form reset">
+                <app-input [control]="resetForm.controls.password" label="New password (optional)" type="password"
+                  autocomplete="new-password" placeholder="Leave empty to generate one" />
+                @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+                <div class="bar">
+                  <app-button type="button" variant="stroked" (pressed)="resetting.set(false)">Cancel</app-button>
+                  <app-button type="submit" icon="lock_reset" [loading]="saving()">Reset password</app-button>
+                </div>
+              </form>
+            } @else {
+              <div class="bar">
+                <app-button variant="stroked" icon="lock_reset" (pressed)="startReset()">Reset password</app-button>
+                <app-button variant="stroked" icon="block" (pressed)="revoke()">Disable access</app-button>
+              </div>
+            }
           } @else {
             <p class="muted">Access is disabled for this customer. Enable it again to let them sign in with the same password
               (the sign-in e-mail becomes the customer's current e-mail).</p>
@@ -75,6 +102,8 @@ import { PortalAccess, PortalAccessGranted, PortalAccessService } from '../porta
     .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
     .error { color:var(--danger); font:500 16px var(--font-sans); margin:0; }
     .granted p { margin:8px 0; font:400 16px var(--font-sans); }
+    .granted { margin:0 0 12px; }
+    .reset { margin-top:4px; }
     .pw { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .pw code { font:600 19px ui-monospace, monospace; padding:8px 12px; background:var(--surface-muted); border-radius:8px; user-select:all; }
     @media (max-width:560px) { .two { grid-template-columns:1fr; } }
@@ -95,6 +124,9 @@ export class PortalAccessCard implements OnInit {
   readonly editing = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  readonly resetting = signal(false);
+  readonly resetDone = signal<PortalPasswordReset | null>(null);
+  readonly resetForm = this.fb.nonNullable.group({ password: ['', Validators.maxLength(72)] });
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.email, Validators.maxLength(255)]],
@@ -168,6 +200,36 @@ export class PortalAccessCard implements OnInit {
       },
       error: (e) => { this.saving.set(false); this.notify.error(e?.error?.message ?? 'Could not enable portal access.'); }
     });
+  }
+
+  startReset(): void {
+    this.resetForm.reset();
+    this.resetDone.set(null);
+    this.error.set(null);
+    this.resetting.set(true);
+  }
+
+  resetPassword(): void {
+    const typed = this.resetForm.controls.password.value.trim();
+    this.saving.set(true);
+    this.error.set(null);
+    this.service.resetPassword(this.customerId(), typed || null).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        this.resetting.set(false);
+        this.resetForm.reset();
+        this.resetDone.set(r);
+        this.notify.success('Portal password reset.');
+        this.load();
+      },
+      error: (e) => { this.saving.set(false); this.error.set(e?.error?.message ?? 'The password could not be reset.'); }
+    });
+  }
+
+  copyText(text: string): void {
+    navigator.clipboard?.writeText(text).then(
+      () => this.notify.success('Password copied.'),
+      () => this.notify.error('Could not copy. Select the password and copy it by hand.'));
   }
 
   copy(g: PortalAccessGranted): void {
