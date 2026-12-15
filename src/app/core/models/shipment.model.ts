@@ -1413,6 +1413,8 @@ export interface DeliveryUpdationRow {
   forwardingNumber: string | null; outForDeliveryAt: string | null; assignedBy: string | null;
   deliveredAt: string | null; proofType: DeliveryProof | null; proofLabel: string | null; receivedBy: string | null;
   relation: string | null; remarks: string | null; updatedBy: string | null; photoUrl: string | null;
+  /** Every POD photo of the delivery, first added first (photoUrl is the first). */
+  photoUrls?: string[];
 }
 
 /** The last failed delivery attempt; `open` until it is sent out again, delivered or returned. */

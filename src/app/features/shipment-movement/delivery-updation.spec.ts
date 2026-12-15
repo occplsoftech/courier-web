@@ -134,6 +134,29 @@ describe('Delivery Updation → Update DRS (as in the old software)', () => {
     expect(movement.deliver).toHaveBeenCalledWith(expect.objectContaining({ shipmentId: 's-2', photoUrl: 'https://pod/photo.jpg' }));
   });
 
+  it('uploads several POD photos and sends all of them with every delivered shipment', () => {
+    const { c, movement } = create();
+    let n = 0;
+    movement.uploadPodFile.mockImplementation(() => of({ url: `https://pod/${++n}.jpg` }));
+    c.openDrs(DRS);
+    c.pickDrsPhoto(['a', 'b', 'c'].map((x) => new File(['x'], `${x}.jpg`, { type: 'image/jpeg' })) as unknown as FileList);
+    c.uploadDrsPhoto();
+    expect(movement.uploadPodFile).toHaveBeenCalledTimes(3);
+    expect(c.drsPhotoUrls()).toEqual(['https://pod/1.jpg', 'https://pod/2.jpg', 'https://pod/3.jpg']);
+    c.drsLines()[0].outcome = 'DELIVERED';
+    c.saveDrs();
+    expect(movement.deliver).toHaveBeenCalledWith(expect.objectContaining({
+      shipmentId: 's-1', photoUrl: 'https://pod/1.jpg', morePhotoUrls: ['https://pod/2.jpg', 'https://pod/3.jpg'] }));
+  });
+
+  it('the Delivered tab opens every photo of a delivery', () => {
+    const { c } = create();
+    const r = { photoUrl: 'https://pod/1.jpg', photoUrls: ['https://pod/1.jpg', 'https://pod/2.jpg'] };
+    expect(c.photosOf(r)).toEqual(['https://pod/1.jpg', 'https://pod/2.jpg']);
+    expect(c.photosOf({ photoUrl: 'https://pod/1.jpg' })).toEqual(['https://pod/1.jpg']);
+    expect(c.photosOf({ photoUrl: null })).toEqual([]);
+  });
+
   it('refuses a photo over 2 MB, as the old software did', () => {
     const { c } = create();
     c.openDrs(DRS);
