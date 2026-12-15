@@ -34,7 +34,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
                         (change)="visibility.emit({ codes: subtreeCodes(), visible: $event.checked })"
                         [attr.aria-label]="'Show ' + node().title" title="Show this menu" />
         } @else {
-          <mat-checkbox class="node__all" [checked]="allChecked()" [indeterminate]="someChecked()"
+          <mat-checkbox class="node__all" [checked]="allChecked()" [indeterminate]="someChecked()" [disabled]="readonly()"
                         (change)="toggleMany.emit({ menuItemIds: leafIds(), checked: $event.checked })"
                         [attr.aria-label]="'Select all under ' + node().title" />
         }
@@ -58,7 +58,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
             @for (action of actions; track action) {
               @if (available(action)) {
                 <label class="node__action" [class.node__action--custom]="isCustom(action)">
-                  <mat-checkbox [checked]="value(action)"
+                  <mat-checkbox [checked]="value(action)" [disabled]="readonly()"
                                 (change)="toggle.emit({ menuItemId: node().id, action, checked: $event.checked })" />
                   <span>{{ action }}</span>
                   @if (isCustom(action)) { <span class="node__custom-dot" title="Overrides the role default"></span> }
@@ -70,7 +70,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
             <!-- Every other action the module has (Search, Export, Print, Download…), after the four columns. -->
             @for (action of extras(); track action) {
               <label class="node__action node__action--extra" [class.node__action--custom]="isCustom(action)">
-                <mat-checkbox [checked]="value(action)"
+                <mat-checkbox [checked]="value(action)" [disabled]="readonly()"
                               (change)="toggle.emit({ menuItemId: node().id, action, checked: $event.checked })" />
                 <span>{{ action }}</span>
                 @if (isCustom(action)) { <span class="node__custom-dot" title="Overrides the role default"></span> }
@@ -83,7 +83,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
       @if (hasChildren() && isExpanded()) {
         <ul class="node__children">
           @for (child of node().children; track child.id) {
-            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()"
+            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()" [readonly]="readonly()"
                                        (visibility)="onChildVisibility($event)"
                                        [depth]="depth() + 1" (toggle)="toggle.emit($event)"
                                        (toggleMany)="toggleMany.emit($event)" (expandToggle)="expandToggle.emit($event)" />
@@ -123,6 +123,8 @@ export class MenuPermissionNodeComponent {
   readonly pending = input.required<Map<string, ActionState>>();
   readonly expanded = input.required<ReadonlySet<string>>();
   readonly depth = input(0);
+  /** View-only: every permission tick is disabled (a user who may read but not change them). */
+  readonly readonly = input(false);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();

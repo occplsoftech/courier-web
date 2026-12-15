@@ -5,6 +5,8 @@ import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { catchError, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { MatIconModule } from '@angular/material/icon';
+import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UserService } from '@features/users/user.service';
@@ -72,10 +74,11 @@ const EMPTY_ROOT: MenuPermissionNode = {
       } @else {
         <app-card [title]="'Menu Permissions for ' + currentUser()!.displayName"
                   [subtitle]="customCount() + ' overridden from the role default' + (dirty() ? ' · unsaved changes' : '')">
-          <app-menu-permission-tree [nodes]="root().children" [pending]="pending()"
+          <app-menu-permission-tree [nodes]="root().children" [pending]="pending()" [readonly]="!canEdit"
                                      (toggle)="onToggle($event)" (toggleMany)="onToggleMany($event)" />
         </app-card>
 
+        @if (canEdit) {
         <footer class="up__foot">
           <div class="up__foot-info">
             @if (dirty()) { <mat-icon class="warn">edit</mat-icon><span>Unsaved changes</span> }
@@ -86,6 +89,9 @@ const EMPTY_ROOT: MenuPermissionNode = {
             <app-button icon="save" [loading]="saving()" [disabled]="!dirty()" (pressed)="save()">Save permissions</app-button>
           </div>
         </footer>
+        } @else {
+          <p class="up__ro text-caption">Only a company admin can change permissions. You can view them here.</p>
+        }
       }
     </div>
   `,
@@ -102,6 +108,7 @@ const EMPTY_ROOT: MenuPermissionNode = {
     .up__foot-actions { display:flex; gap:10px; }
     .tag { display:inline-block; background:var(--surface-muted); border:1px solid var(--surface-border); color:var(--content-muted);
       font:600 14px var(--font-sans); padding:2px 8px; border-radius:6px; }
+    .up__ro { margin-top:16px; }
     .mono { font-family:var(--font-mono, ui-monospace); }
     .empty { display:flex; align-items:center; justify-content:center; gap:8px; font:400 17px var(--font-sans);
       color:var(--content-muted); padding:32px; }
@@ -113,6 +120,8 @@ export class UserPermissions implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
+  /** Only a company admin changes ticks; everyone else who can open the page just reads. */
+  protected readonly canEdit = inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN]);
 
   readonly userCtrl = new FormControl<string | null>(null);
   readonly users = signal<AppUser[]>([]);
