@@ -1146,6 +1146,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/communication/communication-logs').then((m) => m.CommunicationLogs)
       },
       {
+        path: 'communication/sent-messages', title: 'Sent Messages', canActivate: [roleGuard],
+        data: { roles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] },
+        loadComponent: () => import('@features/communication/sent-messages').then((m) => m.SentMessages)
+      },
+      {
         path: 'users', title: 'Users', canActivate: [roleGuard], data: { roles: USER_READERS },
         loadComponent: () => import('@features/users/user-list').then((m) => m.UserList)
       },

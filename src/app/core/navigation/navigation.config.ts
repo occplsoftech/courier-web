@@ -441,7 +441,9 @@ export const NAVIGATION: NavNode[] = [
       { id: 'communication-dashboard', title: 'Dashboard', icon: 'dashboard', route: '/communication/dashboard', roles: COMMUNICATION_READERS },
       { id: 'communication-settings', title: 'Channel Settings', icon: 'tune', route: '/communication/settings', roles: COMMUNICATION_ADMIN },
       { id: 'communication-templates', title: 'Templates', icon: 'description', route: '/communication/templates', roles: COMMUNICATION_ADMIN },
-      { id: 'communication-logs', title: 'Logs', icon: 'history', route: '/communication/logs', roles: COMMUNICATION_READERS }
+      { id: 'communication-logs', title: 'Logs', icon: 'history', route: '/communication/logs', roles: COMMUNICATION_READERS },
+      { id: 'communication-sent', title: 'Sent Messages', icon: 'outgoing_mail', route: '/communication/sent-messages',
+        roles: [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN] }
     ]
   },
 
