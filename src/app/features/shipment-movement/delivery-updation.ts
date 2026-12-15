@@ -183,7 +183,7 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
                       <td class="wrap">{{ r.remarks || '—' }}</td>
                       <td>{{ r.deliveryPerson || '—' }}</td>
                       <td>{{ r.updatedBy || '—' }}</td>
-                      <td>@if (r.photoUrl) { <button type="button" class="link" (click)="photo.set(r.photoUrl)">View photo</button> } @else { — }</td>
+                      <td>@if (photosOf(r); as ps) { @if (ps.length) { <button type="button" class="link" (click)="photo.set(ps)">{{ ps.length > 1 ? 'View ' + ps.length + ' photos' : 'View photo' }}</button> } @else { — } }</td>
                     </tr>
                   }
                 </tbody>
@@ -318,12 +318,16 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
         </div>
       }
 
-      @if (photo(); as url) {
+      @if (photo(); as urls) {
         <div class="scrim" (click)="photo.set(null)"></div>
-        <div class="dlg" role="dialog" aria-modal="true" aria-label="Delivery photo" (keydown.escape)="photo.set(null)">
-          <header class="dlg__head"><h2>Delivery photo</h2>
+        <div class="dlg" role="dialog" aria-modal="true" aria-label="Delivery photos" (keydown.escape)="photo.set(null)">
+          <header class="dlg__head"><h2>{{ urls.length > 1 ? 'Delivery photos (' + urls.length + ')' : 'Delivery photo' }}</h2>
             <button type="button" class="x" aria-label="Close" (click)="photo.set(null)"><mat-icon>close</mat-icon></button></header>
-          <div class="dlg__body"><img [src]="url" alt="Proof of delivery photo" class="pod" /></div>
+          <div class="dlg__body pods">
+            @for (url of urls; track $index) {
+              <a [href]="url" target="_blank" rel="noopener"><img [src]="url" [alt]="'Proof of delivery photo ' + ($index + 1)" class="pod" /></a>
+            }
+          </div>
         </div>
       }
     </div>
@@ -381,7 +385,8 @@ interface DrsLine extends UpdateForm { row: DrsShipmentRow; done: boolean; error
     .chip__x mat-icon { font-size:18px; width:18px; height:18px; } .chip__x:hover { background:var(--surface-border); }
     .ok { color:var(--success, #1a7f37); font-weight:600; }
     .err { margin:0; color:var(--danger); font:500 15px var(--font-sans); white-space:normal; }
-    .pod { max-width:100%; border-radius:10px; }
+    .pod { max-width:100%; border-radius:10px; display:block; }
+    .pods { display:flex; flex-direction:column; gap:12px; max-height:75vh; overflow:auto; }
     @media (max-width:640px){ .grid { grid-template-columns:1fr; } }
   `]
 })
@@ -415,7 +420,12 @@ export class DeliveryUpdation implements OnInit {
   /** Update DRS: one override (reason and note) for every delivered row that has no photo. */
   protected readonly drsOverrideReason = signal<PodOverrideReason | ''>('');
   protected readonly drsOverrideNote = signal('');
-  protected readonly photo = signal<string | null>(null);
+  /** The POD photos open in the viewer (one delivery's, all of them). */
+  protected readonly photo = signal<string[] | null>(null);
+  /** A delivered row's photos; older servers send only the first one. */
+  protected photosOf(r: DeliveryUpdationRow): string[] {
+    return r.photoUrls?.length ? r.photoUrls : r.photoUrl ? [r.photoUrl] : [];
+  }
   protected readonly saving = signal(false);
   /** Update DRS: the run's photos are uploaded on their own first (Upload Photos), as in the old software. */
   protected readonly uploading = signal(false);
