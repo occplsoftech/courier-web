@@ -640,11 +640,11 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   protected oc(name: string): FormControl { return this.overrideForm.get(name) as FormControl; }
 
-  /** Company-level opt-in plus COMPANY_ADMIN/BRANCH_MANAGER — see
+  /** Company-level opt-in plus COMPANY_ADMIN/BRANCH_MANAGER, or a created role ticked OPS_THC_UPDATE — see
    *  ShipmentService.overrideStatus's own doc for what this bypasses. */
   protected canOverrideStatus(): boolean {
     return this.manualOverrideEnabled()
-      && (this.auth.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']) || this.perms.hasPermission('OPS_THC_UPDATE'));
+      && (this.auth.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']) || (this.perms.onlyCreatedRoles() && this.perms.hasPermission('OPS_THC_UPDATE')));
   }
 
   protected openOverride(shipment: Shipment): void {

@@ -219,7 +219,7 @@ export class PodReview implements OnInit {
   /** Approve/reject credits delivery commission, so it's company-level now (backend
    *  enforces the real gate — hasRole('COMPANY_ADMIN') on PodVerificationServiceImpl
    *  .review — this just avoids showing a form that would 403). */
-  readonly canDecide = () => this.auth.hasAnyRole(['COMPANY_ADMIN']) || this.perms.hasPermission('OPS_POD_REVIEW_APPROVE');
+  readonly canDecide = () => this.auth.hasAnyRole(['COMPANY_ADMIN']) || (this.perms.onlyCreatedRoles() && this.perms.hasPermission('OPS_POD_REVIEW_APPROVE'));
 
   /** A branch-tier viewer sees only their own branch's deliveries, same scoping rule the
    *  Delivery worklist and Shipment list already apply. */

@@ -129,14 +129,15 @@ export class ShipmentList implements OnInit {
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
 
   readonly can = computed(() => ({
-    // A created role's ticks widen only what the server and the target page also admit: New Shipment opens a
-    // page that needs the Booking READ tick, so it takes CREATE and READ together.
+    // The OPS ticks below count only for created-role-only callers (as on the server) and only where the server and
+    // target page admit them: New Shipment opens a page that needs the Booking READ tick, so it takes CREATE and READ together.
     create: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_CREATE'] })
-      || this.perms.hasAllPermissions(['OPS_BOOKING_CREATE', 'OPS_BOOKING_READ']),
+      || (this.perms.onlyCreatedRoles() && this.perms.hasAllPermissions(['OPS_BOOKING_CREATE', 'OPS_BOOKING_READ'])),
     // Edit (the full shipment edit and its page) stays with the built-in roles: not widened on the server.
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'], orPermissions: ['OPS_SHIPMENT_SEARCH_CANCEL'] }),
     // Change booking date is widened on the server (OPS_SHIPMENT_SEARCH_UPDATE), so a ticked created role can select rows for it.
+    // (Cancel above is the same: canAccess honours orPermissions for created-role-only callers.)
     changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE'] })
   }));
   readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));

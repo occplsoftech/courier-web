@@ -56,7 +56,8 @@ describe('PodReview', () => {
       expect(decide(['JYOTI_ROLE'], ['OPS_POD_REVIEW_READ'])).toBe(false);
       expect(decide(['JYOTI_ROLE'], ['OPS_POD_REVIEW_READ', 'OPS_POD_REVIEW_APPROVE'])).toBe(true);
     });
-    it('keeps the company admin deciding and a branch manager not', () => {
+    it('keeps the company admin deciding and a branch manager not, ticks or no', () => {
+      expect(decide(['BRANCH_MANAGER'], ['OPS_POD_REVIEW_APPROVE'])).toBe(false);
       expect(decide(['COMPANY_ADMIN'])).toBe(true);
       expect(decide(['BRANCH_MANAGER'])).toBe(false);
     });

@@ -35,6 +35,10 @@ describe('Shipment list buttons', () => {
     expect(created('OPS_BOOKING_CREATE', 'OPS_BOOKING_READ')['create']).toBe(true);
   });
 
+  it('ignores OPS ticks held by a built-in role', () => {
+    expect(buttons(['BOOKING_OPERATOR'], ['OPS_BOOKING_CREATE', 'OPS_BOOKING_READ'])['create']).toBe(false);
+  });
+
   it('leaves a booking operator on exactly the buttons it had', () => {
     const legacy = ['SHIPMENT_CREATE', 'SHIPMENT_UPDATE', 'SHIPMENT_DELETE', 'SHIPMENT_READ'];
     expect(buttons(['BOOKING_OPERATOR'], legacy)).toEqual({ create: true, update: true, cancel: true, changeDate: true });

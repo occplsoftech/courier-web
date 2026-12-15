@@ -22,7 +22,7 @@ export interface AccessRequirement {
   permissions?: string[];
   /** Roles let in whatever `roles`/`permissions` say: e.g. admins, while everyone else needs the permission. */
   orRoles?: string[];
-  /** Honoured only for a caller whose roles are all company-created. Permission codes let in whatever `roles`/`permissions` say: a created role's per-menu tick (e.g. `OPS_TRACK_READ`). */
+  /** A created role's per-menu ticks (e.g. `OPS_TRACK_READ`). Let in whatever `roles`/`permissions` say, but only for a caller whose roles are all company-created. */
   orPermissions?: string[];
 }
 

@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
-import { AuthService } from '@core/auth/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
 import { TripHireChallan } from './trip-hire-challan';
 
 describe('Trip Hire Challan: handover kept at dispatch', () => {
@@ -93,5 +93,6 @@ describe('Trip Hire Challan: manual status override follows its tick', () => {
     expect(override(['COMPANY_ADMIN'], [])).toBe(true);
     expect(override(['BRANCH_MANAGER'], [])).toBe(true);
     expect(override(['BOOKING_OPERATOR'], ['MANIFEST_DISPATCH'])).toBe(false);
+    expect(override(['HUB_MANAGER'], ['OPS_THC_UPDATE'])).toBe(false);
   });
 });
