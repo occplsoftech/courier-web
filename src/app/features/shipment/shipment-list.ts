@@ -61,14 +61,18 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
       @if (selected().size) {
         <div class="selbar" role="region" aria-label="Selected shipments">
           <span class="selbar__n"><b>{{ selected().size }}</b> selected</span>
-          <app-button icon="table_view" (pressed)="editInTable()">Edit in table</app-button>
-          <app-button variant="stroked" icon="edit_note" (pressed)="editOneByOne()">Edit one by one</app-button>
-          <app-button variant="stroked" icon="event" (pressed)="changeBookingDate()">Change booking date</app-button>
+          @if (can().update) {
+            <app-button icon="table_view" (pressed)="editInTable()">Edit in table</app-button>
+            <app-button variant="stroked" icon="edit_note" (pressed)="editOneByOne()">Edit one by one</app-button>
+          }
+          @if (can().changeDate) {
+            <app-button variant="stroked" icon="event" (pressed)="changeBookingDate()">Change booking date</app-button>
+          }
           <app-button variant="stroked" icon="close" (pressed)="clearSelection()">Clear</app-button>
         </div>
       }
 
-      <app-shipment-table [selectable]="can().update" [selectedIds]="selectedIds()" (selectRows)="onSelect($event)"
+      <app-shipment-table [selectable]="can().changeDate" [selectedIds]="selectedIds()" (selectRows)="onSelect($event)"
         [showCompanyCommission]="!myBranchId" [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
         [startIndex]="page().page * page().size"
                           [branchOptions]="branchOptions()" [paymentModeOptions]="paymentModeOptions()"
@@ -125,9 +129,15 @@ export class ShipmentList implements OnInit {
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
 
   readonly can = computed(() => ({
-    create: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_CREATE'] }),
+    // A created role's ticks widen only what the server and the target page also admit: New Shipment opens a
+    // page that needs the Booking READ tick, so it takes CREATE and READ together.
+    create: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_CREATE'] })
+      || this.perms.hasAllPermissions(['OPS_BOOKING_CREATE', 'OPS_BOOKING_READ']),
+    // Edit (the full shipment edit and its page) stays with the built-in roles: not widened on the server.
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
-    cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
+    cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'], orPermissions: ['OPS_SHIPMENT_SEARCH_CANCEL'] }),
+    // Change booking date is widened on the server (OPS_SHIPMENT_SEARCH_UPDATE), so a ticked created role can select rows for it.
+    changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE'] })
   }));
   readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));
 

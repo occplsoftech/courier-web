@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
@@ -15,7 +16,7 @@ const ROW = {
   deliveredAt: '2026-12-10T12:17:22Z', photoUrl: 'https://files.test/pod.jpg',
 };
 
-function render() {
+function render(roles: string[] = ['COMPANY_ADMIN'], permissions: string[] = []) {
   TestBed.configureTestingModule({
     providers: [
       { provide: PodService, useValue: {
@@ -23,7 +24,8 @@ function render() {
         getLatest: () => of(null), getProofPhotos: () => of([]),
       } },
       { provide: MasterDataService, useValue: { options: () => of([]) } },
-      { provide: AuthService, useValue: { hasAnyRole: () => true, user: () => null } },
+      { provide: AuthService, useValue: { hasAnyRole: (r: string[]) => r.some((x) => roles.includes(x)), user: () => null,
+        roles: signal(roles), permissions: signal(permissions) } },
       { provide: BreadcrumbService, useValue: { set: vi.fn() } },
       { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: DialogService, useValue: { previewImage: vi.fn() } },
@@ -42,5 +44,21 @@ describe('PodReview', () => {
     const img = (fixture.nativeElement as HTMLElement).querySelector<HTMLImageElement>('img[alt="Delivery photo"]')!;
     expect(img.getAttribute('src')).toBe('https://files.test/pod.jpg');
     expect(getComputedStyle(img).objectFit).toBe('contain');
+  });
+
+  describe('deciding on a pending POD', () => {
+    const decide = (roles: string[], permissions: string[] = []) => {
+      TestBed.resetTestingModule();
+      const fixture = render(roles, permissions);
+      return (fixture.componentInstance as unknown as { canDecide: () => boolean }).canDecide();
+    };
+    it('admits a created role only with the Approve tick', () => {
+      expect(decide(['JYOTI_ROLE'], ['OPS_POD_REVIEW_READ'])).toBe(false);
+      expect(decide(['JYOTI_ROLE'], ['OPS_POD_REVIEW_READ', 'OPS_POD_REVIEW_APPROVE'])).toBe(true);
+    });
+    it('keeps the company admin deciding and a branch manager not', () => {
+      expect(decide(['COMPANY_ADMIN'])).toBe(true);
+      expect(decide(['BRANCH_MANAGER'])).toBe(false);
+    });
   });
 });

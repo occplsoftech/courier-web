@@ -9,6 +9,7 @@ import { permissionGuard } from '@core/guards/permission.guard';
 import { routes } from '../../app.routes';
 import { NavigationService } from './navigation.service';
 import { NavNode } from './navigation.model';
+import { NAVIGATION } from './navigation.config';
 
 /** A company-created role sees Operations menus (and opens their pages) through its own per-menu READ tick. */
 describe('Operations menus follow their per-menu ticks', () => {
@@ -73,5 +74,19 @@ describe('Operations menus follow their per-menu ticks', () => {
     setup(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE']);
     expect(canOpen('shipments/new')).toBe(true);
     expect(canOpen('movement/pod-review')).toBe(false);
+  });
+
+  it('ties every Operations leaf to its own module READ tick', () => {
+    const expected: Record<string, string> = {
+      'booking': 'OPS_BOOKING_READ', 'business-booking': 'OPS_BUSINESS_BOOKING_READ',
+      'shipment-search': 'OPS_SHIPMENT_SEARCH_READ', 'track': 'OPS_TRACK_READ',
+      'manifest': 'OPS_LOADING_SHEET_READ', 'weigh-boxes': 'OPS_WEIGH_BOXES_READ', 'dispatch': 'OPS_THC_READ',
+      'receive': 'OPS_IN_SCAN_READ', 'pending-delivery': 'OPS_PENDING_DELIVERY_READ', 'out-for-delivery': 'OPS_DRS_READ',
+      'delivery': 'OPS_DELIVERY_READ', 'undelivered': 'OPS_UNDELIVERED_READ', 'returns': 'OPS_RETURNS_READ',
+      'delivery-tracking': 'DELIVERY_TRACKING_READ', 'pod-review': 'OPS_POD_REVIEW_READ',
+      'pod-company-upload': 'OPS_POD_COMPANY_UPLOAD_READ', 'pod-bulk-upload': 'OPS_POD_BULK_UPLOAD_READ',
+    };
+    const leaves = NAVIGATION.find((n) => n.id === 'operations')!.children!.filter((c) => c.route);
+    expect(Object.fromEntries(leaves.map((l) => [l.id, l.orPermission]))).toEqual(expected);
   });
 });

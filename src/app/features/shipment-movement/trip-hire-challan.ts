@@ -10,6 +10,7 @@ import { catchError, switchMap } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { PermissionService } from '@core/auth/permission.service';
 import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -318,6 +319,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly perms = inject(PermissionService);
   private readonly route = inject(ActivatedRoute);
   /** MSRTC's Finalize Manifest reuses this screen; the route says which flow's manifests it lists. */
   protected readonly flowType: FlowType = this.route.snapshot.data['flowType'] === 'MSRTC' ? 'MSRTC' : 'STANDARD';
@@ -641,7 +643,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
   /** Company-level opt-in plus COMPANY_ADMIN/BRANCH_MANAGER — see
    *  ShipmentService.overrideStatus's own doc for what this bypasses. */
   protected canOverrideStatus(): boolean {
-    return this.manualOverrideEnabled() && this.auth.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']);
+    return this.manualOverrideEnabled()
+      && (this.auth.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']) || this.perms.hasPermission('OPS_THC_UPDATE'));
   }
 
   protected openOverride(shipment: Shipment): void {
