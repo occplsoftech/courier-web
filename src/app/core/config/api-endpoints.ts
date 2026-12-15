@@ -45,6 +45,8 @@ export const API = {
   pdpStatements: '/pdp-statements',
   businessDashboard: '/business-customers/dashboard',
   customerInvoices: '/customer-invoices',
+  /** Business Customer → Recalculate charges: preview, apply, and the register of earlier runs. */
+  chargeRecalculations: '/charge-recalculations',
   rates: '/rates',
   /** Charge & Charge Settings — standalone pricing/commission configuration, scoped to
    *  one Service Type per charge. Not yet wired into Shipment Booking. */

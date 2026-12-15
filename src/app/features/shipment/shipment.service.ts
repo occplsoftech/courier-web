@@ -22,7 +22,7 @@ import {
  */
 /** One changed field of a shipment edit (GET /shipments/{id}/changes). */
 export interface ShipmentFieldChange {
-  changedAt: string; changedBy: string | null; changedByName: string | null; source: 'EDIT' | 'BULK_DATE' | string;
+  changedAt: string; changedBy: string | null; changedByName: string | null; source: 'EDIT' | 'BULK_DATE' | 'RECALC_CHARGES' | string;
   changeSet: string; field: string; oldValue: string | null; newValue: string | null;
 }
 

@@ -57,6 +57,8 @@ export interface Invoice {
   totalQuantity: number; totalWeight: number; gstAmount: number; totalAmount: number; prepaidAmount: number;
   amountPaid: number; balance: number; customer: InvoiceCustomer; lines: InvoiceLine[];
   payments: InvoicePayment[]; createdDate?: string | null; version: number;
+  /** Why it was cancelled and what replaced it, or which invoice it replaces (Recalculate charges). */
+  remarks?: string | null;
 }
 
 export interface UnbilledSummary {

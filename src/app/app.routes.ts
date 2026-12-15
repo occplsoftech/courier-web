@@ -289,6 +289,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-billing/billing-list').then((m) => m.BillingList)
       },
       {
+        path: 'business-customer/recalculate-charges', title: 'Recalculate Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/business-billing/charge-recalculation').then((m) => m.ChargeRecalculationPage)
+      },
+      {
         path: 'business-customer/billing/:id', title: 'Customer Invoice', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-billing/billing-invoice').then((m) => m.BillingInvoice)
       },

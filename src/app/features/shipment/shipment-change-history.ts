@@ -83,7 +83,7 @@ export class ShipmentChangeHistory implements OnInit {
 
   firstOfSet(i: number): boolean { const r = this.rows(); return i === 0 || r[i - 1].changeSet !== r[i].changeSet; }
 
-  how(source: string): string { return source === 'BULK_DATE' ? 'Bulk booking date' : 'Edit'; }
+  how(source: string): string { return source === 'BULK_DATE' ? 'Bulk booking date' : source === 'RECALC_CHARGES' ? 'Recalculate charges' : 'Edit'; }
 
   download(): void {
     downloadCsv(`changes-${this.shipmentNumber() || this.shipmentId()}.csv`,

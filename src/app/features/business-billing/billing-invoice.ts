@@ -40,7 +40,8 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
     <div class="page inv-page">
       <header class="page__head inv-noprint">
         <div><h1 class="text-h1">{{ inv()?.invoiceNumber || 'Invoice' }}</h1>
-          <p class="text-caption">{{ inv()?.customer?.name }} — {{ inv() ? (inv()!.periodFrom | date: 'dd MMM') + ' to ' + (inv()!.periodTo | date: 'dd MMM yyyy') : '' }}</p></div>
+          <p class="text-caption">{{ inv()?.customer?.name }} — {{ inv() ? (inv()!.periodFrom | date: 'dd MMM') + ' to ' + (inv()!.periodTo | date: 'dd MMM yyyy') : '' }}</p>
+          @if (inv()?.remarks) { <p class="text-caption">{{ inv()!.remarks }}</p> }</div>
         <div class="page__actions">
           <app-button variant="stroked" (pressed)="back()">Back</app-button>
           @if (inv() && inv()!.status !== 'CANCELLED') {
