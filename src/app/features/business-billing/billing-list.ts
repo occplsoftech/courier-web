@@ -56,16 +56,21 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
       </div>
 
       @if (genOpen()) {
-        <app-card title="Generate invoice now" subtitle="Bills every booking of the customer, up to the date, that is not on an invoice yet.">
+        <app-card title="Generate invoice now" subtitle="Bills the customer's bookings between the two dates that are not on an invoice yet. Leave From empty to include everything unbilled up to the end date.">
           <div class="gen">
             <app-autocomplete [control]="genCustomer" label="Business Customer" [options]="customerOpts()" placeholder="Search business customer…" />
-            <app-input [control]="genDate" label="Bill up to (date)" type="date" />
-            <app-button icon="receipt_long" [disabled]="!genCustomerId()" [loading]="generating()" (pressed)="generate()">Generate</app-button>
+            <app-input [control]="genFrom" label="From (booking date)" type="date" />
+            <app-input [control]="genDate" label="To (booking date)" type="date" />
+            <app-button icon="receipt_long" [disabled]="!genCustomerId() || !!rangeError()" [loading]="generating()" (pressed)="generate()">Generate</app-button>
           </div>
           @if (unbilled(); as u) {
             <p class="hint">{{ u.shipments }} unbilled booking(s) · {{ u.quantity }} package(s) · {{ u.weight | number: '1.0-3' }} kg · ₹{{ u.amount | number: '1.2-2' }}
               @if (u.prepaid > 0) { (₹{{ u.prepaid | number: '1.2-2' }} already paid at booking) }</p>
+            @if ((u.olderUnbilled ?? 0) > 0) {
+              <p class="hint hint--warn">{{ u.olderUnbilled }} older unbilled booking(s) before the From date are not on this invoice.</p>
+            }
           }
+          @if (rangeError()) { <p class="hint hint--warn">{{ rangeError() }}</p> }
         </app-card>
       }
 
@@ -111,8 +116,9 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
     .sum span { font:500 16px var(--font-sans); color:var(--content-muted); } .sum strong { font:700 25px var(--font-sans); }
     .sum--due strong { color:var(--danger); }
     app-card { display:block; margin-bottom:16px; }
-    .gen { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; gap:16px; align-items:end; }
+    .gen { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto; gap:16px; align-items:end; }
     .hint { font:400 16px var(--font-sans); color:var(--content-muted); margin:12px 0 0; }
+    .hint--warn { color:var(--warning); }
     .filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px; margin:0 0 16px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; margin:0; }
     .tw { overflow-x:auto; } .t { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); }
@@ -151,6 +157,13 @@ export class BillingList implements OnInit {
   protected readonly toFilter = new FormControl<string>('', { nonNullable: true });
   protected readonly genCustomer = new FormControl<string>('', { nonNullable: true });
   protected readonly genDate = new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true });
+  /** Start of the billing period; filled with the day after the customer's last invoice, editable. */
+  protected readonly genFrom = new FormControl<string>('', { nonNullable: true });
+  private readonly genRange = signal({ from: '', to: this.genDate.value });
+  protected readonly rangeError = computed(() => {
+    const { from, to } = this.genRange();
+    return from && to && from > to ? 'From date is after the To date.' : '';
+  });
   /** The autocomplete holds typed text until an option is chosen: only a real customer id counts. */
   protected readonly genCustomerId = signal('');
 
@@ -168,9 +181,12 @@ export class BillingList implements OnInit {
     this.genCustomer.valueChanges.subscribe((raw) => {
       const id = this.customerOpts().some((o) => o.value === raw) ? raw : '';
       this.genCustomerId.set(id);
-      this.refreshUnbilled();
+      this.suggestFrom(id);
     });
-    this.genDate.valueChanges.subscribe(() => this.refreshUnbilled());
+    [this.genDate, this.genFrom].forEach((c) => c.valueChanges.subscribe(() => {
+      this.genRange.set({ from: this.genFrom.value, to: this.genDate.value });
+      this.refreshUnbilled();
+    }));
     this.load();
   }
 
@@ -183,10 +199,23 @@ export class BillingList implements OnInit {
     }).subscribe({ next: (r) => { this.rows.set(r ?? []); this.loading.set(false); }, error: () => this.loading.set(false) });
   }
 
+  /** From = the day after the customer's last live invoice ends, so periods follow on without gaps or overlaps. */
+  private suggestFrom(id: string): void {
+    if (!id) { this.genFrom.setValue(''); return; }
+    this.billing.invoices({ customerId: id }).subscribe({
+      next: (list) => {
+        const ends = (list ?? []).filter((i) => i.status !== 'CANCELLED').map((i) => i.periodTo).sort();
+        this.genFrom.setValue(ends.length ? nextDay(ends[ends.length - 1]) : '');
+      },
+      error: () => this.genFrom.setValue('')
+    });
+  }
+
   private refreshUnbilled(): void {
     const id = this.genCustomerId();
-    if (!id) { this.unbilled.set(null); return; }
-    this.billing.unbilled(id, this.genDate.value || undefined).subscribe({ next: (u) => this.unbilled.set(u), error: () => this.unbilled.set(null) });
+    if (!id || this.rangeError()) { this.unbilled.set(null); return; }
+    this.billing.unbilled(id, this.genDate.value || undefined, this.genFrom.value || undefined)
+      .subscribe({ next: (u) => this.unbilled.set(u), error: () => this.unbilled.set(null) });
   }
 
   protected onSearch(t: string): void { this.search = t; this.load(); }
@@ -196,7 +225,7 @@ export class BillingList implements OnInit {
 
   protected generate(): void {
     this.generating.set(true);
-    this.billing.generate(this.genCustomerId(), this.genDate.value).subscribe({
+    this.billing.generate(this.genCustomerId(), this.genDate.value, this.genFrom.value || null).subscribe({
       next: (inv) => { this.generating.set(false); this.notify.success(`Invoice ${inv.invoiceNumber} generated.`); this.router.navigate(['/business-customer/billing', inv.id]); },
       error: (e) => { this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the invoice.'); }
     });
@@ -209,4 +238,11 @@ export class BillingList implements OnInit {
       error: (e) => { this.running.set(false); this.notify.error(e?.error?.message ?? 'Could not run the billing cycle.'); }
     });
   }
+}
+
+/** 'YYYY-MM-DD' + 1 day, as 'YYYY-MM-DD' (UTC arithmetic, no time-zone drift). */
+export function nextDay(iso: string): string {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }

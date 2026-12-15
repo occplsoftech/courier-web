@@ -14,8 +14,13 @@ export class BusinessBillingService {
     return this.api.get<InvoiceSummary[]>(API.customerInvoices, filter);
   }
   invoice(id: string) { return this.api.get<Invoice>(`${API.customerInvoices}/${id}`); }
-  unbilled(customerId: string, asOf?: string) { return this.api.get<UnbilledSummary>(`${API.customerInvoices}/unbilled`, { customerId, asOf }); }
-  generate(customerId: string, asOf?: string | null) { return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null }); }
+  /** `from` (optional) = first booking day; `asOf` = last booking day (default today). */
+  unbilled(customerId: string, asOf?: string, from?: string) {
+    return this.api.get<UnbilledSummary>(`${API.customerInvoices}/unbilled`, { customerId, asOf, from });
+  }
+  generate(customerId: string, asOf?: string | null, from?: string | null) {
+    return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null, from: from || null });
+  }
   runCycle() { return this.api.post<{ invoicesIssued: number }>(`${API.customerInvoices}/run-cycle`, {}); }
   pay(id: string, body: RecordPaymentRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/payments`, body); }
   markPaid(id: string, body: MarkPaidRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/mark-paid`, body); }

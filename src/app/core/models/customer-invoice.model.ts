@@ -61,6 +61,8 @@ export interface Invoice {
 
 export interface UnbilledSummary {
   customerId: string; shipments: number; quantity: number; weight: number; amount: number; prepaid: number;
+  /** Unbilled bookings before the chosen start date (left out of this invoice). */
+  olderUnbilled?: number;
 }
 
 export interface RecordPaymentRequest {
