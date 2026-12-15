@@ -116,6 +116,15 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           </div>
         }
 
+        @if (razorpayDue(); as cp) {
+          <div class="sv__paydue" role="alert" data-pay-due>
+            <mat-icon>payments</mat-icon>
+            <span><b>Payment pending</b> · Razorpay · ₹{{ cp.amount | number: '1.2-2' }}</span>
+            <span class="sv__spacer"></span>
+            <app-button variant="primary" icon="qr_code_2" (pressed)="showPaymentQr()">Pay with Razorpay</app-button>
+          </div>
+        }
+
         <!-- Booking at a glance: route, payment mode, forwarding no., booking branch and who booked it. -->
         <app-booking-summary-card
           [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
@@ -418,9 +427,6 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                   · ₹{{ cp.amount | number: '1.2-2' }}
                   <span class="cpay__st" [class.cpay__st--due]="cp.status === 'PENDING'">{{ cp.status === 'PAID' ? 'Paid' : 'Payment pending' }}</span>
                   @if (cp.reference) { <span class="cpay__ref">Ref {{ cp.reference }}</span> }
-                  @if (cp.status === 'PENDING' && cp.method === 'RAZORPAY' && shipment()!.status !== 'CANCELLED') {
-                    <app-button variant="stroked" icon="qr_code_2" (pressed)="showPaymentQr()">Pay with Razorpay</app-button>
-                  }
                 </dd>
               }
               <dt>Shipment Type</dt><dd>{{ shipment()!.shipmentType === 'NON_DOCUMENT' ? 'Non-document' : words(shipment()!.shipmentType) }}</dd>
@@ -577,6 +583,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .sv__partner--flag { background:var(--danger-bg, #FEE2E2); color:var(--danger, #B91C1C); }
     .sv__partner-note { font-weight:600; }
     .sv__intl mat-icon { font-size:18px; width:18px; height:18px; }
+    .sv__paydue { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:#fff6e0; color:#8a5a00; border:1px solid #f3d48a; font-size:14px; }
+    .sv__paydue mat-icon { font-size:20px; width:20px; height:20px; }
     .sv__grid-parties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; align-items:start; }
     .tl { display:flex; flex-direction:column; }
@@ -968,6 +976,11 @@ export class ShipmentView implements OnInit {
 
   /** How the customer paid a Paid booking (Razorpay QR / cash / UPI QR). */
   readonly counterPayment = signal<ShipmentPayment | null>(null);
+  /** A Razorpay payment still to be collected: its Pay button sits at the top of the page. */
+  protected readonly razorpayDue = computed(() => {
+    const cp = this.counterPayment();
+    return cp && cp.status === 'PENDING' && cp.method === 'RAZORPAY' && this.shipment()?.status !== 'CANCELLED' ? cp : null;
+  });
 
   private loadCounterPayment(): void {
     this.service.payment(this.id).pipe(catchError(() => of(null))).subscribe((p) => this.counterPayment.set(p));
