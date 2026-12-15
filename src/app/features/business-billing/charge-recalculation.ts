@@ -92,13 +92,13 @@ function monthStart(): string {
                       <input type="checkbox" [attr.aria-label]="'Tick ' + r.shipmentNumber" [checked]="ticked().has(r.shipmentId)" (change)="tick(r.shipmentId, $any($event.target).checked)" /> }</td>
                     <td><strong>{{ r.shipmentNumber }}</strong><div class="sub">{{ r.status }}</div></td>
                     <td>{{ r.bookingDate | date: 'dd MMM yyyy' }}</td>
-                    <td>@if (r.invoiceNumber) { {{ r.invoiceNumber }}<div class="sub">{{ r.invoiceApproved ? 'Approved' : 'Pending — will be raised again' }}</div> } @else { <span class="muted">Not invoiced</span> }</td>
-                    <td class="n">{{ r.previousAmount === null ? '—' : '₹' + (r.previousAmount | number: '1.2-2') }}</td>
-                    <td class="n">{{ r.newAmount === null ? '—' : '₹' + (r.newAmount | number: '1.2-2') }}</td>
-                    <td class="n" [class.up]="(r.difference ?? 0) > 0" [class.down]="(r.difference ?? 0) < 0">{{ r.difference === null ? '—' : ((r.difference > 0 ? '+' : '') + (r.difference | number: '1.2-2')) }}</td>
+                    <td>@if (r.invoiceNumber) { {{ r.invoiceNumber }}<div class="sub">{{ r.invoiceApproved ? 'Approved' : pendingToReplace().includes(r.invoiceNumber) ? 'Pending — will be raised again' : 'Pending approval' }}</div> } @else { <span class="muted">Not invoiced</span> }</td>
+                    <td class="n">{{ r.previousAmount == null ? '—' : '₹' + (r.previousAmount | number: '1.2-2') }}</td>
+                    <td class="n">{{ r.newAmount == null ? '—' : '₹' + (r.newAmount | number: '1.2-2') }}</td>
+                    <td class="n" [class.up]="(r.difference ?? 0) > 0" [class.down]="(r.difference ?? 0) < 0">{{ r.difference == null ? '—' : ((r.difference > 0 ? '+' : '') + (r.difference | number: '1.2-2')) }}</td>
                     <td><span class="pill" [attr.data-o]="r.outcome">{{ label(r.outcome) }}</span>
                       @if (r.message) { <div class="sub">{{ r.message }}</div> }
-                      @for (n of r.notes; track n) { <div class="sub warn">{{ n }}</div> }</td>
+                      @for (n of r.notes ?? []; track n) { <div class="sub warn">{{ n }}</div> }</td>
                   </tr>
                 }
               </tbody>
@@ -156,7 +156,7 @@ function monthStart(): string {
     .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; } .bar .muted { margin-left:auto; }
     .tabs { display:flex; gap:6px; }
     .tab { border:1px solid var(--surface-border); background:var(--surface); border-radius:999px; padding:6px 14px; font:500 15px var(--font-sans); cursor:pointer; color:var(--content-fg); }
-    .tab--on { background:var(--primary); border-color:var(--primary); color:var(--primary-fg, #fff); }
+    .tab--on { background:var(--brand-600); border-color:var(--brand-600); color:#fff; }
     .tw { overflow-x:auto; } .t { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
     .t th { text-align:left; font:600 14px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--surface-border); }
     .t td { padding:10px; border-bottom:1px solid var(--surface-border); vertical-align:top; } .t .n { text-align:right; white-space:nowrap; }

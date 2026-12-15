@@ -8,7 +8,8 @@ export type RecalcOutcome = 'CHANGES' | 'CHANGED' | 'UNCHANGED' | 'SKIPPED';
 export interface RecalcRow {
   shipmentId: string; shipmentNumber: string; bookingDate: string | null; status: string | null;
   previousAmount: number | null; newAmount: number | null; difference: number | null; outcome: RecalcOutcome;
-  message: string | null; notes: string[]; invoiceNumber: string | null; invoiceApproved: boolean | null;
+  /** Fields without a value are left out of the JSON. */
+  message?: string | null; notes?: string[] | null; invoiceNumber?: string | null; invoiceApproved?: boolean | null;
 }
 
 export interface RecalcPreview {
