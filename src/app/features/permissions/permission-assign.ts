@@ -50,7 +50,8 @@ type ViewMode = 'tree' | 'matrix';
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Assign Permissions</h1><p class="text-caption">Grant a role exactly what its holders may do.</p></div>
+        <div><h1 class="text-h1">Assign Permissions</h1><p class="text-caption">Grant a role exactly what its holders may do.</p>
+          <p class="text-caption" data-testid="next-sign-in-note">Changes apply the next time the user signs in.</p></div>
       </header>
 
       <app-card>

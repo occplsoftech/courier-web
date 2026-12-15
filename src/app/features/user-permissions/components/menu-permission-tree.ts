@@ -24,15 +24,15 @@ import {
           <app-button variant="text" icon="unfold_less" (pressed)="collapseAll()">Collapse all</app-button>
         </div>
         <div class="tree__bar-r">
-          <app-button variant="text" icon="done_all" (pressed)="selectAll()">Select all</app-button>
-          <app-button variant="text" icon="remove_done" (pressed)="deselectAll()">Deselect all</app-button>
+          <app-button variant="text" icon="done_all" [disabled]="readonly()" (pressed)="selectAll()">Select all</app-button>
+          <app-button variant="text" icon="remove_done" [disabled]="readonly()" (pressed)="deselectAll()">Deselect all</app-button>
         </div>
       </div>
 
       @if (nodes().length) {
         <ul class="tree__list">
           @for (node of nodes(); track node.id) {
-            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [hidden]="hidden()"
+            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [hidden]="hidden()" [readonly]="readonly()"
                                        (visibility)="visibility.emit($event)"
                                        (toggle)="toggle.emit($event)" (toggleMany)="toggleMany.emit($event)"
                                        (expandToggle)="toggleOpen($event)" />
@@ -55,6 +55,8 @@ import {
 export class MenuPermissionTree {
   readonly nodes = input.required<MenuPermissionNode[]>();
   readonly pending = input.required<Map<string, ActionState>>();
+  /** View-only: ticks and the select/deselect-all buttons are disabled. */
+  readonly readonly = input(false);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();

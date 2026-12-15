@@ -151,10 +151,12 @@ export class ShipmentMovementService {
 
   /** Delivery-user id -> {name, mobile}, for DRS Report/Detail's employee contact column —
    *  userOptions()'s Lookup has no mobile slot, and reusing `hint` there would break every
-   *  other picker that already relies on it showing designation/email. */
-  userDirectory() {
+   *  other picker that already relies on it showing designation/email.
+   *  `silent: true` for a page where the directory is only a nice-to-have and the caller may lack the user read:
+   *  no "You do not have permission" toast, the caller's own catchError falls back. */
+  userDirectory(opts?: { silent?: boolean }) {
     return this.users
-      .listAll({ sort: 'firstName,asc', status: 'ACTIVE' })
+      .listAll({ sort: 'firstName,asc', status: 'ACTIVE' }, opts)
       .pipe(map((p) => new Map(p.content.map((u) => [u.id, { name: u.displayName, mobile: u.mobile || '—' }]))));
   }
 }

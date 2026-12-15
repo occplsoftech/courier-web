@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { PermissionService } from '@core/auth/permission.service';
 import { PodService } from '@core/services/pod.service';
 import { DeliveredShipmentPod } from '@core/models/pod.model';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
@@ -208,6 +209,7 @@ export class PodReview implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly perms = inject(PermissionService);
   private readonly podService = inject(PodService);
   private readonly dialog = inject(DialogService);
   private readonly masters = inject(MasterDataService);
@@ -217,7 +219,7 @@ export class PodReview implements OnInit {
   /** Approve/reject credits delivery commission, so it's company-level now (backend
    *  enforces the real gate — hasRole('COMPANY_ADMIN') on PodVerificationServiceImpl
    *  .review — this just avoids showing a form that would 403). */
-  readonly canDecide = () => this.auth.hasAnyRole(['COMPANY_ADMIN']);
+  readonly canDecide = () => this.auth.hasAnyRole(['COMPANY_ADMIN']) || (this.perms.onlyCreatedRoles() && this.perms.hasPermission('OPS_POD_REVIEW_APPROVE'));
 
   /** A branch-tier viewer sees only their own branch's deliveries, same scoping rule the
    *  Delivery worklist and Shipment list already apply. */

@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
 import { TripHireChallan } from './trip-hire-challan';
 
 describe('Trip Hire Challan: handover kept at dispatch', () => {
@@ -66,5 +68,31 @@ describe('Trip Hire Challan: handover kept at dispatch', () => {
     f.detectChanges();
     const btn = [...f.nativeElement.querySelectorAll('app-button')].find((b: Element) => b.textContent?.includes('Dispatch')) as HTMLElement;
     expect(btn.querySelector('button')?.disabled).toBe(true);
+  });
+});
+
+describe('Trip Hire Challan: manual status override follows its tick', () => {
+  const override = (roles: string[], permissions: string[], enabled = true) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: AuthService, useValue: { roles: signal(roles), permissions: signal(permissions), user: signal(null),
+        hasAnyRole: (r: string[]) => r.some((x) => roles.includes(x)) } },
+      { provide: ActivatedRoute, useValue: { snapshot: { data: {}, queryParamMap: new Map() } } }] });
+    const c = TestBed.createComponent(TripHireChallan).componentInstance as unknown as Record<string, any>;
+    c['manualOverrideEnabled'].set(enabled);
+    return c['canOverrideStatus']() as boolean;
+  };
+
+  it('shows Change Status to a created role with the Update tick, once the company allows overrides', () => {
+    expect(override(['JYOTI_ROLE'], ['OPS_THC_READ'])).toBe(false);
+    expect(override(['JYOTI_ROLE'], ['OPS_THC_READ', 'OPS_THC_UPDATE'])).toBe(true);
+    expect(override(['JYOTI_ROLE'], ['OPS_THC_UPDATE'], false)).toBe(false);
+  });
+
+  it('keeps company admin and branch manager as before, and a booking operator out', () => {
+    expect(override(['COMPANY_ADMIN'], [])).toBe(true);
+    expect(override(['BRANCH_MANAGER'], [])).toBe(true);
+    expect(override(['BOOKING_OPERATOR'], ['MANIFEST_DISPATCH'])).toBe(false);
+    expect(override(['HUB_MANAGER'], ['OPS_THC_UPDATE'])).toBe(false);
   });
 });

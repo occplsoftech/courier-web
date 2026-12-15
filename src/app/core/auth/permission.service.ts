@@ -4,12 +4,26 @@ import { AuthService } from './auth.service';
 /** Roles that are not a company's own staff. */
 export const NOT_COMPANY_STAFF = new Set(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'CUSTOMER']);
 
+/**
+ * Built-in role codes: mirrors the server's CreatedRoles.BUILT_IN_ROLE_CODES, i.e. every role-name constant in
+ * shared/security/Roles.java (SUPER_ADMIN, PLATFORM_ADMIN, COMPANY_ADMIN, BRANCH_MANAGER, HUB_MANAGER, OPERATOR,
+ * DRIVER, DELIVERY_PERSON, DELIVERY_OPERATOR, CUSTOMER, VIEWER) plus every DefaultRoleCatalog definition code
+ * (COMPANY_ADMIN, BRANCH_MANAGER, HUB_MANAGER, BOOKING_OPERATOR, DELIVERY_OPERATOR, DELIVERY_PERSON, ACCOUNTS,
+ * FINANCE_USER, CUSTOMER_SERVICE, VIEWER). Any other role is company-created.
+ */
+export const BUILT_IN_ROLE_CODES: ReadonlySet<string> = new Set([
+  'SUPER_ADMIN', 'PLATFORM_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'HUB_MANAGER', 'OPERATOR', 'DRIVER',
+  'DELIVERY_PERSON', 'DELIVERY_OPERATOR', 'CUSTOMER', 'VIEWER',
+  'BOOKING_OPERATOR', 'ACCOUNTS', 'FINANCE_USER', 'CUSTOMER_SERVICE']);
+
 /** What a guard or template asks about: any-of roles and/or any-of permission codes. */
 export interface AccessRequirement {
   roles?: string[];
   permissions?: string[];
   /** Roles let in whatever `roles`/`permissions` say: e.g. admins, while everyone else needs the permission. */
   orRoles?: string[];
+  /** A created role's per-menu ticks (e.g. `OPS_TRACK_READ`). Let in whatever `roles`/`permissions` say, but only for a caller whose roles are all company-created. */
+  orPermissions?: string[];
 }
 
 /**
@@ -36,6 +50,12 @@ export class PermissionService {
     return roles.size > 0 && ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
   }
 
+  /** At least one role and none of them built-in (a `ROLE_` prefix is ignored, as on the server). */
+  onlyCreatedRoles(): boolean {
+    const roles = [...this.roleSet()];
+    return roles.length > 0 && roles.every((r) => !BUILT_IN_ROLE_CODES.has(r.startsWith('ROLE_') ? r.slice(5) : r));
+  }
+
   hasPermission(code: string): boolean { return this.permissionSet().has(code); }
   hasAnyPermission(codes: string[]): boolean {
     return codes.length === 0 || codes.some((c) => this.permissionSet().has(c));
@@ -54,6 +74,7 @@ export class PermissionService {
    */
   canAccess(req: AccessRequirement): boolean {
     if (req.orRoles?.some((r) => this.roleSet().has(r))) return true;
+    if (this.onlyCreatedRoles() && req.orPermissions?.some((c) => this.permissionSet().has(c))) return true;
     const roles = req.roles ?? [];
     const perms = req.permissions ?? [];
     if (roles.length === 0 && perms.length === 0) return true;
