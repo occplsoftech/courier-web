@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceStatus, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
+  ApprovalStatus, Invoice, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** Business customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -36,4 +36,13 @@ export class BusinessBillingService {
   approve(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/approve`, {}); }
   resendEmail(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/resend-email`, {}); }
   cancel(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/cancel`, {}); }
+  /** Edit a proforma: final number and date it will take, PO details, credit period, remarks. */
+  updateProforma(id: string, body: ProformaEdit) { return this.api.put<Invoice>(`${API.customerInvoices}/${id}`, body); }
+  /** Re-reads a proforma's bookings (after one was edited) and works the totals out again. */
+  refresh(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/refresh`, {}); }
+  nextNumber(date?: string | null) {
+    return this.api.get<{ invoiceNumber: string }>(`${API.customerInvoices}/next-number`, { date: date || undefined });
+  }
+  settings() { return this.api.get<InvoiceSettings>(`${API.customerInvoices}/settings`); }
+  saveSettings(body: InvoiceSettings) { return this.api.put<InvoiceSettings>(`${API.customerInvoices}/settings`, body); }
 }
