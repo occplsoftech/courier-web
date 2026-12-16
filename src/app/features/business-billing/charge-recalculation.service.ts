@@ -5,11 +5,16 @@ import { API } from '@core/config/api-endpoints';
 /** CHANGES = would change (preview); CHANGED = changed (a run); UNCHANGED; SKIPPED (see message). */
 export type RecalcOutcome = 'CHANGES' | 'CHANGED' | 'UNCHANGED' | 'SKIPPED';
 
+/** One charge as booked (before) and as priced again (after; null when the booking is not priced again). */
+export interface ChargePart { code: string; label: string; before: number; after: number | null; }
+
 export interface RecalcRow {
   shipmentId: string; shipmentNumber: string; bookingDate: string | null; status: string | null;
   previousAmount: number | null; newAmount: number | null; difference: number | null; outcome: RecalcOutcome;
   /** Fields without a value are left out of the JSON. */
   message?: string | null; notes?: string[] | null; invoiceNumber?: string | null; invoiceApproved?: boolean | null;
+  /** Each charge before and after: freight, ODA, FOV, fuel, the Charges Master lines, other, COD, GST, net. */
+  charges?: ChargePart[] | null;
 }
 
 export interface RecalcPreview {
@@ -20,6 +25,8 @@ export interface RecalcPreview {
 export interface RecalcRunLine {
   shipmentId: string; shipmentNumber: string; bookingDate: string | null; previousAmount: number | null; newAmount: number | null;
   difference: number | null; outcome: RecalcOutcome; message: string | null; invoiceNumber: string | null; newInvoiceNumber: string | null;
+  /** Empty for runs made before the breakdown was kept. */
+  charges?: ChargePart[] | null;
 }
 
 export interface RecalcRun {

@@ -6,7 +6,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { environment } from '@env/environment';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
-import { ChargeRecalculationPage } from './charge-recalculation';
+import { ChargeRecalculationPage, chargeCells, chargeColumns } from './charge-recalculation';
 
 const API = environment.apiBaseUrl;
 const row = (id: string, outcome: string, prev: number, next: number, invoice: string | null = null, approved: boolean | null = null) => ({
@@ -70,5 +70,41 @@ describe('Recalculate Charges', () => {
     c['reason'].setValue('Rate card set up late');
     c['apply']();
     http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('shows each charge before and after when a row is opened', () => {
+    const { http, f, c } = setUp();
+    previewed(http, c);
+    const p = c['preview']();
+    p.rows[0].charges = [
+      { code: 'FREIGHT', label: 'Freight', before: 60, after: 200 },
+      { code: 'AWB', label: 'AWB Charges', before: 0, after: 25 },
+      { code: 'GST', label: 'GST', before: 10.8, after: 40.5 },
+      { code: 'NET', label: 'Net Amount', before: 100, after: 250 }];
+    c['preview'].set({ ...p });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.bd')).toBeNull();
+    c['toggle']('s1');
+    f.detectChanges();
+    const cells = Array.from(el.querySelectorAll('.bd tbody tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('td')).map((td) => td.textContent!.trim()));
+    expect(cells[0]).toEqual(['Freight', '60.00', '200.00', '+140.00']);
+    expect(cells[1]).toEqual(['AWB Charges', '0.00', '25.00', '+25.00']);
+    expect(cells[3]).toEqual(['Net Amount', '100.00', '250.00', '+150.00']);
+    c['toggleAll'](c['visible']());
+    expect(c['open']().has('s1')).toBe(false);
+  });
+
+  it('the Excel download has a before and after column for every charge, Net last', () => {
+    const rows = [
+      { charges: [{ code: 'FREIGHT', label: 'Freight', before: 60, after: 200 }, { code: 'NET', label: 'Net Amount', before: 60, after: 225 }] },
+      { charges: [{ code: 'FREIGHT', label: 'Freight', before: 10, after: 10 }, { code: 'NET', label: 'Net Amount', before: 10, after: 10 },
+        { code: 'AWB', label: 'AWB Charges', before: 0, after: 25 }] },
+      { charges: null }];
+    const cols = chargeColumns(rows);
+    expect(cols.map((x) => x.code)).toEqual(['FREIGHT', 'AWB', 'NET']);
+    expect(chargeCells(rows[0].charges, cols)).toEqual([60, 200, null, null, 60, 225]);
+    expect(chargeCells(null, cols)).toEqual([null, null, null, null, null, null]);
   });
 });
