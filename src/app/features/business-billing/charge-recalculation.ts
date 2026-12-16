@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -12,13 +12,30 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
-import { ChargeRecalculationService, RecalcOutcome, RecalcPreview, RecalcRow, RecalcRun } from './charge-recalculation.service';
+import { ChargePart, ChargeRecalculationService, RecalcOutcome, RecalcPreview, RecalcRow, RecalcRun, RecalcRunLine } from './charge-recalculation.service';
 
 type Show = 'ALL' | 'CHANGES' | 'SKIPPED';
 
 const OUTCOME_LABELS: Record<RecalcOutcome, string> = {
   CHANGES: 'Will change', CHANGED: 'Changed', UNCHANGED: 'No change', SKIPPED: 'Skipped'
 };
+
+/** Every charge that appears on any row, in the order the server lists them (Net last). */
+export function chargeColumns(rows: { charges?: ChargePart[] | null }[]): { code: string; label: string }[] {
+  const seen = new Map<string, string>();
+  for (const r of rows) for (const c of r.charges ?? []) if (!seen.has(c.code)) seen.set(c.code, c.label);
+  const cols = [...seen].map(([code, label]) => ({ code, label }));
+  const tail = ['DISCOUNT', 'GST', 'ROUND_OFF', 'NET'];
+  return [...cols.filter((c) => !tail.includes(c.code)), ...tail.flatMap((t) => cols.filter((c) => c.code === t))];
+}
+
+/** A row's before/after for each column; blank where the row has no such charge. */
+export function chargeCells(charges: ChargePart[] | null | undefined, cols: { code: string }[]): (number | null)[] {
+  return cols.flatMap((col) => {
+    const c = (charges ?? []).find((x) => x.code === col.code);
+    return c ? [c.before, c.after] : [null, null];
+  });
+}
 
 function monthStart(): string {
   const d = new Date();
@@ -35,7 +52,7 @@ function monthStart(): string {
   selector: 'app-charge-recalculation',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, RouterLink, UiButton, UiCard, UiInput, UiAutocomplete],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink, UiButton, UiCard, UiInput, UiAutocomplete],
   template: `
     <div class="page">
       <header class="page__head">
@@ -75,6 +92,7 @@ function monthStart(): string {
                 <button type="button" class="tab" [class.tab--on]="show() === s.value" (click)="show.set(s.value)">{{ s.label }}</button>
               }
             </div>
+            <app-button variant="stroked" icon="unfold_more" (pressed)="toggleAll(visible())">{{ allOpen(visible()) ? 'Hide all charges' : 'Show all charges' }}</app-button>
             <span class="muted">{{ ticked().size }} ticked · ₹{{ tickedDifference() | number: '1.2-2' }} difference</span>
             <app-button variant="stroked" icon="download" (pressed)="downloadPreview(p)">Download (Excel)</app-button>
           </div>
@@ -83,7 +101,7 @@ function monthStart(): string {
             <div class="tw"><table class="t">
               <thead><tr>
                 <th><input type="checkbox" aria-label="Tick all that will change" [checked]="allTicked()" (change)="tickAll($any($event.target).checked)" /></th>
-                <th>Shipment</th><th>Booked</th><th>Invoice</th><th class="n">Now</th><th class="n">After</th><th class="n">Difference</th><th>Result</th>
+                <th>Shipment</th><th>Booked</th><th>Invoice</th><th class="n">Now</th><th class="n">After</th><th class="n">Difference</th><th>Result</th><th></th>
               </tr></thead>
               <tbody>
                 @for (r of visible(); track r.shipmentId) {
@@ -99,7 +117,13 @@ function monthStart(): string {
                     <td><span class="pill" [attr.data-o]="r.outcome">{{ label(r.outcome) }}</span>
                       @if (r.message) { <div class="sub">{{ r.message }}</div> }
                       @for (n of r.notes ?? []; track n) { <div class="sub warn">{{ n }}</div> }</td>
+                    <td>@if (r.charges?.length) {
+                      <button type="button" class="link" [attr.aria-expanded]="open().has(r.shipmentId)" (click)="toggle(r.shipmentId)">
+                        {{ open().has(r.shipmentId) ? 'Hide charges' : 'Charges' }}</button> }</td>
                   </tr>
+                  @if (open().has(r.shipmentId) && r.charges?.length) {
+                    <tr class="det"><td></td><td colspan="8"><ng-container *ngTemplateOutlet="breakdown; context: { $implicit: r.charges }" /></td></tr>
+                  }
                 }
               </tbody>
             </table></div>
@@ -134,16 +158,58 @@ function monthStart(): string {
                     <td class="n">{{ r.difference > 0 ? '+' : '' }}{{ r.difference | number: '1.2-2' }}</td>
                     <td>@if (r.cancelledInvoices) { <div class="sub">Cancelled {{ r.cancelledInvoices }}</div> }
                       @if (r.newInvoices) { <div class="sub">Raised {{ r.newInvoices }}</div> }</td>
-                    <td><app-button variant="stroked" icon="download" (pressed)="downloadRun(r.id)">Excel</app-button></td>
+                    <td class="acts"><app-button variant="stroked" icon="visibility" (pressed)="viewRun(r.id)">View</app-button>
+                      <app-button variant="stroked" icon="download" (pressed)="downloadRun(r.id)">Excel</app-button></td>
                   </tr>
                 }
               </tbody>
             </table></div>
+            @if (runOpen(); as rv) {
+              <div class="run">
+                <div class="bar"><strong>{{ rv.runAt | date: 'dd MMM yyyy, HH:mm' }} · {{ rv.reason }}</strong>
+                  <span class="muted"></span>
+                  <app-button variant="stroked" icon="unfold_more" (pressed)="toggleAll(rv.lines ?? [])">{{ allOpen(rv.lines ?? []) ? 'Hide all charges' : 'Show all charges' }}</app-button>
+                  <app-button variant="stroked" icon="close" (pressed)="runOpen.set(null)">Close</app-button></div>
+                <div class="tw"><table class="t">
+                  <thead><tr><th>Shipment</th><th>Booked</th><th class="n">Before</th><th class="n">After</th><th class="n">Difference</th><th>Result</th><th>Invoice</th><th></th></tr></thead>
+                  <tbody>
+                    @for (l of rv.lines ?? []; track l.shipmentId) {
+                      <tr><td><strong>{{ l.shipmentNumber }}</strong></td><td>{{ l.bookingDate | date: 'dd MMM yyyy' }}</td>
+                        <td class="n">{{ l.previousAmount == null ? '—' : '₹' + (l.previousAmount | number: '1.2-2') }}</td>
+                        <td class="n">{{ l.newAmount == null ? '—' : '₹' + (l.newAmount | number: '1.2-2') }}</td>
+                        <td class="n" [class.up]="(l.difference ?? 0) > 0" [class.down]="(l.difference ?? 0) < 0">{{ l.difference == null ? '—' : ((l.difference > 0 ? '+' : '') + (l.difference | number: '1.2-2')) }}</td>
+                        <td><span class="pill" [attr.data-o]="l.outcome">{{ label(l.outcome) }}</span>@if (l.message) { <div class="sub">{{ l.message }}</div> }</td>
+                        <td>{{ l.invoiceNumber || '—' }}@if (l.newInvoiceNumber) { <div class="sub">→ {{ l.newInvoiceNumber }}</div> }</td>
+                        <td>@if (l.charges?.length) { <button type="button" class="link" (click)="toggle(l.shipmentId)">{{ open().has(l.shipmentId) ? 'Hide charges' : 'Charges' }}</button> }</td></tr>
+                      @if (open().has(l.shipmentId) && l.charges?.length) {
+                        <tr class="det"><td colspan="8"><ng-container *ngTemplateOutlet="breakdown; context: { $implicit: l.charges }" /></td></tr>
+                      }
+                    }
+                  </tbody>
+                </table></div>
+              </div>
+            }
             <p class="muted">New invoices are pending approval: check and approve them in <a routerLink="/business-customer/billing">Billing</a>.</p>
           }
         </app-card>
       }
     </div>
+
+    <ng-template #breakdown let-charges>
+      <table class="bd">
+        <thead><tr><th>Charge</th><th class="n">Before</th><th class="n">After</th><th class="n">Difference</th></tr></thead>
+        <tbody>
+          @for (c of charges; track c.code) {
+            <tr [class.bd__tot]="c.code === 'NET'" [class.bd__chg]="c.after != null && c.after !== c.before">
+              <td>{{ c.label }}</td>
+              <td class="n">{{ c.before | number: '1.2-2' }}</td>
+              <td class="n">{{ c.after == null ? '—' : (c.after | number: '1.2-2') }}</td>
+              <td class="n" [class.up]="diff(c) > 0" [class.down]="diff(c) < 0">{{ c.after == null ? '—' : ((diff(c) > 0 ? '+' : '') + (diff(c) | number: '1.2-2')) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </ng-template>
   `,
   styles: [`
     app-card { display:block; margin-bottom:16px; }
@@ -168,6 +234,13 @@ function monthStart(): string {
     .note { margin:0 0 12px; font:400 16px var(--font-sans); }
     .apply { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:end; }
     .muted { color:var(--content-muted); font:400 15px var(--font-sans); }
+    .link { background:none; border:0; padding:0; color:var(--brand-600); font:600 14px var(--font-sans); cursor:pointer; white-space:nowrap; }
+    .det td { background:var(--surface-muted, #f7f7f9); }
+    .bd { border-collapse:collapse; min-width:420px; font:400 15px var(--font-sans); }
+    .bd th { text-align:left; font:600 13px var(--font-sans); color:var(--content-muted); padding:4px 12px; border-bottom:1px solid var(--surface-border); }
+    .bd td { padding:4px 12px; border-bottom:1px dashed var(--surface-border); } .bd .n { text-align:right; }
+    .bd__chg td:first-child { font-weight:600; } .bd__tot td { font-weight:700; border-top:1px solid var(--surface-border); border-bottom:0; }
+    .acts { display:flex; gap:8px; } .run { margin-top:16px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; margin:0; }
     @media (max-width:960px){ .pick, .apply { grid-template-columns:1fr; } .sums { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   `]
@@ -195,6 +268,10 @@ export class ChargeRecalculationPage implements OnInit {
   protected readonly show = signal<Show>('ALL');
   protected readonly previewing = signal(false);
   protected readonly applying = signal(false);
+  /** Rows whose charges are open. */
+  protected readonly open = signal<Set<string>>(new Set());
+  /** The register run being looked at. */
+  protected readonly runOpen = signal<RecalcRun | null>(null);
 
   protected readonly visible = computed(() => {
     const rows = this.preview()?.rows ?? [];
@@ -224,6 +301,33 @@ export class ChargeRecalculationPage implements OnInit {
   }
 
   protected label(o: RecalcOutcome): string { return OUTCOME_LABELS[o]; }
+
+  protected diff(c: ChargePart): number { return Math.round(((c.after ?? 0) - c.before) * 100) / 100; }
+
+  protected toggle(id: string): void {
+    const next = new Set(this.open());
+    if (next.has(id)) next.delete(id); else next.add(id);
+    this.open.set(next);
+  }
+
+  protected allOpen(rows: { shipmentId: string; charges?: ChargePart[] | null }[]): boolean {
+    const withCharges = rows.filter((r) => r.charges?.length);
+    return withCharges.length > 0 && withCharges.every((r) => this.open().has(r.shipmentId));
+  }
+
+  protected toggleAll(rows: { shipmentId: string; charges?: ChargePart[] | null }[]): void {
+    const ids = rows.filter((r) => r.charges?.length).map((r) => r.shipmentId);
+    const next = new Set(this.open());
+    if (this.allOpen(rows)) ids.forEach((id) => next.delete(id)); else ids.forEach((id) => next.add(id));
+    this.open.set(next);
+  }
+
+  protected viewRun(id: string): void {
+    this.service.run(id).subscribe({
+      next: (r) => this.runOpen.set(r),
+      error: (e) => this.notify.error(e?.error?.message ?? 'Could not load the recalculation.')
+    });
+  }
 
   protected runPreview(): void {
     if (!this.customerId()) return;
@@ -279,20 +383,28 @@ export class ChargeRecalculationPage implements OnInit {
   }
 
   protected downloadPreview(p: RecalcPreview): void {
+    const cols = chargeColumns(p.rows);
+    const head = ['Shipment', 'Booked', 'Status', 'Invoice', 'Invoice approved', 'Now', 'After', 'Difference', 'Result', 'Message'];
     downloadCsv(`recalculate-charges-preview-${p.from}-to-${p.to}.csv`,
-      ['Shipment', 'Booked', 'Status', 'Invoice', 'Invoice approved', 'Now', 'After', 'Difference', 'Result', 'Message'],
+      [...head, ...cols.flatMap((c) => [`${c.label} before`, `${c.label} after`])],
       p.rows.map((r: RecalcRow) => [r.shipmentNumber, r.bookingDate, r.status, r.invoiceNumber, r.invoiceNumber ? (r.invoiceApproved ? 'Yes' : 'No') : '',
-        r.previousAmount, r.newAmount, r.difference, this.label(r.outcome), [r.message, ...(r.notes ?? [])].filter(Boolean).join(' ')]),
-      [5, 6, 7]);
+        r.previousAmount, r.newAmount, r.difference, this.label(r.outcome), [r.message, ...(r.notes ?? [])].filter(Boolean).join(' '),
+        ...chargeCells(r.charges, cols)]),
+      [5, 6, 7, ...cols.flatMap((_, i) => [head.length + 2 * i, head.length + 2 * i + 1])]);
   }
 
   protected downloadRun(id: string): void {
     this.service.run(id).subscribe({
-      next: (r) => downloadCsv(`recalculate-charges-${r.from}-to-${r.to}-${r.runAt.slice(0, 10)}.csv`,
-        ['Shipment', 'Booked', 'Before', 'After', 'Difference', 'Result', 'Message', 'Invoice', 'New invoice'],
-        (r.lines ?? []).map((l) => [l.shipmentNumber, l.bookingDate, l.previousAmount, l.newAmount, l.difference, this.label(l.outcome),
-          l.message, l.invoiceNumber, l.newInvoiceNumber]),
-        [2, 3, 4]),
+      next: (r) => {
+        const lines: RecalcRunLine[] = r.lines ?? [];
+        const cols = chargeColumns(lines);
+        const head = ['Shipment', 'Booked', 'Before', 'After', 'Difference', 'Result', 'Message', 'Invoice', 'New invoice'];
+        downloadCsv(`recalculate-charges-${r.from}-to-${r.to}-${r.runAt.slice(0, 10)}.csv`,
+          [...head, ...cols.flatMap((c) => [`${c.label} before`, `${c.label} after`])],
+          lines.map((l) => [l.shipmentNumber, l.bookingDate, l.previousAmount, l.newAmount, l.difference, this.label(l.outcome),
+            l.message, l.invoiceNumber, l.newInvoiceNumber, ...chargeCells(l.charges, cols)]),
+          [2, 3, 4, ...cols.flatMap((_, i) => [head.length + 2 * i, head.length + 2 * i + 1])]);
+      },
       error: (e) => this.notify.error(e?.error?.message ?? 'Could not load the recalculation.')
     });
   }
