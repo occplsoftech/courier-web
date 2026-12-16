@@ -1,0 +1,253 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { Invoice, InvoiceLine } from '@core/models/customer-invoice.model';
+import { amountInWords } from './amount-in-words';
+
+/** One row of the summary of freight. */
+interface TaxRow { label: string; amount: number; strong?: boolean; }
+
+/**
+ * The business customer's tax invoice in the company's format (the owner's sample 2026-27/DEC/104):
+ * page 1 — company and customer details, invoice no. / date / service period / credit period / due date, PO, SAC, place of
+ * supply, bank details, the summary of freight with CGST + SGST or IGST, round-off, grand total in words, signatures;
+ * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, freight) and the terms.
+ * A proforma prints "PROFORMA INVOICE" and its shipment numbers open the booking for editing.
+ */
+@Component({
+  selector: 'app-tax-invoice-sheet',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, DecimalPipe, RouterLink],
+  template: `
+    @let i = invoice();
+    @let co = i.issuer;
+    <section class="ti-page">
+      <table class="ti-grid ti-top">
+        <tr>
+          <td class="ti-logo" rowspan="4">
+            @if (logo()) { <img [src]="logo()" alt="" /> } @else { <strong class="ti-logo__name">{{ co?.name }}</strong> }
+          </td>
+          <td class="ti-co" rowspan="4">
+            <strong>{{ co?.name }}</strong>
+            @if (co?.address) { <div><b>Address :</b> {{ co?.address }}</div> }
+            @if (co?.gstNumber) { <div><b>GSTIN : {{ co?.gstNumber }}</b></div> }
+          </td>
+          <th>STATE</th><td>{{ co?.state || '—' }}</td>
+        </tr>
+        <tr><th>STATE CODE</th><td>{{ co?.stateCode || '—' }}</td></tr>
+        <tr><th>PAN NO</th><td>{{ co?.panNumber || '—' }}</td></tr>
+        <tr><th>MSME REG NO.</th><td>{{ co?.msmeRegNo || '—' }}</td></tr>
+      </table>
+
+      <h2 class="ti-title">{{ i.proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE' }}</h2>
+
+      <table class="ti-grid ti-parties">
+        <tr>
+          <td class="ti-cust" rowspan="5">
+            <b>Customer Name &amp; Address :</b>
+            <div class="ti-cust__name">{{ i.customer.name }}</div>
+            @if (i.customer.billingAddress) { <div><b>Address :</b> {{ i.customer.billingAddress }}</div> }
+            @if (i.customer.gstNumber) { <div><b>GSTIN : {{ i.customer.gstNumber }}</b></div> }
+          </td>
+          <td><b>Customer A/C. :</b> {{ i.customer.code || '—' }}</td>
+          <td><b>PO Number :</b> {{ i.poNumber || '' }}</td>
+          <td><b>PO date :</b> {{ i.poDate ? (i.poDate | date: 'dd-MM-yyyy') : '' }}</td>
+        </tr>
+        <tr>
+          <td><b>{{ i.proforma ? 'Proforma No.' : 'Invoice No.' }} :</b> {{ i.invoiceNumber }}</td>
+          <td><b>RCM Applicable :</b> No</td>
+          <td rowspan="4"><b>Vendor Code. :</b> {{ i.vendorCode || '' }}</td>
+        </tr>
+        <tr>
+          <td><b>Invoice Date :</b> {{ i.invoiceDate | date: 'dd-MM-yyyy' }}</td>
+          <td><b>SAC/HSN Code :</b> {{ co?.sacCode || '996812' }}</td>
+        </tr>
+        <tr>
+          <td><b>Service Period :</b><br />{{ i.periodFrom | date: 'dd-MM-yy' }} to {{ i.periodTo | date: 'dd-MM-yy' }}</td>
+          <td><b>Description of Service :</b><br />{{ co?.serviceDescription || 'Courier and Logistics' }}</td>
+        </tr>
+        <tr>
+          <td><b>Credit Period :</b> {{ i.creditDays ?? 0 }} days<br /><b>Due Date :</b> {{ (i.dueDate || i.invoiceDate) | date: 'dd-MM-yy' }}</td>
+          <td><b>State Code :</b> {{ i.tax?.supplyStateCode || '—' }}<br /><b>Place of Supply :</b> {{ i.tax?.supplyState || i.customer.billingState || '—' }}</td>
+        </tr>
+      </table>
+
+      <table class="ti-grid">
+        <tr><td class="ti-half"><b>IRN No:</b></td><td class="ti-half"></td></tr>
+        <tr><td><b>Ack No.:</b></td><td></td></tr>
+      </table>
+
+      <table class="ti-grid ti-summary">
+        <tr><th class="ti-half ti-h">Summary (Booking Consignment)</th><th class="ti-half ti-h">Summary of Freight</th></tr>
+        <tr>
+          <td class="ti-bank">
+            <div class="ti-sub">{{ i.shipmentsCount }} consignment(s) · {{ i.totalWeight | number: '1.0-3' }} kg</div>
+            <b>Bank Details :</b>
+            <div><b>A/C No. :</b> {{ co?.bankAccountNo || '—' }}</div>
+            <div><b>IFSC :</b> {{ co?.bankIfsc || '—' }}</div>
+            <div><b>Bank :</b> {{ co?.bankName || '—' }}</div>
+            <div><b>Branch :</b> {{ co?.bankBranch || '—' }}</div>
+          </td>
+          <td class="ti-freight">
+            <div class="ti-fc">Final Charges</div>
+            <table class="ti-rows">
+              @for (r of rows(); track r.label) {
+                <tr [class.ti-strong]="r.strong"><td>{{ r.label }}</td><td class="n">{{ r.amount | number: '1.2-2' }}</td></tr>
+              }
+              <tr class="ti-grand"><td>Grand Total</td><td class="n">{{ i.totalAmount | number: '1.2-2' }}</td></tr>
+            </table>
+          </td>
+        </tr>
+        <tr><td colspan="2" class="ti-words"><b>Rupees :</b> {{ words() }}</td></tr>
+      </table>
+
+      <table class="ti-grid ti-sign">
+        <tr>
+          <td>
+            <b>Registered Office :</b>
+            <div><b>{{ co?.name }}</b></div>
+            @if (co?.address) { <div><b>Address</b> {{ co?.address }}</div> }
+            @if (co?.gstNumber) { <div><b>GST NO</b> {{ co?.gstNumber }}</div> }
+          </td>
+          <td class="ti-c"><b>RECEIVER'S SEAL &amp; SIGNATURE</b></td>
+          <td class="ti-c ti-auth"><b>For {{ co?.name }} :</b><span>AUTHORISED SIGNATURE</span></td>
+        </tr>
+        <tr><td colspan="3" class="ti-c ti-contact">
+          @if (co?.phone) { <b>Tel # :</b> {{ co?.phone }} }
+          @if (co?.email) { | <b>Email Id :</b> {{ co?.email }} }
+          @if (co?.website) { | <b>Website :</b> {{ co?.website }} }
+        </td></tr>
+      </table>
+    </section>
+
+    <section class="ti-page ti-page--lines">
+      <table class="ti-grid ti-lines">
+        <thead>
+          <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th colspan="5">{{ co?.name }}</th></tr>
+          <tr><th>SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
+            <th class="n">FREIGHT CH.</th><th class="n">SUBTOTAL</th></tr>
+        </thead>
+        <tbody>
+          @for (l of i.lines; track l.id; let n = $index) {
+            <tr>
+              <td>{{ n + 1 }}</td>
+              <td>{{ l.bookingDate | date: 'dd-MM-yyyy' }}</td>
+              <td>
+                @if (editable()) {
+                  <a class="ti-link" [routerLink]="['/shipments', l.shipmentId, 'edit']" [queryParams]="{ returnUrl: returnUrl() }"
+                     title="Edit this booking; the proforma follows the change">{{ l.shipmentNumber }}</a>
+                } @else { {{ l.shipmentNumber }} }
+              </td>
+              <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
+              <td>{{ l.destinationCity || l.destinationPincode || '' }}</td>
+              <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
+              <td>{{ l.mode || '' }}</td>
+              <td class="n">{{ freight(l) | number: '1.2-2' }}</td>
+              <td class="n">{{ freight(l) + (l.expenseAmount || 0) | number: '1.2-2' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><td colspan="5" class="ti-c">TOTAL</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
+            <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td></tr>
+        </tfoot>
+      </table>
+      <div class="ti-terms">
+        <b>TERMS &amp; CONDITIONS :</b>
+        <ol>@for (t of terms(); track $index) { <li>{{ t }}</li> }</ol>
+      </div>
+    </section>
+  `,
+  styles: [`
+    :host { display:block; color:#111; background:#fff; font:400 12px Arial, Helvetica, sans-serif; }
+    .ti-page { border:1.5px solid #222; margin:0 auto 16px; max-width:900px; }
+    .ti-grid { width:100%; border-collapse:collapse; }
+    .ti-grid td, .ti-grid th { border:1px solid #bbb; padding:6px 8px; vertical-align:top; text-align:left; }
+    .ti-grid th { font-weight:700; }
+    .ti-top .ti-logo { width:22%; text-align:center; vertical-align:middle; }
+    .ti-top .ti-logo img { max-width:160px; max-height:80px; object-fit:contain; }
+    .ti-logo__name { font-size:18px; }
+    .ti-top .ti-co { width:34%; } .ti-top .ti-co strong { display:block; font-size:13px; margin-bottom:4px; }
+    .ti-top th { width:20%; font-size:11px; }
+    .ti-title { text-align:center; margin:0; padding:10px 0; font:700 20px Arial, sans-serif; letter-spacing:.02em; border-bottom:1px solid #bbb; }
+    .ti-parties td { width:25%; } .ti-parties .ti-cust { width:25%; } .ti-cust__name { font-weight:700; margin:12px 0 4px; }
+    .ti-half { width:50%; }
+    .ti-h { text-align:center !important; font-size:15px; padding:12px !important; }
+    .ti-bank div { margin-top:2px; } .ti-sub { color:#555; margin-bottom:10px; }
+    .ti-freight { padding:0 !important; } .ti-fc { text-align:center; font-weight:700; font-size:13px; padding:8px; border-bottom:1px solid #bbb; }
+    .ti-rows { width:100%; border-collapse:collapse; }
+    .ti-rows td { border:0 !important; border-bottom:1px solid #ddd !important; padding:5px 8px; }
+    .ti-strong td { font-weight:700; }
+    .ti-grand td { font-weight:700; font-size:15px; border-bottom:0 !important; padding-top:8px; }
+    .n { text-align:right !important; }
+    .ti-c { text-align:center !important; }
+    .ti-words { padding:12px 8px !important; }
+    .ti-sign td { width:33%; height:120px; } .ti-sign .ti-contact { height:auto; padding:12px !important; }
+    .ti-auth { display:flex; flex-direction:column; justify-content:space-between; min-height:120px; }
+    .ti-lines { font-size:11.5px; } .ti-lines__head th { font-size:14px; padding:8px !important; }
+    .ti-lines tfoot td { font-weight:700; border-top:2px solid #222; }
+    .ti-note { font-size:10.5px; color:#555; }
+    .ti-link { color:#1a56db; font-weight:600; text-decoration:underline; }
+    .ti-terms { padding:10px 12px; } .ti-terms ol { margin:8px 0 0; padding-left:20px; font-size:11px; } .ti-terms li { margin:3px 0; }
+    @media print {
+      :host { font-size:11px; }
+      .ti-page { border-width:1px; margin:0; max-width:none; }
+      .ti-page--lines { break-before:page; page-break-before:always; }
+      .ti-link { color:inherit; text-decoration:none; font-weight:400; }
+      .ti-lines thead { display:table-header-group; }
+      .ti-lines tr { break-inside:avoid; }
+    }
+  `]
+})
+export class TaxInvoiceSheet {
+  readonly invoice = input.required<Invoice>();
+  readonly logo = input<string | null>(null);
+  /** Shipment numbers open the booking for editing (proformas). */
+  readonly editable = input(false);
+  /** Where the booking editor returns after saving. */
+  readonly returnUrl = input('/business-customer/billing');
+
+  /** The freight charge before GST on a line; derived for invoices raised before it was stored. */
+  protected freight(l: InvoiceLine): number {
+    if (l.taxableAmount != null) return Number(l.taxableAmount);
+    return Math.max(0, Number(l.amount) - Number(l.gstAmount || 0) - Number(l.expenseAmount || 0));
+  }
+
+  protected readonly freightTotal = computed(() => round2(this.invoice().lines.reduce((s, l) => s + this.freight(l), 0)));
+  protected readonly expenses = computed(() => round2(this.invoice().lines.reduce((s, l) => s + Number(l.expenseAmount || 0), 0)));
+
+  /** The summary of freight: taxable value, then CGST + SGST or IGST at the invoice's rate, additional charges, round-off. */
+  protected readonly rows = computed<TaxRow[]>(() => {
+    const i = this.invoice();
+    const t = i.tax;
+    const taxable = t?.taxableAmount != null ? Number(t.taxableAmount) : this.freightTotal();
+    const rows: TaxRow[] = [
+      { label: 'Total Freight Amount :', amount: taxable },
+      { label: 'Total', amount: taxable, strong: true },
+      { label: 'Sub Total (Taxable Amount)', amount: taxable, strong: true }
+    ];
+    if (t?.taxableAmount != null) {
+      const pct = Number(t.gstPercent ?? 0);
+      const half = pct / 2;
+      rows.push(
+        { label: `IGST TAX - ${fmt(pct)}%`, amount: Number(t.igstAmount ?? 0) },
+        { label: `CGST TAX - ${fmt(half)}%`, amount: Number(t.cgstAmount ?? 0) },
+        { label: `SGST TAX - ${fmt(half)}%`, amount: Number(t.sgstAmount ?? 0) },
+        { label: 'Total GST', amount: Number(t.gstAmount ?? 0) });
+      if (Number(t.expenseAmount ?? 0) > 0) rows.push({ label: 'Additional Charges (no GST)', amount: Number(t.expenseAmount) });
+      rows.push({ label: 'Round Off', amount: Number(t.roundOff ?? 0) });
+    } else {
+      // Raised before GST was worked out on the invoice: the bookings' own GST, and their additional charges.
+      rows.push({ label: 'GST (as booked)', amount: Number(i.gstAmount ?? 0) });
+      if (this.expenses() > 0) rows.push({ label: 'Additional Charges (no GST)', amount: this.expenses() });
+    }
+    return rows;
+  });
+
+  protected readonly words = computed(() => amountInWords(Number(this.invoice().totalAmount)));
+  protected readonly terms = computed(() => this.invoice().issuer?.terms ?? []);
+}
+
+function round2(n: number): number { return Math.round(n * 100) / 100; }
+function fmt(n: number): string { return Number.isInteger(n) ? String(n) : n.toFixed(1); }

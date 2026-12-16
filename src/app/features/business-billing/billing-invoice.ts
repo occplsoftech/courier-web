@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import {
-  APPROVAL_LABELS, EMAIL_LABELS, INVOICE_STATUS_LABELS, Invoice, InvoicePayment, PAYMENT_METHODS, PAYMENT_METHOD_LABELS,
+  EMAIL_LABELS, INVOICE_STATUS_LABELS, Invoice, InvoicePayment, PAYMENT_METHODS, PAYMENT_METHOD_LABELS,
   PaymentMethod
 } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -16,12 +16,11 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
-import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AuthService } from '@core/auth/auth.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
-import { PRINT_HEADER_CSS, companyAddressLine, renderPrintHeader } from '@features/shipment/consignment-print.util';
 import { BusinessBillingService } from './business-billing.service';
+import { TaxInvoiceSheet } from './tax-invoice-sheet';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
 
@@ -35,18 +34,20 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiCard, UiInput, UiSelect, UiLoader, StatusBadge],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiCard, UiInput, UiSelect, UiLoader, TaxInvoiceSheet],
   template: `
     <div class="page inv-page">
       <header class="page__head inv-noprint">
-        <div><h1 class="text-h1">{{ inv()?.invoiceNumber || 'Invoice' }}</h1>
+        <div><h1 class="text-h1">{{ inv()?.proforma ? 'Proforma ' : '' }}{{ inv()?.invoiceNumber || 'Invoice' }}</h1>
           <p class="text-caption">{{ inv()?.customer?.name }} — {{ inv() ? (inv()!.periodFrom | date: 'dd MMM') + ' to ' + (inv()!.periodTo | date: 'dd MMM yyyy') : '' }}</p>
           @if (inv()?.remarks) { <p class="text-caption">{{ inv()!.remarks }}</p> }</div>
         <div class="page__actions">
           <app-button variant="stroked" (pressed)="back()">Back</app-button>
           @if (inv() && inv()!.status !== 'CANCELLED') {
             @if (canApprove() && inv()!.approvalStatus === 'PENDING_APPROVAL') {
-              <app-button icon="mark_email_read" [loading]="approving()" (pressed)="approve()">Approve &amp; send</app-button>
+              <app-button variant="stroked" icon="edit" (pressed)="openEdit()">Edit</app-button>
+              <app-button variant="stroked" icon="refresh" [loading]="refreshing()" (pressed)="refresh(true)">Refresh from bookings</app-button>
+              <app-button icon="task_alt" [loading]="approving()" (pressed)="approve()">Create invoice</app-button>
             }
             @if (canApprove() && inv()!.approvalStatus === 'APPROVED') {
               <app-button variant="stroked" icon="forward_to_inbox" [loading]="approving()" (pressed)="resend()">Resend e-mail</app-button>
@@ -65,53 +66,39 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
         @if (inv()!.status !== 'CANCELLED') {
           <div class="inv-banner inv-noprint" [class.inv-banner--warn]="inv()!.approvalStatus === 'PENDING_APPROVAL' || inv()!.emailStatus === 'FAILED' || inv()!.emailStatus === 'NO_EMAIL'">
             @if (inv()!.approvalStatus === 'PENDING_APPROVAL') {
-              <strong>Pending approval.</strong> Approving sends this invoice to {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is approved.
+              <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number to correct its
+              booking — this proforma follows the change. <strong>Create invoice</strong> makes it final as
+              <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }} and e-mails it to
+              {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is final.
             } @else {
-              <strong>Approved</strong> {{ inv()!.approvedAt | date: 'dd MMM yyyy, HH:mm' }} ·
+              <strong>Final invoice</strong>@if (inv()!.proformaNumber && inv()!.proformaNumber !== inv()!.invoiceNumber) { (proforma {{ inv()!.proformaNumber }}) }
+              created {{ (inv()!.finalizedAt || inv()!.approvedAt) | date: 'dd MMM yyyy, HH:mm' }} ·
               {{ emailLabel() }}@if (inv()!.emailTo) { to {{ inv()!.emailTo }} }@if (inv()!.emailSentAt) { on {{ inv()!.emailSentAt | date: 'dd MMM yyyy, HH:mm' }} }
               @if (inv()!.emailError) { — {{ inv()!.emailError }} }
             }
           </div>
         }
-        <div class="inv-sheet">
-          <!-- Same masthead as the consignment note / THC / DRS prints: logo, company letterhead, identity box with a QR. -->
-          <div class="inv-hdr" [innerHTML]="header()"></div>
-          <div class="inv-head">
-            <div><h2>TAX INVOICE</h2><p class="inv-muted">{{ inv()!.invoiceNumber }} · {{ inv()!.source === 'AUTO' ? 'Auto-generated' : 'Manual' }}</p></div>
-            <div class="inv-right">
-              <app-status-badge class="inv-noprint" [value]="inv()!.status" [label]="statusLabel()" />
-              <p>Invoice date: <strong>{{ inv()!.invoiceDate | date: 'dd MMM yyyy' }}</strong></p>
-              <p>Period: <strong>{{ inv()!.periodFrom | date: 'dd MMM yyyy' }} – {{ inv()!.periodTo | date: 'dd MMM yyyy' }}</strong></p>
+        @if (editing()) {
+          <app-card class="inv-noprint" title="Edit proforma" subtitle="The final invoice number and date are filled in; change them if needed. The number follows the series FY/MON/No.">
+            <div class="inv-edit">
+              <app-input [control]="eNumber" label="Invoice series (final invoice no.)" [maxLength]="40" placeholder="e.g. 2026-27/DEC/105" />
+              <app-input [control]="eDate" label="Invoice date" type="date" />
+              <app-input [control]="eCredit" label="Credit period (days)" type="number" [min]="0" />
+              <app-input [control]="ePo" label="PO number" [maxLength]="50" />
+              <app-input [control]="ePoDate" label="PO date" type="date" />
+              <app-input [control]="eVendor" label="Vendor code" [maxLength]="50" />
+              <app-input class="inv-edit__wide" [control]="eRemarks" label="Remarks" [maxLength]="255" />
+              <div class="inv-pay__actions">
+                <app-button icon="save" [loading]="savingEdit()" (pressed)="saveEdit()">Save</app-button>
+                <app-button variant="stroked" (pressed)="editing.set(false)">Close</app-button>
+              </div>
             </div>
-          </div>
-          <div class="inv-bill">
-            <span class="inv-muted">Bill to</span>
-            <strong>{{ inv()!.customer.name }}</strong>
-            <span>{{ inv()!.customer.code }} · {{ inv()!.customer.mobile }}</span>
-            @if (inv()!.customer.gstNumber) { <span>GSTIN: {{ inv()!.customer.gstNumber }}</span> }
-            @if (inv()!.customer.billingAddress) { <span>{{ inv()!.customer.billingAddress }}</span> }
-          </div>
-
-          <table class="inv-t">
-            <thead><tr><th>#</th><th>Shipment</th><th>Date</th><th>Consignee</th><th>To</th><th class="n">Qty</th><th class="n">Wt (kg)</th>
-              <th>Payment</th><th class="n">GST</th><th class="n">Amount</th></tr></thead>
-            <tbody>
-              @for (l of inv()!.lines; track l.id; let i = $index) {
-                <tr><td>{{ i + 1 }}</td><td>{{ l.shipmentNumber }}</td><td>{{ l.bookingDate | date: 'dd MMM' }}</td><td>{{ l.consignee || '—' }}@if (l.expenseAmount) { <div class="ex-note">Incl. charges ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) {: {{ l.expenseNote }}}</div> }</td>
-                  <td>{{ l.destinationPincode || '—' }}</td><td class="n">{{ l.quantity }}</td><td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
-                  <td>{{ l.paymentMode || '—' }}@if (l.prepaid) { <em> (paid)</em> }</td>
-                  <td class="n">{{ l.gstAmount | number: '1.2-2' }}</td><td class="n">{{ l.amount | number: '1.2-2' }}</td></tr>
-              }
-            </tbody>
-            <tfoot>
-              <tr><td colspan="5">Total ({{ inv()!.shipmentsCount }} booking(s))</td><td class="n">{{ inv()!.totalQuantity }}</td>
-                <td class="n">{{ inv()!.totalWeight | number: '1.0-3' }}</td><td></td>
-                <td class="n">{{ inv()!.gstAmount | number: '1.2-2' }}</td><td class="n">{{ inv()!.totalAmount | number: '1.2-2' }}</td></tr>
-            </tfoot>
-          </table>
-
-          <div class="inv-totals">
-            <p><span>Invoice total (incl. GST)</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
+          </app-card>
+        }
+        <div class="inv-sheet">
+          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl" />
+          <div class="inv-totals inv-noprint">
+            <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
             <p><span>Paid at booking</span><strong>− ₹{{ inv()!.prepaidAmount | number: '1.2-2' }}</strong></p>
             <p><span>Received since</span><strong>− ₹{{ inv()!.amountPaid | number: '1.2-2' }}</strong></p>
             <p class="inv-bal"><span>Balance due</span><strong>₹{{ inv()!.balance | number: '1.2-2' }}</strong></p>
@@ -150,16 +137,17 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               </div>
             </div>
           } @else if (inv()!.approvalStatus === 'PENDING_APPROVAL') {
-            <p class="inv-empty">Approve the invoice to start recording payments.</p>
+            <p class="inv-empty">Create the final invoice to start recording payments.</p>
           }
         </app-card>
       }
     </div>
   `,
   styles: [`
-    .ex-note { font-size:12px; color:#555; margin-top:2px; }
-    .inv-hdr { margin-bottom:16px; color:#000; background:#fff; }
-    .inv-sheet { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); padding:24px; margin-bottom:16px; }
+    .inv-edit { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 16px; align-items:end; }
+    .inv-edit__wide { grid-column:span 2; }
+    @media (max-width:960px){ .inv-edit { grid-template-columns:1fr; } .inv-edit__wide { grid-column:auto; } }
+    .inv-sheet { background:#fff; border:1px solid var(--surface-border); border-radius:var(--r-field); padding:16px; margin-bottom:16px; overflow-x:auto; }
     .inv-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
     .inv-head h2 { margin:0; font:700 22px var(--font-sans); letter-spacing:.04em; }
     .inv-right { text-align:right; } .inv-right p { margin:4px 0 0; font:400 14px var(--font-sans); }
@@ -202,29 +190,26 @@ export class BillingInvoice implements OnInit {
 
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly auth = inject(AuthService);
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
-
-  private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
   private readonly letterhead = signal<import('@features/company/company-profile.service').CompanyLetterhead | null>(null);
-  /** The shared print masthead, QR = the invoice number. Built from escaped values + library-generated SVG only. */
-  protected readonly header = computed<SafeHtml>(() => {
-    const i = this.inv();
-    const c = this.letterhead();
-    if (!i) return '';
-    return this.sanitizer.bypassSecurityTrustHtml(renderPrintHeader({
-      companyName: c?.companyName ?? this.auth.user()?.companyName ?? 'Company',
-      companyLogo: c?.logo ?? this.auth.companyLogo(),
-      companyAddress: companyAddressLine(c),
-      companyGst: c?.gstNumber ?? null,
-      companyContact: c?.mobile ?? null,
-      companyWebsite: c?.website ?? null
-    }, { label: 'Invoice No', value: i.invoiceNumber, qrValue: i.invoiceNumber }));
-  });
+  protected readonly logo = computed(() => this.letterhead()?.logo ?? this.auth.companyLogo() ?? null);
+  private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
+  /** The booking editor comes back here after a shipment is corrected from the proforma. */
+  protected readonly returnUrl = `/business-customer/billing/${this.id}`;
   protected readonly inv = signal<Invoice | null>(null);
   protected readonly loading = signal(true);
   protected readonly paying = signal(false);
   protected readonly approving = signal(false);
+  protected readonly refreshing = signal(false);
+  protected readonly editing = signal(false);
+  protected readonly savingEdit = signal(false);
+  protected readonly eNumber = new FormControl<string>('', { nonNullable: true });
+  protected readonly eDate = new FormControl<string>('', { nonNullable: true });
+  protected readonly eCredit = new FormControl<number | null>(0);
+  protected readonly ePo = new FormControl<string>('', { nonNullable: true });
+  protected readonly ePoDate = new FormControl<string>('', { nonNullable: true });
+  protected readonly eVendor = new FormControl<string>('', { nonNullable: true });
+  protected readonly eRemarks = new FormControl<string>('', { nonNullable: true });
   protected readonly proof = signal<File | null>(null);
   protected readonly methodOpts = METHOD_OPTS;
   protected readonly amount = new FormControl<number | null>(null, [Validators.required, Validators.min(0.01)]);
@@ -238,28 +223,63 @@ export class BillingInvoice implements OnInit {
   protected readonly canCancel = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_DELETE'] }));
 
   ngOnInit(): void {
-    this.injectHeaderStyles();
     this.companyProfile.get().subscribe({ next: (c) => this.letterhead.set(c), error: () => this.letterhead.set(null) });
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Billing', route: '/business-customer/billing' }, { label: 'Invoice' }]);
     this.load();
+    // Date changed on Edit: the number follows it (FY and month), unless the series was typed by hand.
+    this.eDate.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((d) => {
+      if (!this.editing() || !d || this.numberTyped) return;
+      this.billing.nextNumber(d).subscribe({ next: (r) => { this.eNumber.setValue(r.invoiceNumber, { emitEvent: false }); } });
+    });
+    this.eNumber.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { this.numberTyped = true; });
   }
 
-  /** The shared header CSS uses generic class names (.head, .logo, .co ...), so it is scoped under `.inv-hdr`
-   *  in a <style> element that lives only as long as this page — it must not restyle the rest of the app. */
-  private injectHeaderStyles(): void {
-    const scoped = PRINT_HEADER_CSS.replace(/(^|\})\s*([^{}]+)\{/g, (_m, brace: string, sel: string) =>
-      `${brace}\n${sel.split(',').map((s) => `.inv-hdr ${s.trim()}`).join(', ')}{`);
-    const el = document.createElement('style');
-    // The invoice header is borderless: drop the outline and the column dividers the shared CSS draws.
-    el.textContent = scoped + '\n.inv-hdr .head{border:0} .inv-hdr .co,.inv-hdr .lrbox{border:0}';
-    document.head.appendChild(el);
-    this.destroyRef.onDestroy(() => el.remove());
-  }
+  private numberTyped = false;
 
   private load(): void {
     this.billing.invoice(this.id).subscribe({
-      next: (i) => { this.set(i); this.loading.set(false); },
+      next: (i) => {
+        this.set(i); this.loading.set(false);
+        // A proforma follows its bookings: pick up any edit made since it was generated.
+        if (i.proforma && i.status !== 'CANCELLED' && this.canApprove()) this.refresh(false);
+      },
       error: () => { this.inv.set(null); this.loading.set(false); }
+    });
+  }
+
+  protected refresh(announce: boolean): void {
+    this.refreshing.set(true);
+    this.billing.refresh(this.id).subscribe({
+      next: (i) => { this.refreshing.set(false); this.set(i); if (announce) this.notify.success('Proforma updated from its bookings.'); },
+      error: (e) => { this.refreshing.set(false); if (announce) this.notify.error(e?.error?.message ?? 'Could not refresh the proforma.'); }
+    });
+  }
+
+  /** Edit opens with the final number and date filled in: the one chosen before, else the next in the series. */
+  protected openEdit(): void {
+    const i = this.inv();
+    if (!i) return;
+    this.eDate.setValue(i.invoiceDate, { emitEvent: false });
+    this.eNumber.setValue(i.plannedInvoiceNumber || i.suggestedInvoiceNumber || '', { emitEvent: false });
+    this.numberTyped = !!i.plannedInvoiceNumber;
+    this.eCredit.setValue(i.creditDays ?? 0);
+    this.ePo.setValue(i.poNumber ?? '');
+    this.ePoDate.setValue(i.poDate ?? '');
+    this.eVendor.setValue(i.vendorCode ?? '');
+    this.eRemarks.setValue(i.remarks ?? '');
+    this.editing.set(true);
+  }
+
+  protected saveEdit(): void {
+    this.savingEdit.set(true);
+    this.billing.updateProforma(this.id, {
+      invoiceNumber: this.eNumber.value.trim() || null, invoiceDate: this.eDate.value || null,
+      creditDays: this.eCredit.value == null ? null : Number(this.eCredit.value),
+      poNumber: this.ePo.value.trim() || null, poDate: this.ePoDate.value || null,
+      vendorCode: this.eVendor.value.trim() || null, remarks: this.eRemarks.value.trim() || null
+    }).subscribe({
+      next: (i) => { this.savingEdit.set(false); this.editing.set(false); this.set(i); this.notify.success('Proforma updated.'); },
+      error: (e) => { this.savingEdit.set(false); this.notify.error(e?.error?.message ?? 'Could not save the proforma.'); }
     });
   }
 
@@ -325,12 +345,24 @@ export class BillingInvoice implements OnInit {
     });
   }
 
+  /** "Create invoice": the proforma becomes the final tax invoice under its number, and is e-mailed. */
   protected approve(): void {
-    this.approving.set(true);
-    this.billing.approve(this.id).subscribe({
-      next: (i) => { this.approving.set(false); this.set(i);
-        this.notify.success(i.emailStatus === 'SENT' ? `Approved and e-mailed to ${i.emailTo}.` : `Approved. ${EMAIL_LABELS[i.emailStatus]}${i.emailError ? ' — ' + i.emailError : ''}`); },
-      error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not approve the invoice.'); }
+    const i = this.inv();
+    this.confirm.confirm({
+      title: 'Create the final invoice?',
+      message: `Proforma ${i?.invoiceNumber} becomes tax invoice ${i?.suggestedInvoiceNumber ?? ''} dated ${i?.invoiceDate}. `
+        + 'A final invoice cannot be edited afterwards.',
+      confirmLabel: 'Create invoice'
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.approving.set(true);
+      this.editing.set(false);
+      this.billing.approve(this.id).subscribe({
+        next: (r) => { this.approving.set(false); this.set(r);
+          this.notify.success(r.emailStatus === 'SENT' ? `Invoice ${r.invoiceNumber} created and e-mailed to ${r.emailTo}.`
+            : `Invoice ${r.invoiceNumber} created. ${EMAIL_LABELS[r.emailStatus]}${r.emailError ? ' — ' + r.emailError : ''}`); },
+        error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not create the invoice.'); }
+      });
     });
   }
 

@@ -304,7 +304,17 @@ export class ShipmentEdit implements OnInit {
     const before = this.shipment();
     const reprint = before && (before.shipmentNumber !== saved.shipmentNumber || before.bookingBranchId !== saved.bookingBranchId);
     this.notify.success(`Shipment ${saved.shipmentNumber} updated.${reprint ? ' Print its label again.' : ''}`);
+    if (this.goBack()) return;
     this.router.navigate(['/shipments', this.id]);
+  }
+
+  /** Opened from another page (a proforma invoice's shipment link): back there after saving or cancelling. */
+  private goBack(): boolean {
+    const back = this.route.snapshot.queryParamMap.get('returnUrl');
+    // Only an in-app path: never an absolute or protocol-relative URL.
+    if (!back || !back.startsWith('/') || back.startsWith('//')) return false;
+    this.router.navigateByUrl(back);
+    return true;
   }
 
   /** Next shipment of the queue, or back to the list when this was the last one. */
@@ -337,6 +347,7 @@ export class ShipmentEdit implements OnInit {
       return;
     }
     if (this.queue()) { this.stopQueue(); return; }
+    if (this.goBack()) return;
     this.router.navigate(['/shipments', this.id]);
   }
 }

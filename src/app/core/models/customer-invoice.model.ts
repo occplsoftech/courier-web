@@ -8,7 +8,8 @@ export type InvoiceStatus = 'UNPAID' | 'PARTLY_PAID' | 'PAID' | 'CANCELLED';
 export type InvoiceSource = 'AUTO' | 'MANUAL';
 export type ApprovalStatus = 'PENDING_APPROVAL' | 'APPROVED';
 export type EmailStatus = 'NOT_SENT' | 'SENT' | 'FAILED' | 'NO_EMAIL';
-export const APPROVAL_LABELS: Record<ApprovalStatus, string> = { PENDING_APPROVAL: 'Pending approval', APPROVED: 'Approved' };
+/** A pending invoice is a proforma; "Create invoice" turns it into the final tax invoice. */
+export const APPROVAL_LABELS: Record<ApprovalStatus, string> = { PENDING_APPROVAL: 'Proforma', APPROVED: 'Final invoice' };
 export const EMAIL_LABELS: Record<EmailStatus, string> = {
   NOT_SENT: 'Not sent', SENT: 'E-mailed', FAILED: 'E-mail failed', NO_EMAIL: 'No e-mail on file'
 };
@@ -28,6 +29,12 @@ export interface InvoiceSummary {
   emailStatus: EmailStatus; source: InvoiceSource;
   shipmentsCount: number; totalQuantity: number; totalWeight: number; totalAmount: number;
   prepaidAmount: number; amountPaid: number; balance: number;
+  /** Not yet a final tax invoice; `invoiceNumber` is then the PF number. */
+  proforma?: boolean; proformaNumber?: string | null; plannedInvoiceNumber?: string | null;
+  customerCode?: string | null; customerGstNumber?: string | null; supplyState?: string | null;
+  /** GST on the invoice; null on invoices raised before the GST split. */
+  taxableAmount?: number | null; expenseAmount?: number | null; cgstAmount?: number | null; sgstAmount?: number | null;
+  igstAmount?: number | null; gstAmount?: number | null; roundOff?: number | null; dueDate?: string | null; finalizedAt?: string | null;
 }
 
 export interface InvoiceLine {
@@ -37,6 +44,8 @@ export interface InvoiceLine {
   /** Additional charges added after booking (no GST), included in `amount`, and their reasons. */
   expenseAmount?: number; expenseNote?: string | null;
   amount: number;
+  /** "TO" and "MODE" on the invoice, and the freight charge before GST ("Freight Ch."). */
+  destinationCity?: string | null; mode?: string | null; taxableAmount?: number | null;
 }
 
 export interface InvoicePayment {
@@ -46,7 +55,35 @@ export interface InvoicePayment {
 
 export interface InvoiceCustomer {
   id: string; code?: string | null; name?: string | null; mobile?: string | null; email?: string | null;
-  gstNumber?: string | null; billingAddress?: string | null;
+  gstNumber?: string | null; billingAddress?: string | null; billingState?: string | null;
+}
+
+/** GST worked out on the invoice: CGST + SGST (same state) or IGST. Amounts null on invoices raised before the split. */
+export interface InvoiceTax {
+  taxableAmount?: number | null; expenseAmount?: number | null; gstPercent?: number | null; intraState: boolean;
+  cgstAmount?: number | null; sgstAmount?: number | null; igstAmount?: number | null; gstAmount?: number | null;
+  roundOff?: number | null; grandTotal: number; supplyState?: string | null; supplyStateCode?: string | null;
+}
+
+/** The company as the tax invoice prints it. */
+export interface InvoiceIssuer {
+  name?: string | null; address?: string | null; gstNumber?: string | null; panNumber?: string | null; state?: string | null;
+  stateCode?: string | null; phone?: string | null; email?: string | null; website?: string | null; msmeRegNo?: string | null;
+  bankAccountNo?: string | null; bankIfsc?: string | null; bankName?: string | null; bankBranch?: string | null;
+  sacCode?: string | null; serviceDescription?: string | null; terms?: string[] | null;
+}
+
+export interface ProformaEdit {
+  invoiceNumber?: string | null; invoiceDate?: string | null; poNumber?: string | null; poDate?: string | null;
+  vendorCode?: string | null; creditDays?: number | null; remarks?: string | null;
+}
+
+export interface InvoiceSettings {
+  nextInvoiceNo: number; nextInvoiceFy?: string | null; defaultCreditDays: number; msmeRegNo?: string | null;
+  bankAccountNo?: string | null; bankIfsc?: string | null; bankName?: string | null; bankBranch?: string | null;
+  sacCode?: string | null; serviceDescription?: string | null; terms?: string | null;
+  /** Read-only: what the next final invoice would be numbered today. */
+  nextInvoiceNumber?: string | null;
 }
 
 export interface Invoice {
@@ -59,6 +96,12 @@ export interface Invoice {
   payments: InvoicePayment[]; createdDate?: string | null; version: number;
   /** Why it was cancelled and what replaced it, or which invoice it replaces (Recalculate charges). */
   remarks?: string | null;
+  proforma?: boolean; proformaNumber?: string | null; plannedInvoiceNumber?: string | null;
+  /** The number "Create invoice" will give: the one chosen on Edit, else the next in the series. */
+  suggestedInvoiceNumber?: string | null;
+  seriesFy?: string | null; seriesNo?: number | null; finalizedAt?: string | null;
+  poNumber?: string | null; poDate?: string | null; vendorCode?: string | null; creditDays?: number; dueDate?: string | null;
+  tax?: InvoiceTax | null; issuer?: InvoiceIssuer | null;
 }
 
 export interface UnbilledSummary {

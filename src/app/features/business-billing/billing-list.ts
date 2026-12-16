@@ -41,10 +41,12 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
         <div><h1 class="text-h1">Business Customer Billing</h1>
           <p class="text-caption">Invoices per billing cycle, payments received and what is still owed — {{ rows().length }} shown.</p></div>
         <div class="page__actions">
-          <app-search placeholder="Search invoice number…" (changed)="onSearch($event)" />
+          <app-search placeholder="Search invoice / proforma no…" (changed)="onSearch($event)" />
+          <app-button variant="stroked" icon="summarize" (pressed)="goReports()">Invoice reports</app-button>
           @if (canCreate()) {
+            <app-button variant="stroked" icon="settings" (pressed)="goSettings()">Invoice settings</app-button>
             <app-button variant="stroked" icon="autorenew" [loading]="running()" (pressed)="runCycle()">Run billing cycle</app-button>
-            <app-button icon="add" (pressed)="genOpen.set(!genOpen())">Generate invoice</app-button>
+            <app-button icon="add" (pressed)="genOpen.set(!genOpen())">Generate proforma</app-button>
           }
         </div>
       </header>
@@ -56,7 +58,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
       </div>
 
       @if (genOpen()) {
-        <app-card title="Generate invoice now" subtitle="Bills the customer's bookings between the two dates that are not on an invoice yet. Leave From empty to include everything unbilled up to the end date.">
+        <app-card title="Generate proforma invoice" subtitle="A proforma for the customer's bookings between the two dates that are not on an invoice yet. Leave From empty to include everything unbilled up to the end date. Check and edit it, then Create invoice makes it final.">
           <div class="gen">
             <app-autocomplete [control]="genCustomer" label="Business Customer" [options]="customerOpts()" placeholder="Search business customer…" />
             <app-input [control]="genFrom" label="From (booking date)" type="date" />
@@ -76,7 +78,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
 
       <div class="filters">
         <app-select [control]="customerFilter" label="Customer" [options]="customerOpts()" [allowEmpty]="true" emptyLabel="All customers" placeholder="All customers" />
-        <app-select [control]="approvalFilter" label="Approval" [options]="approvalOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
+        <app-select [control]="approvalFilter" label="Proforma / final" [options]="approvalOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
         <app-select [control]="statusFilter" label="Payment status" [options]="statusOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
         <app-input [control]="fromFilter" label="From" type="date" />
         <app-input [control]="toFilter" label="To" type="date" />
@@ -84,15 +86,18 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
 
       <app-card>
         @if (loading()) { <p class="empty">Loading…</p> }
-        @else if (!rows().length) { <p class="empty">No invoices yet. They are issued automatically when a billing cycle closes, or use Generate invoice.</p> }
+        @else if (!rows().length) { <p class="empty">No invoices yet. Proformas are raised automatically when a billing cycle closes, or use Generate proforma.</p> }
         @else {
           <div class="tw"><table class="t">
-            <thead><tr><th>Invoice</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
+            <thead><tr><th>Invoice / proforma</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
               <th class="n">Received</th><th class="n">Balance</th><th>Approval</th><th>Payment</th></tr></thead>
             <tbody>
               @for (r of rowsPager.rows(); track r.id) {
                 <tr (click)="open(r)">
-                  <td><strong>{{ r.invoiceNumber }}</strong><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
+                  <td><strong>{{ r.invoiceNumber }}</strong>
+                    <div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}
+                      @if (r.proforma && r.plannedInvoiceNumber) { · to be {{ r.plannedInvoiceNumber }} }
+                      @if (!r.proforma && r.proformaNumber && r.proformaNumber !== r.invoiceNumber) { · from {{ r.proformaNumber }} }</div></td>
                   <td>{{ r.customerName || '—' }}</td>
                   <td>{{ r.periodFrom | date: 'dd MMM' }} – {{ r.periodTo | date: 'dd MMM yyyy' }}</td>
                   <td class="n">{{ r.shipmentsCount }}</td>
@@ -222,19 +227,21 @@ export class BillingList implements OnInit {
   protected approvalLabel(s: ApprovalStatus): string { return APPROVAL_LABELS[s]; }
   protected label(s: InvoiceStatus): string { return INVOICE_STATUS_LABELS[s]; }
   protected open(r: InvoiceSummary): void { this.router.navigate(['/business-customer/billing', r.id]); }
+  protected goReports(): void { this.router.navigate(['/business-customer/billing/reports']); }
+  protected goSettings(): void { this.router.navigate(['/business-customer/billing/settings']); }
 
   protected generate(): void {
     this.generating.set(true);
     this.billing.generate(this.genCustomerId(), this.genDate.value, this.genFrom.value || null).subscribe({
-      next: (inv) => { this.generating.set(false); this.notify.success(`Invoice ${inv.invoiceNumber} generated.`); this.router.navigate(['/business-customer/billing', inv.id]); },
-      error: (e) => { this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the invoice.'); }
+      next: (inv) => { this.generating.set(false); this.notify.success(`Proforma ${inv.invoiceNumber} generated. Check it, then Create invoice.`); this.router.navigate(['/business-customer/billing', inv.id]); },
+      error: (e) => { this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the proforma.'); }
     });
   }
 
   protected runCycle(): void {
     this.running.set(true);
     this.billing.runCycle().subscribe({
-      next: (r) => { this.running.set(false); this.notify.success(r.invoicesIssued ? `${r.invoicesIssued} invoice(s) issued.` : 'Nothing to bill — every closed cycle is already invoiced.'); this.load(); },
+      next: (r) => { this.running.set(false); this.notify.success(r.invoicesIssued ? `${r.invoicesIssued} proforma invoice(s) raised.` : 'Nothing to bill — every closed cycle is already invoiced.'); this.load(); },
       error: (e) => { this.running.set(false); this.notify.error(e?.error?.message ?? 'Could not run the billing cycle.'); }
     });
   }
