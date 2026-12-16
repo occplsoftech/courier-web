@@ -41,9 +41,19 @@ describe('DomesticCashBooking', () => {
     c['itemType'].set('PARCEL');
     c['numPieces'].set(3);
     c['rows'].set([{ length: 10, width: 10, height: 10, weightGrams: 400, pieces: 2 }]);
-    expect(c['stepError'](1)).toBe('Pieces of same size does not match with the total number of pieces.');
+    expect(c['stepError'](1)).toBe('Pieces of same size add up to 2, but Number of Pieces is 3.');
     c['rows'].update((rs: any[]) => [...rs, { length: null, width: null, height: null, weightGrams: 300, pieces: 1 }]);
     expect(c['stepError'](1)).toBeNull();
+  });
+
+  it('tells the clerk why rates are not showing instead of a generic hint', () => {
+    const c = make();
+    c['itemType'].set('PARCEL');
+    c['numPieces'].set(16);
+    c['rows'].set([{ length: 35, width: 26, height: 28, weightGrams: 2800, pieces: 10 }]);
+    vi.spyOn(c as any, 'stepError').mockImplementation(((step: number) =>
+      step === 0 ? null : 'Pieces of same size add up to 10, but Number of Pieces is 16.') as any);
+    expect(c['ratesBlockedBy']()).toBe('Pieces of same size add up to 10, but Number of Pieces is 16.');
   });
 
   it('asks for the required shipment details and 10-digit contact numbers', () => {

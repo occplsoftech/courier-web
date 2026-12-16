@@ -240,8 +240,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
           </section>
           <section class="card">
             <h2 class="sec"><span class="sec__num" [class.sec__num--done]="!!chosen()">@if (chosen()) { <mat-icon>check</mat-icon> } @else { 3 }</span>Mode of Dispatch</h2>
-            @if (stepError(0) || stepError(1)) {
-              <p class="muted">Rates show here once the pincodes and packages are filled in.</p>
+            @if (ratesBlockedBy(); as reason) {
+              <p class="muted" data-rates-reason>Rates show here once this is sorted: <strong>{{ reason }}</strong></p>
             } @else {
               <ng-container [ngTemplateOutlet]="tModes" />
             }
@@ -1636,6 +1636,11 @@ export class DomesticCashBooking implements OnInit {
       deliveryName: s!.receiverName, deliveryAddress: s!.receiverAddress, deliveryContact: s!.receiverContact } as Record<string, unknown>)[key];
   }
 
+  /** Why the Mode of Dispatch box cannot show rates yet (pincodes, then packages), or null. */
+  protected ratesBlockedBy(): string | null {
+    return this.stepError(0) ?? this.stepError(1);
+  }
+
   /** Why the given step cannot move on yet, or null. */
   stepError(step: number): string | null {
     switch (step) {
@@ -1658,7 +1663,7 @@ export class DomesticCashBooking implements OnInit {
         if (this.itemType() === 'DOCUMENT') return (this.docWeightGrams() ?? 0) > 0 ? null : 'Enter the total weight in grams.';
         if (this.rows().some((r) => !r.weightGrams || r.weightGrams <= 0)) return 'Enter the weight of every package size.';
         const total = this.rows().reduce((s, r) => s + r.pieces, 0);
-        return total === pieces ? null : 'Pieces of same size does not match with the total number of pieces.';
+        return total === pieces ? null : `Pieces of same size add up to ${total}, but Number of Pieces is ${pieces}.`;
       }
       case 2:
         return this.chosen() ? null : 'Please select a mode of shipment.';
