@@ -69,9 +69,11 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string
   const company = first ? `<div class="co">
         ${d.companyAddress ? `<div>${esc(d.companyAddress)}</div>` : ''}
         ${d.companyEmail ? `<div><u>${esc(d.companyEmail)}</u></div>` : ''}
+        ${d.companyWebsite ? `<div>${esc(d.companyWebsite)}</div>` : ''}
         ${d.companyGst ? `<div><b>GSTN-${esc(d.companyGst)}</b></div>` : ''}
       </div>` : '<div class="co co--blank"></div>';
-  const care = [d.companyContact ? `Customer Care- ${esc(d.companyContact)}` : '', d.companyEmail ? `Email- ${esc(d.companyEmail)}` : '']
+  const care = [d.companyContact ? `Customer Care- ${esc(d.companyContact)}` : '', d.companyEmail ? `Email- ${esc(d.companyEmail)}` : '',
+    d.companyWebsite ? `Web- ${esc(d.companyWebsite)}` : '']
     .filter(Boolean).join(' ');
   const party = (name: string, contact: string, address: string) => `
         <div class="pname">${esc(name)}</div>

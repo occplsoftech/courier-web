@@ -65,4 +65,13 @@ describe('Consignment note print (owner MASTER_COPY layout)', () => {
     expect(itemsText(['Package'])).toBeNull();
     expect(bookingDateShort('2026-11-28T09:22:52Z')).toBe('28/11/26');
   });
+
+  it('prints the website and the email on the letterhead and the customer care line', () => {
+    const html = renderConsignmentNoteHtml(data({ companyWebsite: 'www.occpllogistics.com' }), false);
+    expect(html).toContain('<u>info@occpllogistics.com</u>');
+    expect(html).toContain('<div>www.occpllogistics.com</div>');
+    expect(html).toContain('Email- info@occpllogistics.com');
+    expect(html).toContain('Web- www.occpllogistics.com');
+    expect(renderConsignmentNoteHtml(data(), false)).not.toContain('Web-');
+  });
 });
