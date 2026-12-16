@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
-import { DomesticCashBooking, ModeRate, actualKg, pricedModes, volumetricKg } from './domestic-cash-booking';
+import { DomesticCashBooking, ModeRate, actualKg, pricedModes, unavailableModes, volumetricKg } from './domestic-cash-booking';
 
 describe('DomesticCashBooking', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] }));
@@ -157,9 +157,37 @@ describe('DomesticCashBooking', () => {
     expect(text).toContain('Total');
   });
 
+  it('shows the modes that are not available under the priced ones, with the reason', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['modes'].set([mode('svc-srf', 450, 450, { label: 'Surface' })]);
+    c['unavailable'].set(unavailableModes([mode('svc-sc', null, 0, { label: 'Surface Cargo',
+      error: 'Surface Cargo service does not deliver to pincode 422009.' })]));
+    c['active'].set(2);
+    c['view'].set('steps');
+    f.detectChanges();
+    const box = (f.nativeElement as HTMLElement).querySelector('details.unavail') as HTMLDetailsElement;
+    expect(box).toBeTruthy();
+    expect(box.open).toBe(false);
+    expect(box.textContent).toContain('Not available for this booking (1)');
+    expect(box.textContent).toContain('SURFACE CARGO');
+    expect(box.textContent).toContain('does not deliver to pincode 422009');
+    c['modes'].set([]);
+    f.detectChanges();
+    expect(((f.nativeElement as HTMLElement).querySelector('details.unavail') as HTMLDetailsElement).open).toBe(true);
+  });
+
   it('offers only the services with charges set up, cheapest first', () => {
     const shown = pricedModes([mode('air', 300, 300), mode('none', null, 0, { error: 'No rate' }), mode('zero', 0, 0), mode('surface', 120, 120)]);
     expect(shown.map((m) => m.serviceTypeId)).toEqual(['surface', 'air']);
+  });
+
+  it('lists the modes left out, by name, each with the reason', () => {
+    const rates = [mode('air', 300, 300), mode('surface cargo', null, 0, { label: 'Surface Cargo', error: 'Surface Cargo service does not deliver to pincode 422009.' }),
+      mode('zero', 0, 0, { label: 'Air Cargo' })];
+    expect(unavailableModes(rates).map((m) => [m.label, m.error])).toEqual([
+      ['Air Cargo', 'No charges set up for this destination and weight.'],
+      ['Surface Cargo', 'Surface Cargo service does not deliver to pincode 422009.']]);
   });
 
   it('notes on Cargo that up to 20 kg costs the same, only below 20 kg', () => {
