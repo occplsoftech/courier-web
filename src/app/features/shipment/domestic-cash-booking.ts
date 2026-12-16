@@ -59,6 +59,13 @@ export function pricedModes(rates: ModeRate[]): ModeRate[] {
   return rates.filter((m) => m.total !== null && m.total > 0).sort((a, b) => a.estimate - b.estimate);
 }
 
+/** The modes left out by {@link pricedModes}, each with why: the server's refusal, or no charges set up. By name. */
+export function unavailableModes(rates: ModeRate[]): ModeRate[] {
+  return rates.filter((m) => m.total === null || m.total <= 0)
+    .map((m) => ({ ...m, error: m.error || 'No charges set up for this destination and weight.' }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 /**
  * A pincode as the wizard resolved it: its city, the Area the freight is priced against and its zone (the Zone Tariff
  * zone pricing uses, else the pincode master's own zone). {@code areas}: every Area of the pincode, for the destination's
@@ -398,6 +405,16 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   }
                 </div>
               }
+              @if (!ratesLoading() && unavailable().length) {
+                <details class="unavail" [open]="!modes().length">
+                  <summary>Not available for this booking ({{ unavailable().length }})</summary>
+                  <ul>
+                    @for (m of unavailable(); track m.serviceTypeId) {
+                      <li><strong>{{ m.label | uppercase }}</strong> <span>{{ m.error }}</span></li>
+                    }
+                  </ul>
+                </details>
+              }
       </ng-template>
 
       <ng-template #tDetails>
@@ -710,6 +727,10 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .mode__meta strong { color: var(--content-fg); }
     .mode__err { color: var(--danger); }
     .mode__note { grid-column: 2; }
+    .unavail { margin-top: 12px; font: 400 15px var(--font-sans); color: var(--content-muted); }
+    .unavail summary { cursor: pointer; color: var(--content-fg); }
+    .unavail ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+    .unavail strong { color: var(--content-fg); margin-right: 6px; }
     .fov { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font: 400 17px var(--font-sans); color: var(--content-fg); cursor: pointer; }
     .fov input { width: 18px; height: 18px; accent-color: var(--brand-600); }
     .fov__amt { color: var(--brand-600); }
@@ -877,6 +898,8 @@ export class DomesticCashBooking implements OnInit {
   protected readonly modeId = signal<string | null>(null);
   /** Services exist, but none has charges set up for this destination and weight. */
   protected readonly noRates = signal(false);
+  /** The services that got no price for this destination and weight, each with the reason (shown under the modes). */
+  protected readonly unavailable = signal<ModeRate[]>([]);
   /** Risk cover (FOV) ticked: 0.2% of the package value, at least ₹100, plus GST on it. */
   protected readonly fovOn = signal(false);
   protected readonly fovPercent = FOV_PERCENT;
@@ -1329,7 +1352,7 @@ export class DomesticCashBooking implements OnInit {
 
   protected setItemType(t: 'DOCUMENT' | 'PARCEL'): void {
     this.itemType.set(t);
-    this.modes.set([]);
+    this.modes.set([]); this.unavailable.set([]);
     this.modeId.set(null);
   }
 
@@ -1681,8 +1704,8 @@ export class DomesticCashBooking implements OnInit {
   private loadRates(): void {
     const services = this.serviceOptions();
     const areaId = this.toInfo().areaId;
-    if (this.kept) { this.modes.set(this.keptModes()); return; }
-    if (!services.length || !areaId || !this.branchId) { this.modes.set([]); return; }
+    if (this.kept) { this.modes.set(this.keptModes()); this.unavailable.set([]); return; }
+    if (!services.length || !areaId || !this.branchId) { this.modes.set([]); this.unavailable.set([]); return; }
     this.ratesLoading.set(true);
     const seq = ++this.ratesSeq;
     const calls: Observable<ModeRate>[] = services.map((svc) => {
@@ -1720,6 +1743,7 @@ export class DomesticCashBooking implements OnInit {
       if (this.awaitModes) { this.awaitModes = false; this.focusModes(); }
       // Only the modes with charges set up for this destination, cheapest first; the rest are left out.
       this.modes.set(pricedModes(rates));
+      this.unavailable.set(unavailableModes(rates));
       this.noRates.set(rates.length > 0 && !this.modes().length);
       if (!this.chosen()) this.modeId.set(null);
     });
@@ -1906,7 +1930,7 @@ export class DomesticCashBooking implements OnInit {
       next: (cust) => {
         this.client.set(cust);
         this.clientTyped = false;
-        this.modes.set([]);
+        this.modes.set([]); this.unavailable.set([]);
         // An edit keeps the mode it was booked on, where the new client has a rate for it.
         if (!this.edit) this.modeId.set(null);
         this.fillClientSide(cust);
@@ -1930,7 +1954,7 @@ export class DomesticCashBooking implements OnInit {
     this.d.update((d) => ({ ...d, [was + 'Name']: '', [was + 'Address']: '', [was + 'Contact']: '', [was + 'AltContact']: '', [was + 'Email']: '' }));
     (on ? this.fromPincode : this.toPincode).set('');
     (on ? this.fromInfo : this.toInfo).set({ state: 'idle' });
-    this.modes.set([]);
+    this.modes.set([]); this.unavailable.set([]);
     this.modeId.set(null);
     this.ratesKey = '';
     this.fillClientSide(cust);
@@ -1981,7 +2005,7 @@ export class DomesticCashBooking implements OnInit {
     this.numPieces.set(null);
     this.docWeightGrams.set(null);
     this.rows.set([{ length: null, width: null, height: null, weightGrams: null, pieces: 1 }]);
-    this.modes.set([]);
+    this.modes.set([]); this.unavailable.set([]);
     this.modeId.set(null);
     this.ratesKey = '';
     this.fovOn.set(false);
