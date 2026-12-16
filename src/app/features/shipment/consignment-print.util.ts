@@ -109,6 +109,8 @@ export interface PrintHeaderCompany {
   companyGst: string | null;
   companyContact: string | null;
   companyWebsite: string | null;
+  /** Support email (Settings → General), else the company's own. */
+  companyEmail?: string | null;
 }
 
 /** The right-hand identity box (LR No / THC No / DRS No, plus an optional barcode and/or QR
@@ -143,7 +145,7 @@ export function renderPrintHeader(d: PrintHeaderCompany, box: PrintHeaderBox): s
             ${d.companyGst && d.companyContact ? ' &nbsp;|&nbsp; ' : ''}
             ${d.companyContact ? `Ph: ${esc(d.companyContact)}` : ''}
           </p>
-          ${d.companyWebsite ? `<p>${esc(d.companyWebsite)}</p>` : ''}
+          ${d.companyWebsite || d.companyEmail ? `<p>${[d.companyWebsite, d.companyEmail].filter(Boolean).map((v) => esc(v as string)).join(' &nbsp;|&nbsp; ')}</p>` : ''}
         </div>
         <div class="lrbox">
           <span class="lrbox-label">${esc(box.label)}</span>

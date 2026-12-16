@@ -93,7 +93,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
           ${d.companyGst && d.companyContact ? ' &nbsp;|&nbsp; ' : ''}
           ${d.companyContact ? `Ph: ${esc(d.companyContact)}` : ''}
         </div>
-        ${d.companyWebsite ? `<div class="addr">${esc(d.companyWebsite)}</div>` : ''}
+        ${d.companyWebsite || d.companyEmail ? `<div class="addr">${[d.companyWebsite, d.companyEmail].filter(Boolean).map((v) => esc(v as string)).join(' &nbsp;|&nbsp; ')}</div>` : ''}
       </div>
       <div class="lrbox">
         <span class="lrbox-label">Shipment No</span>

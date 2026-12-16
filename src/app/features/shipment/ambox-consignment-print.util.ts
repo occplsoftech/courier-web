@@ -85,6 +85,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
         <p>${esc(d.companyAddress ?? 'Behind Hans Travels, Opp. Sangam Dhaba, Parking No. 3, Sangamwadi, Pune - 411003.')}</p>
         <p>Mobile : ${esc(d.companyContact ?? '8956286242 / 8956065218')}</p>
         ${d.companyWebsite ? `<p>Web : ${esc(d.companyWebsite)}</p>` : ''}
+        ${d.companyEmail ? `<p>Email : ${esc(d.companyEmail)}</p>` : ''}
         <div class="gst">GST NO :- ${esc(d.companyGst ?? '27ABACA1918P1ZG')}</div>
       </div>
       <div class="meta">
