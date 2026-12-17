@@ -29,6 +29,17 @@ describe('PartnerApplicationService', () => {
     r.flush({ success: true, data: page });
   });
 
+  it('exports with the same filters as the list, as a blob', () => {
+    service.export({ status: 'NEW', franchiseType: null, q: '  4110 ' }).subscribe();
+    const r = http.expectOne((x) => x.url === `${base}/export`);
+    expect(r.request.responseType).toBe('blob');
+    expect(r.request.params.get('status')).toBe('NEW');
+    expect(r.request.params.get('q')).toBe('4110');
+    expect(r.request.params.has('franchiseType')).toBe(false);
+    expect(r.request.params.has('page')).toBe(false);
+    r.flush(new Blob(['x']));
+  });
+
   it('changes the status with the note and adds notes', () => {
     service.changeStatus('a1', 'REJECTED', 'Area already covered').subscribe();
     const s = http.expectOne(`${base}/a1/status`);

@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { Page } from '@core/models/page.model';
+import { NotificationService } from '@core/services/notification.service';
+import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { apiMessage } from '@features/communication/api-error';
@@ -17,7 +19,7 @@ import {
   selector: 'app-partner-application-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, UiCard, UiPagination],
+  imports: [DatePipe, FormsModule, RouterLink, UiButton, UiCard, UiPagination],
   template: `
     <div class="page">
       <header class="page__head">
@@ -25,6 +27,7 @@ import {
           <h1 class="text-h1">Partner Applications</h1>
           <p class="text-caption">Franchise applications from the website's "Join with us" form. Open one to contact, shortlist, approve or reject.</p>
         </div>
+        <app-button variant="stroked" icon="download" [disabled]="exporting()" (pressed)="download()">{{ exporting() ? 'Preparing…' : 'Download Excel' }}</app-button>
       </header>
 
       <div class="chips" role="tablist">
@@ -105,6 +108,7 @@ import {
 export class PartnerApplicationList implements OnInit {
   private readonly service = inject(PartnerApplicationService);
   private readonly breadcrumb = inject(BreadcrumbService);
+  private readonly notify = inject(NotificationService);
   protected readonly statuses = STATUSES;
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly types: FranchiseType[] = FRANCHISE_TYPES;
@@ -116,6 +120,7 @@ export class PartnerApplicationList implements OnInit {
   readonly total = signal(0);
   readonly page = signal<Page<PartnerApplication> | null>(null);
   readonly error = signal<string | null>(null);
+  readonly exporting = signal(false);
   q = '';
   type: FranchiseType | null = null;
   private pageNo = 0;
@@ -142,6 +147,26 @@ export class PartnerApplicationList implements OnInit {
   go(p: number): void {
     this.pageNo = p;
     this.load();
+  }
+
+  download(): void {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    this.service.export({ status: this.status(), franchiseType: this.type, q: this.q }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `partner-applications-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.exporting.set(false);
+      },
+      error: (e) => {
+        this.exporting.set(false);
+        this.notify.error(apiMessage(e, 'Could not prepare the Excel file.'));
+      }
+    });
   }
 
   private load(): void {

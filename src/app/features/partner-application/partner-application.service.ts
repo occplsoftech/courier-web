@@ -18,6 +18,12 @@ export class PartnerApplicationService {
       status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined, q: f.q?.trim() || undefined
     });
   }
+  /** The filtered list as an Excel file: the same filters the list sends, without paging. */
+  export(f: PartnerApplicationFilter): Observable<Blob> {
+    return this.api.getBlob(`${API.partnerApplications}/export`, {
+      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined, q: f.q?.trim() || undefined
+    });
+  }
   summary(): Observable<Record<PartnerApplicationStatus, number>> {
     return this.api.get<Record<PartnerApplicationStatus, number>>(`${API.partnerApplications}/summary`);
   }
