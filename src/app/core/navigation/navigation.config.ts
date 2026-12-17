@@ -286,6 +286,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'import-old-shipments', title: 'Import Old Shipments', icon: 'upload_file', route: '/shipments/import-old', roles: COMPANY_ONLY },
       // The old software's export compared with our shipments: statuses moved on, not found, to review (company admins).
       { id: 'old-status-check', title: 'Old Software Status Check', icon: 'fact_check', route: '/shipments/old-status-check', roles: COMPANY_ONLY },
+      // Paste shipment numbers, correct booked / outscan / inscan / out for delivery / delivered dates and status (company admins).
+      { id: 'bulk-correction', title: 'Bulk Shipment Correction', icon: 'edit_calendar', route: '/shipments/bulk-correction', roles: COMPANY_ONLY },
       // International export / import (V248): the courier's airway number is the shipment number; fuel % from the courier master.
       { id: 'intl-booking', title: 'International Booking', icon: 'flight_takeoff', route: '/shipments/international/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'intl-shipments', title: 'International Shipments', icon: 'travel_explore', route: '/shipments/international', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS },
