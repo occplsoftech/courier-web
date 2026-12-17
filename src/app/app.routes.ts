@@ -748,6 +748,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/unserviceable-report').then((m) => m.UnserviceableReportPage)
       },
       {
+        path: 'reports/shipway', title: 'Shipway Report', canActivate: [roleGuard],
+        data: { roles: [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER, AppRole.DELIVERY_OPERATOR] },
+        loadComponent: () => import('@features/reports/shipway-report').then((m) => m.ShipwayReportPage)
+      },
+      {
         path: 'reports/exceptions', title: 'Shipment Exception Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/reports/shipment-exception-report').then((m) => m.ShipmentExceptionReport)
       },
