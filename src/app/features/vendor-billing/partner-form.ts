@@ -84,6 +84,8 @@ const num = (v: string): number | null => (v.trim() === '' || isNaN(+v) ? null :
             </select>
             @if (options() && !(options()?.vendorBranches ?? []).length) {
               <small class="hint">No Pickup-Delivery Partner branch yet: add one under Pickup Delivery Partner Management → Partners → New Partner.</small>
+            } @else if (noFreeVendor()) {
+              <small class="hint warn-inline">{{ noFreeVendorText }}</small>
             }</label>
           }
           @if (kind() === 'CO_LOADER' || kind() === 'BOTH') {
@@ -196,7 +198,7 @@ const num = (v: string): number | null => (v.trim() === '' || isNaN(+v) ? null :
   `,
   styles: [`
     .pf { display: flex; flex-direction: column; gap: 16px; }
-    .g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+    .g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
     .f { display: flex; flex-direction: column; gap: 6px; } .f--2 { grid-column: span 2; } .f--3 { grid-column: span 3; } .f--4 { grid-column: span 4; }
     .f__l { font: 500 14px var(--font-sans); color: var(--content-muted); } .req { color: var(--danger); }
     .in { height: 44px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: var(--r-field); background: var(--surface); color: var(--content-fg); font: 400 16px var(--font-sans); min-width: 0; }
@@ -235,6 +237,15 @@ export class PartnerForm {
   protected readonly types = PARTNER_TYPES;
   /** What the partner does: picked on a new partner, read from its links on a saved one. */
   protected readonly kind = signal<PartnerKind | null>(null);
+  /** Every PDP branch is linked to another partner (one branch → one partner), and none is picked. */
+  protected readonly noFreeVendor = computed(() => {
+    const o = this.options();
+    if (!o || !o.vendorBranches.length || this.f().vendorBranchId) return false;
+    return o.vendorBranches.every((b) => this.takenByOther(b));
+  });
+  protected readonly noFreeVendorText = 'Every PDP branch is already linked to another partner, so none can be picked here. '
+    + 'If this co-loader takes the load and delivers it itself (open delivery), choose Co-loader instead. '
+    + 'If it really runs its own PDP branch, add that branch under Pickup Delivery Partner Management → Partners → New Partner first.';
 
   protected readonly bankHolder = signal('');
   protected readonly bankNumber = signal('');
@@ -310,7 +321,7 @@ export class PartnerForm {
     const r = this.f();
     const k = this.kind();
     if (!k) return 'Choose the partner type: vendor, co-loader, or both.';
-    if ((k === 'VENDOR' || k === 'BOTH') && !r.vendorBranchId) return 'Choose the vendor (PDP branch).';
+    if ((k === 'VENDOR' || k === 'BOTH') && !r.vendorBranchId) return this.noFreeVendor() ? this.noFreeVendorText : 'Choose the vendor (PDP branch).';
     if ((k === 'CO_LOADER' || k === 'BOTH') && !r.coLoaderId) return 'Choose the co-loader.';
     if (!r.name.trim()) return 'Enter the partner name.';
     if (r.tdsExempt && !r.tdsExemptReason?.trim()) return 'Say why no TDS is deducted.';
