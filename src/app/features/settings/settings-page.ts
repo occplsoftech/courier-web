@@ -149,6 +149,16 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                             (click)="saveGstPercentage()">{{ savingGst() ? 'Saving…' : 'Save' }}</button>
                   </div>
                 </div>
+                <div class="dcw">
+                  <label class="text-caption" for="customer-gst-input">Credit customer GST %</label>
+                  <div class="dcw__row">
+                    <input id="customer-gst-input" class="dcw__i" type="number" min="0" max="100" step="0.01" required
+                           [value]="customerGstPercentageInput() ?? ''" (input)="onCustomerGstPercentageInput($event)" />
+                    <button type="button" class="dcw__save" [disabled]="savingCustomerGst() || customerGstPercentageInput() == null"
+                            (click)="saveCustomerGstPercentage()">{{ savingCustomerGst() ? 'Saving…' : 'Save' }}</button>
+                  </div>
+                  <span class="text-caption">Added on credit-customer invoices. Shipment prices are not changed.</span>
+                </div>
                 <div class="rzp">
                   <div class="rzp__head">
                     <span class="text-caption">Payment Gateway (Razorpay)</span>
@@ -335,6 +345,9 @@ export class SettingsPage implements OnInit {
    *  Razorpay/Round Off/Net Amount bounds below. */
   readonly gstPercentageInput = signal<number | null>(null);
   readonly savingGst = signal(false);
+  /** GST added on credit-customer invoices only; shipment prices are unchanged. */
+  readonly customerGstPercentageInput = signal<number | null>(18);
+  readonly savingCustomerGst = signal(false);
 
   /** Finance's second inline field — same "no full edit dialog yet" treatment as
    *  Razorpay above and Shipment's default weight. */
@@ -392,13 +405,16 @@ export class SettingsPage implements OnInit {
         if (shipment?.forwardMinProfitPercent != null) this.forwardProfitInput.set(Number(shipment.forwardMinProfitPercent));
         this.manualStatusOverrideInput.set(shipment?.manualStatusOverrideEnabled === true);
         const finance = (d as { finance?: {
-          gstPercentage?: number; roundOffRule?: string; netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number;
+          gstPercentage?: number; customerGstPercentage?: number; roundOffRule?: string; netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number;
           upiId?: string | null; upiPayeeName?: string | null;
         } })?.finance;
         this.upiIdInput.set(finance?.upiId ?? '');
         this.upiPayeeInput.set(finance?.upiPayeeName ?? '');
         if (finance?.gstPercentage != null) {
           this.gstPercentageInput.set(Number(finance.gstPercentage));
+        }
+        if (finance?.customerGstPercentage != null) {
+          this.customerGstPercentageInput.set(Number(finance.customerGstPercentage));
         }
         if (finance?.roundOffRule) {
           this.roundOffRuleInput.set(finance.roundOffRule);
@@ -563,6 +579,26 @@ export class SettingsPage implements OnInit {
         this.notify.success('GST percentage updated');
       },
       error: () => this.savingGst.set(false)
+    });
+  }
+
+  onCustomerGstPercentageInput(e: Event): void {
+    const v = (e.target as HTMLInputElement).value;
+    this.customerGstPercentageInput.set(v === '' ? null : Number(v));
+  }
+
+  saveCustomerGstPercentage(): void {
+    const value = this.customerGstPercentageInput();
+    if (value == null) return;
+    this.savingCustomerGst.set(true);
+    this.service.patchSection('finance', { customerGstPercentage: value }).subscribe({
+      next: (d) => {
+        const finance = (d as { finance?: unknown })?.finance;
+        if (finance) this.data.update((prev) => ({ ...prev, finance }));
+        this.savingCustomerGst.set(false);
+        this.notify.success('Credit customer GST percentage updated');
+      },
+      error: () => this.savingCustomerGst.set(false)
     });
   }
 
