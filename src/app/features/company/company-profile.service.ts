@@ -20,6 +20,15 @@ export interface CompanyLetterhead {
   email?: string | null;
 }
 
+/** Body of PUT /company-profile/address. */
+export interface CompanyAddress {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CompanyProfileService {
   private readonly api = inject(ApiService);
@@ -33,6 +42,11 @@ export class CompanyProfileService {
     const body = new FormData();
     body.append('file', file);
     return this.api.put<void>(`${API.companyProfile}/logo`, body);
+  }
+
+  /** Company admin: change the company address printed on every letterhead (bilty, DRS, manifest). Blank clears. */
+  updateAddress(body: CompanyAddress) {
+    return this.api.put<void>(`${API.companyProfile}/address`, body);
   }
 
   /** Company admin: remove the uploaded logo; prints fall back to the company name. */
