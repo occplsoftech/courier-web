@@ -601,6 +601,23 @@ describe('DomesticCashBooking', () => {
     expect(c['toInfo']()).toMatchObject({ state: 'ok', areaId: 'a-erandwane', areaName: 'Erandwane', zone: 'PUNE' });
   });
 
+  it('shows the Region and the pincode master Zone under the pincode (Lucknow: Region REST_OF_INDIA, Zone NORTH)', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const http = TestBed.inject(HttpTestingController);
+    c['lookup']('to', '226019');
+    http.expectOne((r) => r.url.endsWith('/global-masters/pincodes') && r.params.get('search') === '226019')
+      .flush({ success: true, data: { content: [{ id: 'pin-2', code: '226019', zone: 'NORTH' }], page: 0, size: 5, totalElements: 1, totalPages: 1 } });
+    http.expectOne((r) => r.url.endsWith('/tariff-zones/resolve')).flush({ success: true, data: { pincode: '226019', direction: 'TO', place: null,
+      zone: { id: 'z-roi', code: 'REST_OF_INDIA', name: 'Rest of India' }, matchedBy: null } });
+    http.expectOne((r) => r.url.endsWith('/global-masters/pincodes/pin-2/areas')).flush({ success: true, data: [
+      { id: 'l1', areaId: 'a-chinhat', areaName: 'Industria Area Chinhat', cityName: 'Lucknow', primary: true, odaApplicable: false, odaAmount: null, serviceable: true }] });
+    http.expectOne((r) => r.url.includes('/global-masters/pincodes/226019/geo')).flush({ success: true, data: { matched: true, areaName: 'Industria Area Chinhat', cityName: 'Lucknow', districtName: 'Lucknow' } });
+    http.expectOne((r) => r.url.endsWith('/serviceability/check')).flush({ success: true, data: { serviceable: true, cityName: 'Lucknow' } });
+
+    expect(c['placeLine'](c['toInfo']())).toBe('Region REST_OF_INDIA · Zone NORTH · Area Industria Area Chinhat · City Lucknow');
+  });
+
   it('final amount box: clearing it stays empty (no snap back to the system amount) and saving is refused', () => {
     TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: {} } } });
     const f = TestBed.createComponent(DomesticCashBooking);

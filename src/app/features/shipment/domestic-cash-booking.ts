@@ -75,7 +75,7 @@ export function unavailableModes(rates: ModeRate[]): ModeRate[] {
  */
 interface PincodeInfo {
   state: 'idle' | 'loading' | 'ok' | 'error'; city?: string | null; district?: string | null; areaId?: string | null;
-  areaName?: string | null; zone?: string | null; areas?: PincodeAreaRow[]; message?: string;
+  areaName?: string | null; zone?: string | null; region?: string | null; areas?: PincodeAreaRow[]; message?: string;
 }
 
 /** Per-piece grams × pieces, in kg. */
@@ -1382,13 +1382,14 @@ export class DomesticCashBooking implements OnInit {
         if (!match) return of<PincodeInfo>({ state: 'error', message: 'This pincode is not on file.' });
         const masterZone = (match['zone'] as string | null | undefined) || null;
         const zone$ = this.zoneTariff.resolve(code, side === 'from' ? 'FROM' : 'TO').pipe(
-          map((r) => r.zone?.code ?? masterZone), catchError(() => of(masterZone)));
-        return forkJoin({ areas: this.masters.pincodeAreas(match.id), zone: zone$ }).pipe(
-          switchMap(({ areas, zone }) => {
+          map((r) => r.zone?.code ?? null), catchError(() => of(null as string | null)));
+        return forkJoin({ areas: this.masters.pincodeAreas(match.id), region: zone$ }).pipe(
+          switchMap(({ areas, region }) => {
+            const zone = masterZone ?? region;
             const sorted = [...areas].sort((a, b) => Number(b.primary) - Number(a.primary));
             const area = sorted.find((a) => a.areaId === this.savedAreaId(side, code)) ?? sorted.find((a) => a.primary) ?? sorted[0];
-            if (!area) return of<PincodeInfo>({ state: 'error', zone, message: 'No area is set up for this pincode.' });
-            return this.resolveArea(side, code, area, zone, sorted);
+            if (!area) return of<PincodeInfo>({ state: 'error', zone, region, message: 'No area is set up for this pincode.' });
+            return this.resolveArea(side, code, area, zone, sorted).pipe(map((r): PincodeInfo => ({ ...r, region })));
           })
         );
       }),
@@ -1432,13 +1433,15 @@ export class DomesticCashBooking implements OnInit {
     const seq = ++this.lookupSeq.to;
     this.toInfo.set({ ...cur, state: 'loading', areaId: area.areaId, areaName: area.areaName });
     this.resolveArea('to', this.toPincode(), area, cur.zone ?? null, cur.areas ?? [])
+      .pipe(map((r): PincodeInfo => ({ ...r, region: cur.region })))
       .subscribe((r) => { if (seq === this.lookupSeq.to) this.toInfo.set(this.keepSavedPlace('to', this.toPincode(), r)); });
   }
 
-  /** "Zone PUNE · Area Kothrud · City Pune": what a pincode resolved to, under its field. */
+  /** "Region PUNE · Zone WEST · Area Kothrud · City Pune": what a pincode resolved to, under its field. Region is the
+   *  rate card's first lookup, the pincode master's Zone (NORTH, SOUTH…) the next. */
   protected placeLine(i: PincodeInfo): string {
     if (i.state === 'idle' || i.state === 'loading' || (!i.city && !i.areaName && !i.zone)) return '';
-    return [`Zone ${i.zone || 'not set'}`, i.areaName ? `Area ${i.areaName}` : null, i.city ? `City ${i.city}` : null]
+    return [i.region && i.region !== i.zone ? `Region ${i.region}` : null, `Zone ${i.zone || 'not set'}`, i.areaName ? `Area ${i.areaName}` : null, i.city ? `City ${i.city}` : null]
       .filter(Boolean).join(' · ');
   }
 
