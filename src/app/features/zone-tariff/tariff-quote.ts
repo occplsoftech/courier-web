@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Observable, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Observable, Subscription, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { OptionsResponse, QuoteResponse } from '@core/models/zone-tariff.model';
@@ -79,7 +79,7 @@ type Lookup = { state: 'idle' } | { state: 'ok'; text: string } | { state: 'bad'
           @if (tab() === 'all') {
             <div class="f">
               <label for="tc-pkg">Package</label>
-              <select id="tc-pkg" class="sel" [value]="packageId()" (change)="packageId.set($any($event.target).value)">
+              <select id="tc-pkg" class="sel" [value]="packageId()" (change)="setPackage($any($event.target).value)">
                 @for (p of packageOpts(); track p.id) { <option [value]="p.id" [selected]="p.id === packageId()">{{ p.name }}</option> }
               </select>
             </div>
@@ -103,7 +103,7 @@ type Lookup = { state: 'idle' } | { state: 'ok'; text: string } | { state: 'bad'
         <div class="bar__opts">
           @if (tab() === 'all') {
             <label class="opt opt--date">Business customer
-              <select class="opt__sel" [value]="customerId()" (change)="customerId.set($any($event.target).value)" aria-label="Business customer">
+              <select class="opt__sel" [value]="customerId()" (change)="setCustomer($any($event.target).value)" aria-label="Business customer">
                 <option value="">None (company rates)</option>
                 @for (c of customerOpts(); track c.id) { <option [value]="c.id" [selected]="c.id === customerId()">{{ c.label }}</option> }
               </select>
@@ -474,18 +474,40 @@ export class TariffQuote implements OnInit {
     });
   }
 
+  /** A new customer prices differently: rates already on screen are re-checked, never left showing the old customer's. */
+  protected setCustomer(id: string): void {
+    if (id === this.customerId()) return;
+    this.customerId.set(id);
+    this.recheckAll();
+  }
+
+  protected setPackage(id: string): void {
+    if (id === this.packageId()) return;
+    this.packageId.set(id);
+    if (this.tab() === 'all') this.recheckAll();
+  }
+
+  /** Re-prices when rates are shown or still loading; before the first Check rates there is nothing to redo. */
+  private recheckAll(): void {
+    if (this.allResult() || this.loading()) this.checkAll();
+  }
+
+  private allRequest?: Subscription;
+
   /** All to all: every service for any two pincodes (customer rates when a customer is picked). */
   private checkAll(): void {
+    this.allRequest?.unsubscribe();
     this.error.set(null);
     const v = this.form.getRawValue();
     const c = this.form.controls;
     if (c.originPincode.invalid || c.destinationPincode.invalid || c.actualWeightKg.invalid) {
       this.form.markAllAsTouched();
       this.error.set('Enter both 6-digit pincodes and the weight.');
+      this.allResult.set(null);
       return;
     }
     this.loading.set(true);
-    this.api.post<AllRateResult>('/rate-calculator', {
+    this.allRequest = this.api.post<AllRateResult>('/rate-calculator', {
       fromPincode: v.originPincode.trim(), toPincode: v.destinationPincode.trim(), weightKg: Number(v.actualWeightKg),
       packageTypeId: this.packageId() || null, customerId: this.customerId() || null, declaredValue: v.declaredValue || null
     }).subscribe({
