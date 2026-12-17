@@ -9,7 +9,8 @@ import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { forkJoin } from 'rxjs';
+import { EMPTY, Subscription, forkJoin, interval } from 'rxjs';
+import { catchError, switchMap } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -21,7 +22,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '@features/shipment/components/shipment-status-badge';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { scanCandidates } from '@features/shipment/shipment-label-print.util';
-import { ShipmentMovementService } from './shipment-movement.service';
+import { DeliveryCollection, ShipmentMovementService } from './shipment-movement.service';
 import { DeliverRequest, POD_OVERRIDE_REASONS, PodOverrideReason, Shipment, ShipmentStatus, UNDELIVERED_REASONS } from '@core/models/shipment.model';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -145,6 +146,53 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
               }
             </div>
           }
+          @switch (collectionState()) {
+            @case ('loading') { <p class="text-caption pay-note">Checking what is due…</p> }
+            @case ('error') {
+              <div class="pay-box">
+                <span class="pay-err">{{ collectionError() }}</span>
+                <app-button variant="stroked" icon="refresh" (pressed)="loadCollection()">Retry</app-button>
+              </div>
+            }
+            @case ('ready') {
+              @if (due(); as d) {
+                <div class="pay-box">
+                  <strong>How is the customer paying?</strong>
+                  @if (paidOnline()) {
+                    <span class="pay__badge pay__badge--paid"><mat-icon>check_circle</mat-icon>₹{{ (collection()?.paidAmount ?? d.amount) | number: '1.2-2' }} received online</span>
+                  } @else {
+                    <div class="pay-choice">
+                      <button type="button" class="pod__btn" [class.pay-on]="mode() === 'CASH'" (click)="chooseCash()">Cash (or UPI to you)</button>
+                      @if (d.onlineAvailable) {
+                        <button type="button" class="pod__btn" [class.pay-on]="mode() === 'ONLINE'" (click)="chooseOnline()">Online (UPI QR)</button>
+                      }
+                    </div>
+                    @if (mode() === 'CASH') {
+                      <label class="ov__toggle">
+                        <input type="checkbox" [checked]="cashCollected()" (change)="cashCollected.set($any($event.target).checked)" />
+                        <span>I collected ₹{{ d.amount | number: '1.2-2' }} cash from the customer</span>
+                      </label>
+                      <p class="text-caption">Adds ₹{{ d.amount | number: '1.2-2' }} to your cash in hand. Hand it over to your branch manager.</p>
+                    } @else if (mode() === 'ONLINE') {
+                      @if (qrError()) { <span class="pay-err">{{ qrError() }}</span> }
+                      @if (opening()) { <span class="text-caption">Opening QR…</span> }
+                      @if (collection()?.qrImageUrl; as img) {
+                        <img class="pay-qr" [src]="img" alt="UPI QR for ₹{{ d.amount }}" />
+                        @if (qrExpired()) {
+                          <span class="pay-err">QR expired</span>
+                          <app-button variant="stroked" icon="qr_code_2" (pressed)="newQr()">New QR</app-button>
+                        } @else {
+                          <span class="text-caption">Waiting for payment…</span>
+                        }
+                      }
+                      <app-button variant="stroked" icon="payments" (pressed)="takeCashInstead()">Take cash instead</app-button>
+                    }
+                    @if (!paymentReady()) { <span class="text-caption">Choose payment to deliver</span> }
+                  }
+                </div>
+              }
+            }
+          }
         </app-card>
 
         <app-card title="Could not deliver?">
@@ -231,7 +279,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                 </div>
               }
               <div class="df__bar">
-                <app-button variant="stroked" icon="task_alt" [loading]="delivering()" [disabled]="!photo() && !overrideReady()" (pressed)="deliver()">
+                <app-button variant="stroked" icon="task_alt" [loading]="delivering()" [disabled]="(!photo() && !overrideReady()) || !paymentReady()" (pressed)="deliver()">
                   {{ photo() || !withoutPod() ? 'Mark as Delivered' : 'Deliver without POD' }}
                 </app-button>
                 <app-button icon="smart_toy" [loading]="verifying()" [disabled]="!photo()" (pressed)="runVerification()">
@@ -270,7 +318,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                 }
 
                 <div class="df__bar">
-                  <app-button icon="task_alt" [loading]="delivering()" (pressed)="deliver()">Complete Delivery</app-button>
+                  <app-button icon="task_alt" [loading]="delivering()" [disabled]="!paymentReady()" (pressed)="deliver()">Complete Delivery</app-button>
                   @if (v.verificationStatus === 'PENDING') {
                     <app-button variant="stroked" icon="refresh" [loading]="checkingReview()" (pressed)="checkReviewStatus()">
                       Check Review Status
@@ -332,6 +380,12 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
     .pay__badge--paid mat-icon { font-size:15px; width:15px; height:15px; }
     .pay__amount { font:600 16px var(--font-sans); color:var(--content-fg); }
     .pay__hint { font:500 14px var(--font-sans); color:var(--content-muted); margin-left:4px; }
+    .pay-box { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:12px; }
+    .pay-choice { display:flex; gap:8px; flex-wrap:wrap; }
+    .pay-on { border-color:var(--primary, #1a5fb4); background:var(--surface-muted); }
+    .pay-qr { width:200px; height:200px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:#fff; }
+    .pay-err { font:600 15px var(--font-sans); color:var(--danger, #b3123a); }
+    .pay-note { margin-top:12px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
@@ -382,6 +436,28 @@ export class Delivery implements OnInit {
   readonly shipment = signal<Shipment | null>(null);
   readonly paymentMode = signal<PaymentMode | null>(null);
   readonly delivering = signal(false);
+  /** Cash / Online collection for To-Pay / COD: idle = nothing loaded yet, error = never treated as "nothing due". */
+  readonly collection = signal<DeliveryCollection | null>(null);
+  readonly collectionState = signal<'idle' | 'loading' | 'error' | 'ready'>('idle');
+  readonly collectionError = signal('');
+  readonly mode = signal<'CASH' | 'ONLINE' | null>(null);
+  readonly cashCollected = signal(false);
+  readonly opening = signal(false);
+  readonly qrError = signal('');
+  readonly qrExpired = signal(false);
+  private pollSub: Subscription | null = null;
+  readonly due = computed(() => {
+    const c = this.collection();
+    return this.collectionState() === 'ready' && c && c.amount > 0 && c.kind !== 'NONE' ? c : null;
+  });
+  readonly paidOnline = computed(() => { const c = this.collection(); return !!this.due() && c?.method === 'ONLINE' && c.status === 'PAID'; });
+  /** Deliver is enabled only once payment is settled; a failed/ongoing collection load blocks it. */
+  readonly paymentReady = computed(() => {
+    const st = this.collectionState();
+    if (st === 'loading' || st === 'error') return false;
+    if (!this.due()) return true;
+    return this.paidOnline() || (this.mode() === 'CASH' && this.cashCollected());
+  });
   readonly verifying = signal(false);
   readonly checkingReview = signal(false);
   readonly verification = signal<PodVerification | null>(null);
@@ -453,7 +529,7 @@ export class Delivery implements OnInit {
     this.masters.branchDirectory().subscribe((list) =>
       this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
     this.load();
-    this.destroyRef.onDestroy(() => this.stopQrScan());
+    this.destroyRef.onDestroy(() => { this.stopQrScan(); this.stopPoll(); });
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
@@ -541,6 +617,7 @@ export class Delivery implements OnInit {
     this.stopQrScan();
     this.qrScanValue.set(null);
     this.form.patchValue({ receiverName: s.receiverName });
+    this.loadCollection();
     this.masters.get(MASTER_DEFINITIONS['payment-modes'], s.paymentModeId)
       .subscribe((pm) => this.paymentMode.set(pm as PaymentMode));
     // A prior PENDING/PASS may already exist (e.g. the delivery user navigated away and
@@ -563,8 +640,96 @@ export class Delivery implements OnInit {
     this.signature.set(null);
     this.stopQrScan();
     this.qrScanValue.set(null);
+    this.clearCollection();
     this.form.reset();
     this.load();
+  }
+
+  private clearCollection(): void {
+    this.stopPoll();
+    this.collection.set(null);
+    this.collectionState.set('idle');
+    this.collectionError.set('');
+    this.mode.set(null);
+    this.cashCollected.set(false);
+    this.opening.set(false);
+    this.qrError.set('');
+    this.qrExpired.set(false);
+  }
+
+  private stopPoll(): void { this.pollSub?.unsubscribe(); this.pollSub = null; }
+
+  loadCollection(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.clearCollection();
+    this.collectionState.set('loading');
+    this.movementService.collection(s.id).subscribe({
+      next: (c) => {
+        if (this.shipment()?.id !== s.id) return;
+        this.collection.set(c);
+        this.collectionState.set('ready');
+        if (c.method === 'ONLINE' && c.status === 'PENDING' && c.qrImageUrl && c.amount > 0 && c.kind !== 'NONE') { this.mode.set('ONLINE'); this.showQr(c); }
+      },
+      error: (e: HttpErrorResponse) => {
+        if (this.shipment()?.id !== s.id) return;
+        this.collectionState.set('error');
+        this.collectionError.set(e.error?.message ?? 'Could not check what is due on this shipment.');
+      }
+    });
+  }
+
+  chooseCash(): void { this.stopPoll(); this.mode.set('CASH'); }
+
+  chooseOnline(): void {
+    this.mode.set('ONLINE');
+    this.cashCollected.set(false);
+    this.newQr();
+  }
+
+  takeCashInstead(): void { this.cashCollected.set(false); this.chooseCash(); }
+
+  /** Opens (or re-opens) the Razorpay QR, then polls for the payment while it is on screen. */
+  newQr(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.stopPoll();
+    this.qrError.set('');
+    this.opening.set(true);
+    this.movementService.openQr(s.id).subscribe({
+      next: (c) => {
+        if (this.shipment()?.id !== s.id || this.mode() !== 'ONLINE') return;
+        this.opening.set(false);
+        this.collection.set(c);
+        this.showQr(c);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.opening.set(false);
+        this.qrError.set(e.status === 0 ? 'Online payment needs internet. Take cash or try again when online.'
+          : (e.error?.message ?? 'Could not open the QR.'));
+      }
+    });
+  }
+
+  private isExpired(c: DeliveryCollection): boolean {
+    return !!c.qrCloseBy && new Date(c.qrCloseBy).getTime() <= Date.now();
+  }
+
+  private showQr(c: DeliveryCollection): void {
+    this.stopPoll();
+    if (c.status === 'PAID') { this.qrExpired.set(false); return; }
+    this.qrExpired.set(this.isExpired(c));
+    if (this.qrExpired()) return;
+    const id = this.shipment()?.id;
+    if (!id) return;
+    this.pollSub = interval(3000).pipe(
+      switchMap(() => this.movementService.collectionStatus(id).pipe(catchError(() => EMPTY)))
+    ).subscribe((st) => {
+      if (this.shipment()?.id !== id) return;
+      this.collection.set(st);
+      if (st.status === 'PAID') { this.stopPoll(); this.qrExpired.set(false); }
+      else if (this.isExpired(st)) { this.stopPoll(); this.qrExpired.set(true); }
+    });
   }
 
   onFile(event: Event, kind: 'photo' | 'signature'): void {
@@ -689,13 +854,16 @@ export class Delivery implements OnInit {
       if (!this.withoutPod() || !this.overrideReason()) { this.notify.error('A delivery photo is required, or choose Deliver without POD and give a reason.'); return; }
       if (!this.overrideReady()) { this.notify.error('A note is required when the reason is Other.'); return; }
     }
+    if (!this.paymentReady()) { this.notify.error('Choose payment to deliver'); return; }
     const v = this.form.getRawValue();
+    const collectionMode = this.due() ? (this.paidOnline() ? 'ONLINE' : 'CASH') : null;
     this.delivering.set(true);
     this.movementService.deliver({
       shipmentId: shipment.id, receiverName: v.receiverName.trim(),
       remarks: v.remarks?.trim() || null, otp: v.otp?.trim() || null,
       // POD was already captured and stored by PodService.verify — nothing left to attach.
       signatureUrl: null, photoUrl: null,
+      ...(collectionMode ? { collectionMode } : {}),
       ...(photo ? {} : { overrideReason: this.overrideReason() as PodOverrideReason, overrideNote: this.overrideNote().trim() || null })
     } satisfies DeliverRequest).subscribe({
       next: () => {

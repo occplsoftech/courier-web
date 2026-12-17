@@ -1170,6 +1170,8 @@ export interface DeliverRequest {
   installed?: boolean | null;
   /** More POD photos besides photoUrl (each from pod-upload), at most 9. */
   morePhotoUrls?: string[] | null;
+  /** To-Pay / COD only: how the amount due was collected. ONLINE is refused until Razorpay confirms. */
+  collectionMode?: 'CASH' | 'ONLINE' | null;
 }
 
 export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'OTHER';

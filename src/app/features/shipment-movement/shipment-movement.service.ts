@@ -9,6 +9,20 @@ import { ReturnCase, UndeliveredCase,
 } from '@core/models/shipment.model';
 import { UserService, Lookup } from '@features/users/user.service';
 
+/** What the delivery user collects at the door (To-Pay / COD) and how far the Online (Razorpay UPI QR) option is. */
+export interface DeliveryCollection {
+  amount: number;
+  kind: 'TO_PAY' | 'COD' | 'NONE';
+  onlineAvailable: boolean;
+  method: 'CASH' | 'ONLINE' | null;
+  status: 'PENDING' | 'PAID' | null;
+  qrImageUrl: string | null;
+  qrCloseBy: string | null;
+  paidAmount: number | null;
+  paidAt: string | null;
+  paymentId: string | null;
+}
+
 /**
  * Dispatch -> In Scan -> Out For Delivery -> Deliver — talks to
  * /api/v1/shipment-movement, mirroring ShipmentMovementController one-to-one. No mock data.
@@ -81,6 +95,19 @@ export class ShipmentMovementService {
 
   deliver(body: DeliverRequest) {
     return this.api.post<ShipmentResponse>(`${API.shipmentMovement}/deliver`, body);
+  }
+
+  /** What is due on this shipment at delivery, and the state of any online payment. */
+  collection(shipmentId: string) {
+    return this.api.get<DeliveryCollection>(`${API.shipmentMovement}/${shipmentId}/collection`);
+  }
+  /** Opens (or returns the already open) Razorpay UPI QR for the amount due. */
+  openQr(shipmentId: string) {
+    return this.api.post<DeliveryCollection>(`${API.shipmentMovement}/${shipmentId}/collection/qr`, {});
+  }
+  /** Poll while the QR is on screen: settles to PAID once Razorpay confirms. */
+  collectionStatus(shipmentId: string) {
+    return this.api.get<DeliveryCollection>(`${API.shipmentMovement}/${shipmentId}/collection/status`);
   }
 
   /** Records whether the installation the customer asked for was done; installed adds the Installation Charges. Once only. */
