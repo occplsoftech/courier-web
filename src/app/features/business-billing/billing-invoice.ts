@@ -95,8 +95,20 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
             </div>
           </app-card>
         }
+        @if (canEditLines()) {
+          <div class="inv-pick inv-noprint" [class.on]="picked().size > 0">
+            @if (picked().size) {
+              <span><strong>{{ picked().size }}</strong> of {{ inv()!.lines.length }} shipment(s) selected</span>
+              <app-button variant="danger" icon="remove_circle" [loading]="removing()" (pressed)="removePicked()">Remove from proforma</app-button>
+              <app-button variant="text" (pressed)="picked.set(emptyPick)">Clear</app-button>
+            } @else {
+              <span>Tick shipments on the list below to remove them from this proforma. They go back to unbilled and will be on the next invoice.</span>
+            }
+          </div>
+        }
         <div class="inv-sheet">
-          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl" />
+          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="canEditLines()" [returnUrl]="returnUrl"
+                                 [selected]="picked()" (toggle)="togglePick($event)" (toggleAll)="pickAll($event)" />
           <div class="inv-totals inv-noprint">
             <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
             <p><span>Paid at booking</span><strong>− ₹{{ inv()!.prepaidAmount | number: '1.2-2' }}</strong></p>
@@ -158,6 +170,9 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
     .inv-t td { padding:8px; border-bottom:1px solid var(--surface-border); } .inv-t .n { text-align:right; }
     .inv-t tfoot td { font-weight:700; border-top:2px solid var(--surface-border); border-bottom:0; }
     .inv-t--plain td, .inv-t--plain th { font-size:14px; }
+    .inv-pick { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; margin-bottom:12px; border-radius:var(--r-field);
+      border:1px dashed var(--surface-border); font:400 15px var(--font-sans); color:var(--content-muted); }
+    .inv-pick.on { border-style:solid; border-color:var(--danger); background:color-mix(in srgb, var(--danger) 7%, transparent); color:var(--content-fg); }
     .inv-totals { margin:16px 0 0 auto; width:min(340px,100%); display:flex; flex-direction:column; gap:6px; }
     .inv-totals p { display:flex; justify-content:space-between; margin:0; font:400 14px var(--font-sans); }
     .inv-bal { border-top:2px solid var(--surface-border); padding-top:8px; font-size:16px !important; } .inv-bal strong { color:var(--danger); }
@@ -201,6 +216,10 @@ export class BillingInvoice implements OnInit {
   protected readonly paying = signal(false);
   protected readonly approving = signal(false);
   protected readonly refreshing = signal(false);
+  protected readonly removing = signal(false);
+  protected readonly emptyPick: ReadonlySet<string> = new Set<string>();
+  /** Proforma lines ticked for removal. */
+  protected readonly picked = signal<ReadonlySet<string>>(this.emptyPick);
   protected readonly editing = signal(false);
   protected readonly savingEdit = signal(false);
   protected readonly eNumber = new FormControl<string>('', { nonNullable: true });
@@ -220,6 +239,11 @@ export class BillingInvoice implements OnInit {
   protected readonly canPay = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_UPDATE'] }));
   protected readonly canApprove = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_UPDATE'] }));
   protected readonly emailLabel = computed(() => EMAIL_LABELS[this.inv()!.emailStatus]);
+  /** A proforma the user may change: tick boxes to remove shipments, shipment numbers open the booking. */
+  protected readonly canEditLines = computed(() => {
+    const i = this.inv();
+    return !!i && !!i.proforma && i.status !== 'CANCELLED' && this.canApprove();
+  });
   protected readonly canCancel = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_DELETE'] }));
 
   ngOnInit(): void {
@@ -285,7 +309,49 @@ export class BillingInvoice implements OnInit {
 
   private set(i: Invoice): void {
     this.inv.set(i);
+    const ids = new Set(i.lines.map((l) => l.id));
+    this.picked.set(new Set([...this.picked()].filter((id) => ids.has(id))));
     this.amount.setValue(i.balance > 0 ? i.balance : null);
+  }
+
+  protected togglePick(lineId: string): void {
+    const next = new Set(this.picked());
+    if (next.has(lineId)) next.delete(lineId); else next.add(lineId);
+    this.picked.set(next);
+  }
+
+  protected pickAll(on: boolean): void {
+    this.picked.set(on ? new Set(this.inv()!.lines.map((l) => l.id)) : this.emptyPick);
+  }
+
+  /** Takes the ticked shipments off the proforma; they become unbilled and go on the next invoice. */
+  protected removePicked(): void {
+    const i = this.inv();
+    const ids = [...this.picked()];
+    if (!i || !ids.length) return;
+    if (ids.length >= i.lines.length) {
+      this.notify.error('A proforma needs at least one shipment. To remove all of them, use Cancel invoice.');
+      return;
+    }
+    const numbers = i.lines.filter((l) => this.picked().has(l.id)).map((l) => l.shipmentNumber);
+    this.confirm.confirm({
+      title: `Remove ${ids.length} shipment(s) from this proforma?`,
+      message: `${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? ` and ${numbers.length - 10} more` : ''} will come off `
+        + `${i.invoiceNumber}; the totals and GST are worked out again. They go back to unbilled and will be on the next invoice.`,
+      confirmLabel: 'Remove shipments', danger: true
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.removing.set(true);
+      this.billing.removeShipments(this.id, ids).subscribe({
+        next: (r) => {
+          this.removing.set(false);
+          this.picked.set(this.emptyPick);
+          this.set(r);
+          this.notify.success(`${ids.length} shipment(s) removed. New total ₹${r.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}.`);
+        },
+        error: (e) => { this.removing.set(false); this.notify.error(e?.error?.message ?? 'Could not remove the shipments.'); }
+      });
+    });
   }
 
   protected methodLabel(m: PaymentMethod): string { return PAYMENT_METHOD_LABELS[m] ?? m; }

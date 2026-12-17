@@ -39,6 +39,10 @@ export class BusinessBillingService {
   /** Edit a proforma: final number and date it will take, PO details, credit period, remarks. */
   updateProforma(id: string, body: ProformaEdit) { return this.api.put<Invoice>(`${API.customerInvoices}/${id}`, body); }
   /** Re-reads a proforma's bookings (after one was edited) and works the totals out again. */
+  /** Takes shipments (invoice line ids) off a proforma; they become unbilled again. */
+  removeShipments(id: string, lineIds: string[]) {
+    return this.api.post<Invoice>(`${API.customerInvoices}/${id}/remove-shipments`, { lineIds });
+  }
   refresh(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/refresh`, {}); }
   nextNumber(date?: string | null) {
     return this.api.get<{ invoiceNumber: string }>(`${API.customerInvoices}/next-number`, { date: date || undefined });

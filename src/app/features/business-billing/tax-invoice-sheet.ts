@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Invoice, InvoiceLine } from '@core/models/customer-invoice.model';
@@ -125,13 +125,15 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
       <table class="ti-grid ti-lines">
         <thead>
           <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th colspan="5">{{ co?.name }}</th></tr>
-          <tr><th>SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
+          <tr><th>@if (editable()) { <input type="checkbox" class="ti-pick" aria-label="Select every shipment" [checked]="allSelected()"
+                [indeterminate]="selected().size > 0 && !allSelected()" (change)="toggleAll.emit($any($event.target).checked)" /> }SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
             <th class="n">FREIGHT CH.</th><th class="n">SUBTOTAL</th></tr>
         </thead>
         <tbody>
           @for (l of i.lines; track l.id; let n = $index) {
-            <tr>
-              <td>{{ n + 1 }}</td>
+            <tr [class.ti-picked]="selected().has(l.id)">
+              <td>@if (editable()) { <input type="checkbox" class="ti-pick" [attr.aria-label]="'Select ' + l.shipmentNumber"
+                  [checked]="selected().has(l.id)" (change)="toggle.emit(l.id)" /> }{{ n + 1 }}</td>
               <td>{{ l.bookingDate | date: 'dd-MM-yyyy' }}</td>
               <td>
                 @if (editable()) {
@@ -188,12 +190,15 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
     .ti-lines { font-size:11.5px; } .ti-lines__head th { font-size:14px; padding:8px !important; }
     .ti-lines tfoot td { font-weight:700; border-top:2px solid #222; }
     .ti-note { font-size:10.5px; color:#555; }
+    .ti-pick { width:15px; height:15px; margin:0 6px 0 0; vertical-align:-3px; cursor:pointer; }
+    .ti-picked td { background:#fdecec; }
     .ti-link { color:#1a56db; font-weight:600; text-decoration:underline; }
     .ti-terms { padding:10px 12px; } .ti-terms ol { margin:8px 0 0; padding-left:20px; font-size:11px; } .ti-terms li { margin:3px 0; }
     @media print {
       :host { font-size:11px; }
       .ti-page { border-width:1px; margin:0; max-width:none; }
       .ti-page--lines { break-before:page; page-break-before:always; }
+      .ti-pick { display:none; } .ti-picked td { background:none; }
       .ti-link { color:inherit; text-decoration:none; font-weight:400; }
       .ti-lines thead { display:table-header-group; }
       .ti-lines tr { break-inside:avoid; }
@@ -207,6 +212,14 @@ export class TaxInvoiceSheet {
   readonly editable = input(false);
   /** Where the booking editor returns after saving. */
   readonly returnUrl = input('/business-customer/billing');
+  /** Lines ticked for removal (proformas); the tick boxes do not print. */
+  readonly selected = input<ReadonlySet<string>>(new Set<string>());
+  readonly toggle = output<string>();
+  readonly toggleAll = output<boolean>();
+  protected readonly allSelected = computed(() => {
+    const lines = this.invoice().lines;
+    return lines.length > 0 && lines.every((l) => this.selected().has(l.id));
+  });
 
   /** The freight charge before GST on a line; derived for invoices raised before it was stored. */
   protected freight(l: InvoiceLine): number {
