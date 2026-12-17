@@ -871,7 +871,13 @@ export class Delivery implements OnInit {
         this.notify.success(`Shipment ${shipment.shipmentNumber} delivered.`);
         this.reset();
       },
-      error: (e: HttpErrorResponse) => { this.delivering.set(false); this.notify.error(e.error?.message ?? 'Could not close the delivery.'); }
+      error: (e: HttpErrorResponse) => {
+        this.delivering.set(false);
+        this.notify.error(e.error?.message ?? 'Could not close the delivery.');
+        // Any refusal while money was due (paid online meanwhile, charges rose, part paid): read again what is due
+        // and how it was paid, so the screen shows the server's state rather than the stale choice.
+        if (collectionMode) this.loadCollection();
+      }
     });
   }
 }

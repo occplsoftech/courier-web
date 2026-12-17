@@ -146,6 +146,32 @@ describe('Delivery: Cash / Online collection', () => {
     expect(bodyOf(movement).collectionMode).toBe('CASH');
   });
 
+  it('a refused delivery while money is due reads the collection again (paid online meanwhile)', () => {
+    const msg = 'Customer already paid ₹500.00 online. Deliver as Online and return any cash taken.';
+    const { c, fixture, el, movement, notify } = make(of(due), {
+      deliver: vi.fn(() => throwError(() => ({ error: { message: msg } })))
+    });
+    c.chooseCash();
+    c.cashCollected.set(true);
+    fixture.detectChanges();
+    movement.collection.mockReturnValue(of({ ...due, method: 'ONLINE', status: 'PAID', paidAmount: 500 }));
+    c.deliver();
+    fixture.detectChanges();
+    expect(notify.error).toHaveBeenCalledWith(msg);
+    expect(movement.collection).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain('₹500.00 received online');
+    expect(c.mode()).toBe(null);
+    expect(btn(el).disabled).toBe(false);
+  });
+
+  it('a refused delivery with nothing due does not read the collection again', () => {
+    const { c, movement } = make(of({ ...due, amount: 0, kind: 'NONE' }), {
+      deliver: vi.fn(() => throwError(() => ({ error: { message: 'no' } })))
+    });
+    c.deliver();
+    expect(movement.collection).toHaveBeenCalledTimes(1);
+  });
+
   it('online hidden when not available', () => {
     const { el } = make(of({ ...due, onlineAvailable: false }));
     expect(el.textContent).toContain('Cash (or UPI to you)');
