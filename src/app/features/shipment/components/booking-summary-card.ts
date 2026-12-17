@@ -44,6 +44,9 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
           <div class="bs__body">
             <span class="bs__label">Payment Mode</span>
             <strong class="bs__value">{{ paymentMode() || '—' }}</strong>
+            @if (defaultRate()) {
+              <span class="bs__pill bs__pill--due" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span>
+            }
             @if (paymentStatus(); as st) {
               <span class="bs__pill" [class.bs__pill--due]="st === 'PENDING'">{{ st === 'PAID' ? 'Paid' : 'Payment pending' }}</span>
             }
@@ -153,6 +156,8 @@ export class BookingSummaryCard {
   readonly toCity = input<string | null>(null);
   readonly toPincode = input<string | null>(null);
   readonly paymentMode = input<string | null>(null);
+  /** Priced at the company's default rates (the customer had no rate of their own for the service). */
+  readonly defaultRate = input(false);
   /** Counter payment state, when the booking took a payment at the counter. */
   readonly paymentStatus = input<string | null>(null);
   readonly forwardingNumbers = input<string[]>([]);

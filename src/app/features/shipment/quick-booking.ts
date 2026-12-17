@@ -39,6 +39,8 @@ export interface BookingRow { awb: string; id: string; consignee: string; to: st
 export interface QbRate {
   id: string; label: string; estimate: number | null; freight?: number; oda?: number; extras?: number; gst?: number;
   days?: number | null; error?: string;
+  /** Priced at the company's default rates because this customer has no rate of their own for the service. */
+  defaultRate?: boolean;
 }
 
 /**
@@ -194,6 +196,7 @@ function readDone(): BookingRow[] {
                     <button type="button" class="svc__card" role="radio" data-svc [attr.data-qi]="r.id === serviceStop() ? '' : null"
                             [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
                             (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
+                      @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
                       @if (showRates && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates) {
@@ -360,6 +363,7 @@ function readDone(): BookingRow[] {
     .svc__name mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--brand-600); }
     .svc__price { font: 700 22px var(--font-display); color: var(--brand-700); }
     .svc__sub { font: 400 13px var(--font-sans); color: var(--content-muted); }
+    .svc__def { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font: 700 12px var(--font-sans); background: #fff6e0; color: #8a5a00; }
     .svc__low { position: absolute; top: 8px; right: 10px; font: 600 12px var(--font-sans); color: var(--success, #15803d); }
     .svc__off { font: 400 13px var(--font-sans); color: var(--content-muted); }
     .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
@@ -840,7 +844,7 @@ export class QuickBooking {
         const gst = Math.round((freight + oda + extras) * this.gst()) / 100;
         const total = Number(d.totalFreight ?? 0);
         return { id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: total > 0 ? Math.round(freight + oda + extras + gst) : null,
-          freight, oda, extras, gst, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
+          freight, oda, extras, gst, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
           error: total > 0 ? undefined : 'No rate for this destination and weight.' };
       }),
       catchError((e: HttpErrorResponse) => of<QbRate>({ id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: null,

@@ -126,6 +126,8 @@ export interface FreightCalculationRequest {
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
  *  Freight Calculation card displays. `totalFreight = baseFreight + odaCharge`. */
 export interface FreightCalculationResponse {
+  /** True when a credit customer has no rate of their own for this service and the price came from the company's default rates. Optional: older servers omit it. */
+  defaultRate?: boolean;
   matchedFreightId: string;
   bookingBranchId: string;
   bookingBranchCode: string;

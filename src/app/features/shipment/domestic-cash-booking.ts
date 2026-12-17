@@ -49,6 +49,8 @@ export interface ModeRate {
   chargeable: number;
   /** A Cargo service: priced at 20 kg at least, so a lighter parcel gets the note that 20 kg costs the same. */
   cargo?: boolean;
+  /** Priced at the company's default rates: a credit customer with no rate of their own for this service. Never set on a cash booking. */
+  defaultRate?: boolean;
 }
 
 /** Cargo is charged for at least this much: anything lighter costs the same as this. */
@@ -393,6 +395,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                             [class.mode--on]="modeId() === m.serviceTypeId" [disabled]="m.total === null" (click)="modeId.set(m.serviceTypeId)">
                       <span class="mode__radio"></span>
                       <span class="mode__name">{{ m.label | uppercase }}</span>
+                      @if (m.defaultRate) { <span class="mode__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
                       @if (m.total === null) {
                         <span class="mode__err">{{ m.error }}</span>
                       } @else {
@@ -726,6 +729,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .mode__meta { color: var(--content-muted); }
     .mode__meta strong { color: var(--content-fg); }
     .mode__err { color: var(--danger); }
+    .mode__def { grid-column: 2; justify-self: start; padding: 1px 8px; border-radius: 999px; font: 700 13px var(--font-sans); background: #fff6e0; color: #8a5a00; }
     .mode__note { grid-column: 2; }
     .unavail { margin-top: 12px; font: 400 15px var(--font-sans); color: var(--content-muted); }
     .unavail summary { cursor: pointer; color: var(--content-fg); }
@@ -1734,7 +1738,7 @@ export class DomesticCashBooking implements OnInit {
           const gst = Math.round((freight + oda + extras) * this.gstPercent()) / 100;
           return { serviceTypeId: String(svc.value), label, total: r.totalFreight, freight, oda, extras, gst,
             estimate: Math.round(freight + oda + extras + gst), days: daysFor(r.tatHours, days), basis: r.weightSlabLabel,
-            chargeable, cargo };
+            chargeable, cargo, defaultRate: (r.defaultRate === true && this.credit && !!this.client()) || undefined };
         }),
         catchError((e: HttpErrorResponse) => of<ModeRate>({ serviceTypeId: String(svc.value), label, total: null,
           error: e?.error?.message ?? 'No rate for this destination.', freight: 0, oda: 0, extras: 0, gst: 0, estimate: 0, days, chargeable }))

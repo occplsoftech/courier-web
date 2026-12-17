@@ -222,6 +222,40 @@ describe('QuickBooking', () => {
     expect(c['v']().serviceTypeId).toBe('air');
   });
 
+  it('tags the service priced at the default rate, not the others, and it can still be booked', () => {
+    vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(true);
+    const { f, c } = make();
+    ready(c);
+    c['services'].set([{ value: 'air', label: 'AIR' }, { value: 'sfc', label: 'SURFACE CARGO' }]);
+    c['freight'].calculate = (r: { serviceTypeId: string }) =>
+      of({ baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100, defaultRate: r.serviceTypeId === 'air' });
+    c['priceServices'](c['rateSeq']);
+    f.detectChanges();
+    const cards = Array.from((f.nativeElement as HTMLElement).querySelectorAll('[data-svc]'));
+    const tagged = cards.filter((b) => b.querySelector('[data-default-rate]'));
+    expect(tagged.length).toBe(1);
+    expect(tagged[0].textContent).toContain('AIR');
+    expect(tagged[0].querySelector('[data-default-rate]')?.textContent?.trim()).toBe('Default rate');
+    expect(tagged[0].querySelector('[data-default-rate]')?.getAttribute('title'))
+      .toBe("No rate set up for this customer on this service \u2014 priced at the company's default rate.");
+    c['pickService']('air');
+    expect(c['missing']()).toBeNull();
+    let sent: any;
+    c['shipments'].create = (b: unknown) => { sent = b; return { subscribe: (o: any) => o.next({ id: 's1', shipmentNumber: 'OC1' }) }; };
+    c['generate']();
+    expect(sent.serviceTypeId).toBe('air');
+  });
+
+  it('shows no tag when the server does not say defaultRate (older server)', () => {
+    const { f, c } = make();
+    ready(c);
+    c['services'].set([{ value: 'air', label: 'AIR' }]);
+    c['freight'].calculate = () => of({ baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100 });
+    c['priceServices'](c['rateSeq']);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('[data-default-rate]')).toBeNull();
+  });
+
   it('asks for a service before booking when none is selected', () => {
     const { c } = make();
     ready(c);
