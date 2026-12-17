@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
 import { PartnerList } from './partner-list';
-import { PartnerForm, blankPartner, previewTdsRate } from './partner-form';
+import { PartnerForm, blankPartner, kindOf, previewTdsRate } from './partner-form';
 import { PartnerImport } from './partner-import';
 import { gstLabel, rolesLabel } from './vendor-billing.model';
 
@@ -89,6 +89,9 @@ describe('Billing Partner form', () => {
     expect(c['optionLabel'](options.vendorBranches[0])).toBe('Pune Express (PDP1) · linked to Pune Express');
     c['save']();
     http.expectNone(`${API}/billing-partners`);
+    expect(c['problem']()).toBe('Choose the partner type: vendor, co-loader, or both.');
+    c['setKind']('VENDOR');
+    expect(c['problem']()).toBe('Choose the vendor (PDP branch).');
     c['set']('vendorBranchId', 'b2');
     expect(c['f']().name).toBe('Nashik Movers');
     c['set']('vendorGstType', 'FORWARD'); c['set']('gstin', '27abcde1234f1z5');
@@ -138,10 +141,40 @@ describe('Billing Partner form', () => {
     expect(c['missing']('vendor')).toBeNull();
   });
 
+  it('shows only the links the partner type needs, explains open delivery, and drops a link the type does not use', () => {
+    const { c, http, f } = setup(PartnerForm);
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('[aria-label="Vendor branch"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Co-loader"]')).toBeNull();
+
+    c['setKind']('CO_LOADER'); f.detectChanges();
+    expect(el.querySelector('[aria-label="Vendor branch"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Co-loader"]')).not.toBeNull();
+    expect(el.textContent).toContain('Open delivery');
+
+    c['setKind']('BOTH'); c['set']('vendorBranchId', 'b2'); c['set']('coLoaderId', 'c1'); f.detectChanges();
+    expect(el.querySelector('[aria-label="Vendor branch"]')).not.toBeNull();
+    expect(el.textContent).not.toContain('Open delivery');
+    expect(c['problem']()).toBeNull();
+
+    c['setKind']('CO_LOADER');
+    expect(c['f']().vendorBranchId).toBeNull();
+    expect(c['f']().coLoaderId).toBe('c1');
+  });
+
+  it('reads the type of a saved partner from its links', () => {
+    expect(kindOf('b1', 'c1')).toBe('BOTH');
+    expect(kindOf('b1', null)).toBe('VENDOR');
+    expect(kindOf(null, 'c1')).toBe('CO_LOADER');
+    expect(kindOf(null, undefined)).toBeNull();
+  });
+
   it('asks for a reason when TDS is exempt', () => {
     const { c, http } = setup(PartnerForm);
     http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
-    c['set']('name', 'X'); c['set']('coLoaderId', 'c1'); c['set']('tdsExempt', true);
+    c['setKind']('CO_LOADER'); c['set']('name', 'X'); c['set']('coLoaderId', 'c1'); c['set']('tdsExempt', true);
     expect(c['problem']()).toBe('Say why no TDS is deducted.');
     c['set']('tdsExemptReason', 'Transporter declaration');
     expect(c['problem']()).toBeNull();

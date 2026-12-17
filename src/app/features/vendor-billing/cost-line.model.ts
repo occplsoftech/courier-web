@@ -26,6 +26,26 @@ export interface AddonAmount { code: string; amount: number; working: string; }
 export interface PriceResult { priced: number; unpriced: number; }
 export interface Backfill { priced: number; unpriced: number; handovers: number; }
 
+/** What "Refresh rates" did (backend RateRefreshService.Result). */
+export interface RefreshResult {
+  handovers: number; changed: number; locked: number; unpriced: number; newlyPriced: number;
+  before: number; after: number; statements: string[];
+}
+
+/** One-line summary of a refresh for the toast. */
+export function refreshSummary(r: RefreshResult): string {
+  const money = (n: number) => '₹' + Number(n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (r.handovers === 0 && r.newlyPriced === 0) {
+    return r.locked > 0 ? `Nothing could change: ${r.locked} handover(s) are on accepted statements or disputed.` : 'Nothing to refresh in this period.';
+  }
+  const parts = [`${r.handovers} handover(s) priced again, ${r.changed} changed (${money(r.before)} → ${money(r.after)})`];
+  if (r.newlyPriced) parts.push(`${r.newlyPriced} new line(s) for work that had none`);
+  if (r.statements.length) parts.push(`statement(s) updated: ${r.statements.join(', ')}`);
+  if (r.unpriced) parts.push(`${r.unpriced} still unpriced`);
+  if (r.locked) parts.push(`${r.locked} left as they are (accepted statement, dispute or note)`);
+  return parts.join('; ') + '.';
+}
+
 export interface CostFilter {
   partnerId: string; leg: Leg | ''; status: CostLineStatus | ''; from: string; to: string; q: string; page: number;
 }

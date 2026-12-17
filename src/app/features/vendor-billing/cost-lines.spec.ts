@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
 import { CostLineList } from './cost-line-list';
-import { CostLinePage, CostLineView, addonsOf, daysBefore, fixedText, firstOfMonth, pdpDifference, toQuery } from './cost-line.model';
+import { CostLinePage, CostLineView, RefreshResult, addonsOf, daysBefore, fixedText, firstOfMonth, pdpDifference, refreshSummary, toQuery } from './cost-line.model';
 
 const API = environment.apiBaseUrl;
 
@@ -47,6 +47,19 @@ describe('Cost line model', () => {
     expect(fixedText({ fixedLrs: 1, fixedDays: 1 })).toBe('1 LR · 1 day');
     expect(fixedText({ fixedLrs: 0, fixedDays: null })).toBe('0 LRs');
     expect(fixedText({})).toBeNull();
+  });
+
+  it('sums up a refresh', () => {
+    const r: RefreshResult = { handovers: 5, changed: 2, locked: 1, unpriced: 1, newlyPriced: 3, before: 1000, after: 1250.5, statements: ['ST2611-0001'] };
+    const s = refreshSummary(r);
+    expect(s).toContain('5 handover(s) priced again, 2 changed');
+    expect(s).toContain('→');
+    expect(s).toContain('3 new line(s)');
+    expect(s).toContain('ST2611-0001');
+    expect(s).toContain('1 still unpriced');
+    expect(s).toContain('1 left as they are');
+    expect(refreshSummary({ ...r, handovers: 0, newlyPriced: 0, locked: 0 })).toBe('Nothing to refresh in this period.');
+    expect(refreshSummary({ ...r, handovers: 0, newlyPriced: 0, locked: 4 })).toContain('4 handover(s) are on accepted statements');
   });
 
   it('works out days', () => {
@@ -132,5 +145,27 @@ describe('CostLineList', () => {
     const req = http.expectOne((r) => r.url === `${API}/cost-lines`);
     expect(req.request.params.get('from')).toBe('2026-11-01');
     req.flush({ success: true, data: page([]) });
+  });
+
+  it('refreshes rates for the filtered partner and dates after confirming, then shows them', () => {
+    const { c, http } = setup();
+    http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: page([]) });
+    c['set']({ partnerId: 'p1', from: '2026-12-01', to: '2026-12-17' });
+    http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: page([]) });
+    c['toggleRefresh']();
+    expect(c['refreshPartner']()).toBe('p1');
+    expect(c['refreshFrom']()).toBe('2026-12-01');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    c['refresh']();
+    http.expectNone((r) => r.url.includes('/cost-lines/refresh'));
+    confirm.mockReturnValue(true);
+    c['refresh']();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.startsWith(`${API}/cost-lines/refresh`));
+    expect(req.request.url).toBe(`${API}/cost-lines/refresh?from=2026-12-01&to=2026-12-17&partnerId=p1`);
+    req.flush({ success: true, data: { handovers: 2, changed: 1, locked: 0, unpriced: 0, newlyPriced: 0, before: 100, after: 180, statements: [] } });
+    expect(c['lastRefresh']().changed).toBe(1);
+    const reload = http.expectOne((r) => r.url === `${API}/cost-lines`);
+    expect(reload.request.params.get('partnerId')).toBe('p1');
+    reload.flush({ success: true, data: page([]) });
   });
 });
