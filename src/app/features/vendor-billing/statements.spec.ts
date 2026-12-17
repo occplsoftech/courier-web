@@ -175,6 +175,23 @@ describe('StatementDetail', () => {
     return { f, c: f.componentInstance as unknown as Record<string, any>, http, text: () => f.nativeElement.textContent as string };
   }
 
+  it('refreshes rates on a draft statement and shows the new totals', () => {
+    const { c, http, text } = setup(detail());
+    expect(text()).toContain('Refresh rates');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    c['refreshRates']();
+    http.expectOne({ method: 'POST', url: `${API}/statements/s1/refresh-rates` }).flush(ok({
+      result: { handovers: 2, changed: 1, locked: 0, unpriced: 0, newlyPriced: 0, before: 5100, after: 5300, statements: ['ST2611-0001'] },
+      statement: detail({ taxable: 5300 }, { linesTaxable: 5300 })
+    }));
+    expect(c['d']().statement.taxable).toBe(5300);
+  });
+
+  it('offers no refresh once the partner has accepted', () => {
+    const { text } = setup(detail({ status: 'ACCEPTED' }));
+    expect(text()).not.toContain('Refresh rates');
+  });
+
   it('shows the money and TDS working', () => {
     const { text } = setup(detail());
     expect(text()).toContain('GST 18% on ₹5,100.00');

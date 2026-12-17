@@ -5,6 +5,7 @@ import {
   DisputeRow, DisputeStatus, Generated, InvoiceCmd, NoteCmd, NoteRow, NoteStatus, PaymentCmd, ResolveCmd, StatementDetail,
   StatementRow, StatementStatus, TdsRow, ToPay
 } from './statement.model';
+import { RefreshResult } from './cost-line.model';
 
 const BASE = '/statements';
 
@@ -35,6 +36,9 @@ export class StatementService {
   submit(id: string) { return this.api.post<StatementDetail>(`${BASE}/${id}/submit`, {}); }
   pay(id: string, cmd: PaymentCmd) { return this.api.post<StatementDetail>(`${BASE}/${id}/pay`, cmd); }
   receive(id: string, cmd: PaymentCmd) { return this.api.post<StatementDetail>(`${BASE}/${id}/receive`, cmd); }
+  refreshRates(id: string) {
+    return this.api.post<{ result: RefreshResult; statement: StatementDetail }>(`${BASE}/${id}/refresh-rates`, {});
+  }
   withdraw(id: string) { return this.api.delete<void>(`${BASE}/${id}`); }
   toPay() { return this.api.get<ToPay[]>(`${BASE}/to-pay`); }
   bankFile(ids: string[]) { return this.api.postBlob(`${BASE}/bank-file`, { ids }); }

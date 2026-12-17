@@ -11,7 +11,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { BILLING_CSS } from './billing-styles';
 import { COMPONENTS, LEGS, labelOf } from './rate-card.model';
 import { today } from './rate-card-list';
-import { fixedText } from './cost-line.model';
+import { fixedText, refreshSummary } from './cost-line.model';
 import {
   InvoiceCmd, NOTE_STATUS_LABEL, OUTCOME_LABEL, PAYMENT_MODES, PaymentCmd, STATEMENT_STATUS_LABEL, StatementDetail as Detail,
   StatementLine, actionsFor, byLeg, netLabel, paymentProblem, periodLabel
@@ -42,6 +42,10 @@ import { gstLabel } from './vendor-billing.model';
               @if (acts().send) { <button type="button" class="pill pill--main" [disabled]="busy()" (click)="run(service.send(d.statement.id), 'Marked as sent to the partner.')"><mat-icon>send</mat-icon> Mark as sent</button> }
               @if (acts().accept) { <button type="button" class="pill pill--main" [disabled]="busy()" (click)="accept()"><mat-icon>thumb_up</mat-icon> Partner accepted</button> }
               @if (acts().submit) { <button type="button" class="pill pill--main" [disabled]="busy()" (click)="run(service.submit(d.statement.id), 'Sent for approval.')"><mat-icon>task_alt</mat-icon> Submit for approval</button> }
+              @if (d.statement.status === 'DRAFT' || d.statement.status === 'SENT') {
+                <button type="button" class="pill" [disabled]="busy()" (click)="refreshRates()"
+                  title="Price every line again with today's weights and the approved rate card"><mat-icon>sync</mat-icon> Refresh rates</button>
+              }
               @if (acts().withdraw) { <button type="button" class="pill pill--warn" [disabled]="busy()" (click)="withdraw()"><mat-icon>delete</mat-icon> Withdraw</button> }
             </div>
           }
@@ -297,6 +301,15 @@ export class StatementDetail {
     call.subscribe({
       next: (d) => { this.busy.set(false); this.show(d); this.notify.success(done); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'That did not work.'); }
+    });
+  }
+
+  protected refreshRates(): void {
+    if (!confirm('Price every line on this statement again with today\'s box weights and the approved rate card, and update the totals?')) return;
+    this.busy.set(true);
+    this.service.refreshRates(this.id).subscribe({
+      next: (r) => { this.busy.set(false); this.show(r.statement); this.notify.success(refreshSummary(r.result)); },
+      error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'Could not refresh the rates.'); }
     });
   }
 

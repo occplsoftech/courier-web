@@ -60,26 +60,50 @@ const num = (v: string): number | null => (v.trim() === '' || isNaN(+v) ? null :
         <a class="pill" routerLink="/vendor-billing/partners">Back to partners</a>
       </header>
 
-      <app-card title="Partner and role" subtitle="Link the Pickup-Delivery Partner branch (vendor), the co-loader, or both if it is the same business.">
+      <app-card title="Partner and role" subtitle="Choose what this partner does for us, then link it.">
+        <fieldset class="types" aria-label="Partner type">
+          <legend class="f__l">Partner type <b class="req">*</b></legend>
+          @for (t of types; track t.value) {
+            <label class="type" [class.on]="kind() === t.value">
+              <input type="radio" name="pf-type" [value]="t.value" [checked]="kind() === t.value" (change)="setKind(t.value)" />
+              <span><b>{{ t.label }}</b><small>{{ t.hint }}</small></span>
+            </label>
+          }
+        </fieldset>
         <div class="g">
           <label class="f f--2"><span class="f__l">Name <b class="req">*</b></span>
             <input class="in" id="pf-name" maxlength="150" [value]="f().name" (input)="set('name', $any($event.target).value)" /></label>
-          <label class="f"><span class="f__l">Vendor (PDP branch)</span>
+          @if (kind() === 'VENDOR' || kind() === 'BOTH') {
+          <label class="f"><span class="f__l">Vendor (PDP branch) <b class="req">*</b></span>
             <select class="in" aria-label="Vendor branch" (change)="set('vendorBranchId', $any($event.target).value || null)">
               <option value="" [selected]="!f().vendorBranchId">Not a vendor</option>
               @if (missing('vendor'); as m) { <option [value]="m.id" selected>{{ m.name }}</option> }
               @for (o of options()?.vendorBranches ?? []; track o.id) {
                 <option [value]="o.id" [selected]="f().vendorBranchId === o.id" [disabled]="takenByOther(o)">{{ optionLabel(o) }}</option>
               }
-            </select></label>
-          <label class="f"><span class="f__l">Co-loader</span>
+            </select>
+            @if (options() && !(options()?.vendorBranches ?? []).length) {
+              <small class="hint">No Pickup-Delivery Partner branch yet: add one under Pickup Delivery Partner Management → Partners → New Partner.</small>
+            }</label>
+          }
+          @if (kind() === 'CO_LOADER' || kind() === 'BOTH') {
+          <label class="f"><span class="f__l">Co-loader <b class="req">*</b></span>
             <select class="in" aria-label="Co-loader" (change)="set('coLoaderId', $any($event.target).value || null)">
               <option value="" [selected]="!f().coLoaderId">Not a co-loader</option>
               @if (missing('coLoader'); as m) { <option [value]="m.id" selected>{{ m.name }}</option> }
               @for (o of options()?.coLoaders ?? []; track o.id) {
                 <option [value]="o.id" [selected]="f().coLoaderId === o.id" [disabled]="takenByOther(o)">{{ optionLabel(o) }}</option>
               }
-            </select></label>
+            </select>
+            <small class="hint">Not in the list? Add it under <a routerLink="/masters/co-loaders">Masters → Co-Loaders</a>.
+              One greyed out with "linked to …" already has a billing partner: open that one instead.</small></label>
+          }
+          @if (kind() === 'CO_LOADER') {
+            <p class="note f--2"><b>Open delivery:</b> when the co-loader also delivers (takes the load and delivers it at his end), it does not
+              need a vendor branch. Add a <b>Last mile (delivery)</b> line to its co-loader rate card next to the Linehaul line: dispatching a
+              manifest bills the linehaul, marking its DRS shipments Delivered bills the delivery. For one all-in price, put it on Linehaul
+              and add Last mile at ₹0.</p>
+          }
           <label class="f"><span class="f__l">Contact person</span><input class="in" maxlength="150" [value]="f().contactPerson ?? ''" (input)="setText('contactPerson', $event)" /></label>
           <label class="f"><span class="f__l">Mobile</span><input class="in" maxlength="20" inputmode="tel" [value]="f().mobile ?? ''" (input)="setText('mobile', $event)" /></label>
           <label class="f"><span class="f__l">Email</span><input class="in" maxlength="255" type="email" [value]="f().email ?? ''" (input)="setText('email', $event)" /></label>
@@ -183,7 +207,16 @@ const num = (v: string): number | null => (v.trim() === '' || isNaN(+v) ? null :
     .rate { margin: 14px 0 0; font: 400 16px var(--font-sans); } .warn-inline { color: #8a5300; }
     .bank { margin: 0 0 12px; font: 400 16px var(--font-sans); } .bank.pending { padding: 10px 14px; border-radius: 10px; background: #fff4e0; color: #8a5300; }
     .muted { color: var(--content-muted); margin: 8px 0 12px; }
-    @media (max-width: 900px) { .g { grid-template-columns: 1fr; } .f--2, .f--3, .f--4 { grid-column: auto; } }
+    .types { border: 0; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .types legend { margin-bottom: 8px; }
+    .type { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--surface-border); border-radius: 12px; padding: 12px 14px; cursor: pointer; min-height: 44px; }
+    .type.on { border-color: var(--brand-primary, #c2185b); box-shadow: 0 0 0 1px var(--brand-primary, #c2185b) inset; }
+    .type input { margin-top: 4px; }
+    .type span { display: grid; gap: 2px; font: 400 14px var(--font-sans); } .type b { font: 600 15px var(--font-sans); }
+    .type small, .hint { color: var(--content-muted); font: 400 13px var(--font-sans); }
+    .hint { display: block; margin-top: 4px; }
+    .note { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--surface-muted, #f5f5f5); font: 400 14px var(--font-sans); }
+    @media (max-width: 900px) { .g { grid-template-columns: 1fr; } .f--2, .f--3, .f--4 { grid-column: auto; } .types { grid-template-columns: 1fr; } }
   `]
 })
 export class PartnerForm {
@@ -199,6 +232,9 @@ export class PartnerForm {
   protected readonly options = signal<LinkOptions | null>(null);
   protected readonly busy = signal(false);
   protected readonly tdsRate = computed(() => previewTdsRate(this.f()));
+  protected readonly types = PARTNER_TYPES;
+  /** What the partner does: picked on a new partner, read from its links on a saved one. */
+  protected readonly kind = signal<PartnerKind | null>(null);
 
   protected readonly bankHolder = signal('');
   protected readonly bankNumber = signal('');
@@ -222,6 +258,7 @@ export class PartnerForm {
   private loaded(p: BillingPartner): void {
     this.saved.set(p);
     this.f.set(toRequest(p));
+    this.kind.set(kindOf(p.vendorBranchId, p.coLoaderId));
     if (!this.bankHolder()) this.bankHolder.set(p.name);
   }
 
@@ -235,6 +272,15 @@ export class PartnerForm {
       }
       return next;
     });
+  }
+  /** Switching type drops the link the new type does not use, so a vendor-only partner never keeps a stale co-loader. */
+  protected setKind(k: PartnerKind): void {
+    this.kind.set(k);
+    this.f.update((r) => ({
+      ...r,
+      vendorBranchId: k === 'CO_LOADER' ? null : r.vendorBranchId,
+      coLoaderId: k === 'VENDOR' ? null : r.coLoaderId
+    }));
   }
   protected setText(key: keyof PartnerRequest, e: Event): void { this.set(key, text((e.target as HTMLInputElement).value) as never); }
   protected setNum(key: keyof PartnerRequest, e: Event): void { this.set(key, num((e.target as HTMLInputElement).value) as never); }
@@ -262,8 +308,11 @@ export class PartnerForm {
   /** Quick checks before the server's full ones; the server's message is shown as-is otherwise. */
   protected problem(): string | null {
     const r = this.f();
+    const k = this.kind();
+    if (!k) return 'Choose the partner type: vendor, co-loader, or both.';
+    if ((k === 'VENDOR' || k === 'BOTH') && !r.vendorBranchId) return 'Choose the vendor (PDP branch).';
+    if ((k === 'CO_LOADER' || k === 'BOTH') && !r.coLoaderId) return 'Choose the co-loader.';
     if (!r.name.trim()) return 'Enter the partner name.';
-    if (!r.vendorBranchId && !r.coLoaderId) return 'Choose the vendor branch, the co-loader, or both.';
     if (r.tdsExempt && !r.tdsExemptReason?.trim()) return 'Say why no TDS is deducted.';
     return null;
   }
@@ -310,4 +359,20 @@ export class PartnerForm {
       error: (e: HttpErrorResponse) => { this.bankBusy.set(false); this.notify.error(e.error?.message ?? 'Could not send the bank account.'); }
     });
   }
+}
+
+export type PartnerKind = 'VENDOR' | 'CO_LOADER' | 'BOTH';
+
+export const PARTNER_TYPES: { value: PartnerKind; label: string; hint: string }[] = [
+  { value: 'VENDOR', label: 'Vendor', hint: 'Our Pickup-Delivery Partner branch: picks up and delivers for us.' },
+  { value: 'CO_LOADER', label: 'Co-loader', hint: 'Carries our load; can also deliver it (open delivery).' },
+  { value: 'BOTH', label: 'Both', hint: 'Same business is our PDP branch and a co-loader; each role has its own rate card.' }
+];
+
+/** The type a saved partner's links mean. */
+export function kindOf(vendorBranchId: string | null | undefined, coLoaderId: string | null | undefined): PartnerKind | null {
+  if (vendorBranchId && coLoaderId) return 'BOTH';
+  if (vendorBranchId) return 'VENDOR';
+  if (coLoaderId) return 'CO_LOADER';
+  return null;
 }

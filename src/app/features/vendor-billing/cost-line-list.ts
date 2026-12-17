@@ -7,7 +7,8 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import {
-  COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, SOURCE_LABEL, addonsOf, fixedText,
+  COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, RefreshResult, SOURCE_LABEL, addonsOf, fixedText,
+  refreshSummary,
   daysBefore, firstOfMonth, pdpDifference
 } from './cost-line.model';
 import { CostLineService } from './cost-line.service';
@@ -32,10 +33,33 @@ import { VendorBillingService } from './vendor-billing.service';
         <div><h1 class="text-h1">Cost Lines</h1>
           <p class="text-caption">What each vendor and co-loader is owed for each pickup, manifest and delivery, priced from its approved rate card.</p></div>
         <div class="head-acts">
+          <button type="button" class="pill pill--main" [disabled]="busy()" (click)="toggleRefresh()"><mat-icon>sync</mat-icon> Refresh rates</button>
           <button type="button" class="pill" [disabled]="busy()" (click)="priceUnpriced()"><mat-icon>refresh</mat-icon> Price unpriced</button>
           <button type="button" class="pill" [disabled]="busy()" (click)="showBackfill.set(!showBackfill())"><mat-icon>history</mat-icon> Price past work</button>
         </div>
       </header>
+
+      @if (showRefresh()) {
+        <section class="card bf" aria-label="Refresh rates">
+          <label class="fld"><span>Partner</span>
+            <select class="in" aria-label="Refresh partner" [value]="refreshPartner()" (change)="refreshPartner.set($any($event.target).value)">
+              <option value="">Every partner</option>
+              @for (p of partners(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+            </select></label>
+          <label class="fld"><span>From</span>
+            <input class="in" type="date" aria-label="Refresh from" [min]="minRefresh" [max]="on" [value]="refreshFrom()"
+              (change)="refreshFrom.set($any($event.target).value)" /></label>
+          <label class="fld"><span>To</span>
+            <input class="in" type="date" aria-label="Refresh to" [min]="refreshFrom()" [max]="on" [value]="refreshTo()"
+              (change)="refreshTo.set($any($event.target).value)" /></label>
+          <button type="button" class="pill pill--main" [disabled]="busy() || !refreshFrom()" (click)="refresh()"><mat-icon>sync</mat-icon> Refresh rates</button>
+          <p class="sub">Prices every manifest, DRS delivery, pickup and return in these dates again with today's box weights and the
+            approved rate card for each day, and updates draft and sent statements. Work with no cost line yet is priced too.
+            Lines on a statement the partner has accepted (or later), disputed lines and lines with a note stay as they are:
+            correct those with an adjustment note. Safe to run again. At most 6 months back.</p>
+          @if (lastRefresh(); as r) { <p class="sub"><b>Last refresh:</b> {{ summary(r) }}</p> }
+        </section>
+      }
 
       @if (showBackfill()) {
         <section class="card bf">
@@ -202,6 +226,14 @@ export class CostLineList {
   protected readonly detail = signal<CostLineDetail | null>(null);
   protected readonly showBackfill = signal(false);
   protected readonly backfillFrom = signal(firstOfMonth(this.on));
+  protected readonly showRefresh = signal(false);
+  protected readonly refreshPartner = signal('');
+  protected readonly refreshFrom = signal(firstOfMonth(this.on));
+  protected readonly refreshTo = signal(this.on);
+  protected readonly lastRefresh = signal<RefreshResult | null>(null);
+  protected readonly summary = refreshSummary;
+  /** The backend refreshes at most 186 days back. */
+  protected readonly minRefresh = daysBefore(this.on, 186);
 
   private readonly totals = computed(() => new Map((this.data()?.totals ?? []).map((t) => [t.status, t])));
   protected readonly total = (s: CostLineStatus) => this.totals().get(s) ?? { status: s, lines: 0, taxable: 0, gst: 0 };
@@ -241,6 +273,34 @@ export class CostLineList {
     this.service.get(l.id).subscribe({
       next: (d) => { if (this.openId() === l.id) this.detail.set(d); },
       error: () => this.notify.error('Could not open the cost line.')
+    });
+  }
+
+  protected toggleRefresh(): void {
+    if (!this.showRefresh()) {
+      const f = this.filter();
+      this.refreshPartner.set(f.partnerId);
+      this.refreshFrom.set(f.from && f.from >= this.minRefresh ? f.from : firstOfMonth(this.on));
+      this.refreshTo.set(f.to || this.on);
+    }
+    this.showRefresh.set(!this.showRefresh());
+  }
+
+  protected refresh(): void {
+    const from = this.refreshFrom();
+    const to = this.refreshTo();
+    if (to && from > to) { this.notify.error('The start date is after the end date.'); return; }
+    const who = this.partners().find((p) => p.id === this.refreshPartner())?.name ?? 'every partner';
+    if (!confirm(`Price ${who}'s work from ${from} to ${to || this.on} again with today's weights and approved rate cards, and update draft statements?`)) return;
+    this.busy.set(true);
+    this.service.refresh(from, to, this.refreshPartner()).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.lastRefresh.set(r);
+        this.notify.success(refreshSummary(r));
+        this.set({ partnerId: this.refreshPartner(), from, to: to || this.on });
+      },
+      error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'Could not refresh the rates.'); }
     });
   }
 
