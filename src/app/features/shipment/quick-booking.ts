@@ -49,7 +49,7 @@ export interface QbRate {
  */
 interface PinInfo {
   state: 'idle' | 'loading' | 'ok' | 'error'; city?: string | null; areaId?: string | null; areaName?: string | null;
-  zone?: string | null; areas?: PincodeAreaRow[]; message?: string;
+  zone?: string | null; region?: string | null; areas?: PincodeAreaRow[]; message?: string;
 }
 
 const EMPTY: QuickBookingFields = {
@@ -679,12 +679,13 @@ export class QuickBooking {
         if (!match) return of({ state: 'error', message: 'This pincode is not on file.' });
         const masterZone = (match['zone'] as string | null | undefined) || null;
         const zone$ = this.zoneTariff.resolve(code, side === 'from' ? 'FROM' : 'TO').pipe(
-          map((r) => r.zone?.code ?? masterZone), catchError(() => of(masterZone)));
-        return forkJoin({ areas: this.masters.pincodeAreas(String(match['id'])), zone: zone$ }).pipe(switchMap(({ areas, zone }): Observable<PinInfo> => {
+          map((r) => r.zone?.code ?? null), catchError(() => of(null as string | null)));
+        return forkJoin({ areas: this.masters.pincodeAreas(String(match['id'])), region: zone$ }).pipe(switchMap(({ areas, region }): Observable<PinInfo> => {
+          const zone = masterZone ?? region;
           const sorted = [...areas].sort((a, b) => Number(b.primary) - Number(a.primary));
           const area = sorted.find((a) => a.areaId === this.savedAreaId(side, code)) ?? sorted.find((a) => a.primary) ?? sorted[0];
-          if (!area) return of({ state: 'error', zone, message: 'No area is set up for this pincode.' });
-          return this.resolveArea(side, code, area, zone, sorted);
+          if (!area) return of({ state: 'error', zone, region, message: 'No area is set up for this pincode.' });
+          return this.resolveArea(side, code, area, zone, sorted).pipe(map((r): PinInfo => ({ ...r, region })));
         }));
       }),
       catchError(() => of<PinInfo>({ state: 'error', message: 'Could not check this pincode.' }))
@@ -724,13 +725,14 @@ export class QuickBooking {
     const seq = ++this.seq.to;
     this.to.set({ ...cur, state: 'loading', areaId: area.areaId, areaName: area.areaName });
     this.resolveArea('to', this.v().toPincode, area, cur.zone ?? null, cur.areas ?? [])
+      .pipe(map((r): PinInfo => ({ ...r, region: cur.region })))
       .subscribe((r) => { if (seq === this.seq.to) this.to.set(this.keepSavedPlace('to', this.v().toPincode, r)); });
   }
 
   /** "Zone PUNE · Area Kothrud · City Pune" under a pincode field. */
   protected placeLine(i: PinInfo): string {
     if (i.state === 'idle' || i.state === 'loading' || (!i.city && !i.areaName && !i.zone)) return '';
-    return [`Zone ${i.zone || 'not set'}`, i.areaName ? `Area ${i.areaName}` : null, i.city ? `City ${i.city}` : null]
+    return [i.region && i.region !== i.zone ? `Region ${i.region}` : null, `Zone ${i.zone || 'not set'}`, i.areaName ? `Area ${i.areaName}` : null, i.city ? `City ${i.city}` : null]
       .filter(Boolean).join(' · ');
   }
 
