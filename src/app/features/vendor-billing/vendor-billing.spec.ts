@@ -164,6 +164,18 @@ describe('Billing Partner form', () => {
     expect(c['f']().coLoaderId).toBe('c1');
   });
 
+  it('says why no PDP branch can be picked when every one is linked to another partner', () => {
+    const { c, http, f } = setup(PartnerForm);
+    const allTaken = { ...options, vendorBranches: options.vendorBranches.map((b) => ({ ...b, partnerId: 'other', partnerName: 'Self Drop' })) };
+    http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: allTaken });
+    c['setKind']('BOTH'); c['set']('coLoaderId', 'c1'); f.detectChanges();
+    expect(c['noFreeVendor']()).toBe(true);
+    expect(c['problem']()).toContain('choose Co-loader instead');
+    expect(f.nativeElement.textContent).toContain('Every PDP branch is already linked');
+    c['setKind']('CO_LOADER');
+    expect(c['problem']()).toBeNull();
+  });
+
   it('reads the type of a saved partner from its links', () => {
     expect(kindOf('b1', 'c1')).toBe('BOTH');
     expect(kindOf('b1', null)).toBe('VENDOR');
