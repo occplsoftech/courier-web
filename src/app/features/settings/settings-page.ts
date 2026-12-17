@@ -9,6 +9,7 @@ import { AttendanceSettingsCard } from '@features/attendance/attendance-settings
 import { SettingsService } from './settings.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { LogoPicker } from '@features/customer/components/logo-picker';
+import { CompanyAddressCard } from '@features/company/components/company-address-card';
 import { RazorpayConfigService, RazorpayConfigResponse, RazorpayMode } from './razorpay-config.service';
 import { SettingsSectionDialog, SectionField } from './components/settings-section-dialog';
 
@@ -77,7 +78,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
   selector: 'app-settings-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiCard, UiLoader, LogoPicker, AttendanceSettingsCard],
+  imports: [MatIconModule, UiCard, UiLoader, LogoPicker, AttendanceSettingsCard, CompanyAddressCard],
   template: `
     <div class="page">
       <header class="page__head"><div><h1 class="text-h1">Company Settings</h1><p class="text-caption">Configure how the platform behaves for your company.</p></div></header>
@@ -89,6 +90,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
             <app-logo-picker label="Company logo" [current]="logo()" (picked)="saveLogo($event)" />
             @if (logoSaving()) { <p class="text-caption">Saving…</p> }
           </app-card>
+          <app-company-address />
           <app-attendance-settings />
           @for (s of sections; track s.key) {
             <app-card [title]="s.title" [subtitle]="s.desc">
