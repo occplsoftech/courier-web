@@ -160,6 +160,12 @@ export class BusinessCustomerService {
     return this.api.post<StructureImportResult>(`${API.customerRates}/structure?${structureQuery(customerId, services)}`, formOf(file));
   }
   // ---- the customer's own rate card (old-software sheet layout) ------------------------
+  /** The Upload Rates sheet with example rows and the zones, modes and products to choose from. */
+  tariffTemplate() { return this.api.getBlob(`${API.customerTariff}/template`); }
+  /** One customer's rates (or every customer's when none) in the upload layout, with Rate Cards and Charges sheets. */
+  tariffExport(customerId?: string | null) {
+    return this.api.getBlob(`${API.customerTariff}/export`, customerId ? { customerId } : undefined);
+  }
   tariffCards(customerId: string) { return this.api.get<CustomerTariffCard[]>(`${API.customerTariff}/${customerId}/cards`); }
   tariffPreview(customerId: string, o: CustomerTariffOptions, file: File) {
     return this.api.post<CustomerTariffUpload>(`${API.customerTariff}/${customerId}/upload/preview?${tariffQuery(o)}`, formOf(file));

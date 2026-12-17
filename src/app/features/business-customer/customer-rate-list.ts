@@ -18,6 +18,7 @@ import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { BusinessCustomerService } from './business-customer.service';
+import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 
 /**
  * Business customers' own rate cards (CUST-…), uploaded from their rate sheet. A customer's bookings are priced
@@ -35,6 +36,9 @@ import { BusinessCustomerService } from './business-customer.service';
           <p class="text-caption">Each business customer's own rate card, used before the company's card — {{ rows().length }} shown.</p></div>
         <div class="page__actions">
           <app-search placeholder="Search code or name…" (changed)="onSearch($event)" />
+          <app-button variant="stroked" icon="description" [loading]="downloading() === 'template'" (pressed)="downloadTemplate()">Download template</app-button>
+          <app-button variant="stroked" icon="download" [loading]="downloading() === 'export'" [disabled]="!rows().length" (pressed)="exportRates()">
+            {{ customerId() ? 'Export rates' : 'Export all rates' }}</app-button>
           @if (canUpload()) {
             <app-button icon="upload_file" [disabled]="!customerId()" (pressed)="upload(customerId())">Upload Rates</app-button>
           }
@@ -104,6 +108,7 @@ export class CustomerRateList implements OnInit {
     return id ? this.cards().filter((c) => c.customerId === id) : this.cards();
   });
   protected readonly loading = signal(true);
+  protected readonly downloading = signal<'template' | 'export' | null>(null);
   private search = '';
 
   /** Upload is COMPANY_ADMIN on the server, like the Upload Rates page. */
@@ -138,6 +143,29 @@ export class CustomerRateList implements OnInit {
   }
 
   onSearch(t: string): void { this.search = t; this.load(); }
+
+  /** The Upload Rates sheet, to fill in for a customer. */
+  protected downloadTemplate(): void {
+    this.downloading.set('template');
+    this.customers.tariffTemplate().subscribe({
+      next: (b) => { this.downloading.set(null); saveBlob(b, 'customer-rates-upload-template.xlsx'); },
+      error: async (e) => { this.downloading.set(null); this.notify.error(await blobErrorMessage(e, 'The template could not be downloaded.')); }
+    });
+  }
+
+  /** The chosen customer's rates (else every customer's), with each card's details and charges. */
+  protected exportRates(): void {
+    const id = this.customerId();
+    const name = id ? this.customerOpts().find((o) => o.value === id)?.label ?? 'customer' : 'all-customers';
+    this.downloading.set('export');
+    this.customers.tariffExport(id || null).subscribe({
+      next: (b) => {
+        this.downloading.set(null);
+        saveBlob(b, `rates-${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      },
+      error: async (e) => { this.downloading.set(null); this.notify.error(await blobErrorMessage(e, 'The rates could not be exported.')); }
+    });
+  }
   protected open(c: RateCard): void { this.router.navigate(['/zone-tariff/rate-cards', c.id]); }
   protected upload(customerId?: string | null): void {
     if (customerId) this.router.navigate(['/business-customer/customers', customerId, 'upload-rates']);
