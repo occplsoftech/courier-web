@@ -875,6 +875,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/international/intl-shipments').then((m) => m.IntlShipments)
       },
       {
+        path: 'shipments/bulk-correction', title: 'Bulk Shipment Correction', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/shipment/bulk-correction/bulk-correction').then((m) => m.BulkCorrection)
+      },
+      {
         path: 'shipments/old-status-check', title: 'Old Software Status Check', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/shipment/old-status-check/old-status-check').then((m) => m.OldStatusCheck)
       },
