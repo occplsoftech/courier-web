@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { DomesticCashBooking, ModeRate, actualKg, pricedModes, unavailableModes, volumetricKg } from './domestic-cash-booking';
 
@@ -351,6 +352,45 @@ describe('DomesticCashBooking', () => {
     expect(c['fovApplied']()).toBe(true);
     c['client'].set(null);
     expect(c['autoCharge']('REVERSE_PICKUP')).toBe(false);
+  });
+
+  describe('Default rate tag', () => {
+    const TITLE = "No rate set up for this customer on this service \u2014 priced at the company's default rate.";
+    const services = [{ value: 'svc-srf', label: 'Surface' }, { value: 'svc-air', label: 'Air' }];
+    const price = (credit: boolean, withClient: boolean) => {
+      if (credit) TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      if (withClient) c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();
+      c['serviceOptions'].set(services);
+      c['pickedBranchId'].set('br-1');
+      c['toInfo'].set({ state: 'ok', areaId: 'area-1' });
+      c['toPincode'].set('400050');
+      c['freight'].calculate = (r: { serviceTypeId: string }) =>
+        of({ baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100, defaultRate: r.serviceTypeId === 'svc-srf' });
+      c['loadRates']();
+      c['active'].set(2);
+      c['view'].set('steps');
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelectorAll('[data-default-rate]');
+    };
+
+    it('the Credit Shipment screen tags the mode priced at the default rate, only that one', () => {
+      const tags = price(true, true);
+      expect(tags.length).toBe(1);
+      expect(tags[0].textContent?.trim()).toBe('Default rate');
+      expect(tags[0].getAttribute('title')).toBe(TITLE);
+      expect(tags[0].closest('.mode')?.textContent).toContain('SURFACE');
+    });
+
+    it('the Credit Shipment screen shows nothing until a credit customer is selected', () => {
+      expect(price(true, false).length).toBe(0);
+    });
+
+    it('a cash booking never shows it, even if the server says defaultRate', () => {
+      expect(price(false, true).length).toBe(0);
+    });
   });
 
   describe('Credit Shipment', () => {

@@ -158,6 +158,8 @@ export interface BulkTrackResponse {
 
 /** Full representation, with its item grid — mirrors backend `ShipmentResponse`. */
 export interface ShipmentResponse {
+  /** Priced at the company's default rates at booking (the credit customer had no rate of their own for the service). Optional: older servers omit it. */
+  defaultRate?: boolean;
   flowType?: FlowType;
   id: string;
   companyId: string;
