@@ -19,6 +19,14 @@ describe('ShipmentPodCard', () => {
     expect(el.textContent).toContain('receiver signed paper');
   });
 
+  it('shows a courier partner delivery as such, not as an office override', () => {
+    const el = render({ override: { ...OVERRIDE, reason: 'COURIER_PARTNER', note: 'Delivered by Shree Anjani Courier per Shipway', byName: null },
+      deliveredAt: null, photoUrl: null, verification: null });
+    expect(el.textContent).toContain('Delivered without POD — by the courier partner, ');
+    expect(el.textContent).toContain('Delivered by Shree Anjani Courier per Shipway');
+    expect(el.textContent).not.toContain('office override');
+  });
+
   it('shows capture time, map link and accuracy', () => {
     const el = render({ verification: V });
     const a = el.querySelector('a')!;
