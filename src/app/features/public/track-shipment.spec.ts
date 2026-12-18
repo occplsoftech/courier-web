@@ -28,6 +28,12 @@ describe('TrackShipment', () => {
     expect(text).toContain('Reference');
   });
 
+  it('tells people they can track by Forwarder No. too', () => {
+    const fixture = create();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Shipment No. or Forwarder No.');
+  });
+
   it('keeps the OCCPL layout when there is no outside courier', () => {
     const fixture = create();
     fixture.componentInstance.result.set({ ...base, shipmentNumber: 'TEST_BR-000006' });

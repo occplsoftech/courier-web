@@ -109,10 +109,10 @@ export interface PublicTrackDetail {
 
       <main class="pub__main app-card">
         <h1 class="text-display">Track Shipment</h1>
-        <p class="pub__intro text-body">Enter your Shipment No. to see its current status.</p>
+        <p class="pub__intro text-body">Enter your Shipment No. or Forwarder No. to see its current status.</p>
 
         <div class="track__row">
-          <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No."
+          <app-input [control]="searchControl" label="Shipment No. / Forwarder No." placeholder="Shipment No. or Forwarder No."
                      (keydown.enter)="track()" />
           <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
         </div>
