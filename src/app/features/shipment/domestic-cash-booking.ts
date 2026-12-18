@@ -69,6 +69,22 @@ export function unavailableModes(rates: ModeRate[]): ModeRate[] {
 }
 
 /**
+ * The plain "no service" line when every mode was refused because its network does not deliver to the pincode (pincode
+ * master: Document / Surface / Air … serviceable = No); null for any other case (e.g. no charges set up).
+ */
+export function noServiceMessage(rates: ModeRate[], itemType: 'DOCUMENT' | 'PARCEL' | null, pincode: string,
+                                 city: string | null | undefined): string | null {
+  if (!rates.length || !rates.every((m) => m.total === null && /service does not deliver to pincode/i.test(m.error ?? ''))) {
+    return null;
+  }
+  const where = city ? `${pincode} (${city})` : pincode;
+  return itemType === 'DOCUMENT'
+    ? `No service: documents are not delivered to ${where}. Book it as Non-Document (Parcel), or ask an admin to switch on `
+      + 'Document service for this pincode in the pincode master.'
+    : `No service: no delivery mode delivers parcels to ${where}.`;
+}
+
+/**
  * A pincode as the wizard resolved it: its city, the Area the freight is priced against and its zone (the Zone Tariff
  * zone pricing uses, else the pincode master's own zone). {@code areas}: every Area of the pincode, for the destination's
  * Area list.
@@ -387,7 +403,11 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (ratesLoading() && !modes().length) {
                 <p class="muted">Getting rates for every mode…</p>
               } @else if (!modes().length) {
-                <p class="muted">{{ noRates() ? 'No delivery mode has charges set up for this destination and weight.' : 'No delivery mode is set up for this company yet.' }}</p>
+                @if (noService(); as msg) {
+                  <p class="no-service" role="alert" data-no-service>{{ msg }}</p>
+                } @else {
+                  <p class="muted">{{ noRates() ? 'No delivery mode has charges set up for this destination and weight.' : 'No delivery mode is set up for this company yet.' }}</p>
+                }
               } @else {
                 <div class="modes" role="radiogroup" aria-label="Delivery mode">
                   @for (m of modes(); track m.serviceTypeId) {
@@ -731,6 +751,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .mode__err { color: var(--danger); }
     .mode__def { grid-column: 2; justify-self: start; padding: 1px 8px; border-radius: 999px; font: 700 13px var(--font-sans); background: #fff6e0; color: #8a5a00; }
     .mode__note { grid-column: 2; }
+    .no-service { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); font: 600 15px var(--font-sans); }
     .unavail { margin-top: 12px; font: 400 15px var(--font-sans); color: var(--content-muted); }
     .unavail summary { cursor: pointer; color: var(--content-fg); }
     .unavail ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -902,6 +923,9 @@ export class DomesticCashBooking implements OnInit {
   protected readonly modeId = signal<string | null>(null);
   /** Services exist, but none has charges set up for this destination and weight. */
   protected readonly noRates = signal(false);
+  /** Set when no mode delivers to the destination pincode at all: shown instead of the "no charges" line. */
+  protected readonly noService = computed(() =>
+    noServiceMessage(this.unavailable(), this.itemType(), this.toPincode(), this.toInfo().city));
   /** The services that got no price for this destination and weight, each with the reason (shown under the modes). */
   protected readonly unavailable = signal<ModeRate[]>([]);
   /** Risk cover (FOV) ticked: 0.2% of the package value, at least ₹100, plus GST on it. */

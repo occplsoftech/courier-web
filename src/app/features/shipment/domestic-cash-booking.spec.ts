@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
-import { DomesticCashBooking, ModeRate, actualKg, pricedModes, unavailableModes, volumetricKg } from './domestic-cash-booking';
+import { DomesticCashBooking, ModeRate, actualKg, noServiceMessage, pricedModes, unavailableModes, volumetricKg } from './domestic-cash-booking';
 
 describe('DomesticCashBooking', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] }));
@@ -199,6 +199,18 @@ describe('DomesticCashBooking', () => {
     expect(unavailableModes(rates).map((m) => [m.label, m.error])).toEqual([
       ['Air Cargo', 'No charges set up for this destination and weight.'],
       ['Surface Cargo', 'Surface Cargo service does not deliver to pincode 422009.']]);
+  });
+
+  it('says plainly there is no service when no mode delivers to the pincode', () => {
+    const off = (label: string, net: string) => mode(label, null, 0, { label, error: `${net} service does not deliver to pincode 413109.` });
+    const docs = [off('Air', 'Document'), off('Surface', 'Document'), off('Premium', 'Premium')];
+    expect(noServiceMessage(docs, 'DOCUMENT', '413109', 'Malshiras')).toBe(
+      'No service: documents are not delivered to 413109 (Malshiras). Book it as Non-Document (Parcel), or ask an admin to switch on Document service for this pincode in the pincode master.');
+    expect(noServiceMessage([off('Air', 'Air'), off('Surface', 'Surface')], 'PARCEL', '413109', null)).toBe(
+      'No service: no delivery mode delivers parcels to 413109.');
+    // Some other reason (no charges set up): not a "no service" case.
+    expect(noServiceMessage([off('Air', 'Document'), mode('Surface', 0, 0)], 'DOCUMENT', '413109', null)).toBeNull();
+    expect(noServiceMessage([], 'DOCUMENT', '413109', null)).toBeNull();
   });
 
   it('notes on Cargo that up to 20 kg costs the same, only below 20 kg', () => {
