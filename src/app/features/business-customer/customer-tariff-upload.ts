@@ -8,6 +8,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
+import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import {
   BusinessCustomerService, CustomerTariffCard, CustomerTariffOptions, CustomerTariffUpload
 } from './business-customer.service';
@@ -28,6 +29,12 @@ import {
       <header class="page__head">
         <div><h1 class="text-h1">Upload Rates{{ customerName() ? ' — ' + customerName() : '' }}</h1>
           <p class="text-caption">The customer's rate sheet as exported from the old software: one row per zone, mode, product and weight band.</p></div>
+        <div class="page__actions">
+          <app-button variant="stroked" icon="description" [loading]="downloading() === 'template'" (pressed)="downloadTemplate()">Download template</app-button>
+          @if (cards().length) {
+            <app-button variant="stroked" icon="download" [loading]="downloading() === 'export'" (pressed)="exportRates()">Export current rates</app-button>
+          }
+        </div>
       </header>
 
       <app-card [title]="cards().length > 1 ? 'Current rate cards' : 'Current rate card'"
@@ -134,6 +141,28 @@ export class CustomerTariffUploadPage implements OnInit {
 
   protected readonly customerName = signal('');
   protected readonly cards = signal<CustomerTariffCard[]>([]);
+  protected readonly downloading = signal<'template' | 'export' | null>(null);
+
+  protected downloadTemplate(): void {
+    this.downloading.set('template');
+    this.service.tariffTemplate().subscribe({
+      next: (b) => { this.downloading.set(null); saveBlob(b, 'customer-rates-upload-template.xlsx'); },
+      error: async (e) => { this.downloading.set(null); this.notify.error(await blobErrorMessage(e, 'The template could not be downloaded.')); }
+    });
+  }
+
+  /** This customer's rates in the upload layout: change them in Excel and upload the file again. */
+  protected exportRates(): void {
+    this.downloading.set('export');
+    this.service.tariffExport(this.customerId).subscribe({
+      next: (b) => {
+        this.downloading.set(null);
+        const name = (this.customerName() || 'customer').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        saveBlob(b, `rates-${name}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      },
+      error: async (e) => { this.downloading.set(null); this.notify.error(await blobErrorMessage(e, 'The rates could not be exported.')); }
+    });
+  }
   protected readonly fromZoneOpts = signal<SelectOption[]>([{ value: '', label: 'As in the sheet' }]);
   protected readonly stepOpts: SelectOption[] = [{ value: '0.5', label: 'Each extra 500 g' }, { value: '1', label: 'Each extra 1 kg' }];
   protected readonly fromZoneCtl = new FormControl<string>('', { nonNullable: true });

@@ -51,4 +51,31 @@ describe('Customer Rates (business customers\' own rate cards)', () => {
     c['upload']('aex');
     expect(nav).toHaveBeenCalledWith(['/business-customer/customers', 'aex', 'upload-rates']);
   });
+
+  it('downloads the upload template and exports the chosen customer\'s rates (all customers when none is chosen)', async () => {
+    const { http, list, c, f } = setUp();
+    list.flush({ success: true, data: [card('cust-aex-pune', 'aex', 'Aexonic')] });
+    f.detectChanges();
+    const text = (f.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain('Download template');
+    expect(text).toContain('Export all rates');
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    c['downloadTemplate']();
+    http.expectOne(`${API}/customer-tariff/template`).flush(new Blob(['x']));
+    c['exportRates']();
+    const all = http.expectOne((r) => r.url === `${API}/customer-tariff/export`);
+    expect(all.request.params.has('customerId')).toBe(false);
+    all.flush(new Blob(['x']));
+    c['customerCtl'].setValue('aex');
+    c['exportRates']();
+    const one = http.expectOne((r) => r.url === `${API}/customer-tariff/export`);
+    expect(one.request.params.get('customerId')).toBe('aex');
+    one.flush(new Blob(['x']));
+
+    expect(click).toHaveBeenCalledTimes(3);
+    expect(created).toHaveBeenCalledTimes(3);
+    created.mockRestore(); click.mockRestore();
+  });
 });
