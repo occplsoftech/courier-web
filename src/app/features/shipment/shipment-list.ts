@@ -49,7 +49,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
         <div><h1 class="text-h1">Shipments</h1>
           <p class="text-caption">{{ page().totalElements }} booked {{ myBranchId ? 'at your branch' : 'in all' }}.</p></div>
         <div class="page__actions">
-          <app-search placeholder="Search shipment no…" (changed)="onSearch($event)" />
+          <app-search placeholder="Search shipment or forwarder no…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>

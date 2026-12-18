@@ -30,7 +30,7 @@ const MAX_NUMBERS = 200;
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Bulk Shipment Tracking</h1>
-          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} tracking or shipment numbers, comma or newline separated.</p></div>
+          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} tracking, shipment or forwarder numbers, comma or newline separated.</p></div>
       </header>
 
       <div class="input-card app-card">
