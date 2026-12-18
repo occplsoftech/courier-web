@@ -1,7 +1,9 @@
 /** Hostname → company code, for auto-filling login's company code field.
  *  Add an entry per company domain as they're provisioned. */
 export const COMPANY_DOMAIN_MAP: Record<string, string> = {
-  'vendor.amazinglpl.com': 'AMAZING_LOGISTICS'
+  'vendor.amazinglpl.com': 'AMAZING_LOGISTICS',
+  // OCCPL's portal on its own brand domain (owner, 2026-12-18); the rest of occpllogistics.com is the public website.
+  'portal.occpllogistics.com': 'OCCPL'
 };
 
 /** Whole domains owned by one company: the domain itself and every subdomain
