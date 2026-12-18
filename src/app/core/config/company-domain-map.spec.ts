@@ -8,6 +8,9 @@ describe('companyCodeForHostname', () => {
   });
   it('keeps exact entries and ignores look-alike domains', () => {
     expect(companyCodeForHostname('vendor.amazinglpl.com')).toBe('AMAZING_LOGISTICS');
+    expect(companyCodeForHostname('portal.occpllogistics.com')).toBe('OCCPL');
+    expect(companyCodeForHostname('PORTAL.OCCPLLOGISTICS.COM')).toBe('OCCPL');
+    expect(companyCodeForHostname('www.occpllogistics.com')).toBeUndefined();
     expect(companyCodeForHostname('evil-occplsoftech.com')).toBeUndefined();
     expect(companyCodeForHostname('localhost')).toBeUndefined();
   });
