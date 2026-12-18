@@ -64,7 +64,11 @@ export interface AddPodInput {
           }
         }
         @if (override(); as o) {
-          <p class="pc__override">Delivered without POD — office override by {{ o.byName }}, {{ o.at | date: 'dd MMM yyyy, h:mm a' }}</p>
+          @if (o.reason === 'COURIER_PARTNER') {
+            <p class="pc__override">Delivered without POD — by the courier partner, {{ o.at | date: 'dd MMM yyyy, h:mm a' }}</p>
+          } @else {
+            <p class="pc__override">Delivered without POD — office override by {{ o.byName }}, {{ o.at | date: 'dd MMM yyyy, h:mm a' }}</p>
+          }
           @if (o.note) { <p class="pc__note">{{ o.note }}</p> }
         }
         @if (verification(); as v) {

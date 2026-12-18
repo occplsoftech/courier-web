@@ -1176,7 +1176,7 @@ export interface DeliverRequest {
   collectionMode?: 'CASH' | 'ONLINE' | null;
 }
 
-export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'OTHER';
+export type PodOverrideReason = 'PHONE_BROKEN' | 'UPLOAD_FAILED' | 'COURIER_PARTNER' | 'OTHER';
 
 /** Installation at delivery: status null until recorded; charge (before GST) when installed. */
 export interface ShipmentInstallation {
@@ -1187,6 +1187,7 @@ export interface ShipmentInstallation {
 export const POD_OVERRIDE_REASONS: { value: PodOverrideReason; label: string }[] = [
   { value: 'PHONE_BROKEN', label: 'Phone broken' },
   { value: 'UPLOAD_FAILED', label: 'Upload failed' },
+  { value: 'COURIER_PARTNER', label: 'Courier partner' },
   { value: 'OTHER', label: 'Other' }
 ];
 /** Recorded when office staff delivered a shipment without an app POD. */
