@@ -241,19 +241,19 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
           </div>
-          <div class="f" aria-label="Service" data-qb-services>
-            <span class="f__l">Service <b class="req">*</b>
-              <span class="svc__note">{{ ratesLoading() ? 'Getting the services…' : rates() ? (showRates ? 'Rates for this client and destination, GST included' : 'Services available for this client and destination') : '' }}</span></span>
+          <div class="f" aria-label="Mode" data-qb-services>
+            <span class="f__l">Mode <b class="req">*</b>
+              <span class="svc__note">{{ ratesLoading() ? 'Getting the modes…' : rates() ? (showRates ? 'Rates for this client and destination, GST included' : 'Modes available for this client and destination') : '' }}</span></span>
             <div class="row row--top">
               @if (!rates()) {
-                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the services…' : 'Enter the client, receiver pincode, pieces and weight to see the services.' }}</p>
+                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the modes…' : 'Enter the client, receiver pincode, pieces and weight to see the modes.' }}</p>
               } @else if (availableRates().length) {
-                <div class="svc__grid" role="radiogroup" aria-label="Choose a service">
+                <div class="svc__grid" role="radiogroup" aria-label="Choose a mode">
                   @for (r of availableRates(); track r.id) {
                     <button type="button" class="svc__card" role="radio" data-svc [attr.data-qi]="r.id === serviceStop() ? '' : null"
                             [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
                             (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
-                      @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
+                      @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this mode — priced at the company's default rate.">Default rate</span> }
                       @if (showRates && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates) {
@@ -267,7 +267,7 @@ function readDone(): BookingRow[] {
                   }
                 </div>
               } @else if (!ratesLoading()) {
-                <p class="err svc__wait">No service has a rate for this client and destination. Check the client's rate cards.</p>
+                <p class="err svc__wait">No mode has a rate for this client and destination. Check the client's rate cards.</p>
               }
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'serviceTypeId' }" />
             </div>
@@ -291,7 +291,7 @@ function readDone(): BookingRow[] {
         } @else {
           <!-- 20 at a time: scrolling to the bottom of the list shows the next 20. -->
           <div class="tw tw--scroll" data-qb-list (scroll)="onListScroll($event)"><table class="t">
-            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th>Service</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
+            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th>Mode</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
             <tbody>
               @for (d of shown(); track d.id) {
                 <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td><td>{{ d.service ?? '—' }}</td>
@@ -922,11 +922,11 @@ export class QuickBooking {
     if (!contactOk(s.consigneePhone, this.edit?.shipment.receiverContact)) return 'Consignee Phone Number must be 10 digits.';
     if (!(Number(s.declaredValue) > 0)) return 'Declared Value is required.';
     if (this.ratesLoading() || (this.rateKey() && !this.rates())) return 'Getting the rates… try again in a moment.';
-    if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
-    if (!s.serviceTypeId) return 'Choose a service.';
+    if (!this.availableRates().length) return 'No mode has a rate for this client and destination.';
+    if (!s.serviceTypeId) return 'Choose a mode.';
     const picked = (this.rates() ?? []).find((r) => r.id === s.serviceTypeId);
     if (!picked || !(picked.estimate != null && picked.estimate > 0)) {
-      return `${picked?.label ?? 'The chosen service'} has no rate for this destination. Choose another service.`;
+      return `${picked?.label ?? 'The chosen mode'} has no rate for this destination. Choose another mode.`;
     }
     return null;
   }
@@ -1047,7 +1047,7 @@ export class QuickBooking {
 
   protected pickService(id: string): void {
     this.set('serviceTypeId', id);
-    if (this.error()?.includes('service')) this.error.set(null);
+    if (this.error()?.includes('mode')) this.error.set(null);
   }
 
   /** On a service card: Enter picks it and books; arrows move to the next or previous card. */
