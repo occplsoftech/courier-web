@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
-import { NotAdded, isPendingOutscanHere, lookupAwb, noteNotAdded, whyNotPendingOutscan } from './not-added.util';
+import { NotAdded, isPendingOutscanHere, lookupAwb, noteNotAdded, whyNotOnDrs, whyNotPendingOutscan } from './not-added.util';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -381,6 +381,12 @@ export class OutscanAssignDialog implements OnInit {
     if (this.pickedIds().includes(hit.id)) {
       this.awbError.set(`Shipment ${v} is already added.`);
       this.notAdded.update((l) => noteNotAdded(l, v, 'Already added to this manifest (scanned twice).'));
+      return false;
+    }
+    const notDrs = this.create() === 'drs' ? whyNotOnDrs(hit, this.branches()) : null;
+    if (notDrs) {
+      this.awbError.set(`Shipment ${v}: ${notDrs}`);
+      this.notAdded.update((l) => noteNotAdded(l, v, notDrs));
       return false;
     }
     this.pickedIds.update((l) => [...l, hit.id]);
