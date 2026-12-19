@@ -76,75 +76,10 @@ describe('QuickBooking', () => {
     c['to'].set({ state: 'ok', city: 'Mumbai', areaId: 'area-9' });
     c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '2', weightGrams: '1500',
       awbNumber: ' AWB77 ', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345' });
-    c['setSizes']([{ pcs: '2', grams: '750', l: '', b: '', h: '' }]);
     const body = c['buildRequest']('svc-1');
     expect(body).toMatchObject({ manualShipmentNumber: 'AWB77', businessCustomerId: 'cust-1', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-1',
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);
-  });
-
-  it('size rows: an item per row with its size; Pieces and Weight are the rows\' sums', () => {
-    const { c } = make();
-    c['tbbModeId'] = 'pm-tbb';
-    c['branchId'] = 'br-1';
-    c['to'].set({ state: 'ok', city: 'Mumbai', areaId: 'area-9' });
-    c['v'].update((v: Record<string, string>) => ({ ...v, declaredValue: '4000' }));
-    c['setSizes']([{ pcs: '2', grams: '750', l: '40', b: '30', h: '20' }, { pcs: '1', grams: '2000', l: '', b: '', h: '' }]);
-    expect(c['v']().pieces).toBe('3');
-    expect(c['v']().weightGrams).toBe('3500');
-    const body = c['buildRequest']('svc-1');
-    expect(body.numberOfPackages).toBe(3);
-    expect(body.items).toEqual([
-      { itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 40, widthCm: 30, heightCm: 20, declaredValue: 4000 },
-      { itemName: 'Parcel', quantity: 1, weight: 2, declaredValue: null }
-    ]);
-  });
-
-  it('rates use the higher of actual and volumetric, with each service\'s divisor or the client\'s CFT', () => {
-    const { c } = make();
-    c['divisors'].set(new Map([['sfc', 4000], ['air', null]]));
-    c['airTypes'].set(new Set(['air']));
-    c['setSizes']([{ pcs: '2', grams: '500', l: '50', b: '40', h: '30' }]);   // actual 1 kg; 60000 cm³ × 2
-    expect(c['chargeableKg']('sfc')).toBe(30);    // ÷4000
-    expect(c['chargeableKg']('air')).toBe(24);    // ÷5000 default
-    c['clientSettings'].set({ cftAir: 6000, cftSurface: null });
-    expect(c['chargeableKg']('air')).toBe(20);    // the client's air CFT first
-    c['set']('parcelType', 'DOCUMENT');
-    expect(c['chargeableKg']('air')).toBe(1);     // a document has no volumetric weight
-  });
-
-  it('every started size row needs pieces and weight, and L, B and H together or none', () => {
-    const { c } = make();
-    ready(c);
-    c['rates'].set(RATES);
-    c['set']('serviceTypeId', 'air');
-    c['setSizes']([{ pcs: '1', grams: '1500', l: '', b: '', h: '' }, { pcs: '2', grams: '', l: '', b: '', h: '' }]);
-    expect(c['missing']()).toBe('Weight is required on every size row.');
-    c['setSizes']([{ pcs: '1', grams: '1500', l: '30', b: '', h: '' }]);
-    expect(c['missing']()).toBe('Enter L, B and H on a size row, or leave all three empty.');
-    c['setSizes']([{ pcs: '1', grams: '1500', l: '30', b: '20', h: '10' }, { pcs: '', grams: '', l: '', b: '', h: '' }]);
-    expect(c['missing']()).toBeNull();   // an untouched extra row is ignored
-  });
-
-  it('Add size adds a row (L, B, H hidden for a document); rows clear for the next parcel unless locked', () => {
-    const { f, c } = make();
-    const el = f.nativeElement as HTMLElement;
-    (el.querySelector('[data-sz-add]') as HTMLButtonElement).click();
-    f.detectChanges();
-    expect(el.querySelectorAll('[data-sz-row]').length).toBe(2);
-    expect(el.querySelectorAll('[data-sz-row]')[0].querySelectorAll('input').length).toBe(5);
-    c['set']('parcelType', 'DOCUMENT');
-    f.detectChanges();
-    expect(el.querySelectorAll('[data-sz-row]')[0].querySelectorAll('input').length).toBe(2);
-    c['setSizes']([{ pcs: '2', grams: '500', l: '', b: '', h: '' }, { pcs: '1', grams: '900', l: '', b: '', h: '' }]);
-    c['clearForNext']();
-    expect(c['sizes']().length).toBe(1);
-    expect(c['v']().pieces).toBe('');
-    c['setSizes']([{ pcs: '2', grams: '500', l: '', b: '', h: '' }]);
-    c['toggleLock']('pieces');
-    c['clearForNext']();
-    expect(c['sizes']()).toEqual([{ pcs: '2', grams: '500', l: '', b: '', h: '' }]);
-    expect(c['v']().weightGrams).toBe('1000');
   });
 
   it('the credit client is picked by typing part of the name or code, then arrows and Enter', () => {
@@ -232,7 +167,6 @@ describe('QuickBooking', () => {
     c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '1', weightGrams: '1500',
       awbNumber: '', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345',
       serviceTypeId: '' });
-    c['setSizes']([{ pcs: '1', grams: '1500', l: '', b: '', h: '' }]);
   };
   const RATES = [
     { id: 'air', label: 'AIR', estimate: 640, days: 2 },
