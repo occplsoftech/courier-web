@@ -16,7 +16,6 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SettingsService } from '@features/settings/settings.service';
-import { BookingChargeService, CustomerChargeSettings } from '@features/charges-master/booking-charge.service';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
 import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
@@ -31,35 +30,6 @@ export interface QuickBookingFields {
   serviceTypeId: string;
 }
 type Field = keyof QuickBookingFields;
-
-/**
- * One line of pieces of the same size (owner, 2026-12-19): how many, the weight of one piece in grams, and its length,
- * breadth and height in cm (optional, all three or none; not for a document). Pieces and total weight are the rows' sums.
- */
-export interface QbSizeRow { pcs: string; grams: string; l: string; b: string; h: string; }
-type SizeKey = keyof QbSizeRow;
-const EMPTY_SIZE: QbSizeRow = { pcs: '', grams: '', l: '', b: '', h: '' };
-const SIZE_DIGITS: Record<SizeKey, number> = { pcs: 5, grams: 9, l: 4, b: 4, h: 4 };
-/** The divisor when the service type and the client set none (the backend's own default). */
-const DEFAULT_DIVISOR = 5000;
-
-/** A row someone has started: any of its boxes filled. */
-const used = (r: QbSizeRow) => !!(r.pcs || r.grams || r.l || r.b || r.h);
-const hasSize = (r: QbSizeRow) => Number(r.l) > 0 && Number(r.b) > 0 && Number(r.h) > 0;
-
-/** Total pieces and total grams of the rows. */
-export function sizeTotals(rows: QbSizeRow[]): { pieces: number; grams: number } {
-  return rows.reduce((t, r) => ({ pieces: t.pieces + (Number(r.pcs) || 0), grams: t.grams + (Number(r.grams) || 0) * (Number(r.pcs) || 0) }),
-    { pieces: 0, grams: 0 });
-}
-
-/** L×B×H ÷ divisor × pieces over the rows, in kg (the backend's volumetric formula). */
-export function sizeVolumetricKg(rows: QbSizeRow[], divisor: number): number {
-  return rows.reduce((kg, r) => hasSize(r) ? kg + Number(r.l) * Number(r.b) * Number(r.h) / divisor * (Number(r.pcs) || 0) : kg, 0);
-}
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-const SIZES_KEY = 'cs.quickBooking.sizes';
 type Locks = Partial<Record<Field, boolean>>;
 
 /** One generated AWB, for the session table. */
@@ -194,35 +164,8 @@ function readDone(): BookingRow[] {
           <div class="grid3">
             <!-- Shipment No first: the number on the parcel is the first thing keyed in. -->
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: edit ? 'Empty keeps the number' : 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
-          </div>
-          <div class="sz" aria-label="Pieces, weight and size">
-            <div class="sz__row sz__head" [class.sz__row--doc]="isDoc()">
-              <span>Pcs <b class="req">*</b></span><span>Weight / pc (g) <b class="req">*</b></span>
-              @if (!isDoc()) { <span>L (cm)</span><span>B (cm)</span><span>H (cm)</span> }
-              <span></span>
-            </div>
-            @for (r of sizes(); track $index; let i = $index) {
-              <div class="sz__row" [class.sz__row--doc]="isDoc()" data-sz-row>
-                <input class="f__i f__i--big" data-qi inputmode="numeric" autocomplete="off" [id]="i === 0 ? 'qi-pieces' : null"
-                       [value]="r.pcs" (input)="onSize(i, 'pcs', $event)" [attr.aria-label]="'Pieces, row ' + (i + 1)" />
-                <input class="f__i f__i--big" data-qi inputmode="numeric" autocomplete="off" [id]="i === 0 ? 'qi-weightGrams' : null"
-                       [value]="r.grams" (input)="onSize(i, 'grams', $event)" [attr.aria-label]="'Weight of one piece in grams, row ' + (i + 1)" />
-                @if (!isDoc()) {
-                  @for (d of dims; track d.k) {
-                    <input class="f__i" data-qi inputmode="numeric" autocomplete="off" [value]="r[d.k]" (input)="onSize(i, d.k, $event)"
-                           [attr.aria-label]="d.label + ' in cm, row ' + (i + 1)" />
-                  }
-                }
-                @if (sizes().length > 1) {
-                  <button type="button" class="sz__rm" tabindex="-1" (click)="removeSize(i)" [attr.aria-label]="'Remove row ' + (i + 1)"><mat-icon>close</mat-icon></button>
-                } @else { <span></span> }
-              </div>
-            }
-            <div class="sz__foot">
-              <button type="button" class="unlock" data-sz-add (click)="addSize()"><mat-icon>add</mat-icon>Add size</button>
-              <span class="sz__sum">{{ sizeSummary() }}</span>
-              <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'pieces' }" />
-            </div>
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
           </div>
           <div class="grid2">
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeName', label: 'Consignee Name', req: true }" />
@@ -241,19 +184,19 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
           </div>
-          <div class="f" aria-label="Mode" data-qb-services>
-            <span class="f__l">Mode <b class="req">*</b>
-              <span class="svc__note">{{ ratesLoading() ? 'Getting the modes…' : rates() ? (showRates ? 'Rates for this client and destination, GST included' : 'Modes available for this client and destination') : '' }}</span></span>
+          <div class="f" aria-label="Service" data-qb-services>
+            <span class="f__l">Service <b class="req">*</b>
+              <span class="svc__note">{{ ratesLoading() ? 'Getting the services…' : rates() ? (showRates ? 'Rates for this client and destination, GST included' : 'Services available for this client and destination') : '' }}</span></span>
             <div class="row row--top">
               @if (!rates()) {
-                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the modes…' : 'Enter the client, receiver pincode, pieces and weight to see the modes.' }}</p>
+                <p class="muted svc__wait">{{ ratesLoading() ? 'Getting the services…' : 'Enter the client, receiver pincode, pieces and weight to see the services.' }}</p>
               } @else if (availableRates().length) {
-                <div class="svc__grid" role="radiogroup" aria-label="Choose a mode">
+                <div class="svc__grid" role="radiogroup" aria-label="Choose a service">
                   @for (r of availableRates(); track r.id) {
                     <button type="button" class="svc__card" role="radio" data-svc [attr.data-qi]="r.id === serviceStop() ? '' : null"
                             [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
                             (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
-                      @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this mode — priced at the company's default rate.">Default rate</span> }
+                      @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
                       @if (showRates && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates) {
@@ -262,12 +205,11 @@ function readDone(): BookingRow[] {
                       } @else if (r.days != null) {
                         <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
                       }
-                      @if (volumetricLine(r.id); as vl) { <small class="svc__sub" data-svc-vol>{{ vl }}</small> }
                     </button>
                   }
                 </div>
               } @else if (!ratesLoading()) {
-                <p class="err svc__wait">No mode has a rate for this client and destination. Check the client's rate cards.</p>
+                <p class="err svc__wait">No service has a rate for this client and destination. Check the client's rate cards.</p>
               }
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'serviceTypeId' }" />
             </div>
@@ -291,7 +233,7 @@ function readDone(): BookingRow[] {
         } @else {
           <!-- 20 at a time: scrolling to the bottom of the list shows the next 20. -->
           <div class="tw tw--scroll" data-qb-list (scroll)="onListScroll($event)"><table class="t">
-            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th>Mode</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
+            <thead><tr><th>Shipment No</th><th>Consignee</th><th>To</th><th>Service</th><th class="n">Pcs</th><th class="n">Weight</th><th>Time</th><th></th></tr></thead>
             <tbody>
               @for (d of shown(); track d.id) {
                 <tr><td><a class="mono" [href]="'/shipments/' + d.id">{{ d.awb }}</a></td><td>{{ d.consignee }}</td><td>{{ d.to }}</td><td>{{ d.service ?? '—' }}</td>
@@ -375,15 +317,6 @@ function readDone(): BookingRow[] {
     .sec mat-icon { color: var(--brand-600); font-size: 20px; width: 20px; height: 20px; }
     .grid3 { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 14px 16px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
-    .sz { display: flex; flex-direction: column; gap: 8px; }
-    .sz__row { display: grid; grid-template-columns: 1fr 1.3fr 0.8fr 0.8fr 0.8fr 32px; gap: 8px; align-items: center; }
-    .sz__row--doc { grid-template-columns: 1fr 1.3fr 32px; }
-    .sz__head { font: 500 15px var(--font-sans); color: var(--content-muted); }
-    .sz__rm { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--content-muted); cursor: pointer; }
-    .sz__rm:hover { background: var(--surface-2, var(--brand-50)); color: var(--danger); }
-    .sz__rm mat-icon { font-size: 18px; width: 18px; height: 18px; }
-    .sz__foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .sz__sum { flex: 1; font: 400 15px var(--font-sans); color: var(--content-muted); }
     .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .f__l { font: 500 15px var(--font-sans); color: var(--content-muted); }
     .req { color: var(--danger); font-weight: 600; }
@@ -482,10 +415,6 @@ export class QuickBooking {
   ];
   private readonly saved = this.edit ? { locks: {} as Locks, values: this.savedFields() } : readLocked();
   protected readonly v = signal<QuickBookingFields>({ ...EMPTY, ...this.saved.values });
-  /** Pieces, weight and size, a row per size; Pieces and Weight (g) above are their sums. Locked with the Pieces lock. */
-  protected readonly sizes = signal<QbSizeRow[]>(this.edit ? this.savedSizes() : this.lockedSizes());
-  protected readonly dims: { k: SizeKey; label: string }[] = [{ k: 'l', label: 'Length' }, { k: 'b', label: 'Breadth' }, { k: 'h', label: 'Height' }];
-  protected readonly isDoc = computed(() => this.v().parcelType === 'DOCUMENT');
   protected readonly locks = signal<Locks>(this.saved.locks);
   protected readonly clients = signal<SelectOption[]>([]);
   /** The client box: what is typed, the open list, and the highlighted match. */
@@ -520,16 +449,14 @@ export class QuickBooking {
   }
   protected readonly lockedCount = computed(() => Object.values(this.locks()).filter(Boolean).length);
   protected readonly totalKg = computed(() => this.done().reduce((s, d) => s + d.kg, 0));
+  protected readonly kgLabel = computed(() => {
+    const g = Number(this.v().weightGrams);
+    return g > 0 ? `${(g / 1000).toFixed(3)} kg` : null;
+  });
 
   private readonly services = signal<SelectOption[]>([]);
   private readonly packageTypes = signal<SelectOption[]>([]);
   private readonly serviceDays = signal<Map<string, number | null>>(new Map());
-  /** Service Type id -> its volumetric divisor (null = 5000), and which ones are Air / Air Cargo (the client's air CFT). */
-  private readonly divisors = signal<Map<string, number | null>>(new Map());
-  private readonly airTypes = signal<Set<string>>(new Set());
-  /** The credit client's All Modes settings: its CFT (air / surface) comes before the service type's divisor. */
-  private readonly clientSettings = signal<CustomerChargeSettings | null>(null);
-  private readonly chargeMaster = inject(BookingChargeService);
   /** The GST rate every booking charges (Settings → Finance), added to the cards' prices as Credit Booking does. */
   protected readonly gst = signal(18);
   /** Every service priced for this parcel (null until the client, destination, pieces and weight are in). */
@@ -551,10 +478,7 @@ export class QuickBooking {
     const edited = this.edit ? [this.edit.branchId(), this.edit.bookingDate()] : [];
     if (!s.clientId || to.state !== 'ok' || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
       || !this.services().length) return null;
-    const dims = this.isDoc() ? [] : this.sizes().map((r) => [r.pcs, r.l, r.b, r.h]);
-    const cft = this.clientSettings();
-    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length,
-      dims, this.divisors().size, cft?.cftAir ?? null, cft?.cftSurface ?? null, ...edited]);
+    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length, ...edited]);
   });
   private rateTimer: ReturnType<typeof setTimeout> | undefined;
   private rateSeq = 0;
@@ -563,16 +487,9 @@ export class QuickBooking {
   private seq = { from: 0, to: 0 };
 
   constructor() {
-    this.setSizes(this.sizes());
     if (!this.edit) {
       this.breadcrumb.set([{ label: 'Shipments', route: '/shipments' }, { label: 'Quick Booking' }]);
       effect(() => writeLocked(this.locks(), this.v()));
-      effect(() => {
-        try {
-          if (this.locks().pieces) sessionStorage.setItem(SIZES_KEY, JSON.stringify(this.sizes()));
-          else sessionStorage.removeItem(SIZES_KEY);
-        } catch { /* this visit only */ }
-      });
       effect(() => { try { sessionStorage.setItem(DONE_KEY, JSON.stringify(this.done())); } catch { /* this visit only */ } });
     }
     this.business.businessCustomers().subscribe({
@@ -585,12 +502,7 @@ export class QuickBooking {
     this.masters.options('service-types').subscribe((o) => this.services.set(o));
     this.masters.options('package-types').subscribe((o) => this.packageTypes.set(o));
     this.masters.serviceTypeDirectory().subscribe({
-      next: (rows) => {
-        this.serviceDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays ?? null])));
-        this.divisors.set(new Map(rows.map((r) => [r.id, r.volumetricDivisor ?? null])));
-        this.airTypes.set(new Set(rows.filter((r) => r.network === 'AIR' || r.network === 'AIR_CARGO').map((r) => r.id)));
-      },
-      error: () => undefined
+      next: (rows) => this.serviceDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays ?? null]))), error: () => undefined
     });
     this.settings.get().subscribe({
       next: (d) => {
@@ -627,80 +539,6 @@ export class QuickBooking {
       awbNumber: s.shipmentNumber, declaredValue: s.declaredValue == null ? '' : String(s.declaredValue), consigneeName: s.receiverName,
       toPincode: s.deliveryPincode ?? '', consigneeAddress: s.receiverAddress, consigneePhone: s.receiverContact, serviceTypeId: s.serviceTypeId
     };
-  }
-
-  /** The saved shipment's items as size rows: pieces, weight of one piece, and its size. */
-  private savedSizes(): QbSizeRow[] {
-    const s = this.edit!.shipment;
-    const rows = s.items.map((i) => {
-      const pcs = i.quantity || 1;
-      // Only a full size: an old item with part of one (it never counted for weight) opens with the size empty.
-      const full = !!(i.lengthCm && i.widthCm && i.heightCm);
-      return { pcs: String(pcs), grams: String(Math.round((i.weight ?? 0) * 1000 / pcs)),
-        l: full ? String(i.lengthCm) : '', b: full ? String(i.widthCm) : '', h: full ? String(i.heightCm) : '' };
-    });
-    return rows.length ? rows : [{ ...EMPTY_SIZE, pcs: String(s.numberOfPackages || ''), grams: s.numberOfPackages ? String(Math.round(s.actualWeight * 1000 / s.numberOfPackages)) : '' }];
-  }
-
-  /** Locked size rows kept from the last parcel; a lock from before the rows (Pieces and Weight (g)) becomes one row. */
-  private lockedSizes(): QbSizeRow[] {
-    if (!this.saved.locks.pieces) return [{ ...EMPTY_SIZE }];
-    try {
-      const rows = JSON.parse(sessionStorage.getItem(SIZES_KEY) ?? 'null') as QbSizeRow[] | null;
-      if (Array.isArray(rows) && rows.length) return rows.map((r) => ({ ...EMPTY_SIZE, ...r }));
-    } catch { /* fall through */ }
-    const pcs = Number(this.saved.values.pieces) || 0, grams = Number(this.saved.values.weightGrams) || 0;
-    return [{ ...EMPTY_SIZE, pcs: pcs ? String(pcs) : '', grams: pcs && grams ? String(Math.round(grams / pcs)) : '' }];
-  }
-
-  protected onSize(i: number, k: SizeKey, e: Event): void {
-    const el = e.target as HTMLInputElement;
-    el.value = el.value.replace(/\D/g, '').slice(0, SIZE_DIGITS[k]);
-    this.setSizes(this.sizes().map((r, j) => j === i ? { ...r, [k]: el.value } : r));
-  }
-
-  protected addSize(): void {
-    this.setSizes([...this.sizes(), { ...EMPTY_SIZE }]);
-    setTimeout(() => {
-      const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('[data-sz-row]');
-      rows[rows.length - 1]?.querySelector<HTMLInputElement>('input')?.focus();
-    });
-  }
-
-  protected removeSize(i: number): void {
-    this.setSizes(this.sizes().filter((_, j) => j !== i));
-  }
-
-  /** The rows, and Pieces / Weight (g) as their sums (what validation, the rates and the session list read). */
-  private setSizes(rows: QbSizeRow[]): void {
-    const list = rows.length ? rows : [{ ...EMPTY_SIZE }];
-    this.sizes.set(list);
-    const t = sizeTotals(list);
-    this.v.update((s) => ({ ...s, pieces: t.pieces ? String(t.pieces) : '', weightGrams: t.grams ? String(Math.round(t.grams)) : '' }));
-  }
-
-  /** The volumetric divisor for a service: the client's CFT (air or surface) where set, else the service's own, else 5000. */
-  private divisorFor(serviceTypeId: string | null): number {
-    const c = this.clientSettings();
-    const cft = c && serviceTypeId ? (this.airTypes().has(serviceTypeId) ? c.cftAir : c.cftSurface) : null;
-    return cft || (serviceTypeId && this.divisors().get(serviceTypeId)) || DEFAULT_DIVISOR;
-  }
-
-  /** Volumetric weight on a service (0 for a document or without sizes). */
-  private volumetricKg(serviceTypeId: string | null): number {
-    return this.isDoc() ? 0 : round3(sizeVolumetricKg(this.sizes(), this.divisorFor(serviceTypeId)));
-  }
-
-  /** "Total 3 pcs · 1.500 kg": the volumetric weight depends on the service, so it is on each service's card. */
-  protected readonly sizeSummary = computed(() => {
-    const t = sizeTotals(this.sizes());
-    return t.pieces || t.grams ? `Total ${t.pieces} pcs · ${(t.grams / 1000).toFixed(3)} kg` : '';
-  });
-
-  /** On a service card, when sizes are entered: "Vol. 14.100 kg (÷5000)", that service's own divisor or the client's CFT. */
-  protected volumetricLine(serviceTypeId: string): string | null {
-    const vol = this.volumetricKg(serviceTypeId);
-    return vol > 0 ? `Vol. ${vol.toFixed(3)} kg (÷${this.divisorFor(serviceTypeId)})` : null;
   }
 
   /** Why a field cannot be changed on this shipment; null when it can. */
@@ -782,14 +620,10 @@ export class QuickBooking {
   protected pickClient(id: string): void {
     this.set('clientId', id);
     this.client.set(null);
-    this.clientSettings.set(null);
     if (id) this.loadClient(id, true);
   }
 
   private loadClient(id: string, fill: boolean): void {
-    this.chargeMaster.settings(id).subscribe({
-      next: (r) => { if (this.v().clientId === id) this.clientSettings.set(r?.effective ?? null); }, error: () => undefined
-    });
     this.customers.get(id).subscribe({
       next: (c) => {
         if (this.v().clientId !== id) return;
@@ -815,8 +649,6 @@ export class QuickBooking {
       (Object.keys(l) as Field[]).filter((k) => l[k]).forEach((k) => { (next as Record<string, string>)[k] = s[k]; });
       return next;
     });
-    if (!l.pieces) this.setSizes([{ ...EMPTY_SIZE }]);
-    else this.setSizes(this.sizes());
     if (!l.fromPincode) this.from.set({ state: 'idle' });
     if (!l.toPincode) this.to.set({ state: 'idle' });
     this.awbTaken.set(false);
@@ -911,22 +743,19 @@ export class QuickBooking {
     if (!s.consignorName.trim()) return 'Consignor Name is required.';
     if (this.from().state !== 'ok') return this.from().message ?? 'Enter a valid Sender Pincode.';
     if (this.awbTaken()) return 'Shipment No already exists. Please use a different Shipment No.';
-    const rows = this.sizes().filter(used);
-    if (!rows.length) return 'No of Pieces is required.';
-    if (rows.some((r) => !(Number(r.pcs) > 0))) return 'Pieces is required on every size row.';
-    if (rows.some((r) => !(Number(r.grams) > 0))) return 'Weight is required on every size row.';
-    if (!this.isDoc() && rows.some((r) => (r.l || r.b || r.h) && !hasSize(r))) return 'Enter L, B and H on a size row, or leave all three empty.';
+    if (!(Number(s.pieces) > 0)) return 'No of Pieces is required.';
+    if (!(Number(s.weightGrams) > 0)) return 'Actual Weight is required.';
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
     if (!contactOk(s.consigneePhone, this.edit?.shipment.receiverContact)) return 'Consignee Phone Number must be 10 digits.';
     if (!(Number(s.declaredValue) > 0)) return 'Declared Value is required.';
     if (this.ratesLoading() || (this.rateKey() && !this.rates())) return 'Getting the rates… try again in a moment.';
-    if (!this.availableRates().length) return 'No mode has a rate for this client and destination.';
-    if (!s.serviceTypeId) return 'Choose a mode.';
+    if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
+    if (!s.serviceTypeId) return 'Choose a service.';
     const picked = (this.rates() ?? []).find((r) => r.id === s.serviceTypeId);
     if (!picked || !(picked.estimate != null && picked.estimate > 0)) {
-      return `${picked?.label ?? 'The chosen mode'} has no rate for this destination. Choose another mode.`;
+      return `${picked?.label ?? 'The chosen service'} has no rate for this destination. Choose another service.`;
     }
     return null;
   }
@@ -942,6 +771,7 @@ export class QuickBooking {
   buildRequest(serviceTypeId: string): CreateShipmentRequest {
     const s = this.v();
     const c = this.client();
+    const kg = Math.round(Number(s.weightGrams)) / 1000;
     const value = Number(s.declaredValue);
     const senderAddress = [c?.billingAddressLine1, c?.billingAddressLine2, c?.billingCity].filter((x) => !!x?.trim()).join(', ')
       || `${this.from().city ?? ''} ${s.fromPincode}`.trim();
@@ -952,27 +782,18 @@ export class QuickBooking {
       receiverName: s.consigneeName.trim(), receiverAddress: s.consigneeAddress.trim(), receiverContact: s.consigneePhone,
       serviceTypeId, packageTypeId: this.packageTypeId(), paymentModeId: this.tbbModeId!,
       declaredValue: value, numberOfPackages: Number(s.pieces),
-      items: this.items(value),
+      items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value }],
       remarks: 'Quick Booking', deliveryType: 'DOOR', businessCustomerId: s.clientId
     } as CreateShipmentRequest;
   }
 
-  /** An item per size row: its pieces, their total weight and (for a parcel) the size; the declared value on the first. */
-  private items(value: number): NonNullable<CreateShipmentRequest['items']> {
-    const doc = this.isDoc();
-    return this.sizes().filter((r) => Number(r.pcs) > 0).map((r, i) => ({
-      itemName: doc ? 'Document' : 'Parcel', quantity: Number(r.pcs), weight: round3(Number(r.grams) * Number(r.pcs) / 1000),
-      ...(doc || !hasSize(r) ? {} : { lengthCm: Number(r.l), widthCm: Number(r.b), heightCm: Number(r.h) }),
-      declaredValue: i === 0 ? value : null
-    }));
-  }
-
   /** The same body for a saved shipment: what this screen does not show (the sender's address and mobile, the payment mode,
-   *  the items' names and fragile / dangerous flags) stays as saved, unless another client is picked. */
+   *  the parcel's size) stays as saved, unless another client is picked. */
   buildEdit(): CreateShipmentRequest {
     const { shipment: s, form: f, remarks, document } = this.edit!;
     const body = this.buildRequest(this.v().serviceTypeId);
     const sameClient = this.v().clientId === f.businessCustomerId;
+    const item = s.items[0];
     const doc = this.v().parcelType === 'DOCUMENT';
     const extras = (this.rates() ?? []).find((r) => r.id === this.v().serviceTypeId)?.extras;
     return {
@@ -980,10 +801,8 @@ export class QuickBooking {
       ...(sameClient ? { senderAddress: s.senderAddress, senderContact: s.senderContact } : {}),
       ...(doc === document ? {} : { shipmentType: doc ? 'DOCUMENT' as const : 'NON_DOCUMENT' as const }),
       ...(extras == null ? {} : { otherCharges: extras || null }),
-      items: body.items!.map((it, i) => {
-        const saved = s.items[i];
-        return saved ? { ...it, itemName: doc === document ? saved.itemName : it.itemName, fragile: saved.fragile, dangerousGoods: saved.dangerousGoods } : it;
-      })
+      items: [{ ...body.items![0], ...(item ? { itemName: doc === document ? item.itemName : body.items![0].itemName, lengthCm: item.lengthCm, widthCm: item.widthCm,
+        heightCm: item.heightCm, fragile: item.fragile, dangerousGoods: item.dangerousGoods } : {}) }]
     };
   }
 
@@ -997,30 +816,29 @@ export class QuickBooking {
     this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.id === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
     return rates.map((r) => {
       if (r.estimate == null) return r;
-      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg(r.id) * 100) / 100 : r.freight!;
+      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg() * 100) / 100 : r.freight!;
       const extras = r.extras! + this.typedOther!;
       const gst = Math.round((freight + r.oda! + extras) * this.gst()) / 100;
       return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
     });
   }
 
-  /** Chargeable weight on a service: actual or volumetric (that service's divisor), whichever is higher; on an edit of
-   *  an unchanged parcel on its own service, the saved chargeable weight. */
-  private chargeableKg(serviceTypeId: string | null = this.v().serviceTypeId): number {
+  /** The weight typed; on an edit of an unchanged parcel the saved chargeable weight (its size may make it higher). */
+  private chargeableKg(): number {
     const kg = Math.round(Number(this.v().weightGrams)) / 1000;
     const s = this.edit?.shipment;
-    if (s && serviceTypeId === s.serviceTypeId && JSON.stringify(this.sizes()) === JSON.stringify(this.savedSizes())) return s.chargeableWeight;
-    return round3(Math.max(kg, this.volumetricKg(serviceTypeId)));
+    return s && kg === s.items[0]?.weight && Number(this.v().pieces) === s.items[0]?.quantity ? s.chargeableWeight : kg;
   }
 
   /** Prices every service for this parcel, one freight call each; a service without a rate says why. */
   private priceServices(seq: number): void {
     const s = this.v();
     if (!this.bookingBranchId) return;
+    const kg = this.chargeableKg();
     this.ratesLoading.set(true);
     const calls = this.services().map((svc) => this.freight.calculate({
       bookingBranchId: this.bookingBranchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
-      chargeableWeight: this.chargeableKg(String(svc.value)), businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
+      chargeableWeight: kg, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
       serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: this.edit?.bookingDate() ?? null
     }, { silent: true }).pipe(
       map((d): QbRate => {
@@ -1047,7 +865,7 @@ export class QuickBooking {
 
   protected pickService(id: string): void {
     this.set('serviceTypeId', id);
-    if (this.error()?.includes('mode')) this.error.set(null);
+    if (this.error()?.includes('service')) this.error.set(null);
   }
 
   /** On a service card: Enter picks it and books; arrows move to the next or previous card. */
