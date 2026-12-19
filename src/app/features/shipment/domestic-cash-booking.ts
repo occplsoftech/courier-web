@@ -492,8 +492,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                         <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" [disabled]="autoCharge(l.code) || !!lock('charges')" (change)="toggleCharge(l.code, $any($event.target).checked)" />
                           <strong>{{ l.name }}</strong>@if (autoCharge(l.code)) { <span class="xc__tag">client rate · auto</span> }</label>
                         @if (showRates()) {
-                        <span class="xc__how">{{ describeCharge(l) }}@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
-                        @if (l.code === 'COD') { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
+                        <span class="xc__how">@if (l.active === false) { Not set in the Charges Master · type the amount } @else { {{ describeCharge(l) }} }@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
+                        @if (l.code === 'COD' && l.active !== false) { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
                         @else {
                           <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code) || !!lock('charges')" [value]="chargeAmount(l)"
                                  (input)="setChargeAmount(l.code, $event)" [attr.aria-label]="l.name + ' amount'" />
@@ -1003,7 +1003,7 @@ export class DomesticCashBooking implements OnInit {
     const lines = this.chargeLines();
     if (lines === null) return codCharge(Number(this.codAmount()) || 0);
     const cod = lines.find((l) => l.code === 'COD');
-    return cod && this.chargeOn('COD') ? cod.amount : 0;
+    return cod && this.chargeOn('COD') ? this.chargeAmount(cod) : 0;
   });
 
   // ---- Charges Master (V192): charges the clerk ticks -------------------------------------
@@ -1016,7 +1016,8 @@ export class DomesticCashBooking implements OnInit {
   protected readonly describeCharge = describeRate;
   protected readonly chargeSource = computed(() => {
     const c = this.client();
-    return c ? `From the Charges Master (${c.displayName}'s own values where set).` : 'From the Charges Master.';
+    return (c ? `From the Charges Master (${c.displayName}'s own values where set).` : 'From the Charges Master.')
+      + ' One not set there can be ticked and its amount typed.';
   });
   /** The COD rule in words: the Charges Master's (customer's where set), else the old 2%, minimum ₹100. */
   protected readonly codRule = computed(() => {
@@ -1034,7 +1035,9 @@ export class DomesticCashBooking implements OnInit {
     const p = this.chargePicks()[code];
     return p?.on ?? (code === 'COD' ? this.isCod() : false);
   }
+  /** A charge's amount: typed, else the Charges Master's (0 for one not set there). COD set in the master is never typed. */
   protected chargeAmount(l: ChargeQuoteLine): number {
+    if (l.code === 'COD' && l.active !== false) return l.amount;
     const a = this.chargePicks()[l.code]?.amount;
     return a ?? l.amount;
   }
@@ -1100,7 +1103,12 @@ export class DomesticCashBooking implements OnInit {
     const lines = this.chargeLines();
     if (lines === null) return undefined;
     const out: { code: BookingChargeCode; amount: number | null }[] = this.pickedCharges().map((x) => ({ code: x.code, amount: x.amount }));
-    if (this.isCod() && lines.some((l) => l.code === 'COD') && this.chargeOn('COD')) out.push({ code: 'COD', amount: null });
+    const cod = lines.find((l) => l.code === 'COD');
+    // COD not set in the Charges Master goes with the typed amount, and only when one was typed.
+    if (this.isCod() && cod && this.chargeOn('COD')) {
+      if (cod.active !== false) out.push({ code: 'COD', amount: null });
+      else if (this.codFee() > 0) out.push({ code: 'COD', amount: Math.round(this.codFee() * 100) / 100 });
+    }
     return out;
   }
 

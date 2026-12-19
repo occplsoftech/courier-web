@@ -310,6 +310,27 @@ describe('DomesticCashBooking', () => {
     expect(c['buildRequest']().additionalCharges).toEqual([{ code: 'HANDLING', amount: 50 }, { code: 'PICKUP', amount: 80 }]);
   });
 
+  it('a charge not set in the Charges Master is offered at 0; typed, it is charged with GST and booked (COD too)', () => {
+    const c = make();
+    c['gstPercent'].set(18);
+    c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
+    c['paymentModeId'].set('pm-cod');
+    c['codAmount'].set('8000');
+    c['chargeLines'].set([
+      { code: 'GREEN_TAX', name: 'Green Tax', calc: 'FIXED', value: 0, minAmount: null, amount: 0, customerRate: false, active: false },
+      { code: 'COD', name: 'COD', calc: 'PERCENT_OF_COD', value: 0, minAmount: null, amount: 0, customerRate: false, active: false }
+    ]);
+    expect(c['codFee']()).toBe(0);
+    expect(c['buildRequest']().additionalCharges).toEqual([]);          // nothing typed: nothing sent
+    c['toggleCharge']('GREEN_TAX', true);
+    c['setChargeAmount']('GREEN_TAX', { target: { value: '60' } } as unknown as Event);
+    c['setChargeAmount']('COD', { target: { value: '150' } } as unknown as Event);
+    expect(c['codFee']()).toBe(150);
+    const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
+    expect(c['totalOf'](m)).toBe(Math.round(1180 + 60 + 150 + (60 + 150) * 0.18));
+    expect(c['buildRequest']().additionalCharges).toEqual([{ code: 'GREEN_TAX', amount: 60 }, { code: 'COD', amount: 150 }]);
+  });
+
   it('a server without the Charges Master: COD stays 2% (min ₹100) and no additionalCharges are sent', () => {
     const c = make();
     c['paymentOptions'].set([{ value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);

@@ -14,6 +14,8 @@ export interface CustomerChargeRate { code: BookingChargeCode; name: string; com
 export interface ChargeRateInput { calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean; }
 export interface ChargeQuoteLine {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; amount: number; customerRate: boolean;
+  /** false: not set (or off) in the Charges Master, offered at 0 for the clerk to type; missing on an older server = active. */
+  active?: boolean;
 }
 export interface ChargeQuoteRequest {
   customerId: string | null; serviceTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
