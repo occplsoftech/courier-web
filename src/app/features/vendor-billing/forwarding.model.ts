@@ -52,6 +52,9 @@ export function estimateSummary(e: CostEstimate | null): string {
   }
   const billed = e.legs.filter((l) => l.billingPartner);
   if (!billed.length) return 'The co-loader and vendor are not set up for billing: nothing is priced here.';
+  // The server no longer stops a manifest for this (owner, 2026-12-19): say so, and let it go.
+  const unpriced = billed.reduce((a, l) => a + l.problems, 0);
+  if (unpriced) return `${unpriced} ${unpriced === 1 ? 'parcel has' : 'parcels have'} no rate: it can still be dispatched, and is priced later from Cost Lines.`;
   const total = billed.reduce((a, l) => a + l.taxable, 0);
   return `Partner cost about ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} before GST (rates of ${e.pricedOn}).`;
 }
