@@ -234,6 +234,37 @@ describe('DomesticCashBooking', () => {
     expect(c['buildRequest']().insuranceApplicable).toBe(true);
   });
 
+  it('ODA, FOV and fuel: filled in by the system, typed amounts replace them (with GST) and are booked; empty goes back', () => {
+    const c = make();
+    c['gstPercent'].set(18);
+    c['d'].update((d: any) => ({ ...d, packageValue: '5000' }));
+    const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
+    c['modes'].set([m]); c['modeId'].set('air');
+    expect(c['odaOf'](m)).toBe(0);                       // not an ODA pincode
+    expect(c['buildRequest']()).toMatchObject({ odaCharge: null, fovCharge: null, fuelCharge: null });
+
+    c['typedOda'].set('250');                             // ODA typed on a pincode that is not ODA
+    expect(c['odaOf'](m)).toBe(250);
+    expect(c['gstOf'](m)).toBe(225);                      // 18% of 1000 + 250
+    expect(c['totalOf'](m)).toBe(1000 + 250 + 225);
+
+    c['typedFov'].set('80');                              // FOV typed without ticking: on, at the typed amount
+    expect(c['fovApplied']()).toBe(true);
+    expect(c['fov']()).toBe(80);
+    c['typedFuel'].set('50');
+    expect(c['fuelOf'](m)).toBe(50);
+    expect(c['totalOf'](m)).toBe(Math.round(1000 + 250 + 225 + 80 + 50 + (80 + 50) * 0.18));
+    expect(c['buildRequest']()).toMatchObject({ odaCharge: 250, fovCharge: 80, fuelCharge: 50, insuranceApplicable: true });
+
+    const box = { value: '' } as HTMLInputElement;         // clearing a box goes back to the system's amount
+    c['setTyped'](c['typedFov'], { target: box } as unknown as Event);
+    expect(c['typedFov']()).toBeNull();
+    expect(c['fovApplied']()).toBe(false);
+    box.value = '12a.345';
+    c['setTyped'](c['typedFuel'], { target: box } as unknown as Event);
+    expect(c['typedFuel']()).toBe('12.34');
+  });
+
   it('COD: asks for the collection amount, adds 2% (min ₹100) with GST, and books the amount', () => {
     const c = make();
     c['gstPercent'].set(18);

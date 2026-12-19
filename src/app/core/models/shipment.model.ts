@@ -492,6 +492,10 @@ export interface ShipmentFields {
    *  booking time when the operator needs to adjust it. Null uses the engine's own computed
    *  value unchanged; GST is recomputed server-side on the difference. */
   odaCharge?: number | null;
+  /** The FOV amount typed in place of the system's (Cash / Credit Booking); above zero turns FOV on. Null: the system's. */
+  fovCharge?: number | null;
+  /** The fuel surcharge typed in place of the client's fuel %. Null: the system's. */
+  fuelCharge?: number | null;
   /** Only meaningful when this lane falls back to the Freight Factor grid (no route/rate
    *  available) — raises the matched cell's own factor. Must be >= the matched factor;
    *  the server refuses a smaller value. See `PricingResponse.appliedFreightFactor`. */
