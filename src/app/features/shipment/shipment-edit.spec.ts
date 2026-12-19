@@ -112,7 +112,7 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
 describe('Quick Booking editing a saved shipment', () => {
   it('fills the fields, leaves the batch locks of this tab alone and keeps the sender as saved', () => {
     sessionStorage.clear();
-    const s = shipment({ items: [{ itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 10, fragile: false, dangerousGoods: false }], remarks: 'Quick Booking' });
+    const s = shipment({ items: [{ itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 10, widthCm: 8, heightCm: 6, fragile: false, dangerousGoods: false }], remarks: 'Quick Booking' });
     const { ctx, saved } = context(s, form({ screen: 'QUICK' }));
     TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: ctx }] });
     const fx = TestBed.createComponent(QuickBooking);
@@ -130,7 +130,7 @@ describe('Quick Booking editing a saved shipment', () => {
     c['generate']();
     expect(c['error']()).toBeNull();
     expect(saved[0].body).toMatchObject({ receiverName: 'Anita K', senderAddress: 'FC Road', senderContact: '+91 98220 12345', paymentModeId: 'tbb', remarks: 'Call first' });
-    expect(saved[0].body.items![0]).toMatchObject({ itemName: 'Parcel', lengthCm: 10, weight: 1.5, quantity: 2 });
+    expect(saved[0].body.items![0]).toMatchObject({ itemName: 'Parcel', lengthCm: 10, widthCm: 8, heightCm: 6, weight: 1.5, quantity: 2 });
     sessionStorage.clear();
   });
 });
