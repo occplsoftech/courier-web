@@ -109,9 +109,6 @@ describe('QuickBooking', () => {
     expect(c['chargeableKg']('air')).toBe(24);    // ÷5000 default
     c['clientSettings'].set({ cftAir: 6000, cftSurface: null });
     expect(c['chargeableKg']('air')).toBe(20);    // the client's air CFT first
-    expect(c['sizeSummary']()).toBe('Total 2 pcs · 1.000 kg');   // no volumetric under the rows: it depends on the service
-    expect(c['volumetricLine']('sfc')).toBe('Vol. 30.000 kg (÷4000)');
-    expect(c['volumetricLine']('air')).toBe('Vol. 20.000 kg (÷6000)');
     c['set']('parcelType', 'DOCUMENT');
     expect(c['chargeableKg']('air')).toBe(1);     // a document has no volumetric weight
   });

@@ -262,7 +262,6 @@ function readDone(): BookingRow[] {
                       } @else if (r.days != null) {
                         <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
                       }
-                      @if (volumetricLine(r.id); as vl) { <small class="svc__sub" data-svc-vol>{{ vl }}</small> }
                     </button>
                   }
                 </div>
@@ -691,17 +690,15 @@ export class QuickBooking {
     return this.isDoc() ? 0 : round3(sizeVolumetricKg(this.sizes(), this.divisorFor(serviceTypeId)));
   }
 
-  /** "Total 3 pcs · 1.500 kg": the volumetric weight depends on the service, so it is on each service's card. */
+  /** "Total 3 pcs · 1.500 kg · volumetric 2.400 kg", the volumetric on the picked service (else the first). */
   protected readonly sizeSummary = computed(() => {
     const t = sizeTotals(this.sizes());
-    return t.pieces || t.grams ? `Total ${t.pieces} pcs · ${(t.grams / 1000).toFixed(3)} kg` : '';
+    if (!t.pieces && !t.grams) return '';
+    const svc = this.v().serviceTypeId || (this.services()[0] ? String(this.services()[0].value) : null);
+    const vol = this.volumetricKg(svc);
+    return [`Total ${t.pieces} pcs`, `${(t.grams / 1000).toFixed(3)} kg`, vol > 0 ? `volumetric ${vol.toFixed(3)} kg (÷${this.divisorFor(svc)})` : null]
+      .filter(Boolean).join(' · ');
   });
-
-  /** On a service card, when sizes are entered: "Vol. 14.100 kg (÷5000)", that service's own divisor or the client's CFT. */
-  protected volumetricLine(serviceTypeId: string): string | null {
-    const vol = this.volumetricKg(serviceTypeId);
-    return vol > 0 ? `Vol. ${vol.toFixed(3)} kg (÷${this.divisorFor(serviceTypeId)})` : null;
-  }
 
   /** Why a field cannot be changed on this shipment; null when it can. */
   protected lockReason(k: string): string | null {
