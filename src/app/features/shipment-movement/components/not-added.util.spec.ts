@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noteNotAdded, whyNotPendingOutscan } from './not-added.util';
+import { noteNotAdded, whyNotOnDrs, whyNotPendingOutscan } from './not-added.util';
 
 const branches = [{ value: 'me', label: 'HO PUNE' }, { value: 'kot', label: 'KOTHRUD BR' }];
 const s = (over: Record<string, unknown>) =>
@@ -30,5 +30,26 @@ describe('Why a scanned AWB is not pending outscan here', () => {
     l = noteNotAdded(l, 'B2', 'other');
     l = noteNotAdded(l, 'A1', 'second');
     expect(l.map((n) => `${n.awb}:${n.reason}`)).toEqual(['A1:second', 'B2:other']);
+  });
+});
+
+describe('Whether a shipment pending outscan here can go on a DRS', () => {
+  it('an RTO on its way back (759493) goes on a Load Sheet to its booking branch, not a DRS', () => {
+    expect(whyNotOnDrs(s({ status: 'READY_FOR_MANIFEST', rto: true, currentLocationId: 'me', deliveryBranchId: 'kot', nextLocationId: 'kot' }), branches))
+      .toBe('Being returned to the sender (RTO): put it on a Load Sheet to KOTHRUD BR, not a DRS.');
+  });
+
+  it('on its way to another branch: Load Sheet', () => {
+    expect(whyNotOnDrs(s({ status: 'READY_FOR_MANIFEST', bookingBranchId: 'kot', currentLocationId: 'me', deliveryBranchId: 'kot', nextLocationId: 'kot' }), branches))
+      .toBe('On its way to KOTHRUD BR: put it on a Load Sheet, not a DRS.');
+    expect(whyNotOnDrs(s({ status: 'BOOKED', bookingBranchId: 'me', currentLocationId: 'me', deliveryBranchId: 'kot' }), branches))
+      .toContain('On its way to KOTHRUD BR');
+  });
+
+  it('what the server puts on a DRS passes: in-scanned, at a hub for no branch, or delivered by its booking branch', () => {
+    expect(whyNotOnDrs(s({ status: 'IN_SCAN', currentLocationId: 'me' }), branches)).toBeNull();
+    expect(whyNotOnDrs(s({ status: 'READY_FOR_MANIFEST', bookingBranchId: 'kot', currentLocationId: 'me', deliveryBranchId: null }), branches)).toBeNull();
+    expect(whyNotOnDrs(s({ status: 'BOOKED', bookingBranchId: 'me', currentLocationId: 'me' }), branches)).toBeNull();
+    expect(whyNotOnDrs(s({ status: 'READY_FOR_MANIFEST', bookingBranchId: 'me', currentLocationId: 'me', deliveryBranchId: 'me', nextLocationId: 'me' }), branches)).toBeNull();
   });
 });

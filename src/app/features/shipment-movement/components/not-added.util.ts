@@ -41,6 +41,26 @@ export function whyNotPendingOutscan(s: Shipment | null, myBranchId: string | nu
 }
 
 /**
+ * Why a shipment pending outscan here cannot go on a DRS (null when it can): the same rule the server assigns by. A DRS
+ * takes what is in-scanned here, what a hub received for no delivery branch, and what this booking branch delivers
+ * itself; a parcel being returned, or one on its way to another branch, goes on a Load Sheet instead (owner, 2026-12-19:
+ * 759493, an RTO, was scanned onto a DRS with no issue and refused only on save).
+ */
+export function whyNotOnDrs(s: Shipment, branches: BranchOpt[]): string | null {
+  const name = (id: string | null | undefined) => (id && branches.find((b) => b.value === id)?.label) || 'another branch';
+  const same = (a: string | null | undefined, b: string | null | undefined) => !a || a === b;
+  if (s.rto) return `Being returned to the sender (RTO): put it on a Load Sheet to ${name(s.bookingBranchId)}, not a DRS.`;
+  const status = String(s.status);
+  if (status !== 'BOOKED' && status !== 'READY_FOR_MANIFEST') return null;
+  const atHubUnassigned = status === 'READY_FOR_MANIFEST' && !s.deliveryBranchId && !!s.currentLocationId
+    && s.currentLocationId !== s.bookingBranchId;
+  const localHere = !s.manifestId && same(s.currentLocationId, s.bookingBranchId) && same(s.deliveryBranchId, s.bookingBranchId)
+    && same(s.nextLocationId, s.bookingBranchId);
+  if (atHubUnassigned || localHere) return null;
+  return `On its way to ${name(s.nextLocationId ?? s.deliveryBranchId)}: put it on a Load Sheet, not a DRS.`;
+}
+
+/**
  * Whether a shipment is pending outscan at this branch — the same rule the Scan page's Pending Outscan list loads by:
  * booked / ready for manifest here (standard flow), or in-scanned here and not being returned.
  */
