@@ -160,6 +160,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           @if (can().cancel && cancellable()) {
             <app-button variant="danger" icon="cancel" (pressed)="cancel()">Cancel</app-button>
           }
+          @if (canUndoDelivery()) {
+            <app-button variant="danger" icon="undo" [loading]="undoBusy()" (pressed)="undoDelivery()" data-undo-delivery>Mark not delivered</app-button>
+          }
         </div>
 
         @if (shipment()!.forward; as f) {
@@ -809,6 +812,34 @@ export class ShipmentView implements OnInit {
         this.load();
       },
       error: (e) => { this.podBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not add the POD.'); }
+    });
+  }
+
+  /**
+   * A delivery recorded by mistake (owner, 2026-12-19): the Company Admin, or a Branch Manager (the server checks the
+   * shipment is their branch's), takes it back with a reason.
+   */
+  readonly canUndoDelivery = computed(() => this.shipment()?.status === 'DELIVERED'
+    && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER]));
+  readonly undoBusy = signal(false);
+
+  undoDelivery(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.confirmDialog.prompt({
+      title: 'Mark not delivered',
+      message: `Take back the delivery of ${s.shipmentNumber}? It goes back to its delivery branch (In-scan) and can go on a new DRS. `
+        + 'Its POD is removed, cash collected at delivery is due again, and what the delivery paid (COD, DRS charge, commissions, '
+        + 'partner earning) is reversed. Money paid online stays paid. A delivered message already sent to the customer cannot be taken back.',
+      label: 'Reason', placeholder: 'e.g. marked delivered by mistake, parcel still with the delivery boy',
+      confirmLabel: 'Mark not delivered', danger: true, maxLength: 255
+    }).subscribe((reason) => {
+      if (!reason?.trim()) return;
+      this.undoBusy.set(true);
+      this.service.undoDelivery(s.id, reason.trim()).subscribe({
+        next: () => { this.undoBusy.set(false); this.notify.success(`${s.shipmentNumber} is not delivered: back at its branch for a new DRS.`); this.load(); },
+        error: (e) => { this.undoBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not mark it not delivered.'); }
+      });
     });
   }
 
