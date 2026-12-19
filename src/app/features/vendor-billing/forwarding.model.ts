@@ -52,6 +52,13 @@ export function estimateSummary(e: CostEstimate | null): string {
   }
   const billed = e.legs.filter((l) => l.billingPartner);
   if (!billed.length) return 'The co-loader and vendor are not set up for billing: nothing is priced here.';
+  // The server no longer stops a manifest for this (owner, 2026-12-19): say so, and let it go.
+  // Name what has no rate: a co-loader's linehaul is priced once for the whole manifest, not per parcel (owner, 2026-12-19).
+  const missing = billed.flatMap((l) => l.lines.filter((x) => x.problem).map((x) => `${x.ref} (${(LEG_NAMES[l.leg] ?? l.leg).toLowerCase()})`));
+  if (missing.length) {
+    const named = missing.slice(0, 3).join(', ') + (missing.length > 3 ? ` and ${missing.length - 3} more` : '');
+    return `No rate yet for ${named}: it can still be dispatched, and is priced later from Cost Lines.`;
+  }
   const total = billed.reduce((a, l) => a + l.taxable, 0);
   return `Partner cost about ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} before GST (rates of ${e.pricedOn}).`;
 }

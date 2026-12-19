@@ -39,6 +39,12 @@ describe('Forwarding model', () => {
       '1 parcel has no rate: this manifest cannot leave until it is priced.');
     expect(estimateSummary(est([leg({ problems: 3 })], true))).toContain('3 parcels have no rate');
     expect(estimateSummary(est([leg({ billingPartner: false, partnerName: null })]))).toContain('not set up for billing');
+    // Not blocked any more (owner, 2026-12-19): a parcel with no rate is named, and the manifest can still leave.
+    const noRate = (ref: string) => ({ ref, taxable: null, gst: null, problem: 'No approved rate card.', fixed: false });
+    expect(estimateSummary(est([leg({ problems: 1, lines: [noRate('MFT-261218-7540')] }), leg({ billingPartner: false, problems: 4 })]))).toBe(
+      'No rate yet for MFT-261218-7540 (linehaul): it can still be dispatched, and is priced later from Cost Lines.');
+    expect(estimateSummary(est([leg({ leg: 'LAST_MILE', role: 'VENDOR', problems: 4, lines: ['A1', 'A2', 'A3', 'A4'].map(noRate) })]))).toBe(
+      'No rate yet for A1 (last mile), A2 (last mile), A3 (last mile) and 1 more: it can still be dispatched, and is priced later from Cost Lines.');
   });
 
   it('reads scanned labels once each, upper-cased', () => {
