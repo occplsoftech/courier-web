@@ -42,6 +42,8 @@ const EMPTY_SIZE: QbSizeRow = { pcs: '', grams: '', l: '', b: '', h: '' };
 const SIZE_DIGITS: Record<SizeKey, number> = { pcs: 5, grams: 9, l: 4, b: 4, h: 4 };
 /** The divisor when the service type and the client set none (the backend's own default). */
 const DEFAULT_DIVISOR = 5000;
+/** The most one Quick Booking may weigh, in kg (owner, 2026-12-19). */
+const MAX_KG = 1000;
 
 /** A row someone has started: any of its boxes filled. */
 const used = (r: QbSizeRow) => !!(r.pcs || r.grams || r.l || r.b || r.h);
@@ -915,6 +917,9 @@ export class QuickBooking {
     if (!rows.length) return 'No of Pieces is required.';
     if (rows.some((r) => !(Number(r.pcs) > 0))) return 'Pieces is required on every size row.';
     if (rows.some((r) => !(Number(r.grams) > 0))) return 'Weight is required on every size row.';
+    // Weight is typed in grams: 20163000 for 20163 g once booked a 20-tonne parcel (owner, 2026-12-19).
+    const kg = sizeTotals(rows).grams / 1000;
+    if (kg > MAX_KG) return `Weight ${kg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg looks wrong: one Quick Booking can be at most ${MAX_KG.toLocaleString('en-IN')} kg. Weight / pc is in grams.`;
     if (!this.isDoc() && rows.some((r) => (r.l || r.b || r.h) && !hasSize(r))) return 'Enter L, B and H on a size row, or leave all three empty.';
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';

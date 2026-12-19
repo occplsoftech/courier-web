@@ -129,6 +129,19 @@ describe('QuickBooking', () => {
     expect(c['missing']()).toBeNull();   // an untouched extra row is ignored
   });
 
+  it('refuses a parcel over 1000 kg: the weight is in grams', () => {
+    const { c } = make();
+    ready(c);
+    c['rates'].set(RATES);
+    c['set']('serviceTypeId', 'air');
+    c['setSizes']([{ pcs: '39', grams: '517000', l: '', b: '', h: '' }]);
+    expect(c['missing']()).toBe('Weight 20,163 kg looks wrong: one Quick Booking can be at most 1,000 kg. Weight / pc is in grams.');
+    c['setSizes']([{ pcs: '2', grams: '500000', l: '', b: '', h: '' }]);   // exactly 1000 kg is allowed
+    expect(c['missing']()).toBeNull();
+    c['setSizes']([{ pcs: '39', grams: '517', l: '', b: '', h: '' }]);
+    expect(c['missing']()).toBeNull();
+  });
+
   it('Add size adds a row (L, B, H hidden for a document); rows clear for the next parcel unless locked', () => {
     const { f, c } = make();
     const el = f.nativeElement as HTMLElement;
