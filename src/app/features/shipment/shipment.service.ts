@@ -148,6 +148,14 @@ export class ShipmentService {
     return this.api.delete<void>(`${API.shipmentMovement}/${id}/pod${q}`);
   }
 
+  /**
+   * Takes back a delivery recorded by mistake (Company Admin, or the manager of its branch): back at the delivery branch
+   * (In-scan) for a new DRS; POD removed; cash due again; what the delivery paid is reversed. Needs a reason.
+   */
+  undoDelivery(id: string, reason: string) {
+    return this.api.post<unknown>(`${API.shipmentMovement}/${id}/undo-delivery`, { reason });
+  }
+
   /** POD and proof files attached by office staff, newest first. */
   podFiles(id: string) {
     return this.api.get<PodFile[]>(`${API.shipmentMovement}/${id}/pod-files`);
