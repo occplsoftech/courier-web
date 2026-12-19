@@ -306,7 +306,7 @@ describe('QuickBooking', () => {
     expect(tagged[0].textContent).toContain('AIR');
     expect(tagged[0].querySelector('[data-default-rate]')?.textContent?.trim()).toBe('Default rate');
     expect(tagged[0].querySelector('[data-default-rate]')?.getAttribute('title'))
-      .toBe("No rate set up for this customer on this service \u2014 priced at the company's default rate.");
+      .toBe("No rate set up for this customer on this mode \u2014 priced at the company's default rate.");
     c['pickService']('air');
     expect(c['missing']()).toBeNull();
     let sent: any;
@@ -329,7 +329,7 @@ describe('QuickBooking', () => {
     const { c } = make();
     ready(c);
     c['rates'].set(RATES);
-    expect(c['missing']()).toBe('Choose a service.');
+    expect(c['missing']()).toBe('Choose a mode.');
     c['pickService']('air');
     expect(c['missing']()).toBeNull();
     c['pickService']('prm');
