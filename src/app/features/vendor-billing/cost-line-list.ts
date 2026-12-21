@@ -244,7 +244,7 @@ export class CostLineList {
   protected readonly gst = (l: CostLineView) => gstLabel(l.gstType, l.gstRate);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Cost Lines' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Cost Lines' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
   }

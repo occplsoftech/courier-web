@@ -256,7 +256,7 @@ export class PartnerForm {
   constructor() {
     const param = inject(ActivatedRoute).snapshot.paramMap.get('id');
     this.id = param && param !== 'new' ? param : null;
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Partners', route: '/vendor-billing/partners' }, { label: this.id ? 'Edit' : 'Add' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partners', route: '/vendor-billing/partners' }, { label: this.id ? 'Edit' : 'Add' }]);
     this.service.linkOptions().subscribe({ next: (o) => this.options.set(o), error: () => this.notify.error('Could not load the branches and co-loaders.') });
     if (this.id) {
       this.service.get(this.id).subscribe({

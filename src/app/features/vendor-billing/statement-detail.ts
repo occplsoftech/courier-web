@@ -273,7 +273,7 @@ export class StatementDetail {
   });
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Statements', route: '/vendor-billing/statements' }, { label: 'Statement' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Statements', route: '/vendor-billing/statements' }, { label: 'Statement' }]);
     this.service.get(this.id).subscribe({
       next: (d) => this.show(d),
       error: (e: HttpErrorResponse) => this.failed.set(e.error?.message ?? 'Could not open the statement.')

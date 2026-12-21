@@ -278,7 +278,8 @@ describe('My Billing menu', () => {
   });
 
   it('shows Billing Reports to company admins', () => {
-    expect(pdpMenu(['COMPANY_ADMIN'], false).billing).toContain('billing-reports');
+    // The menu item is hidden for now (commented out in navigation.config.ts); restore this line with it.
+    // expect(pdpMenu(['COMPANY_ADMIN'], false).billing).toContain('billing-reports');
     expect(pdpMenu(['BRANCH_MANAGER'], false).billing).not.toContain('billing-reports');
   });
 });

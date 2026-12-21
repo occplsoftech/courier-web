@@ -47,7 +47,7 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
   template: `
     <div class="bd">
       <header class="page__head">
-        <div><h1 class="text-h1">Vendor Billing</h1>
+        <div><h1 class="text-h1">Vendor</h1>
           <p class="text-caption">Vendors and co-loaders: who can be paid for which work, what is waiting, and what is due.</p></div>
         <div class="head-acts"><a class="pill pill--main" routerLink="/vendor-billing/partners/new"><mat-icon>add</mat-icon> Add partner</a></div>
       </header>
@@ -159,7 +159,7 @@ export class BillingDashboard {
   protected readonly role = (p: BillingPartner) => rolesLabel(p.roles);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Overview' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Overview' }]);
     const safe = <T>(o: Observable<T>, v: T): Observable<T> => o.pipe(catchError(() => of(v)));
     forkJoin({
       partners: safe(this.partnersApi.list(), [] as BillingPartner[]),

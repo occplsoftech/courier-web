@@ -103,7 +103,7 @@ export class PartnerImport {
   protected readonly busy = signal(false);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Partners', route: '/vendor-billing/partners' }, { label: 'Import' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partners', route: '/vendor-billing/partners' }, { label: 'Import' }]);
   }
 
   protected choose(files: FileList | null): void {

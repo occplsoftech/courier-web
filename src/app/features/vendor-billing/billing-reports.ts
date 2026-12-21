@@ -163,7 +163,7 @@ export class BillingReports {
   protected readonly fixed = signal<FixedUse[] | null>(null);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Billing Reports' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Billing Reports' }]);
     this.load();
   }
 

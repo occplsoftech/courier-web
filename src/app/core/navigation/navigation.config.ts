@@ -402,7 +402,7 @@ export const NAVIGATION: NavNode[] = [
     // Phase 1: the partner payee master and approvals; phase 2: rate cards; phase 3: cost lines; phase 4: statements,
     // notes, invoices, payments and TDS; phase 5: collections; phase 6: monthly fixed deals; phase 7: reports (the
     // partner portal sits under PDP Management as My Billing).
-    id: 'vendor-billing', title: 'Vendor Billing', icon: 'request_quote', order: 6.05,
+    id: 'vendor-billing', title: 'Vendor', icon: 'request_quote', order: 6.05,
     children: [
       { id: 'billing-overview', title: 'Dashboard', icon: 'dashboard', route: '/vendor-billing', roles: COMPANY_ONLY },
       { id: 'billing-partners', title: 'Partner Master', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },

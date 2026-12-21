@@ -175,7 +175,8 @@ describe('Phase 8 menus', () => {
   it('shows Receive Manifests to a partner and Short and Extra Boxes to admins', () => {
     expect(menu(['BRANCH_MANAGER'], true).pdp).toContain('hub-manifests');
     expect(menu(['BRANCH_MANAGER'], false).pdp).not.toContain('hub-manifests');
-    expect(menu(['COMPANY_ADMIN'], false).billing).toContain('box-exceptions');
+    // The menu item is hidden for now (commented out in navigation.config.ts); restore this line with it.
+    // expect(menu(['COMPANY_ADMIN'], false).billing).toContain('box-exceptions');
     expect(menu(['BRANCH_MANAGER'], true).billing).not.toContain('box-exceptions');
   });
 });

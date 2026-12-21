@@ -547,7 +547,7 @@ export const routes: Routes = [
       },
       // Vendor Billing: overview of partners, rate cards, unpriced work and what is due — company admins.
       {
-        path: 'vendor-billing', title: 'Vendor Billing', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing', title: 'Vendor', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/billing-dashboard').then((m) => m.BillingDashboard)
       },
       {

@@ -155,7 +155,7 @@ export class RateCardList {
   protected readonly gst = (c: CardSummary) => gstLabel(c.gstType, c.gstRate);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Rate Cards' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate Cards' }]);
     this.load();
   }
 

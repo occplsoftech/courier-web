@@ -111,7 +111,7 @@ export class BillingPayments {
   protected readonly rows = computed(() => payableRows(this.list(), this.partners(), this.utrs()));
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Payments' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Payments' }]);
     forkJoin({ partners: this.partnersApi.list().pipe(catchError(() => of([] as BillingPartner[]))), list: this.allStatements() })
       .pipe(switchMap((r) => {
         const paid = r.list.filter((s) => s.status === 'PAID' && s.net > 0).slice(0, 30);

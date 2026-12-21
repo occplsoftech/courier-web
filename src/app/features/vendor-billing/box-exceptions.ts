@@ -75,7 +75,7 @@ export class BoxExceptions implements OnInit {
   protected readonly finding = signal(false);
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Vendor Billing' }, { label: 'Short and Extra Boxes' }]);
+    this.breadcrumb.set([{ label: 'Vendor' }, { label: 'Short and Extra Boxes' }]);
     this.load();
   }
 

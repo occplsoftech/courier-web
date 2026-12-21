@@ -126,7 +126,7 @@ export class PartnerList {
   };
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Partners' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partners' }]);
     this.load();
   }
 

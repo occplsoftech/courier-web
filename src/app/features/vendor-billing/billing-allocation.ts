@@ -101,7 +101,7 @@ export class BillingAllocation {
   protected readonly rows = computed(() => allocationRows(this.data(), this.partners(), this.coLoaders()));
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Allocation' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Allocation' }]);
     forkJoin({
       partners: this.partnersApi.list().pipe(catchError(() => of([] as BillingPartner[]))),
       coLoaders: this.coLoadersApi.list(true).pipe(catchError(() => of([]))),

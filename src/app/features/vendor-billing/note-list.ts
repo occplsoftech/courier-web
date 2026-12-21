@@ -216,7 +216,7 @@ export class NoteList {
   });
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Notes and Disputes' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Notes and Disputes' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.loadNotes();
     this.loadDisputes('OPEN');
