@@ -14,6 +14,8 @@ export interface BranchImportReport {
   applied: boolean; rows: number; create: number; update: number; unchanged: number; errors: number;
   branches: { id: string; code: string; name: string }[];
   lines: BranchImportLine[];
+  /** The first password every new branch login gets (role Branch Manager); changed at first sign-in. */
+  defaultPassword?: string | null;
 }
 
 const BASE = '/legacy-branches/import';
