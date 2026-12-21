@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -146,7 +147,7 @@ function slabsValid(array: AbstractControl): ValidationErrors | null {
             <app-card title="Test a quote" subtitle="What the partner would be paid for a sample job, using the saved card.">
               <div class="grid">
                 <app-input [control]="qWeight" label="Actual weight (kg)" type="number" [min]="0" [step]="0.5" />
-                @if (type() === 'DELIVERY') { <label class="oda"><input type="checkbox" [checked]="qOda()" (change)="qOda.set(!qOda())" /> ODA applies</label> }
+                @if (type() === 'DELIVERY') { <label class="oda"><input type="checkbox" [checked]="qOda()" (change)="toggleOda()" /> ODA applies</label> }
                 <app-button icon="calculate" [loading]="quoting()" (pressed)="quote()">Calculate</app-button>
               </div>
               @if (result(); as r) {
@@ -238,6 +239,17 @@ export class PartnerRateEdit implements OnInit {
     slabs: this.slabs
   });
   protected readonly qWeight = this.fb.nonNullable.control<number>(10, [Validators.min(0.001)]);
+  /** Bumped whenever a quote input changes, so an answer for older inputs is dropped. */
+  private quoteSeq = 0;
+
+  constructor() {
+    // A quote shown for other inputs is misleading: clear it as soon as any quote input changes.
+    this.qWeight.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.quoteInputChanged());
+  }
+
+  protected toggleOda(): void { this.qOda.set(!this.qOda()); this.quoteInputChanged(); }
+
+  private quoteInputChanged(): void { this.quoteSeq++; this.result.set(null); }
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Pickup Delivery Partner Management' }, { label: 'Partner Rates', route: '/pdp/rates' }, { label: 'Rates' }]);
@@ -374,11 +386,12 @@ export class PartnerRateEdit implements OnInit {
     const e = this.editing();
     if (!e || this.qWeight.invalid) return;
     this.quoting.set(true);
+    const seq = this.quoteSeq;
     this.service.calculate({
       branchId: this.branchId, rateType: this.type(), districtId: e.districtId ?? null,
       actualWeight: Number(this.qWeight.value), odaApplicable: this.qOda()
     }).subscribe({
-      next: (r) => { this.result.set(r); this.quoting.set(false); },
+      next: (r) => { this.quoting.set(false); if (seq === this.quoteSeq) this.result.set(r); },
       error: (err: HttpErrorResponse) => { this.quoting.set(false); this.result.set(null); this.notify.error(err.error?.message ?? 'Could not calculate.'); }
     });
   }

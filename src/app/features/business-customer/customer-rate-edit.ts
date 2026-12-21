@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -203,7 +204,7 @@ export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode
               <app-input [control]="qWeight" label="Actual weight (kg)" type="number" [min]="0" [step]="0.5" />
               <app-input [control]="qPackages" label="Packages" type="number" [min]="1" [step]="1" />
               <app-input [control]="qValue" label="Declared value" type="number" [min]="0" />
-              <label class="oda"><input type="checkbox" [checked]="qOda()" (change)="qOda.set(!qOda())" /> ODA applies</label>
+              <label class="oda"><input type="checkbox" [checked]="qOda()" (change)="toggleOda()" /> ODA applies</label>
               <app-button icon="calculate" [loading]="quoting()" [disabled]="!hasLocation()" (pressed)="quote()">Calculate</app-button>
             </div>
             @if (!hasLocation()) { <p class="err">Add a district or city to this zone to test a quote.</p> }
@@ -334,6 +335,18 @@ export class CustomerRateEdit implements OnInit {
   protected readonly qWeight = this.fb.nonNullable.control<number>(10, [Validators.min(0.001)]);
   protected readonly qValue = this.fb.nonNullable.control<number>(0, [Validators.min(0)]);
   protected readonly qPackages = this.fb.nonNullable.control<number>(1, [Validators.min(1)]);
+  /** Bumped whenever a quote input changes, so an answer for older inputs is dropped. */
+  private quoteSeq = 0;
+
+  constructor() {
+    // A quote shown for other inputs is misleading: clear it as soon as any quote input changes.
+    merge(this.qWeight.valueChanges, this.qValue.valueChanges, this.qPackages.valueChanges)
+      .pipe(takeUntilDestroyed()).subscribe(() => this.quoteInputChanged());
+  }
+
+  protected toggleOda(): void { this.qOda.set(!this.qOda()); this.quoteInputChanged(); }
+
+  private quoteInputChanged(): void { this.quoteSeq++; this.result.set(null); }
 
   ngOnInit(): void {
     this.service.zone(this.zoneId).subscribe({
@@ -473,12 +486,13 @@ export class CustomerRateEdit implements OnInit {
     const loc = this.zone()?.locations[0];
     if (!loc || this.qWeight.invalid) return;
     this.quoting.set(true);
+    const seq = this.quoteSeq;
     this.service.calculate({
       customerId: this.zone()!.customerId, districtId: loc.districtId, cityId: loc.cityId ?? null,
       actualWeight: Number(this.qWeight.value), declaredValue: Number(this.qValue.value) || 0, odaApplicable: this.qOda(), serviceTypeId: this.serviceTypeId(),
       packages: Math.max(1, Math.floor(Number(this.qPackages.value) || 1))
     }).subscribe({
-      next: (r) => { this.result.set(r); this.quoting.set(false); },
+      next: (r) => { this.quoting.set(false); if (seq === this.quoteSeq) this.result.set(r); },
       error: (e: HttpErrorResponse) => { this.quoting.set(false); this.result.set(null); this.notify.error(e.error?.message ?? 'Could not calculate.'); }
     });
   }

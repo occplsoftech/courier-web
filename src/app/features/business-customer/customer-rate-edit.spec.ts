@@ -59,3 +59,38 @@ describe('Customer zone rate: per-package freight', () => {
     expect(req.request.body.slabs.length).toBe(1);
   });
 });
+
+describe('Customer zone rate: Test a quote', () => {
+  it('clears the result as soon as a quote input changes, and drops an answer for older inputs', () => {
+    const { http, c } = setUp(card({ slabs: [{ minWeight: 0, maxWeight: null, ratePerKg: 40, fixedRate: false }] }));
+    const answer = { chargeableWeight: 10, ratePerKg: 40, freight: 400, docketCharge: 0, mathadiCharge: 0, packCharge: 0, odaCharge: 0, fuelSurcharge: 0, fovCharge: 0, total: 400 };
+    const calc = (r: { url: string }) => r.url === `${API}/customer-rates/calculate`;
+
+    c['quote']();
+    http.expectOne(calc).flush({ success: true, data: answer });
+    expect(c['result']()).toBeTruthy();
+    c['qWeight'].setValue(12);
+    expect(c['result']()).toBeNull();
+
+    c['quote']();
+    http.expectOne(calc).flush({ success: true, data: answer });
+    c['qPackages'].setValue(2);
+    expect(c['result']()).toBeNull();
+    c['quote']();
+    http.expectOne(calc).flush({ success: true, data: answer });
+    c['qValue'].setValue(5000);
+    expect(c['result']()).toBeNull();
+    c['quote']();
+    http.expectOne(calc).flush({ success: true, data: answer });
+    c['toggleOda']();
+    expect(c['result']()).toBeNull();
+
+    // An answer that comes back after the inputs changed is not shown.
+    c['quote']();
+    const late = http.expectOne(calc);
+    c['qWeight'].setValue(20);
+    late.flush({ success: true, data: answer });
+    expect(c['result']()).toBeNull();
+    expect(c['quoting']()).toBe(false);
+  });
+});
