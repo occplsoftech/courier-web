@@ -226,15 +226,29 @@ export class BillingList implements OnInit {
   protected onSearch(t: string): void { this.search = t; this.load(); }
   protected approvalLabel(s: ApprovalStatus): string { return APPROVAL_LABELS[s]; }
   protected label(s: InvoiceStatus): string { return INVOICE_STATUS_LABELS[s]; }
-  protected open(r: InvoiceSummary): void { this.router.navigate(['/business-customer/billing', r.id]); }
+  /** Opens the proforma/invoice in a new tab so the list stays where it was; same tab if pop-ups are blocked. */
+  protected open(r: InvoiceSummary): void {
+    const w = window.open(this.billUrl(r.id), '_blank');
+    if (!w) this.router.navigate(['/business-customer/billing', r.id]);
+  }
+  private billUrl(id: number | string): string {
+    return this.router.serializeUrl(this.router.createUrlTree(['/business-customer/billing', id]));
+  }
   protected goReports(): void { this.router.navigate(['/business-customer/billing/reports']); }
   protected goSettings(): void { this.router.navigate(['/business-customer/billing/settings']); }
 
   protected generate(): void {
     this.generating.set(true);
+    // Open the tab now, inside the click, so pop-up blockers allow it; point it at the proforma once it exists.
+    const w = window.open('', '_blank');
     this.billing.generate(this.genCustomerId(), this.genDate.value, this.genFrom.value || null).subscribe({
-      next: (inv) => { this.generating.set(false); this.notify.success(`Proforma ${inv.invoiceNumber} generated. Check it, then Create invoice.`); this.router.navigate(['/business-customer/billing', inv.id]); },
-      error: (e) => { this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the proforma.'); }
+      next: (inv) => {
+        this.generating.set(false);
+        this.notify.success(`Proforma ${inv.invoiceNumber} generated. Check it, then Create invoice.`);
+        if (w) w.location.href = this.billUrl(inv.id);
+        else this.router.navigate(['/business-customer/billing', inv.id]);
+      },
+      error: (e) => { w?.close(); this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the proforma.'); }
     });
   }
 
