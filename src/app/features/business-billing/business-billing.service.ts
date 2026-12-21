@@ -45,4 +45,13 @@ export class BusinessBillingService {
   }
   settings() { return this.api.get<InvoiceSettings>(`${API.customerInvoices}/settings`); }
   saveSettings(body: InvoiceSettings) { return this.api.put<InvoiceSettings>(`${API.customerInvoices}/settings`, body); }
+  /** The company stamp printed above "Authorised Signature": PNG, JPEG or WebP, at most 150 KB. */
+  uploadStamp(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return this.api.put<InvoiceSettings>(`${API.customerInvoices}/settings/stamp`, form);
+  }
+  removeStamp() { return this.api.delete<InvoiceSettings>(`${API.customerInvoices}/settings/stamp`); }
+  /** Takes one shipment off a proforma; it becomes unbilled again for a later invoice. */
+  removeLine(id: string, lineId: string) { return this.api.delete<Invoice>(`${API.customerInvoices}/${id}/lines/${lineId}`); }
 }

@@ -1,18 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Invoice, InvoiceLine } from '@core/models/customer-invoice.model';
+import { Invoice, InvoiceLine, InvoiceLineCharges } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
 
 /** One row of the summary of freight. */
 interface TaxRow { label: string; amount: number; strong?: boolean; }
 
+/** The per-shipment charge columns on page 2, in print order (IS011). */
+const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
+  { key: 'freight', label: 'FREIGHT' }, { key: 'docket', label: 'DOCKET' }, { key: 'mathadi', label: 'MATHADI' },
+  { key: 'packing', label: 'PACKING' }, { key: 'fuel', label: 'FUEL SUR.' }, { key: 'fov', label: 'FOV' },
+  { key: 'oda', label: 'ODA' }, { key: 'other', label: 'OTHER' }
+];
+
 /**
  * The business customer's tax invoice in the company's format (the owner's sample 2026-27/DEC/104):
  * page 1 — company and customer details, invoice no. / date / service period / credit period / due date, PO, SAC, place of
  * supply, bank details, the summary of freight with CGST + SGST or IGST, round-off, grand total in words, signatures;
- * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, freight) and the terms.
- * A proforma prints "PROFORMA INVOICE" and its shipment numbers open the booking for editing.
+ * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, the charge breakup — freight,
+ * docket, mathadi, packing, fuel surcharge, FOV, ODA, other; columns that are zero on every line are left out — and the
+ * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable its shipment numbers open the booking for
+ * editing and ✕ takes a shipment off it (`remove`). The company stamp (Invoice settings) prints above the signature.
  */
 @Component({
   selector: 'app-tax-invoice-sheet',
@@ -111,7 +120,9 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
             @if (co?.gstNumber) { <div><b>GST NO</b> {{ co?.gstNumber }}</div> }
           </td>
           <td class="ti-c"><b>RECEIVER'S SEAL &amp; SIGNATURE</b></td>
-          <td class="ti-c ti-auth"><b>For {{ co?.name }} :</b><span>AUTHORISED SIGNATURE</span></td>
+          <td class="ti-c ti-auth"><b>For {{ co?.name }} :</b>
+            @if (co?.stampDataUrl) { <img class="ti-stamp" [src]="co?.stampDataUrl" alt="Company stamp" /> }
+            <span>AUTHORISED SIGNATURE</span></td>
         </tr>
         <tr><td colspan="3" class="ti-c ti-contact">
           @if (co?.phone) { <b>Tel # :</b> {{ co?.phone }} }
@@ -122,11 +133,14 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
     </section>
 
     <section class="ti-page ti-page--lines">
-      <table class="ti-grid ti-lines">
+      <table class="ti-grid ti-lines" [class.ti-lines--wide]="chargeCols().length > 0">
         <thead>
-          <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th colspan="5">{{ co?.name }}</th></tr>
+          <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th [attr.colspan]="5 + chargeCols().length">{{ co?.name }}</th>
+            @if (removable()) { <th class="ti-x"></th> }</tr>
           <tr><th>SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
-            <th class="n">FREIGHT CH.</th><th class="n">SUBTOTAL</th></tr>
+            @for (c of chargeCols(); track c.key) { <th class="n">{{ c.label }}</th> }
+            <th class="n">{{ chargeCols().length ? 'TOTAL' : 'FREIGHT CH.' }}</th><th class="n">SUBTOTAL</th>
+            @if (removable()) { <th class="ti-x"></th> }</tr>
         </thead>
         <tbody>
           @for (l of i.lines; track l.id; let n = $index) {
@@ -143,14 +157,23 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
               <td>{{ l.destinationCity || l.destinationPincode || '' }}</td>
               <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
               <td>{{ l.mode || '' }}</td>
+              @for (c of chargeCols(); track c.key) {
+                <td class="n">@if (l.charges) { {{ charge(l, c.key) | number: '1.2-2' }} }</td>
+              }
               <td class="n">{{ freight(l) | number: '1.2-2' }}</td>
               <td class="n">{{ freight(l) + (l.expenseAmount || 0) | number: '1.2-2' }}</td>
+              @if (removable()) {
+                <td class="ti-x"><button type="button" class="ti-x__btn" (click)="remove.emit(l)"
+                  [attr.aria-label]="'Remove ' + l.shipmentNumber + ' from this proforma'" title="Remove from this proforma">✕</button></td>
+              }
             </tr>
           }
         </tbody>
         <tfoot>
           <tr><td colspan="5" class="ti-c">TOTAL</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
-            <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td></tr>
+            @for (c of chargeCols(); track c.key) { <td class="n">{{ chargeTotal(c.key) | number: '1.2-2' }}</td> }
+            <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td>
+            @if (removable()) { <td class="ti-x"></td> }</tr>
         </tfoot>
       </table>
       <div class="ti-terms">
@@ -188,6 +211,11 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
     .ti-lines { font-size:11.5px; } .ti-lines__head th { font-size:14px; padding:8px !important; }
     .ti-lines tfoot td { font-weight:700; border-top:2px solid #222; }
     .ti-note { font-size:10.5px; color:#555; }
+    .ti-lines--wide { font-size:10px; } .ti-lines--wide td, .ti-lines--wide th { padding:4px 4px; }
+    .ti-stamp { display:block; margin:6px auto; max-width:140px; max-height:80px; object-fit:contain; }
+    .ti-x { width:28px; text-align:center !important; }
+    .ti-x__btn { border:0; background:none; color:#b42318; font-size:14px; line-height:1; cursor:pointer; padding:2px 4px; border-radius:4px; }
+    .ti-x__btn:hover, .ti-x__btn:focus-visible { background:#fee4e2; }
     .ti-link { color:#1a56db; font-weight:600; text-decoration:underline; }
     .ti-terms { padding:10px 12px; } .ti-terms ol { margin:8px 0 0; padding-left:20px; font-size:11px; } .ti-terms li { margin:3px 0; }
     @media print {
@@ -197,6 +225,8 @@ interface TaxRow { label: string; amount: number; strong?: boolean; }
       .ti-link { color:inherit; text-decoration:none; font-weight:400; }
       .ti-lines thead { display:table-header-group; }
       .ti-lines tr { break-inside:avoid; }
+      .ti-lines--wide { font-size:8.5px; } .ti-lines--wide td, .ti-lines--wide th { padding:3px 3px; }
+      .ti-x { display:none; }
     }
   `]
 })
@@ -207,6 +237,21 @@ export class TaxInvoiceSheet {
   readonly editable = input(false);
   /** Where the booking editor returns after saving. */
   readonly returnUrl = input('/business-customer/billing');
+  /** ✕ on a line: take that shipment off the proforma (the parent confirms and calls the backend). */
+  readonly remove = output<InvoiceLine>();
+
+  /** ✕ shows on an editable proforma with more than one shipment (the last one cannot be removed: cancel instead). */
+  protected readonly removable = computed(() => this.editable() && this.invoice().lines.length > 1);
+
+  /** The charge columns that carry a non-zero amount on at least one line. */
+  protected readonly chargeCols = computed(() => CHARGE_COLUMNS.filter((c) =>
+    this.invoice().lines.some((l) => Number(l.charges?.[c.key] ?? 0) !== 0)));
+
+  protected charge(l: InvoiceLine, key: keyof InvoiceLineCharges): number { return Number(l.charges?.[key] ?? 0); }
+
+  protected chargeTotal(key: keyof InvoiceLineCharges): number {
+    return round2(this.invoice().lines.reduce((s, l) => s + this.charge(l, key), 0));
+  }
 
   /** The freight charge before GST on a line; derived for invoices raised before it was stored. */
   protected freight(l: InvoiceLine): number {

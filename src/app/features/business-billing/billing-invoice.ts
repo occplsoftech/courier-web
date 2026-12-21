@@ -8,7 +8,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import {
-  EMAIL_LABELS, INVOICE_STATUS_LABELS, Invoice, InvoicePayment, PAYMENT_METHODS, PAYMENT_METHOD_LABELS,
+  EMAIL_LABELS, INVOICE_STATUS_LABELS, Invoice, InvoiceLine, InvoicePayment, PAYMENT_METHODS, PAYMENT_METHOD_LABELS,
   PaymentMethod
 } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -96,7 +96,8 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
           </app-card>
         }
         <div class="inv-sheet">
-          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl" />
+          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl"
+            (remove)="removeLine($event)" />
           <div class="inv-totals inv-noprint">
             <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
             <p><span>Paid at booking</span><strong>− ₹{{ inv()!.prepaidAmount | number: '1.2-2' }}</strong></p>
@@ -372,6 +373,21 @@ export class BillingInvoice implements OnInit {
       next: (i) => { this.approving.set(false); this.set(i);
         this.notify.success(i.emailStatus === 'SENT' ? `E-mailed to ${i.emailTo}.` : `${EMAIL_LABELS[i.emailStatus]}${i.emailError ? ' — ' + i.emailError : ''}`); },
       error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not e-mail the invoice.'); }
+    });
+  }
+
+  /** ✕ on a proforma line: the shipment comes off this proforma and is billed on a later invoice. */
+  protected removeLine(line: InvoiceLine): void {
+    this.confirm.confirm({
+      title: `Remove ${line.shipmentNumber} from this proforma?`,
+      message: 'It becomes unbilled again and goes on a later invoice. The totals and GST are worked out again.',
+      confirmLabel: 'Remove shipment', danger: true
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.billing.removeLine(this.id, line.id).subscribe({
+        next: (i) => { this.set(i); this.notify.success(`${line.shipmentNumber} removed from the proforma.`); },
+        error: (e) => this.notify.error(e?.error?.message ?? 'Could not remove the shipment.')
+      });
     });
   }
 

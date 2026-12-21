@@ -46,6 +46,14 @@ export interface InvoiceLine {
   amount: number;
   /** "TO" and "MODE" on the invoice, and the freight charge before GST ("Freight Ch."). */
   destinationCity?: string | null; mode?: string | null; taxableAmount?: number | null;
+  /** The charges in the invoice's columns, adding up to `taxableAmount`; null on lines raised before the breakup. */
+  charges?: InvoiceLineCharges | null;
+}
+
+/** A line's charges before GST. `other` = what the named charges leave over (an older booking's docket/mathadi/packing included). */
+export interface InvoiceLineCharges {
+  freight: number; docket?: number | null; mathadi?: number | null; packing?: number | null;
+  fuel: number; fov: number; oda: number; other: number;
 }
 
 export interface InvoicePayment {
@@ -71,6 +79,8 @@ export interface InvoiceIssuer {
   stateCode?: string | null; phone?: string | null; email?: string | null; website?: string | null; msmeRegNo?: string | null;
   bankAccountNo?: string | null; bankIfsc?: string | null; bankName?: string | null; bankBranch?: string | null;
   sacCode?: string | null; serviceDescription?: string | null; terms?: string[] | null;
+  /** The company stamp printed above "Authorised Signature" (a data: URL), from Invoice settings. */
+  stampDataUrl?: string | null;
 }
 
 export interface ProformaEdit {
@@ -84,6 +94,10 @@ export interface InvoiceSettings {
   sacCode?: string | null; serviceDescription?: string | null; terms?: string | null;
   /** Read-only: what the next final invoice would be numbered today. */
   nextInvoiceNumber?: string | null;
+  /** The invoice footer's contact; empty = the company profile's. */
+  invoicePhone?: string | null; invoiceEmail?: string | null; invoiceWebsite?: string | null;
+  /** Read-only here (upload / remove through the stamp endpoints). */
+  stampDataUrl?: string | null;
 }
 
 export interface Invoice {
