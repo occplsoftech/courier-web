@@ -56,6 +56,15 @@ export interface InvoiceLineCharges {
   fuel: number; fov: number; oda: number; other: number;
 }
 
+/**
+ * IS015: a proforma line's booking as it is to be (PATCH …/lines/{lineId}/booking). Null or missing keeps a field (or a
+ * charge column) as booked; `weight` is the actual weight in kg; `reason` is needed when a charge changes.
+ */
+export interface InvoiceLineBookingEdit {
+  consignee?: string | null; deliveryPincode?: string | null; weight?: number | null; pieces?: number | null;
+  charges?: { [K in keyof InvoiceLineCharges]?: number | null } | null; reason?: string | null;
+}
+
 export interface InvoicePayment {
   id: string; amount: number; paidOn: string; method: PaymentMethod; reference?: string | null;
   remarks?: string | null; proofName?: string | null; proofLink?: string | null; createdDate?: string | null;
