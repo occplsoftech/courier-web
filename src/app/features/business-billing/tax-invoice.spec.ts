@@ -77,6 +77,72 @@ describe('TaxInvoiceSheet', () => {
   it('shows plain shipment numbers on a final invoice', () => {
     expect(render(sample()).querySelector('a[href*="/shipments/"]')).toBeNull();
   });
+
+  // IS011: separate charge columns; all-zero ones are left out; old lines without a breakup still print their total.
+  it('prints the charge breakup in separate columns and hides columns that are zero on every line', () => {
+    const base = sample();
+    const inv = sample({ lines: [
+      { ...base.lines[0], charges: { freight: 13000, docket: 100, mathadi: 50, packing: 0, fuel: 400, fov: 0, oda: 0, other: 115 } },
+      { ...base.lines[1], charges: null }
+    ] });
+    const el = render(inv);
+    const heads = Array.from(el.querySelectorAll('.ti-lines thead tr:last-child th')).map((t) => t.textContent!.trim());
+    expect(heads).toEqual(['SR', 'DATE', 'SHIPMENT NO', 'CONSIGNEE', 'TO', 'WEIGHT', 'MODE',
+      'FREIGHT', 'DOCKET', 'MATHADI', 'FUEL SUR.', 'OTHER', 'TOTAL', 'SUBTOTAL']);
+    const first = Array.from(el.querySelectorAll('.ti-lines tbody tr')[0].querySelectorAll('td')).map((t) => t.textContent!.trim());
+    expect(first.slice(7)).toEqual(['13,000.00', '100.00', '50.00', '400.00', '115.00', '13,665.00', '13,665.00']);
+    const second = Array.from(el.querySelectorAll('.ti-lines tbody tr')[1].querySelectorAll('td')).map((t) => t.textContent!.trim());
+    expect(second.slice(7)).toEqual(['', '', '', '', '', '13,665.00', '13,665.00']);
+    expect(el.querySelector('.ti-lines')!.classList).toContain('ti-lines--wide');
+  });
+
+  it('keeps the old single freight column when no line has a breakup', () => {
+    const heads = Array.from(render(sample()).querySelectorAll('.ti-lines thead tr:last-child th')).map((t) => t.textContent!.trim());
+    expect(heads).toContain('FREIGHT CH.');
+    expect(heads).not.toContain('DOCKET');
+  });
+
+  // IS017: the company stamp above "Authorised Signature".
+  it('prints the company stamp above the authorised signature when one is set', () => {
+    const withStamp = render(sample({ issuer: { ...sample().issuer!, stampDataUrl: 'data:image/png;base64,AAAA' } }));
+    expect(withStamp.querySelector('.ti-auth img.ti-stamp')?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+    TestBed.resetTestingModule();
+    expect(render(sample()).querySelector('.ti-stamp')).toBeNull();
+  });
+
+  // IS016 / IS018: bank details and the footer contact come from the issuer (Invoice settings).
+  it('prints the bank details and footer contact from the issuer', () => {
+    const text = render(sample({ issuer: { ...sample().issuer!, bankAccountNo: '1234567890', bankIfsc: 'HDFC0001234',
+      bankName: 'HDFC Bank', bankBranch: 'Pune', phone: '8000000000', email: 'accounts@company.test', website: 'company.test' } }))
+      .textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('A/C No. : 1234567890');
+    expect(text).toContain('IFSC : HDFC0001234');
+    expect(text).toContain('Tel # : 8000000000');
+    expect(text).toContain('Email Id : accounts@company.test');
+    expect(text).toContain('Website : company.test');
+  });
+
+  // IS001: ✕ on an editable proforma line emits the line; none on a final invoice or a single-line proforma.
+  it('offers ✕ on each line of an editable proforma with more than one shipment', () => {
+    TestBed.configureTestingModule({ imports: [TaxInvoiceSheet], providers: [provideRouter([])] });
+    const f = TestBed.createComponent(TaxInvoiceSheet);
+    f.componentRef.setInput('invoice', sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL' }));
+    f.componentRef.setInput('editable', true);
+    f.detectChanges();
+    const removed: string[] = [];
+    f.componentInstance.remove.subscribe((l) => removed.push(l.id));
+    const buttons = (f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.ti-x__btn');
+    expect(buttons.length).toBe(2);
+    buttons[1].click();
+    expect(removed).toEqual(['l2']);
+  });
+
+  it('has no ✕ on a final invoice or on a proforma with one shipment', () => {
+    expect(render(sample()).querySelector('button.ti-x__btn')).toBeNull();
+    TestBed.resetTestingModule();
+    const one = sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL' });
+    expect(render({ ...one, lines: [one.lines[0]] }, true).querySelector('button.ti-x__btn')).toBeNull();
+  });
 });
 
 describe('report order', () => {

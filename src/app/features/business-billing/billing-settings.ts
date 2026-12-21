@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -11,7 +11,8 @@ import { BusinessBillingService } from './business-billing.service';
 
 /**
  * Invoice settings for business customer billing: where the final invoice series continues from, the default credit
- * period, and the details printed on every tax invoice (MSME number, bank account, SAC code, terms and conditions).
+ * period, and the details printed on every tax invoice (MSME number, bank account, SAC code, terms and conditions,
+ * footer contact and the company stamp).
  */
 @Component({
   selector: 'app-billing-settings',
@@ -49,8 +50,38 @@ import { BusinessBillingService } from './business-billing.service';
             <app-input [control]="c.bankName" label="Bank name" [maxLength]="100" />
             <app-input [control]="c.bankBranch" label="Branch" [maxLength]="150" />
           </div>
+          @if (bankMissing()) {
+            <p class="warn" role="note">Bank details are empty: the invoice prints “—” for A/C no., IFSC, bank and branch until you fill them here.</p>
+          }
           <label class="ta"><span>Terms &amp; conditions (one per line — leave empty for the standard terms)</span>
             <textarea [formControl]="c.terms" rows="7" maxlength="4000"></textarea></label>
+        </app-card>
+
+        <app-card>
+          <h2 class="h">Invoice footer contact</h2>
+          <p class="note">Printed at the foot of every invoice. Leave a field empty to print the company profile's.</p>
+          <div class="g">
+            <app-input [control]="c.invoicePhone" label="Phone" [maxLength]="30" />
+            <app-input [control]="c.invoiceEmail" label="E-mail" type="email" [maxLength]="150" errorMessage="Enter a valid e-mail" />
+            <app-input [control]="c.invoiceWebsite" label="Website" [maxLength]="150" />
+          </div>
+        </app-card>
+
+        <app-card>
+          <h2 class="h">Company stamp</h2>
+          <p class="note">Printed above “Authorised Signature” on proformas and tax invoices. PNG, JPEG or WebP, at most 150 KB.</p>
+          <div class="stamp">
+            @if (stamp()) { <img class="stamp__img" [src]="stamp()" alt="Company stamp" /> }
+            @else { <span class="stamp__none">No stamp uploaded</span> }
+            <div class="stamp__actions">
+              <input #stampFile type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="pickStamp($event)" />
+              <app-button variant="stroked" type="button" [loading]="stampBusy()" (pressed)="stampFile.click()">
+                {{ stamp() ? 'Replace stamp' : 'Upload stamp' }}</app-button>
+              @if (stamp()) {
+                <app-button variant="stroked" type="button" [disabled]="stampBusy()" (pressed)="removeStamp()">Remove</app-button>
+              }
+            </div>
+          </div>
         </app-card>
 
         <div class="actions">
@@ -68,6 +99,12 @@ import { BusinessBillingService } from './business-billing.service';
     .ta textarea { font:400 15px var(--font-sans); padding:10px 12px; border:1px solid var(--surface-border); border-radius:10px;
       background:var(--surface); color:var(--content-fg); resize:vertical; }
     .actions { display:flex; justify-content:flex-end; }
+    .warn { margin:12px 0 0; padding:10px 12px; border-radius:10px; background:var(--warning-subtle, #fff7e6);
+      color:var(--warning-fg, #8a5a00); font:500 14px var(--font-sans); }
+    .stamp { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    .stamp__img { max-width:160px; max-height:110px; object-fit:contain; border:1px dashed var(--surface-border); border-radius:8px; padding:6px; background:#fff; }
+    .stamp__none { color:var(--content-muted); font:400 15px var(--font-sans); }
+    .stamp__actions { display:flex; gap:8px; }
     @media (max-width:760px){ .g { grid-template-columns:1fr; } }
   `]
 })
@@ -80,12 +117,22 @@ export class BillingSettings implements OnInit {
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly next = signal<string | null>(null);
+  protected readonly stamp = signal<string | null>(null);
+  protected readonly stampBusy = signal(false);
+  /** The bank fields as last loaded / saved: the invoice prints only what is stored. */
+  private readonly saved = signal<InvoiceSettings | null>(null);
+  protected readonly bankMissing = computed(() => {
+    const s = this.saved();
+    return !!s && !s.bankAccountNo && !s.bankIfsc && !s.bankName && !s.bankBranch;
+  });
 
   protected readonly c = {
     nextInvoiceNo: new FormControl<number>(1, { nonNullable: true, validators: [Validators.required, Validators.min(1)] }),
     defaultCreditDays: new FormControl<number>(0, { nonNullable: true, validators: [Validators.min(0), Validators.max(365)] }),
     msmeRegNo: text(), sacCode: text(), serviceDescription: text(), bankAccountNo: text(), bankIfsc: text(),
-    bankName: text(), bankBranch: text(), terms: text()
+    bankName: text(), bankBranch: text(), terms: text(),
+    invoicePhone: text(), invoiceEmail: new FormControl<string>('', { nonNullable: true, validators: [Validators.email] }),
+    invoiceWebsite: text()
   };
   protected readonly form = new FormGroup(this.c);
 
@@ -105,7 +152,8 @@ export class BillingSettings implements OnInit {
       nextInvoiceNo: Number(v.nextInvoiceNo), defaultCreditDays: Number(v.defaultCreditDays || 0),
       msmeRegNo: blank(v.msmeRegNo), sacCode: blank(v.sacCode), serviceDescription: blank(v.serviceDescription),
       bankAccountNo: blank(v.bankAccountNo), bankIfsc: blank(v.bankIfsc)?.toUpperCase() ?? null,
-      bankName: blank(v.bankName), bankBranch: blank(v.bankBranch), terms: blank(v.terms)
+      bankName: blank(v.bankName), bankBranch: blank(v.bankBranch), terms: blank(v.terms),
+      invoicePhone: blank(v.invoicePhone), invoiceEmail: blank(v.invoiceEmail), invoiceWebsite: blank(v.invoiceWebsite)
     };
     this.saving.set(true);
     this.billing.saveSettings(body).subscribe({
@@ -114,15 +162,39 @@ export class BillingSettings implements OnInit {
     });
   }
 
+  protected pickStamp(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 150 * 1024) { this.notify.error('The stamp is larger than 150 KB. Use a smaller image.'); return; }
+    this.stampBusy.set(true);
+    this.billing.uploadStamp(file).subscribe({
+      next: (s) => { this.stampBusy.set(false); this.stamp.set(s.stampDataUrl ?? null); this.notify.success('Stamp saved.'); },
+      error: (e) => { this.stampBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not save the stamp.'); }
+    });
+  }
+
+  protected removeStamp(): void {
+    this.stampBusy.set(true);
+    this.billing.removeStamp().subscribe({
+      next: () => { this.stampBusy.set(false); this.stamp.set(null); this.notify.success('Stamp removed.'); },
+      error: (e) => { this.stampBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not remove the stamp.'); }
+    });
+  }
+
   protected back(): void { this.router.navigate(['/business-customer/billing']); }
 
   private fill(s: InvoiceSettings): void {
     this.next.set(s.nextInvoiceNumber ?? null);
+    this.saved.set(s);
+    this.stamp.set(s.stampDataUrl ?? null);
     this.form.setValue({
       nextInvoiceNo: s.nextInvoiceNo ?? 1, defaultCreditDays: s.defaultCreditDays ?? 0,
       msmeRegNo: s.msmeRegNo ?? '', sacCode: s.sacCode ?? '', serviceDescription: s.serviceDescription ?? '',
       bankAccountNo: s.bankAccountNo ?? '', bankIfsc: s.bankIfsc ?? '', bankName: s.bankName ?? '',
-      bankBranch: s.bankBranch ?? '', terms: s.terms ?? ''
+      bankBranch: s.bankBranch ?? '', terms: s.terms ?? '',
+      invoicePhone: s.invoicePhone ?? '', invoiceEmail: s.invoiceEmail ?? '', invoiceWebsite: s.invoiceWebsite ?? ''
     });
   }
 }
