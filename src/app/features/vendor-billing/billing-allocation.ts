@@ -48,7 +48,7 @@ export function allocationRows(
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ba">
-      <header class="page__head"><div><h1 class="text-h1">Shipment &amp; Partner Allocation</h1>
+      <header class="page__head"><div><h1 class="text-h1">Allocation</h1>
         <p class="text-caption">Allocate delivery-side work and line-haul transport independently.</p></div></header>
       <div class="notice">One LR may have a delivery partner and a separate co-loader allocation. The same partner may be selected in both roles if it has both
         capabilities. Booking/allocation alone does not create a payable cost.</div>

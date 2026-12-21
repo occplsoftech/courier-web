@@ -435,7 +435,7 @@ export class RateCardEditor {
   constructor() {
     const param = this.route.snapshot.paramMap.get('id');
     this.id = param && param !== 'new' ? param : null;
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate Cards', route: '/vendor-billing/rate-cards' }, { label: this.id ? 'Card' : 'New' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate & Service Mapping', route: '/vendor-billing/rate-cards' }, { label: this.id ? 'Card' : 'New' }]);
     if (this.id) {
       this.load(this.id);
     } else {
