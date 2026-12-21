@@ -406,16 +406,17 @@ export const NAVIGATION: NavNode[] = [
     children: [
       { id: 'billing-overview', title: 'Dashboard', icon: 'dashboard', route: '/vendor-billing', roles: COMPANY_ONLY },
       { id: 'billing-partners', title: 'Partner Master', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
-      { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
+      // Hidden for now (not in the prototype menu): the pages and routes still work. Remove the comment marks to show them again.
+      // { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
       { id: 'rate-cards', title: 'Rate & Service Mapping', icon: 'price_change', route: '/vendor-billing/rate-cards', roles: COMPANY_ONLY },
       { id: 'cost-lines', title: 'DRS / Manifest Activities', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
       { id: 'partner-statements', title: 'Billing & Statements', icon: 'description', route: '/vendor-billing/statements', roles: COMPANY_ONLY },
-      { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
-      { id: 'box-exceptions', title: 'Short and Extra Boxes', icon: 'inventory', route: '/vendor-billing/box-exceptions', roles: COMPANY_ONLY },
-      { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
+      // { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
+      // { id: 'box-exceptions', title: 'Short and Extra Boxes', icon: 'inventory', route: '/vendor-billing/box-exceptions', roles: COMPANY_ONLY },
+      // { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
       // Whoever holds an approval step's role decides it, so every company user can open the inbox.
-      { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
-      { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }
+      // { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
+      // { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }
     ]
   },
 
