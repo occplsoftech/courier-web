@@ -1,5 +1,9 @@
-/** Destination countries for an international booking: ISO alpha-2, name and dialling code. */
-export interface IntlCountry { code: string; name: string; dial: string; }
+/** Destination countries for an international booking: ISO alpha-2, name, dialling code and whether it uses postal codes. */
+export interface IntlCountry { code: string; name: string; dial: string; postcode: boolean; }
+
+/** Countries without a postal code in common use (the server keeps the same list); every other one needs a zip code. */
+export const NO_POSTCODE: ReadonlySet<string> = new Set(['AE', 'AO', 'BJ', 'BO', 'BW', 'BZ', 'CI', 'CM', 'FJ', 'GH', 'GY', 'HK', 'IE',
+  'JM', 'LY', 'ML', 'MO', 'MW', 'NA', 'QA', 'RW', 'SC', 'SR', 'SY', 'TG', 'UG', 'YE', 'ZW']);
 
 const RAW = `AF|Afghanistan|93;AL|Albania|355;DZ|Algeria|213;AO|Angola|244;AR|Argentina|54;AM|Armenia|374;AU|Australia|61;
 AT|Austria|43;AZ|Azerbaijan|994;BH|Bahrain|973;BD|Bangladesh|880;BY|Belarus|375;BE|Belgium|32;BZ|Belize|501;BJ|Benin|229;
@@ -24,5 +28,5 @@ VN|Vietnam|84;YE|Yemen|967;ZM|Zambia|260;ZW|Zimbabwe|263`;
 
 export const INTL_COUNTRIES: readonly IntlCountry[] = RAW.split(';').map((s) => s.trim()).filter(Boolean).map((s) => {
   const [code, name, dial] = s.split('|');
-  return { code, name, dial: '+' + dial };
+  return { code, name, dial: '+' + dial, postcode: !NO_POSTCODE.has(code) };
 });
