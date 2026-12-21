@@ -38,7 +38,8 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
           <li>Each old branch is matched to a branch here (same code, else same name), or you pick one, or it is created new with its branch login.</li>
           <li>The <b>old code</b> becomes the branch code, also on a matched branch (new shipment numbers use it; old ones keep theirs). A matched branch keeps its name; only its empty fields are filled.</li>
           <li>City, district and state come from the <b>pincode master</b> (the old sheet's city is often wrong). PAN from the GST.</li>
-          <li>The last column (<b>Contact Person</b>) is the branch user: a new branch's login is made in that name, with the branch's contact number. Every new login is a <b>Branch Manager</b> with the default password, changed at first sign-in.</li>
+          <li>A new branch signs in with its <b>Email</b> or its <b>Contact No</b>. No Email, or one that is already a login: a login address is made from the branch code.</li>
+          <li><b>Contact Person</b> is the login user's name. Every new login is a <b>Branch Manager</b> with the default password, changed at first sign-in.</li>
         </ul>
       </app-card>
 
