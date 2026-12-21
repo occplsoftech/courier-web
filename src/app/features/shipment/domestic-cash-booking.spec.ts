@@ -623,6 +623,19 @@ describe('DomesticCashBooking', () => {
       expect(c['fov']()).toBe(150);
     });
 
+    it('the client\'s Appointment charge is added only when the clerk ticks it', () => {
+      const c = makeCredit();
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      c['chargeLines'].set([
+        { code: 'APPOINTMENT', name: 'Appointment Charges', calc: 'FIXED', value: 500, minAmount: null, amount: 500, customerRate: true }
+      ]);
+      expect(c['autoCharge']('APPOINTMENT')).toBe(false);
+      expect(c['chargeOn']('APPOINTMENT')).toBe(false);
+      expect(c['pickedCharges']()).toEqual([]);
+      c['toggleCharge']('APPOINTMENT', true);
+      expect(c['pickedCharges']()).toEqual([{ code: 'APPOINTMENT', name: 'Appointment Charges', amount: 500 }]);
+    });
+
     it('Continue Inscan keeps the client and sender but clears the shipment', () => {
       const c = makeCredit();
       c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
