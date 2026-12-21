@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { FormControl } from '@angular/forms';
 import { NotificationService } from '@core/services/notification.service';
-import { Customer } from '@core/models/customer.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { apiMessage } from '@features/communication/api-error';
 import { CourierIntegrationService, CustomerCourierAccess } from './courier-integration.service';
@@ -16,16 +18,13 @@ import { CourierIntegrationService, CustomerCourierAccess } from './courier-inte
   selector: 'app-customer-courier-access',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiButton],
+  imports: [UiCard, UiButton, UiAutocomplete],
   template: `
     <app-card title="Customer couriers" subtitle="A list for one business customer. It wins over the customer's home branch list.">
       <div class="ca">
-        <label class="ca__pick">Business customer
-          <select [value]="customerId()" (change)="choose($any($event.target).value)" aria-label="Business customer">
-            <option value="">Select a customer…</option>
-            @for (c of customers(); track c.id) { <option [value]="c.id">{{ c.displayName }} ({{ c.customerCode }})</option> }
-          </select>
-        </label>
+        <div class="ca__pick">
+          <app-autocomplete [control]="customerCtl" label="Business customer" [options]="customerOpts()" placeholder="Type a customer name or code" />
+        </div>
 
         @if (loading()) { <p class="hint" role="status">Loading…</p> }
         @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
@@ -57,8 +56,7 @@ import { CourierIntegrationService, CustomerCourierAccess } from './courier-inte
   `,
   styles: [`
     .ca { display:flex; flex-direction:column; gap:12px; }
-    .ca__pick { display:flex; flex-direction:column; gap:4px; font:600 16px var(--font-sans); max-width:420px; }
-    .ca__pick select { height:40px; border:1px solid var(--surface-border); border-radius:8px; padding:0 10px; background:var(--surface-card, #fff); color:var(--content-fg); font:400 17px var(--font-sans); }
+    .ca__pick { max-width:420px; }
     .ca__list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px; }
     .ca__list label { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--surface-border); border-radius:10px; cursor:pointer; }
     .ca__list input { width:1.05rem; height:1.05rem; }
@@ -73,7 +71,8 @@ export class CustomerCourierAccessCard implements OnInit {
   private readonly business = inject(BusinessCustomerService);
   private readonly notify = inject(NotificationService);
 
-  protected readonly customers = signal<Customer[]>([]);
+  protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
+  protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly customerId = signal('');
   protected readonly access = signal<CustomerCourierAccess | null>(null);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
@@ -88,7 +87,15 @@ export class CustomerCourierAccessCard implements OnInit {
   });
 
   ngOnInit(): void {
-    this.business.businessCustomers().subscribe({ next: (p) => this.customers.set(p.content), error: () => this.error.set('Customers could not be loaded.') });
+    this.business.businessCustomers().subscribe({
+      next: (p) => this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+      error: () => this.error.set('Customers could not be loaded.')
+    });
+    // Only a picked option counts; half-typed text clears the choice.
+    this.customerCtl.valueChanges.subscribe((v) => {
+      const id = v && this.customerOpts().some((o) => o.value === v) ? v : '';
+      if (id !== this.customerId()) this.choose(id);
+    });
   }
 
   protected choose(id: string): void {

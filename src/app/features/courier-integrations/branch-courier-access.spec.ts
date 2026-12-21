@@ -39,8 +39,11 @@ describe('BranchCourierAccessCard', () => {
 
   it('an admin picks a branch (not a pickup partner) and saves exactly the ticked couriers', () => {
     const { f, http, card } = create(true);
-    expect(((f.nativeElement as HTMLElement).querySelectorAll('select option')).length).toBe(2); // "Select…" + Pune
-    card.choose('pun');
+    // Type-to-search picker over branches, pickup partners left out.
+    const c = f.componentInstance as unknown as { branches(): { value: string; label: string }[]; branchCtl: { setValue(v: string): void } };
+    expect(c.branches()).toEqual([{ value: 'pun', label: 'Pune (PUN)' }]);
+    expect((f.nativeElement as HTMLElement).querySelector('app-autocomplete input')).toBeTruthy();
+    c.branchCtl.setValue('pun');
     http.expectOne(`${base}/pun`).flush(view(['OCCPL_NETWORK'], false));
     card.toggle('DELHIVERY');
     expect(card.dirty()).toBe(true);
