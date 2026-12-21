@@ -187,6 +187,24 @@ describe('QuickBooking', () => {
     expect(el.querySelector('.svc__off')?.textContent).toContain('PRM');
   });
 
+  it('with no service rated, says why under the list, one line per reason', () => {
+    const { f, c } = make();
+    ready(c);
+    c['rates'].set([
+      { id: 'air', label: 'AIR', estimate: null, error: 'Rate card CUST01 has no AIR NON_DOC rate to zone X_PUNE or WEST.' },
+      { id: 'sfc', label: 'SURFACE', estimate: null, error: 'Rate card CUST01 has no SURFACE NON_DOC rate to zone X_PUNE or WEST.' },
+      { id: 'trn', label: 'TRAIN', estimate: null, error: 'Rate card CUST01 has no AIR NON_DOC rate to zone X_PUNE or WEST.' }
+    ]);
+    f.detectChanges();
+    const why = Array.from((f.nativeElement as HTMLElement).querySelectorAll('[data-no-rate-why] li')).map((li) => li.textContent?.trim());
+    expect(why).toEqual(['AIR, TRAIN: Rate card CUST01 has no AIR NON_DOC rate to zone X_PUNE or WEST.',
+      'SURFACE: Rate card CUST01 has no SURFACE NON_DOC rate to zone X_PUNE or WEST.']);
+
+    c['rates'].set(RATES);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('[data-no-rate-why]')).toBeNull();
+  });
+
   it('shows the rate (always To Be Billed) only to a user who sees credit amounts', () => {
     const asUser = (sees: boolean) => {
       vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(sees);

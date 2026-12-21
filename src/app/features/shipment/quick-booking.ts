@@ -215,6 +215,11 @@ function readDone(): BookingRow[] {
             </div>
             @if (unavailableRates().length) {
               <span class="svc__off">No rate here: @for (r of unavailableRates(); track r.id; let last = $last) { <span [title]="r.error ?? ''">{{ r.label }}</span>@if (!last) {, } }</span>
+              @if (!availableRates().length && !ratesLoading()) {
+                <ul class="svc__why" data-no-rate-why>
+                  @for (w of noRateReasons(); track w.reason) { <li><b>{{ w.services }}:</b> {{ w.reason }}</li> }
+                </ul>
+              }
             }
           </div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
@@ -366,6 +371,8 @@ function readDone(): BookingRow[] {
     .svc__def { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font: 700 12px var(--font-sans); background: #fff6e0; color: #8a5a00; }
     .svc__low { position: absolute; top: 8px; right: 10px; font: 600 12px var(--font-sans); color: var(--success, #15803d); }
     .svc__off { font: 400 13px var(--font-sans); color: var(--content-muted); }
+    .svc__why { margin: 4px 0 0; padding-left: 18px; font: 400 13px var(--font-sans); color: var(--content-fg); }
+    .svc__why li { margin: 2px 0; }
     .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
     .err { margin: 0; color: var(--danger); font: 500 16px var(--font-sans); }
     .muted { color: var(--content-muted); font: 400 16px var(--font-sans); margin: 0; }
@@ -465,6 +472,15 @@ export class QuickBooking {
   protected readonly availableRates = computed(() =>
     (this.rates() ?? []).filter((r) => r.estimate != null && r.estimate > 0).sort((a, b) => a.estimate! - b.estimate!));
   protected readonly unavailableRates = computed(() => (this.rates() ?? []).filter((r) => !(r.estimate != null && r.estimate > 0)));
+  /** Why no service could be priced, one line per distinct reason with the services it applies to. */
+  protected readonly noRateReasons = computed(() => {
+    const by = new Map<string, string[]>();
+    for (const r of this.unavailableRates()) {
+      const reason = (r.error ?? 'No rate for this destination.').trim();
+      by.set(reason, [...(by.get(reason) ?? []), r.label]);
+    }
+    return [...by.entries()].map(([reason, labels]) => ({ reason, services: labels.join(', ') }));
+  });
   /** Enter from Declared Value lands on the picked service's card (else the cheapest); arrows move between cards. */
   protected readonly serviceStop = computed(() => {
     const on = this.availableRates().find((r) => r.id === this.v().serviceTypeId);
