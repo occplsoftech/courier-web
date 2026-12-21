@@ -137,6 +137,24 @@ describe('TaxInvoiceSheet', () => {
     expect(removed).toEqual(['l2']);
   });
 
+  // IS015: ✎ on every line of an editable proforma (one shipment included) emits the line; none on a final invoice.
+  it('offers ✎ on each line of an editable proforma, also with one shipment', () => {
+    TestBed.configureTestingModule({ imports: [TaxInvoiceSheet], providers: [provideRouter([])] });
+    const f = TestBed.createComponent(TaxInvoiceSheet);
+    const one = sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL' });
+    f.componentRef.setInput('invoice', { ...one, lines: [one.lines[1]] });
+    f.componentRef.setInput('editable', true);
+    f.detectChanges();
+    const edited: string[] = [];
+    f.componentInstance.edit.subscribe((l) => edited.push(l.id));
+    const pens = (f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.ti-pen');
+    expect(pens.length).toBe(1);
+    pens[0].click();
+    expect(edited).toEqual(['l2']);
+    TestBed.resetTestingModule();
+    expect(render(sample()).querySelector('button.ti-pen')).toBeNull();
+  });
+
   it('has no ✕ on a final invoice or on a proforma with one shipment', () => {
     expect(render(sample()).querySelector('button.ti-x__btn')).toBeNull();
     TestBed.resetTestingModule();

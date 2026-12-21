@@ -21,6 +21,9 @@ import { AuthService } from '@core/auth/auth.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { BusinessBillingService } from './business-billing.service';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
+import { MatDialog } from '@angular/material/dialog';
+import { InvoiceLineBookingEdit } from '@core/models/customer-invoice.model';
+import { ProformaLineEditDialog } from './proforma-line-edit-dialog';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
 
@@ -67,7 +70,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
           <div class="inv-banner inv-noprint" [class.inv-banner--warn]="inv()!.approvalStatus === 'PENDING_APPROVAL' || inv()!.emailStatus === 'FAILED' || inv()!.emailStatus === 'NO_EMAIL'">
             @if (inv()!.approvalStatus === 'PENDING_APPROVAL') {
               <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number to correct its
-              booking — this proforma follows the change. <strong>Create invoice</strong> makes it final as
+              booking, or ✎ to change its consignee, destination, weight, pieces or charges here — this proforma follows the change. <strong>Create invoice</strong> makes it final as
               <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }} and e-mails it to
               {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is final.
             } @else {
@@ -97,7 +100,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
         }
         <div class="inv-sheet">
           <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl"
-            (remove)="removeLine($event)" />
+            (remove)="removeLine($event)" (edit)="editLine($event)" />
           <div class="inv-totals inv-noprint">
             <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
             <p><span>Paid at booking</span><strong>− ₹{{ inv()!.prepaidAmount | number: '1.2-2' }}</strong></p>
@@ -186,6 +189,7 @@ export class BillingInvoice implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly confirm = inject(DialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -373,6 +377,18 @@ export class BillingInvoice implements OnInit {
       next: (i) => { this.approving.set(false); this.set(i);
         this.notify.success(i.emailStatus === 'SENT' ? `E-mailed to ${i.emailTo}.` : `${EMAIL_LABELS[i.emailStatus]}${i.emailError ? ' — ' + i.emailError : ''}`); },
       error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not e-mail the invoice.'); }
+    });
+  }
+
+  /** ✎ on a proforma line (IS015): edit its booking in a small form; saving changes the booking and this proforma follows. */
+  protected editLine(line: InvoiceLine): void {
+    this.dialog.open<ProformaLineEditDialog, InvoiceLine, InvoiceLineBookingEdit | undefined>(ProformaLineEditDialog,
+      { data: line, autoFocus: false, panelClass: 'app-dialog' }).afterClosed().subscribe((body) => {
+      if (!body) return;
+      this.billing.editLineBooking(this.id, line.id, body).subscribe({
+        next: (i) => { this.set(i); this.notify.success(`Booking ${line.shipmentNumber} updated; the proforma follows it.`); },
+        error: (e) => this.notify.error(e?.error?.message ?? 'Could not update the booking.')
+      });
     });
   }
 

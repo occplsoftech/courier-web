@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
+  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** Business customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -54,4 +54,8 @@ export class BusinessBillingService {
   removeStamp() { return this.api.delete<InvoiceSettings>(`${API.customerInvoices}/settings/stamp`); }
   /** Takes one shipment off a proforma; it becomes unbilled again for a later invoice. */
   removeLine(id: string, lineId: string) { return this.api.delete<Invoice>(`${API.customerInvoices}/${id}/lines/${lineId}`); }
+  /** IS015: changes the line's booking itself; the proforma comes back brought up to date with it. */
+  editLineBooking(id: string, lineId: string, body: InvoiceLineBookingEdit) {
+    return this.api.patch<Invoice>(`${API.customerInvoices}/${id}/lines/${lineId}/booking`, body);
+  }
 }
