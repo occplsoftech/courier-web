@@ -84,6 +84,28 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     TestBed.inject(HttpTestingController).expectNone((r) => r.url.includes('freight'));
   });
 
+  it('a portal booking (kept price) shows its saved charges read-only in the Booking Summary, only to someone who sees rates', () => {
+    const charge = { freight: 200, fuelCharge: 20, insuranceCharge: 10, odaCharge: 0, handlingCharge: 15, applicableCharges: 0, applicableChargeLines: [],
+      otherCharges: 5, gstAmount: 45, discountAmount: 0, roundOff: 0.5, doorDeliveryCharge: 0, appointmentDeliveryCharge: 0, toPayCharge: 0, netAmount: 295.5 };
+    const render = (roles: string[], hidden = false) => {
+      const { ctx } = context(shipment(), form({ priceKept: true, bookedVia: 'PORTAL' as any, netAmount: 295.5 }));
+      TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: { ...ctx, charge: { ...charge, amountsHidden: hidden } } }] });
+      (TestBed.inject(AuthService) as unknown as { _user: { set: (u: unknown) => void } })._user
+        .set({ userId: 'u', companyId: 'c', email: 'x@y.z', displayName: 'X', roles });
+      const fx = TestBed.createComponent(DomesticCashBooking);
+      fx.detectChanges();
+      const box = (fx.nativeElement as HTMLElement).querySelector('[data-kept-breakdown]');
+      TestBed.resetTestingModule();
+      return box ? Array.from(box.querySelectorAll('.sum__row, .sum__tot')).map((r) => Array.from(r.children).map((x) => x.textContent!.trim()).join(' ')).join(' | ') : null;
+    };
+    const text = render(['COMPANY_ADMIN'])!;
+    for (const part of ['Freight ₹200.00', 'Fuel Surcharge ₹20.00', 'FOV / Insurance ₹10.00', 'Handling ₹15.00', 'Other Charges ₹5.00', 'GST ₹45.00',
+      'Round Off ₹0.50', 'Net Total ₹295.5']) expect(text).toContain(part);
+    expect(text).not.toContain('ODA'); // nothing charged
+    expect(render(['BRANCH_MANAGER'])).toBeNull(); // credit rates are company admin only
+    expect(render(['COMPANY_ADMIN'], true)).toBeNull(); // the server withheld the amounts
+  });
+
   it('changes the customer on Cash too: pick one, or clear the name for none', () => {
     const { c, el, fx } = make(shipment({ paymentModeId: 'paid' }), form({ screen: 'CASH', businessCustomerId: 'c1' }));
     const input = el.querySelector<HTMLInputElement>('[data-client-input]')!;

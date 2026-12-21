@@ -51,4 +51,21 @@ describe('CustomerCourierAccessCard', () => {
       { code: 'DELHIVERY', name: 'Delhivery', connected: true, enabled: true }] } });
     expect(card.dirty()).toBe(false);
   });
+
+  it('picks the customer by typing: options read "Name (CODE)" and choosing one loads its couriers', () => {
+    const fixture = TestBed.createComponent(CustomerCourierAccessCard);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url.includes('/customers')).flush({ success: true, data: { content: [{ id: 'c-1', displayName: 'Acme', customerCode: 'C1' }], totalElements: 1 } });
+    const card = fixture.componentInstance as unknown as {
+      customerOpts(): { value: string; label: string }[]; customerCtl: { setValue(v: string): void }; customerId(): string;
+    };
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-autocomplete input')).toBeTruthy();
+    expect(card.customerOpts()).toEqual([{ value: 'c-1', label: 'Acme (C1)' }]);
+    card.customerCtl.setValue('Acm'); // half-typed text is not a choice
+    expect(card.customerId()).toBe('');
+    card.customerCtl.setValue('c-1');
+    expect(card.customerId()).toBe('c-1');
+    http.expectOne(`${environment.apiBaseUrl}/courier-integrations/customer-access/c-1`).flush({ success: true, data: {
+      customerId: 'c-1', customised: false, couriers: [] } });
+  });
 });

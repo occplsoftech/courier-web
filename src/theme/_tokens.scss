@@ -37,6 +37,16 @@
   --surface-border:var(--occpl-color-border);
   --content-fg:var(--occpl-color-text); --content-muted:var(--occpl-color-text-muted);
 
+  // Names some page styles use that were never defined (they fell back to white / light grey,
+  // so those inputs and panels stayed light in dark mode). Aliased onto the real tokens; as
+  // these point at --occpl-* which the dark block re-sets on the same element, they follow
+  // the theme without being repeated there.
+  --surface-card:var(--surface);
+  --surface-2:var(--surface-muted); --surface-sunken:var(--surface-muted); --color-surface-2:var(--surface-muted);
+  --border:var(--surface-border); --border-default:var(--surface-border); --border-subtle:var(--surface-border);
+  --content:var(--content-fg);
+  --text-muted:var(--content-muted); --text-secondary:var(--content-muted);
+
   --success:var(--occpl-color-success); --success-bg:var(--occpl-color-success-surface);
   --warning:var(--occpl-color-warning); --warning-bg:var(--occpl-color-warning-surface);
   --danger:var(--occpl-color-danger); --danger-bg:var(--occpl-color-danger-surface);

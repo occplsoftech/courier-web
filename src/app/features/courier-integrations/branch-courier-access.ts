@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { FormControl } from '@angular/forms';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { apiMessage } from '@features/communication/api-error';
 import { BranchCourierAccess, CourierIntegrationService } from './courier-integration.service';
@@ -16,19 +19,16 @@ import { BranchCourierAccess, CourierIntegrationService } from './courier-integr
   selector: 'app-branch-courier-access',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiButton],
+  imports: [UiCard, UiButton, UiAutocomplete],
   template: `
     <app-card title="Branch couriers" subtitle="The couriers a branch gives its customers. A customer with a list of their own (below) uses that instead.">
       <div class="ca">
         @if (ownBranchId) {
           <p class="hint">Your branch: <strong>{{ branchName(ownBranchId) }}</strong></p>
         } @else {
-          <label class="ca__pick">Branch
-            <select [value]="branchId()" (change)="choose($any($event.target).value)" aria-label="Branch">
-              <option value="">Select a branch…</option>
-              @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.label }}</option> }
-            </select>
-          </label>
+          <div class="ca__pick">
+            <app-autocomplete [control]="branchCtl" label="Branch" [options]="branches()" placeholder="Type a branch name or code" />
+          </div>
         }
 
         @if (loading()) { <p class="hint" role="status">Loading…</p> }
@@ -61,8 +61,7 @@ import { BranchCourierAccess, CourierIntegrationService } from './courier-integr
   `,
   styles: [`
     .ca { display:flex; flex-direction:column; gap:12px; }
-    .ca__pick { display:flex; flex-direction:column; gap:4px; font:600 16px var(--font-sans); max-width:420px; }
-    .ca__pick select { height:40px; border:1px solid var(--surface-border); border-radius:8px; padding:0 10px; background:var(--surface-card, #fff); color:var(--content-fg); font:400 17px var(--font-sans); }
+    .ca__pick { max-width:420px; }
     .ca__list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px; }
     .ca__list label { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--surface-border); border-radius:10px; cursor:pointer; }
     .ca__list input { width:1.05rem; height:1.05rem; }
@@ -81,7 +80,8 @@ export class BranchCourierAccessCard implements OnInit {
 
   /** A branch manager manages their own branch only; a company admin picks any branch. */
   protected readonly ownBranchId: string | null = this.auth.hasAnyRole(['COMPANY_ADMIN']) ? null : (this.auth.user()?.branchId ?? null);
-  protected readonly branches = signal<{ id: string; label: string }[]>([]);
+  protected readonly branchCtl = new FormControl<string>('', { nonNullable: true });
+  protected readonly branches = signal<SelectOption[]>([]);
   protected readonly branchId = signal('');
   protected readonly access = signal<BranchCourierAccess | null>(null);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
@@ -98,12 +98,17 @@ export class BranchCourierAccessCard implements OnInit {
   ngOnInit(): void {
     this.masterData.branchDirectory().subscribe((list) => this.branches.set(list
       .filter((b) => b.branchType !== 'PICKUP_DELIVERY_PARTNER')
-      .map((b) => ({ id: b.id, label: `${b.branchName} (${b.branchCode})` }))
+      .map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))
       .sort((a, b) => a.label.localeCompare(b.label))));
     if (this.ownBranchId) this.choose(this.ownBranchId);
+    // Only a picked option counts; half-typed text clears the choice.
+    this.branchCtl.valueChanges.subscribe((v) => {
+      const id = v && this.branches().some((o) => o.value === v) ? v : '';
+      if (id !== this.branchId()) this.choose(id);
+    });
   }
 
-  protected branchName(id: string): string { return this.branches().find((b) => b.id === id)?.label ?? 'your branch'; }
+  protected branchName(id: string): string { return this.branches().find((b) => b.value === id)?.label ?? 'your branch'; }
 
   protected choose(id: string): void {
     this.branchId.set(id);

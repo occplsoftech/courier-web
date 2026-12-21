@@ -142,7 +142,7 @@ const COLUMNS: { key: Field; label: string; type: 'text' | 'date' | 'number' | '
     td textarea { resize:vertical; min-height:40px; }
     td input:focus, td textarea:focus { outline:0; border-color:var(--brand-500); box-shadow:0 0 0 3px var(--brand-100); }
     td input:disabled, td textarea:disabled { background:var(--surface-muted); color:var(--content-muted); }
-    .cell--changed input, .cell--changed textarea { background:#fff8e1; border-color:#e0a800; }
+    .cell--changed input, .cell--changed textarea { background:var(--warning-bg); border-color:var(--warning); }
     .row--locked td { opacity:.75; }
     .res { min-width:200px; font:500 15px var(--font-sans); padding-top:14px; }
     .ok { color:var(--success, #15803d); }

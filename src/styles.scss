@@ -82,6 +82,17 @@ body {
   box-shadow: var(--shadow-clay);
 }
 
+// Theme baseline for raw form fields, so a page's plain <input>/<select>/<textarea> follows
+// light/dark instead of the browser's white default. :where() keeps it at zero specificity:
+// any component style (and Material's own fields) still wins.
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'],
+  [type='button'], [type='submit'], [type='reset'], [type='image'], .mat-mdc-input-element), select, textarea) {
+  background-color: var(--surface);
+  color: var(--content-fg);
+  border-color: var(--surface-border);
+}
+:where(input, textarea)::placeholder { color: var(--content-muted); }
+
 // Pressed-in "well" look — inputs, search bars, KPI icon wells sit inside the surface
 // rather than floating above it.
 .clay-inset {

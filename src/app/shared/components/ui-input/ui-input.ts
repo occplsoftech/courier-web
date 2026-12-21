@@ -17,7 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
         <input class="field__input" [type]="effectiveType()" [placeholder]="placeholder()"
                [formControl]="control()" [attr.autocomplete]="autocomplete()"
                [attr.min]="min()" [attr.max]="max()" [attr.step]="step()"
-               [attr.maxlength]="maxLength()" />
+               [attr.maxlength]="maxLength()" (focus)="selectNumber($event)" />
         @if (canToggle()) {
           <button type="button" class="field__eye" (click)="reveal.set(!reveal())"
                   [attr.aria-label]="reveal() ? 'Hide password' : 'Show password'" tabindex="-1">
@@ -73,6 +73,13 @@ export class UiInput {
   protected readonly reveal = signal(false);
   protected readonly canToggle = computed(() => this.togglePassword() && this.type() === 'password');
   protected readonly effectiveType = computed(() => (this.canToggle() && this.reveal() ? 'text' : this.type()));
+
+  /** A number field selects its value on focus, so typing replaces the old number instead of adding to it. */
+  protected selectNumber(e: FocusEvent): void {
+    if (this.type() !== 'number') return;
+    const el = e.target as HTMLInputElement;
+    setTimeout(() => { if (document.activeElement === el) el.select(); });
+  }
 
   get invalid(): boolean { const c = this.control(); return c.invalid && (c.touched || c.dirty); }
   get errorText(): string {

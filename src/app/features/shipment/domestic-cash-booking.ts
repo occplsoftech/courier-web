@@ -296,6 +296,14 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
                 <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
               }
+              @if (keptCharges(); as k) {
+                <!-- A kept price (booked in the portal or the old software) is not re-priced here: show what was saved, read-only. -->
+                <div data-kept-breakdown>
+                  @for (x of k.lines; track $index) { <div class="sum__row"><span>{{ x.label }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
+                  <div class="sum__tot"><span>Net Total</span><span>₹{{ k.net | number: '1.0-2' }}</span></div>
+                  <small class="muted">Saved charges, kept as booked: not recalculated on this screen.</small>
+                </div>
+              }
             </div>
           </section>
           @if (edit && credit) {
@@ -835,6 +843,29 @@ export class DomesticCashBooking implements OnInit {
   /** Prices on screen: always on a cash booking; on Credit Shipment only for a company admin (owner, 2026-11-30) —
    *  branch users book a credit client without seeing the client's rates. */
   protected readonly showRates = computed(() => !this.credit || this.auth.seesCreditAmounts());
+  /**
+   * The saved charges of a kept-price shipment, for the Booking Summary (read-only): its rows are hidden on this screen because
+   * nothing is priced here. Only for someone who may see rates, and not when the server withheld the amounts.
+   */
+  protected readonly keptCharges = computed(() => {
+    const c = this.edit?.charge;
+    if (!this.kept || !c || c.amountsHidden || !this.showRates()) return null;
+    const optional: [string, number | null | undefined][] = [
+      ['Fuel Surcharge', c.fuelCharge], ['FOV / Insurance', c.insuranceCharge], ['ODA', c.odaCharge],
+      ['Handling', c.handlingCharge],
+      ...(c.applicableChargeLines?.length
+        ? c.applicableChargeLines.map((l): [string, number] => [l.chargeName, l.amount])
+        : [['Applicable Charges', c.applicableCharges] as [string, number]]),
+      ['Other Charges', c.otherCharges], ['Door Delivery', c.doorDeliveryCharge], ['Appointment Delivery', c.appointmentDeliveryCharge],
+      ['To-Pay Charge', c.toPayCharge], ['COD Charge', c.codCharge],
+      ['Discount', c.discountAmount ? -Math.abs(c.discountAmount) : 0]
+    ];
+    const lines = [{ label: 'Freight', amount: c.freight ?? 0 },
+      ...optional.filter(([, a]) => !!a).map(([label, amount]) => ({ label, amount: amount as number })),
+      { label: 'GST', amount: c.gstAmount ?? 0 },
+      ...(c.roundOff ? [{ label: 'Round Off', amount: c.roundOff }] : [])];
+    return { lines, net: c.netAmount ?? this.edit!.form.netAmount ?? 0 };
+  });
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly settings = inject(SettingsService);
   private readonly notify = inject(NotificationService);
