@@ -84,4 +84,20 @@ describe('Import Old Branches', () => {
     expect(el.textContent).toContain('Choose file');
     http.verify();
   });
+
+  it('downloads the template from the server', () => {
+    const { c, http, f } = setup();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    f.detectChanges();
+    const button = [...f.nativeElement.querySelectorAll('app-button')].find((b: HTMLElement) => b.textContent?.includes('Download template'));
+    expect(button).toBeTruthy();
+    c['downloadTemplate']();
+    const req = http.expectOne((r) => r.url === `${API}/legacy-branches/import/template`);
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['x']));
+    expect(click).toHaveBeenCalled();
+    click.mockRestore();
+  });
 });
