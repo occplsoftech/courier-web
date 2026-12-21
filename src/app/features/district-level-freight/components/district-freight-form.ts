@@ -7,6 +7,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import {
   DistrictLevelFreight, CreateDistrictLevelFreightRequest, UpdateDistrictLevelFreightRequest, WEIGHT_SLABS
 } from '@core/models/district-level-freight.model';
+import { SelectOnFocus } from '@shared/directives/select-on-focus';
 
 /**
  * Reactive create/edit editor for a District Level Freight rate row. Validators mirror
@@ -28,7 +29,7 @@ import {
   selector: 'app-district-freight-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiSelect, UiButton, MatCheckboxModule],
+  imports: [ReactiveFormsModule, UiCard, UiSelect, UiButton, MatCheckboxModule, SelectOnFocus],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="dform">
       <app-card title="Route" subtitle="From Station (booking branch) and the destination district this rate applies to.">
@@ -45,7 +46,7 @@ import {
         <div class="grid3">
           @for (slab of slabs; track slab.key) {
             <label class="fld"><span class="fld__l">{{ slab.label }}<i>*</i></span>
-              <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c(slab.key)" /></label>
+              <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c(slab.key)" /></label>
           }
         </div>
       </app-card>
@@ -54,7 +55,7 @@ import {
         <div class="grid">
           <mat-checkbox [formControl]="c('odaApplicable')">ODA applicable</mat-checkbox>
           <label class="fld"><span class="fld__l">ODA Charge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('odaCharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('odaCharge')" /></label>
         </div>
       </app-card>
 

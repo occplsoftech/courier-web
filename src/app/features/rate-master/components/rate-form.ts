@@ -12,6 +12,7 @@ import {
 } from '@core/models/rate.model';
 import { RateService } from '../rate.service';
 import { WeightSlabGrid } from './weight-slab-grid';
+import { SelectOnFocus } from '@shared/directives/select-on-focus';
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$/;
 
@@ -47,7 +48,7 @@ function effectiveRangeValid(group: AbstractControl): ValidationErrors | null {
   selector: 'app-rate-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiButton, WeightSlabGrid],
+  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiButton, WeightSlabGrid, SelectOnFocus],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="rform">
       <app-card title="Identity" subtitle="What this rate is called, and the lane it prices.">
@@ -74,9 +75,9 @@ function effectiveRangeValid(group: AbstractControl): ValidationErrors | null {
       <app-card title="Weight Slab" subtitle="Half-open [minimum, maximum) — a parcel of exactly the maximum falls in the next slab.">
         <div class="grid3">
           <label class="fld"><span class="fld__l">Minimum Weight<i>*</i></span>
-            <input class="fld__i" type="number" step="0.001" min="0" [formControl]="c('minimumWeight')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.001" min="0" [formControl]="c('minimumWeight')" /></label>
           <label class="fld"><span class="fld__l">Maximum Weight<i>*</i></span>
-            <input class="fld__i" type="number" step="0.001" min="0" [formControl]="c('maximumWeight')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.001" min="0" [formControl]="c('maximumWeight')" /></label>
           <app-select [control]="c('weightUnit')" label="Weight Unit" [options]="unitOptions" />
         </div>
         @if (form.errors?.['weightRange'] && form.touched) {
@@ -98,31 +99,31 @@ function effectiveRangeValid(group: AbstractControl): ValidationErrors | null {
       <app-card title="Freight" subtitle="What this slab costs, and how overage beyond the maximum is billed.">
         <div class="grid3">
           <label class="fld"><span class="fld__l">Base Rate<i>*</i></span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('baseRate')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('baseRate')" /></label>
           <label class="fld"><span class="fld__l">Additional Weight<i>*</i></span>
-            <input class="fld__i" type="number" step="0.001" min="0.001" [formControl]="c('additionalWeight')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.001" min="0.001" [formControl]="c('additionalWeight')" /></label>
           <label class="fld"><span class="fld__l">Additional Weight Rate<i>*</i></span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('additionalWeightRate')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('additionalWeightRate')" /></label>
         </div>
         <p class="text-caption hint">Weight beyond the maximum is billed at Additional Weight Rate for every Additional Weight increment of overage.</p>
         <div class="grid3">
           <label class="fld"><span class="fld__l">Minimum Charge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('minimumCharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('minimumCharge')" /></label>
           <label class="fld"><span class="fld__l">GST %<i>*</i></span>
-            <input class="fld__i" type="number" step="0.01" min="0" max="100" [formControl]="c('gstPercentage')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" max="100" [formControl]="c('gstPercentage')" /></label>
         </div>
       </app-card>
 
       <app-card title="Surcharges" subtitle="Flat amounts added to the freight before GST.">
         <div class="grid4">
           <label class="fld"><span class="fld__l">Fuel Surcharge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('fuelSurcharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('fuelSurcharge')" /></label>
           <label class="fld"><span class="fld__l">Handling Charge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('handlingCharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('handlingCharge')" /></label>
           <label class="fld"><span class="fld__l">ODA Charge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('odaCharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('odaCharge')" /></label>
           <label class="fld"><span class="fld__l">Insurance Charge</span>
-            <input class="fld__i" type="number" step="0.01" min="0" [formControl]="c('insuranceCharge')" /></label>
+            <input class="fld__i" type="number" appSelectOnFocus step="0.01" min="0" [formControl]="c('insuranceCharge')" /></label>
         </div>
       </app-card>
 
