@@ -76,4 +76,23 @@ describe('BranchForm — the branchUser block', () => {
 
     expect(called).toBe(false);
   });
+
+  it('caps every mobile field at 12 digits and refuses a longer one that was typed (IS022)', () => {
+    const inputs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('input[type=tel]'));
+    expect(inputs.length).toBeGreaterThanOrEqual(2);
+    for (const i of inputs) expect(i.getAttribute('maxlength')).toBe('12');
+
+    const mobile = (form as unknown as { form: { get: (k: string) => { setValue: (v: string) => void; markAsDirty: () => void;
+      updateValueAndValidity: () => void; errors: unknown } } }).form.get('mobile');
+    mobile.markAsDirty();
+    mobile.setValue('9198765432101');
+    expect(mobile.errors).toEqual({ mobile: true });
+    let called = false;
+    form.saved.subscribe(() => (called = true));
+    (form as unknown as { submit: () => void }).submit();
+    expect(called).toBe(false);
+
+    mobile.setValue('919876543210');
+    expect(mobile.errors).toBeNull();
+  });
 });

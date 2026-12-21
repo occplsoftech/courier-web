@@ -25,4 +25,34 @@ describe('UiInput', () => {
       expect(focusField('text')).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });
+
+  it('a digitsOnly field drops non-digits and anything past maxLength (IS021)', () => {
+    const f = TestBed.createComponent(UiInput);
+    const control = new FormControl('');
+    f.componentRef.setInput('control', control);
+    f.componentRef.setInput('type', 'tel');
+    f.componentRef.setInput('maxLength', 12);
+    f.componentRef.setInput('digitsOnly', true);
+    f.detectChanges();
+    const input = (f.nativeElement as HTMLElement).querySelector('input')!;
+    expect(input.getAttribute('maxlength')).toBe('12');
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+
+    input.value = '+91 98765-43210 99';
+    input.dispatchEvent(new Event('input'));
+    expect(input.value).toBe('919876543210');
+    expect(control.value).toBe('919876543210');
+    expect(control.dirty).toBe(true);
+  });
+
+  it('a plain field keeps what was typed', () => {
+    const f = TestBed.createComponent(UiInput);
+    const control = new FormControl('');
+    f.componentRef.setInput('control', control);
+    f.detectChanges();
+    const input = (f.nativeElement as HTMLElement).querySelector('input')!;
+    input.value = '+91 98765';
+    input.dispatchEvent(new Event('input'));
+    expect(control.value).toBe('+91 98765');
+  });
 });

@@ -27,7 +27,11 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
         <div class="file">
           <input #f type="file" accept=".xlsx" hidden (change)="choose(f.files); f.value = ''" />
           <app-button icon="upload" [disabled]="busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
-          @if (file(); as fl) { <span class="fname">{{ fl.name }}</span> }
+          @if (file(); as fl) {
+            <span class="fchip"><span class="fname">{{ fl.name }}</span>
+              <button type="button" class="fclear" [disabled]="busy()" (click)="removeFile(f)"
+                      [attr.aria-label]="'Remove ' + fl.name" title="Remove file">×</button></span>
+          }
         </div>
         <ul class="rules">
           <li>Each old branch is matched to a branch here (same code, else same name), or you pick one, or it is created new with its branch login.</li>
@@ -83,7 +87,12 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
   `,
   styles: [`
     .file { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
-    .fname { font:500 16px var(--font-sans); color:var(--content-muted); }
+    .fchip { display:inline-flex; align-items:center; gap:6px; min-width:0; }
+    .fname { font:500 16px var(--font-sans); color:var(--content-muted); overflow-wrap:anywhere; }
+    .fclear { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0;
+      border:0; border-radius:50%; background:var(--surface-muted); color:var(--content-muted); font:600 18px/1 var(--font-sans); cursor:pointer; }
+    .fclear:hover:not(:disabled) { background:var(--danger-bg, #fdecee); color:var(--danger, #b3123a); }
+    .fclear:disabled { opacity:.5; cursor:default; }
     .rules { margin:14px 0 0; padding-left:20px; color:var(--content-muted); font:400 15px/1.6 var(--font-sans); }
     .scroll { overflow-x:auto; border:1px solid var(--surface-border); border-radius:10px; }
     table { width:100%; min-width:960px; border-collapse:collapse; font:400 15px var(--font-sans); }
@@ -162,6 +171,13 @@ export class LegacyBranchImport implements OnInit {
       },
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.notify.error(e.error?.message ?? 'The import failed. Nothing was saved.'); }
     });
+  }
+
+  /** The × beside the file name: drops the file, its check and any picks, and empties the picker so any file
+   *  (the same one included) can be chosen again. */
+  protected removeFile(input?: HTMLInputElement): void {
+    if (input) input.value = '';
+    this.reset();
   }
 
   protected reset(): void { this.file.set(null); this.preview.set(null); this.done.set(null); this.choices.set({}); this.logins.set([]); }
