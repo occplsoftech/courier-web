@@ -97,6 +97,7 @@ export function weekStart(today: string): string {
         @if (row()) {
           <p class="sum" data-sum>Opening {{ money(row()!.openingOutstanding) }} + collected {{ money(row()!.cashCollected) }}
             @if (row()!.cashGiven) { + sent by admin {{ money(row()!.cashGiven) }} }
+            @if (row()!.cashTaken) { − debited by admin {{ money(row()!.cashTaken) }} }
             − handed over {{ money(row()!.handedOver) }} − expenses {{ money(row()!.expenses ?? 0) }}
             = <b>{{ money(row()!.closingOutstanding) }}</b> in hand</p>
         }
@@ -140,11 +141,12 @@ export function weekStart(today: string): string {
               <thead><tr><th>Date</th><th>Handed to</th><th>Mode</th><th>Reference / proof</th><th>Status</th><th class="r">Amount</th></tr></thead>
               <tbody>
                 @for (h of shown(handovers(), 'handovers'); track h.id) {
-                  <tr [class.muted]="h.status !== 'APPROVED'" [class.incoming]="incoming(h)">
+                  <tr [class.muted]="h.status !== 'APPROVED'" [class.incoming]="incoming(h)" [attr.data-debit]="debited(h) ? '' : null">
                     <td>{{ when(h.submittedAt, h.handoverDate) }}</td>
-                    <td>@if (incoming(h)) { <span class="dir">From</span> {{ h.userName || 'a colleague' }} } @else { {{ h.toUserName || 'Branch desk' }} }</td>
+                    <td>@if (debited(h)) { <span class="dir">Debited by</span> {{ h.userName || 'admin' }} }
+                      @else if (incoming(h)) { <span class="dir">From</span> {{ h.userName || 'a colleague' }} } @else { {{ h.toUserName || 'Branch desk' }} }</td>
                     <td>{{ modeLabel(h) }}</td>
-                    <td>{{ h.reference || h.shipmentNumber || '—' }}
+                    <td>{{ h.reference || h.shipmentNumber || (debited(h) ? h.remarks : null) || '—' }}
                       @if (h.proofImageUrl) { · <button type="button" class="link" (click)="viewProof(h)">view proof</button> }</td>
                     <td><span [class]="'chip chip--' + tone(h)">{{ statusLabel(h) }}</span>
                       @if (canDecide(h)) {
@@ -155,7 +157,7 @@ export function weekStart(today: string): string {
                                   [attr.aria-label]="'Reject ' + money(h.amount) + ' from ' + (h.userName || 'a colleague')">Reject</button>
                         </span>
                       }</td>
-                    <td class="r">{{ incoming(h) ? '+' : '' }}{{ money(h.amount) }}</td>
+                    <td class="r">{{ debited(h) ? '−' : incoming(h) ? '+' : '' }}{{ money(h.amount) }}</td>
                   </tr>
                 } @empty {
                   <tr><td colspan="6" class="none">{{ loading() ? 'Loading…' : 'No handovers in this period.' }}</td></tr>
@@ -404,10 +406,15 @@ export class MyPettyCash implements OnInit {
     return this.expanded().has(key) ? 'Show less ▴' : `Show all ${n} ▾`;
   }
 
-  protected incoming(h: CashHandover): boolean { return h.userId !== this.selfId && h.toUserId === this.selfId; }
+  protected incoming(h: CashHandover): boolean {
+    return h.userId !== this.selfId && h.toUserId === this.selfId && kindOf(h) !== 'CASH_TAKEN';
+  }
+
+  /** V279: a company admin took this off the signed-in user's petty cash. */
+  protected debited(h: CashHandover): boolean { return kindOf(h) === 'CASH_TAKEN' && h.toUserId === this.selfId; }
 
   protected sumOf(list: CashHandover[], status: CashHandover['status']): number {
-    return list.filter((h) => h.status === status && !this.incoming(h)).reduce((s, h) => s + h.amount, 0);
+    return list.filter((h) => h.status === status && !this.incoming(h) && !this.debited(h)).reduce((s, h) => s + h.amount, 0);
   }
 
   protected modeLabel(h: CashHandover): string {
@@ -415,6 +422,7 @@ export class MyPettyCash implements OnInit {
     // V247: money an admin sent; the app is in the remarks ("Sent by Google Pay · …").
     if (kindOf(h) === 'CASH_GIVEN') return /^Sent by ([^·]+)/.exec(h.remarks ?? '')?.[1].trim() || 'UPI';
     if (kindOf(h) === 'EXPENSE') return h.categoryLabel || 'Expense';
+    if (kindOf(h) === 'CASH_TAKEN') return 'Debit';
     return h.mode === 'BANK_DEPOSIT' ? 'Bank deposit' : h.mode === 'UPI' ? 'UPI' : 'Cash';
   }
 
@@ -422,6 +430,7 @@ export class MyPettyCash implements OnInit {
     switch (h.status) {
       case 'PENDING': return this.incoming(h) ? 'Waiting for you' : h.toUserName ? `Awaiting ${h.toUserName}` : 'Awaiting approval';
       case 'APPROVED': if (kindOf(h) === 'CASH_GIVEN') return this.incoming(h) ? 'Received' : 'Sent';
+        if (kindOf(h) === 'CASH_TAKEN') return 'Debited';
         return isAuto(h) ? 'Auto-approved' : h.decidedByName ? `Approved by ${h.decidedByName}` : 'Approved';
       case 'REJECTED': return h.decisionRemarks ? `Rejected · ${h.decisionRemarks}` : 'Rejected';
       case 'VOIDED': return h.voidReason ? `Voided · ${h.voidReason}` : 'Voided';
@@ -462,8 +471,9 @@ export class MyPettyCash implements OnInit {
     const rows: (string | number)[][] = [
       ...this.shipments().map((s) => ['Shipment', this.when(s.at, s.day), s.shipmentNumber,
         s.how === 'BOOKING' ? 'At booking' : 'On delivery', this.shipmentStatus(s), s.amount]),
-      ...this.handovers().map((h) => [kindOf(h) === 'CASH_GIVEN' ? (this.incoming(h) ? 'Money received from admin' : 'Money sent') : this.incoming(h) ? 'Handover received' : 'Handover', this.when(h.submittedAt, h.handoverDate),
-        this.incoming(h) ? `From ${h.userName ?? ''}` : (h.toUserName || 'Branch desk'), this.modeLabel(h), this.statusLabel(h), h.amount]),
+      ...this.handovers().map((h) => [this.debited(h) ? 'Debited by admin' : kindOf(h) === 'CASH_GIVEN' ? (this.incoming(h) ? 'Money received from admin' : 'Money sent') : this.incoming(h) ? 'Handover received' : 'Handover', this.when(h.submittedAt, h.handoverDate),
+        this.debited(h) ? `By ${h.userName ?? ''}` : this.incoming(h) ? `From ${h.userName ?? ''}` : (h.toUserName || 'Branch desk'),
+        this.debited(h) ? `Debit · ${h.remarks ?? ''}` : this.modeLabel(h), this.statusLabel(h), this.debited(h) ? -h.amount : h.amount]),
       ...this.expenses().map((h) => ['Expense', this.when(h.submittedAt, h.handoverDate), h.categoryLabel || '', h.remarks || '',
         this.statusLabel(h), h.amount])
     ];

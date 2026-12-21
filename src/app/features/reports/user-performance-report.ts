@@ -22,6 +22,7 @@ import {
 } from './user-performance.service';
 import { CashHandoverDialog, CashHandoverDialogData } from './cash-handover-dialog';
 import { GiveCashDialog, GiveCashDialogData } from './give-cash-dialog';
+import { TakeCashDialog, TakeCashDialogData } from './take-cash-dialog';
 
 const METRIC_TITLES: Record<PerformanceMetric, string> = {
   BOOKINGS: 'Bookings', COUNTER: 'Counter payments', DELIVERIES: 'Deliveries', WALLET: 'Wallet entries',
@@ -78,6 +79,7 @@ export function todayIst(now: Date = new Date()): string {
           <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
           @if (isAdmin) {
             <app-button variant="stroked" icon="send_to_mobile" (pressed)="giveCash()" data-give-cash>Money sent to user</app-button>
+            <app-button variant="stroked" icon="remove_circle" (pressed)="takeCash()" data-take-cash>Debit petty cash</app-button>
           }
           <app-button variant="stroked" icon="download" [disabled]="!report()" (pressed)="exportCsv()">Export</app-button>
         </div>
@@ -105,6 +107,9 @@ export function todayIst(now: Date = new Date()): string {
           @if (total()?.cashGiven) {
             <div class="stat"><span class="stat__l">Sent by admin</span><span class="stat__v">{{ money(total()?.cashGiven) }}</span></div>
           }
+          @if (total()?.cashTaken) {
+            <div class="stat"><span class="stat__l">Debited by admin</span><span class="stat__v">{{ money(total()?.cashTaken) }}</span></div>
+          }
           <div class="stat"><span class="stat__l">Handed over</span><span class="stat__v">{{ money(total()?.handedOver) }}</span></div>
           <div class="stat"><span class="stat__l">Expenses</span><span class="stat__v">{{ money(total()?.expenses ?? 0) }}</span></div>
           <div class="stat stat--warn"><span class="stat__l">Outstanding</span><span class="stat__v">{{ money(total()?.closingOutstanding) }}</span></div>
@@ -120,14 +125,14 @@ export function todayIst(now: Date = new Date()): string {
                 <th colspan="2">Counter</th>
                 <th colspan="4">Delivery</th>
                 <th colspan="3">Branch wallet</th>
-                <th colspan="7">Cash in hand</th>
+                <th colspan="8">Cash in hand</th>
               </tr>
               <tr>
                 <th>Booked</th><th>Cancelled</th><th>Value</th><th>Paid / To-Pay / COD / Credit</th>
                 <th>Cash</th><th>UPI / online</th>
                 <th>Delivered</th><th>Pending</th><th>Success</th><th>Collected</th>
                 <th>Debit</th><th>Refund</th><th>Net</th>
-                <th>Collected</th><th>Opening</th><th title="Money a company admin sent by Google Pay / PhonePe / UPI">Sent by admin</th><th>Handed over</th><th>Expenses</th><th>Awaiting approval</th><th>Outstanding</th>
+                <th>Collected</th><th>Opening</th><th title="Money a company admin sent by Google Pay / PhonePe / UPI">Sent by admin</th><th title="Taken off by a company admin, e.g. credited to the wrong user by mistake">Debited by admin</th><th>Handed over</th><th>Expenses</th><th>Awaiting approval</th><th>Outstanding</th>
               </tr>
             </thead>
             <tbody>
@@ -157,6 +162,7 @@ export function todayIst(now: Date = new Date()): string {
                   <td class="num strong">{{ money(r.cashCollected) }}</td>
                   <td class="num">{{ money(r.openingOutstanding) }}</td>
                   <td class="num"><button class="lnk" [disabled]="!r.cashGiven" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashGiven ?? 0) }}</button></td>
+                  <td class="num"><button class="lnk" [disabled]="!r.cashTaken" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashTaken ?? 0) }}</button></td>
                   <td class="num"><button class="lnk" [disabled]="!r.handedOver && r.system" (click)="drill(r, 'HANDOVERS')">{{ money(r.handedOver) }}</button></td>
                   <td class="num"><button class="lnk" [disabled]="!r.expenses" (click)="drill(r, 'HANDOVERS')">{{ money(r.expenses ?? 0) }}</button></td>
                   <td class="num" [class.wait]="r.awaitingApproval > 0">{{ money(r.awaitingApproval) }}</td>
@@ -179,6 +185,7 @@ export function todayIst(now: Date = new Date()): string {
                   <td class="num">{{ money(total()!.walletNet) }}</td>
                   <td class="num">{{ money(total()!.cashCollected) }}</td><td class="num">{{ money(total()!.openingOutstanding) }}</td>
                   <td class="num">{{ money(total()!.cashGiven ?? 0) }}</td>
+                  <td class="num">{{ money(total()!.cashTaken ?? 0) }}</td>
                   <td class="num">{{ money(total()!.handedOver) }}</td><td class="num">{{ money(total()!.expenses ?? 0) }}</td>
                   <td class="num">{{ money(total()!.awaitingApproval) }}</td>
                   <td class="num">{{ money(total()!.closingOutstanding) }}</td>
@@ -397,7 +404,7 @@ export class UserPerformanceReport implements OnInit {
   protected readonly rows = computed(() => this.report()?.rows ?? []);
   protected readonly total = computed(() => this.report()?.total ?? null);
   protected readonly teamView = computed(() => this.report()?.teamView ?? false);
-  protected readonly colspan = signal(21);
+  protected readonly colspan = signal(22);
   protected readonly reconciles = computed(() => {
     const rc = this.report()?.reconciliation;
     if (!rc) return null;
@@ -496,6 +503,25 @@ export class UserPerformanceReport implements OnInit {
       });
   }
 
+  /** Company admin: take an amount off a user's petty cash, e.g. credited to the wrong user by mistake (V279). */
+  takeCash(userId: string | null = null): void {
+    const outstanding: Record<string, number> = {};
+    for (const r of this.rows()) if (r.userId) outstanding[r.userId] = r.closingOutstanding;
+    const data: TakeCashDialogData = {
+      branchId: this.branchId(),
+      branchOptions: !this.branchId() ? this.branchOptions() : undefined,
+      userId,
+      outstanding: this.branchId() ? outstanding : undefined,
+      today: todayIst()
+    };
+    this.dialog.open(TakeCashDialog, { data, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((saved: CashHandover | null) => {
+        if (!saved) return;
+        if (!this.branchId()) this.branchId.set(saved.branchId);
+        this.load();
+      });
+  }
+
   private openCashDialog(kind: 'HANDOVER' | 'EXPENSE'): void {
     const own = this.rows().find((r) => r.userId === this.selfId);
     const data: CashHandoverDialogData = {
@@ -553,6 +579,7 @@ export class UserPerformanceReport implements OnInit {
   protected kindLabel(h: CashHandover): string {
     if (h.kind === 'UPI_BOOKING') return `QR/UPI booking${h.reference ? ' ' + h.reference : ''}`;
     if (h.kind === 'CASH_GIVEN') return 'Money sent by admin';
+    if (h.kind === 'CASH_TAKEN') return 'Debited by admin';
     if (this.isExpense(h)) return `${h.categoryLabel ?? 'Other'} expense`;
     return h.shipmentNumber ? `${this.modeLabel(h.mode)} · shipment ${h.shipmentNumber}` : this.modeLabel(h.mode);
   }
@@ -572,9 +599,14 @@ export class UserPerformanceReport implements OnInit {
   }
 
   voidHandover(h: CashHandover): void {
+    const message = h.kind === 'CASH_TAKEN'
+      ? `Void the ${this.money(h.amount)} debit from ${h.toUserName ?? 'the user'}? It goes back on their cash in hand.`
+      : h.kind === 'CASH_GIVEN'
+        ? `Void the ${this.money(h.amount)} sent to ${h.toUserName ?? 'the user'}? It comes off their cash in hand.`
+        : `Void ${this.money(h.amount)} from ${h.userName}? It counts as outstanding again.`;
     this.dialogs.prompt({
-      title: this.isExpense(h) ? 'Void expense' : 'Void handover', danger: true, confirmLabel: 'Void', maxLength: 500, label: 'Reason',
-      message: `Void ${this.money(h.amount)} from ${h.userName}? It counts as outstanding again.`
+      title: this.isExpense(h) ? 'Void expense' : h.kind === 'CASH_TAKEN' ? 'Void debit' : 'Void handover', danger: true,
+      confirmLabel: 'Void', maxLength: 500, label: 'Reason', message
     }).subscribe((reason) => {
       if (!reason) return;
       this.service.voidHandover(h.id, reason).subscribe({
@@ -590,14 +622,14 @@ export class UserPerformanceReport implements OnInit {
   exportCsv(): void {
     const header = ['user', 'booked', 'cancelled', 'bookingValue', 'paid', 'toPay', 'cod', 'credit', 'counterCash',
       'counterOnline', 'counterPending', 'delivered', 'deliveryPending', 'failedAttempts', 'successRate', 'deliveryCash',
-      'walletDebit', 'walletRefund', 'walletNet', 'commission', 'cashCollected', 'openingOutstanding', 'cashGiven', 'handedOver',
+      'walletDebit', 'walletRefund', 'walletNet', 'commission', 'cashCollected', 'openingOutstanding', 'cashGiven', 'cashTaken', 'handedOver',
       'expenses', 'awaitingApproval', 'closingOutstanding'];
     const lines = this.rows().map((r) => [r.userName, r.booked, r.cancelled, r.bookingValue, r.paidCount, r.toPayCount,
       r.codCount, r.creditCount, r.counterCash, r.counterOnline, r.counterPending, r.delivered, r.deliveryPending,
       r.failedAttempts, r.successRate ?? '', r.deliveryCash, r.walletDebit, r.walletRefund, r.walletNet, r.commission,
-      r.cashCollected, r.openingOutstanding, r.cashGiven ?? 0, r.handedOver, r.expenses ?? 0, r.awaitingApproval, r.closingOutstanding]);
+      r.cashCollected, r.openingOutstanding, r.cashGiven ?? 0, r.cashTaken ?? 0, r.handedOver, r.expenses ?? 0, r.awaitingApproval, r.closingOutstanding]);
     downloadCsv(`petty-cash-${this.from()}-to-${this.to()}.csv`, header, lines,
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]);
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
     this.notify.info(`Exported ${lines.length} user row(s).`);
   }
 
