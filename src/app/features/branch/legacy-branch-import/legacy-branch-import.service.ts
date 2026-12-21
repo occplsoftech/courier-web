@@ -31,6 +31,8 @@ function form(file: File, choices: Record<string, string>): FormData {
 @Injectable({ providedIn: 'root' })
 export class LegacyBranchImportService {
   private readonly api = inject(ApiService);
+  /** A blank branch master: the columns read, an example row and notes (default password). */
+  template() { return this.api.getBlob(`${BASE}/template`); }
   preview(file: File, choices: Record<string, string>) { return this.api.post<BranchImportReport>(`${BASE}/preview`, form(file, choices)); }
   apply(file: File, choices: Record<string, string>) { return this.api.post<BranchImportReport>(BASE, form(file, choices)); }
 }

@@ -21,9 +21,10 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
       <header class="page__head">
         <div><h1 class="text-h1">Import Old Branches</h1>
           <p class="text-caption">Bring the old software's branches in with their old codes. Do this before importing old shipments.</p></div>
+        <div class="page__actions"><app-button icon="download" variant="stroked" (pressed)="downloadTemplate()">Download template</app-button></div>
       </header>
 
-      <app-card title="1 · File" subtitle="The old software's branch master (.xlsx: Branch Name, Branch Code, Email, Contact No, Address, City, State, Pincode, GST Number, Contact Person).">
+      <app-card title="1 · File" subtitle="The old software's branch master, or the template filled in (.xlsx: Branch Name, Branch Code, Email, Contact No, Address, City, State, Pincode, GST Number, Contact Person).">
         <div class="file">
           <input #f type="file" accept=".xlsx" hidden (change)="choose(f.files); f.value = ''" />
           <app-button icon="upload" [disabled]="busy()" (pressed)="f.click()">{{ file() ? 'Choose another file' : 'Choose file' }}</app-button>
@@ -181,6 +182,20 @@ export class LegacyBranchImport implements OnInit {
   protected removeFile(input?: HTMLInputElement): void {
     if (input) input.value = '';
     this.reset();
+  }
+
+  protected downloadTemplate(): void {
+    this.service.template().subscribe({
+      next: (b) => {
+        const url = URL.createObjectURL(b);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'old-branches-template.xlsx';
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => this.notify.error('The template could not be downloaded.')
+    });
   }
 
   protected reset(): void { this.file.set(null); this.preview.set(null); this.done.set(null); this.choices.set({}); this.logins.set([]); }
