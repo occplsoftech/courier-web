@@ -140,6 +140,14 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </label>
                   <span class="text-caption">Lets a company admin or branch manager force a shipment straight to In Scan, Out For Delivery, Delivered or any other status from the THC tracking screen, bypassing the normal flow. Off by default.</span>
                 </div>
+                <div class="dcw">
+                  <label class="rzp__check">
+                    <input type="checkbox" [checked]="podPhotoRequiredInput()" [disabled]="savingPodPhotoRequired()"
+                           (change)="onPodPhotoRequiredToggle($event)" />
+                    <span>POD photo required before a delivery person marks a shipment Delivered</span>
+                  </label>
+                  <span class="text-caption">Off (default): the delivery person can mark Delivered from the app without a POD photo; a delivery without one stays on POD pending for follow-up. On: the app POD photo must be uploaded first. Pickup-Delivery Partner branches always need the photo.</span>
+                </div>
               }
               @if (s.key === 'finance') {
                 <div class="dcw">
@@ -331,6 +339,8 @@ export class SettingsPage implements OnInit {
    *  see `TripHireChallan`/`ShipmentMovementService.overrideStatus`. */
   readonly manualStatusOverrideInput = signal(false);
   readonly savingManualOverride = signal(false);
+  readonly podPhotoRequiredInput = signal(false);
+  readonly savingPodPhotoRequired = signal(false);
 
   /** A company's own Razorpay account, loaded separately from the rest of settings —
    *  it's its own COMPANY_ADMIN-only backend resource, not part of /company-settings. */
@@ -398,7 +408,7 @@ export class SettingsPage implements OnInit {
         this.data.set(d ?? {});
         const shipment = (d as { shipment?: {
           defaultAppointmentDeliveryCharge?: number; toPayCharge?: number; forwardMinProfitPercent?: number;
-          manualStatusOverrideEnabled?: boolean;
+          manualStatusOverrideEnabled?: boolean; podPhotoRequired?: boolean;
         } })?.shipment;
         if (shipment?.defaultAppointmentDeliveryCharge != null) {
           this.defaultAppointmentChargeInput.set(Number(shipment.defaultAppointmentDeliveryCharge));
@@ -406,6 +416,7 @@ export class SettingsPage implements OnInit {
         if (shipment?.toPayCharge != null) this.toPayChargeInput.set(Number(shipment.toPayCharge));
         if (shipment?.forwardMinProfitPercent != null) this.forwardProfitInput.set(Number(shipment.forwardMinProfitPercent));
         this.manualStatusOverrideInput.set(shipment?.manualStatusOverrideEnabled === true);
+        this.podPhotoRequiredInput.set(shipment?.podPhotoRequired === true);
         const finance = (d as { finance?: {
           gstPercentage?: number; customerGstPercentage?: number; roundOffRule?: string; netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number;
           upiId?: string | null; upiPayeeName?: string | null;
@@ -515,6 +526,21 @@ export class SettingsPage implements OnInit {
         this.notify.success(checked ? 'Manual status override enabled' : 'Manual status override disabled');
       },
       error: () => { this.manualStatusOverrideInput.set(!checked); this.savingManualOverride.set(false); }
+    });
+  }
+
+  onPodPhotoRequiredToggle(e: Event): void {
+    const checked = (e.target as HTMLInputElement).checked;
+    this.podPhotoRequiredInput.set(checked);
+    this.savingPodPhotoRequired.set(true);
+    this.service.patchSection('shipment', { podPhotoRequired: checked }).subscribe({
+      next: (d) => {
+        const shipment = (d as { shipment?: unknown })?.shipment;
+        if (shipment) this.data.update((prev) => ({ ...prev, shipment }));
+        this.savingPodPhotoRequired.set(false);
+        this.notify.success(checked ? 'POD photo now required before delivery' : 'POD photo now optional at delivery');
+      },
+      error: () => { this.podPhotoRequiredInput.set(!checked); this.savingPodPhotoRequired.set(false); }
     });
   }
 
