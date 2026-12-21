@@ -404,6 +404,7 @@ export const NAVIGATION: NavNode[] = [
     // partner portal sits under PDP Management as My Billing).
     id: 'vendor-billing', title: 'Vendor Billing', icon: 'request_quote', order: 6.05,
     children: [
+      { id: 'billing-overview', title: 'Overview', icon: 'dashboard', route: '/vendor-billing', roles: COMPANY_ONLY },
       { id: 'billing-partners', title: 'Billing Partners', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
       { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
       { id: 'rate-cards', title: 'Rate Cards', icon: 'price_change', route: '/vendor-billing/rate-cards', roles: COMPANY_ONLY },

@@ -545,6 +545,11 @@ export const routes: Routes = [
         path: 'masters/co-loaders', title: 'Co-Loaders', canActivate: [roleGuard], data: { roles: UPDATERS },
         loadComponent: () => import('@features/manifest/co-loaders').then((m) => m.CoLoaders)
       },
+      // Vendor Billing: overview of partners, rate cards, unpriced work and what is due — company admins.
+      {
+        path: 'vendor-billing', title: 'Vendor Billing', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/billing-dashboard').then((m) => m.BillingDashboard)
+      },
       // Vendor Billing (phase 1): the partner payee master and its Excel import — company admins.
       {
         path: 'vendor-billing/partners', title: 'Billing Partners', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },

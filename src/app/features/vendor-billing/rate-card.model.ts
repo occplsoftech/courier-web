@@ -19,6 +19,8 @@ export interface CardSummary {
   id: string; partnerId: string; partnerName: string | null; partnerRole: PartnerRole; cardVersion: number;
   validFrom: string; validTo: string | null; status: RateCardStatus; source: string; billingUnit: BillingUnit;
   gstType: GstType; gstRate: number; approvalId: string | null; updatedAt: string | null;
+  /** The legs the card prices (the list endpoint fills it; older servers leave it out). */
+  legs?: Leg[];
 }
 
 /** A business customer ticked on a monthly fixed line. */
@@ -105,6 +107,11 @@ export const LEGS: { value: Leg; label: string }[] = [
   { value: 'LAST_MILE', label: 'Last mile (delivery)' }, { value: 'RTO', label: 'RTO (return)' },
   { value: 'REVERSE_PICKUP', label: 'Reverse pickup' }
 ];
+/** Short leg names for list columns and chips. */
+export const LEG_SHORT: Record<Leg, string> = {
+  FIRST_MILE: 'First mile', LINEHAUL: 'Linehaul', LAST_MILE: 'Last mile', RTO: 'RTO', REVERSE_PICKUP: 'Reverse'
+};
+
 export const BASES: { value: RateBasis; label: string }[] = [
   { value: 'PER_KG', label: 'Per kg' }, { value: 'SLAB_KG', label: 'Per kg by weight slab' },
   { value: 'BASE_PLUS_KG', label: 'Base + per extra kg' }, { value: 'PER_BOX', label: 'Per box' },

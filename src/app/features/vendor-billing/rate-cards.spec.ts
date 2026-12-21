@@ -231,3 +231,24 @@ describe('RateCardEditor', () => {
     expect(nav).toHaveBeenCalledWith(['/vendor-billing/rate-cards', 'c5']);
   });
 });
+
+describe('Rate card list: Leg filter', () => {
+  it('shows each card\'s legs and filters by leg', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const f = TestBed.createComponent(RateCardList);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(`${API}/rate-cards`).flush({ success: true, data: [
+      summary({ id: 'a', partnerName: 'Vendor A', legs: ['LAST_MILE', 'RTO'] }),
+      summary({ id: 'b', partnerName: 'Coloader B', partnerRole: 'CO_LOADER', legs: ['LINEHAUL'] }),
+      summary({ id: 'c', partnerName: 'Old card' })] });
+    f.detectChanges();
+    const rows = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll('tbody tr')).map((r) => r.textContent ?? '');
+    expect(rows().length).toBe(3);
+    expect(rows()[0]).toContain('Last mile');
+    expect(rows()[0]).toContain('RTO');
+    f.componentInstance['leg'].set('LINEHAUL');
+    f.detectChanges();
+    expect(rows().length).toBe(1);
+    expect(rows()[0]).toContain('Coloader B');
+  });
+});
