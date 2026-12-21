@@ -12,10 +12,12 @@ const row = {
   docIsOda: 'N', docServ: 'Y', docTat: '48', surfaceServ: 'Y', surfaceTat: '72', airService: 'N', airTat: null,
   premiumService: 'No', premiumTat: null, livePremium: false, liveAirCargo: true, liveSurfaceCargo: null,
   livePremiumOda: false, liveAirCargoOda: true, liveSurfaceCargoOda: null, livePremiumTat: 24, liveAirCargoTat: 72, liveSurfaceCargoTat: null,
+  liveDocument: false, liveSurface: true, liveAir: null, liveDocumentOda: false, liveSurfaceOda: false, liveAirOda: null,
+  liveDocumentTat: null, liveSurfaceTat: 72, liveAirTat: null, livePincodeServiceable: true,
   inMaster: true
 };
 
-function create(roles: AppRole[]) {
+function create(roles: AppRole[], over: Record<string, unknown> = {}) {
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
       { provide: AuthService, useValue: { roles: () => roles } }]
@@ -24,7 +26,7 @@ function create(roles: AppRole[]) {
   fixture.detectChanges();
   const http = TestBed.inject(HttpTestingController);
   http.expectOne((r) => r.url.endsWith('/pincode-sheet')).flush({
-    success: true, data: { content: [row], totalElements: 1, totalPages: 1, number: 0, size: 50 }
+    success: true, data: { content: [{ ...row, ...over }], totalElements: 1, totalPages: 1, number: 0, size: 50 }
   });
   fixture.detectChanges();
   return { fixture, http, el: fixture.nativeElement as HTMLElement };
@@ -95,5 +97,34 @@ describe('PincodeSheet live switches', () => {
     expect(el.textContent).toContain('Off');
     expect(el.textContent).toContain('ODA Yes');
     expect(el.textContent).toContain('72 h');
+  });
+
+  it('shows all six networks, Document, Surface and Air included', () => {
+    const { el } = create([AppRole.COMPANY_ADMIN]);
+    for (const n of ['Document', 'Surface', 'Air', 'Premium', 'Air Cargo', 'Surface Cargo']) {
+      expect(el.querySelector(`input[aria-label="${n} at 413102"]`)).not.toBeNull();
+      expect(el.querySelector(`input[aria-label="${n} ODA at 413102"]`)).not.toBeNull();
+      expect(el.querySelector(`input[aria-label="${n} TAT hours at 413102"]`)).not.toBeNull();
+    }
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Surface at 413102"]')!.checked).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Surface TAT hours at 413102"]')!.value).toBe('72');
+  });
+
+  it('switching Document on sends DOCUMENT and clears the "pincode off" note when the server switches the pincode on', () => {
+    const { fixture, http, el } = create([AppRole.SUPER_ADMIN], { livePincodeServiceable: false });
+    expect(el.textContent).toContain('Pincode off');
+    const doc = el.querySelector<HTMLInputElement>('input[aria-label="Document at 413102"]')!;
+    doc.checked = true;
+    doc.dispatchEvent(new Event('change'));
+    const req = http.expectOne((r) => r.url.endsWith('/pincode-sheet/413102/coverage'));
+    expect(req.request.body).toEqual({ network: 'DOCUMENT', serviceable: true });
+    req.flush({ success: true, data: { premium: { serviceable: false, oda: false, tatHours: 24 },
+      airCargo: { serviceable: true, oda: true, tatHours: 72 }, surfaceCargo: { serviceable: null, oda: null, tatHours: null },
+      document: { serviceable: true, oda: false, tatHours: 48 }, surface: { serviceable: true, oda: false, tatHours: 72 },
+      air: { serviceable: null, oda: null, tatHours: null }, pincodeServiceable: true } });
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Document at 413102"]')!.checked).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Document TAT hours at 413102"]')!.value).toBe('48');
+    expect(el.textContent).not.toContain('Pincode off');
   });
 });
