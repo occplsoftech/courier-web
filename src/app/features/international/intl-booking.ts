@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -20,6 +20,7 @@ import {
 } from './international.service';
 import { INTL_COUNTRIES } from './intl-countries';
 import { printIntlReceipt } from './intl-print';
+import { indianMobile, isEmail, isIntlPhone, isPincode, isZip, kycProblem } from './intl-validation';
 
 /** One editable box row: every field as typed. */
 export interface BoxRow { boxes: string; weightPerBox: string; lengthCm: string; widthCm: string; heightCm: string; chargeableWeight: string; }
@@ -89,18 +90,18 @@ function todayIst(): string {
                 </div></div>
               @if (companyWide) {
                 <label class="f"><span class="f__l">Branch <b class="req">*</b></span>
-                  <select class="in" id="ib-branch" [value]="branchId()" (change)="branchId.set(v($event))">
+                  <select class="in" id="ib-branch" data-field="branch" (blur)="touch('branch')" [class.bad]="!!err('branch')" [attr.aria-invalid]="!!err('branch')" [value]="branchId()" (change)="branchId.set(v($event))">
                     <option value="">Choose…</option>
                     @for (b of branchOptions(); track b.value) { <option [value]="b.value">{{ b.label }}</option> }
-                  </select></label>
+                  </select>@if (err('branch'); as m) { <small class="err" data-err="branch" role="alert">{{ m }}</small> }</label>
               }
               <label class="f"><span class="f__l">Courier <b class="req">*</b></span>
-                <select class="in" id="ib-courier" [value]="courierId()" (change)="courierId.set(v($event))">
+                <select class="in" id="ib-courier" data-field="courier" (blur)="touch('courier')" [class.bad]="!!err('courier')" [attr.aria-invalid]="!!err('courier')" [value]="courierId()" (change)="courierId.set(v($event))">
                   <option value="">Choose…</option>
                   @for (c of couriers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-                </select></label>
+                </select>@if (err('courier'); as m) { <small class="err" data-err="courier" role="alert">{{ m }}</small> }</label>
               <label class="f"><span class="f__l">Shipment No. <b class="req">*</b></span>
-                <input class="in mono" id="ib-awb" maxlength="40" [value]="awbNo()" (input)="awbNo.set(v($event).toUpperCase())" placeholder="Courier's airway number" /></label>
+                <input class="in mono" id="ib-awb" maxlength="40" data-field="awb" (blur)="touch('awb')" [class.bad]="!!err('awb')" [attr.aria-invalid]="!!err('awb')" [value]="awbNo()" (input)="awbNo.set(v($event).toUpperCase())" placeholder="Courier's airway number" />@if (err('awb'); as m) { <small class="err" data-err="awb" role="alert">{{ m }}</small> }</label>
               <label class="f"><span class="f__l">Product</span>
                 <select class="in" [value]="product()" (change)="product.set($any(v($event)))">
                   <option value="NON_DOCUMENT">Non-document</option><option value="DOCUMENT">Document</option>
@@ -109,8 +110,10 @@ function todayIst(): string {
                 <input class="in" readonly [value]="courier()?.forwarder || '—'" aria-readonly="true" /></label>
               <label class="f"><span class="f__l">Forward No</span>
                 <input class="in" maxlength="60" [value]="forwardNo()" (input)="forwardNo.set(v($event))" /></label>
-              <label class="f span3"><span class="f__l">Description</span>
-                <input class="in" maxlength="500" [value]="description()" (input)="description.set(v($event))" placeholder="What is inside" /></label>
+              <label class="f span2"><span class="f__l">Content description <b class="req">*</b></span>
+                <input class="in" maxlength="500" data-field="description" (blur)="touch('description')" [class.bad]="!!err('description')" [attr.aria-invalid]="!!err('description')" [value]="description()" (input)="description.set(v($event))" placeholder="What is inside" />@if (err('description'); as m) { <small class="err" data-err="description" role="alert">{{ m }}</small> }</label>
+              <label class="f"><span class="f__l">Declared value (₹ INR) @if (product() === 'NON_DOCUMENT') { <b class="req">*</b> }</span>
+                <input class="in" type="number" min="0" step="0.01" inputmode="decimal" data-field="declaredValue" (blur)="touch('declaredValue')" [class.bad]="!!err('declaredValue')" [attr.aria-invalid]="!!err('declaredValue')" [value]="declaredValue()" (input)="declaredValue.set(v($event))" placeholder="Value of the contents" />@if (err('declaredValue'); as m) { <small class="err" data-err="declaredValue" role="alert">{{ m }}</small> }</label>
             </div>
           </section>
 
@@ -123,19 +126,20 @@ function todayIst(): string {
                     <div class="chip" data-customer>{{ c.displayName }} · {{ c.customerCode }}
                       <button type="button" class="ico" (click)="clearCustomer()" aria-label="Clear customer"><mat-icon>close</mat-icon></button></div>
                   } @else {
-                    <input class="in" id="ib-cust" [value]="custQuery()" (input)="searchCustomer(v($event))" placeholder="Search customer by name / mobile / code" autocomplete="off" />
+                    <input class="in" id="ib-cust" data-field="customer" [class.bad]="!!err('customer')" [value]="custQuery()" (input)="searchCustomer(v($event))" placeholder="Search customer by name / mobile / code" autocomplete="off" />
                     @if (custResults().length) {
                       <ul class="drop">@for (c of custResults(); track c.id) {
                         <li><button type="button" (click)="pickCustomer(c)">{{ c.displayName }} <small>{{ c.mobile }} · {{ c.customerCode }}</small></button></li>
                       }</ul>
                     }
                   }
+                  @if (err('customer'); as m) { <small class="err" data-err="customer" role="alert">{{ m }}</small> }
                 </div>
-                <label class="f"><span class="f__l">Name <b class="req">*</b></span><input class="in" maxlength="150" [value]="cnName()" (input)="cnName.set(v($event))" /></label>
-                <label class="f"><span class="f__l">Contact <b class="req">*</b></span><input class="in" maxlength="20" inputmode="tel" [value]="cnContact()" (input)="cnContact.set(v($event))" /></label>
-                <label class="f span2"><span class="f__l">Address <b class="req">*</b></span><input class="in" maxlength="500" [value]="cnAddress()" (input)="cnAddress.set(v($event))" /></label>
-                <label class="f"><span class="f__l">Pincode</span><input class="in" maxlength="6" inputmode="numeric" [value]="cnPincode()" (input)="onPincode(v($event))" /></label>
-                <label class="f"><span class="f__l">City</span><input class="in" maxlength="100" [value]="cnCity()" (input)="cnCity.set(v($event))" /></label>
+                <label class="f"><span class="f__l">Name <b class="req">*</b></span><input class="in" maxlength="150" data-field="cnName" (blur)="touch('cnName')" [class.bad]="!!err('cnName')" [attr.aria-invalid]="!!err('cnName')" [value]="cnName()" (input)="cnName.set(v($event))" />@if (err('cnName'); as m) { <small class="err" data-err="cnName" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">Contact <b class="req">*</b></span><input class="in" maxlength="20" inputmode="tel" data-field="cnContact" (blur)="touch('cnContact')" [class.bad]="!!err('cnContact')" [attr.aria-invalid]="!!err('cnContact')" [value]="cnContact()" (input)="cnContact.set(v($event))" placeholder="10-digit mobile" />@if (err('cnContact'); as m) { <small class="err" data-err="cnContact" role="alert">{{ m }}</small> }</label>
+                <label class="f span2"><span class="f__l">Address <b class="req">*</b></span><input class="in" maxlength="500" data-field="cnAddress" (blur)="touch('cnAddress')" [class.bad]="!!err('cnAddress')" [attr.aria-invalid]="!!err('cnAddress')" [value]="cnAddress()" (input)="cnAddress.set(v($event))" />@if (err('cnAddress'); as m) { <small class="err" data-err="cnAddress" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">Pincode <b class="req">*</b></span><input class="in" maxlength="6" inputmode="numeric" data-field="cnPincode" (blur)="touch('cnPincode')" [class.bad]="!!err('cnPincode')" [attr.aria-invalid]="!!err('cnPincode')" [value]="cnPincode()" (input)="onPincode(v($event))" />@if (err('cnPincode'); as m) { <small class="err" data-err="cnPincode" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">City <b class="req">*</b></span><input class="in" maxlength="100" data-field="cnCity" (blur)="touch('cnCity')" [class.bad]="!!err('cnCity')" [attr.aria-invalid]="!!err('cnCity')" [value]="cnCity()" (input)="cnCity.set(v($event))" />@if (err('cnCity'); as m) { <small class="err" data-err="cnCity" role="alert">{{ m }}</small> }</label>
                 <label class="f"><span class="f__l">State</span><input class="in" maxlength="100" [value]="cnState()" (input)="cnState.set(v($event))" /></label>
                 <div class="f span2"><span class="f__l">KYC</span>
                   <div class="kyc">
@@ -143,28 +147,28 @@ function todayIst(): string {
                       <option value="">None</option>
                       @for (k of kycTypes; track k.value) { <option [value]="k.value">{{ k.label }}</option> }
                     </select>
-                    <input class="in" maxlength="40" [value]="kycNumber()" (input)="kycNumber.set(v($event))" aria-label="KYC number" placeholder="Number" [disabled]="!kycType()" />
-                  </div></div>
+                    <input class="in" maxlength="40" data-field="kycNumber" (blur)="touch('kycNumber')" [class.bad]="!!err('kycNumber')" [attr.aria-invalid]="!!err('kycNumber')" [value]="kycNumber()" (input)="kycNumber.set(v($event))" aria-label="KYC number" placeholder="Number" [disabled]="!kycType()" />
+                  </div>@if (err('kycNumber'); as m) { <small class="err" data-err="kycNumber" role="alert">{{ m }}</small> }</div>
               </div>
             </section>
 
             <section class="card" aria-label="Consignee">
               <h2 class="sec"><mat-icon>public</mat-icon> Consignee (abroad)</h2>
               <div class="g g2">
-                <label class="f"><span class="f__l">Name <b class="req">*</b></span><input class="in" maxlength="150" [value]="ceName()" (input)="ceName.set(v($event))" /></label>
+                <label class="f"><span class="f__l">Name <b class="req">*</b></span><input class="in" maxlength="150" data-field="ceName" (blur)="touch('ceName')" [class.bad]="!!err('ceName')" [attr.aria-invalid]="!!err('ceName')" [value]="ceName()" (input)="ceName.set(v($event))" />@if (err('ceName'); as m) { <small class="err" data-err="ceName" role="alert">{{ m }}</small> }</label>
                 <label class="f"><span class="f__l">Company</span><input class="in" maxlength="150" [value]="ceCompany()" (input)="ceCompany.set(v($event))" /></label>
                 <label class="f span2"><span class="f__l">Country <b class="req">*</b></span>
-                  <select class="in" id="ib-country" [value]="country()" (change)="country.set(v($event))">
+                  <select class="in" id="ib-country" data-field="country" (blur)="touch('country')" [class.bad]="!!err('country')" [attr.aria-invalid]="!!err('country')" [value]="country()" (change)="country.set(v($event))">
                     <option value="">Choose…</option>
                     @for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }}</option> }
-                  </select></label>
-                <label class="f span2"><span class="f__l">Address <b class="req">*</b></span><input class="in" maxlength="500" [value]="ceAddress()" (input)="ceAddress.set(v($event))" /></label>
-                <label class="f"><span class="f__l">City</span><input class="in" maxlength="100" [value]="ceCity()" (input)="ceCity.set(v($event))" /></label>
-                <label class="f"><span class="f__l">Zip code</span><input class="in" maxlength="20" [value]="ceZip()" (input)="ceZip.set(v($event))" /></label>
-                <label class="f"><span class="f__l">Contact</span>
+                  </select>@if (err('country'); as m) { <small class="err" data-err="country" role="alert">{{ m }}</small> }</label>
+                <label class="f span2"><span class="f__l">Address <b class="req">*</b></span><input class="in" maxlength="500" data-field="ceAddress" (blur)="touch('ceAddress')" [class.bad]="!!err('ceAddress')" [attr.aria-invalid]="!!err('ceAddress')" [value]="ceAddress()" (input)="ceAddress.set(v($event))" />@if (err('ceAddress'); as m) { <small class="err" data-err="ceAddress" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">City <b class="req">*</b></span><input class="in" maxlength="100" data-field="ceCity" (blur)="touch('ceCity')" [class.bad]="!!err('ceCity')" [attr.aria-invalid]="!!err('ceCity')" [value]="ceCity()" (input)="ceCity.set(v($event))" />@if (err('ceCity'); as m) { <small class="err" data-err="ceCity" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">Zip code @if (countryInfo()?.postcode !== false) { <b class="req">*</b> }</span><input class="in" maxlength="12" data-field="ceZip" (blur)="touch('ceZip')" [class.bad]="!!err('ceZip')" [attr.aria-invalid]="!!err('ceZip')" [value]="ceZip()" (input)="ceZip.set(v($event))" />@if (err('ceZip'); as m) { <small class="err" data-err="ceZip" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">Contact <b class="req">*</b></span>
                   <div class="dial"><span>{{ countryInfo()?.dial || '+' }}</span>
-                    <input class="in" maxlength="20" inputmode="tel" [value]="ceContact()" (input)="ceContact.set(v($event))" /></div></label>
-                <label class="f"><span class="f__l">Email</span><input class="in" type="email" maxlength="150" [value]="ceEmail()" (input)="ceEmail.set(v($event))" /></label>
+                    <input class="in" maxlength="20" inputmode="tel" data-field="ceContact" (blur)="touch('ceContact')" [class.bad]="!!err('ceContact')" [attr.aria-invalid]="!!err('ceContact')" [value]="ceContact()" (input)="ceContact.set(v($event))" /></div>@if (err('ceContact'); as m) { <small class="err" data-err="ceContact" role="alert">{{ m }}</small> }</label>
+                <label class="f"><span class="f__l">Email</span><input class="in" type="email" maxlength="150" data-field="ceEmail" (blur)="touch('ceEmail')" [class.bad]="!!err('ceEmail')" [attr.aria-invalid]="!!err('ceEmail')" [value]="ceEmail()" (input)="ceEmail.set(v($event))" />@if (err('ceEmail'); as m) { <small class="err" data-err="ceEmail" role="alert">{{ m }}</small> }</label>
               </div>
             </section>
           </div>
@@ -178,7 +182,7 @@ function todayIst(): string {
                 @for (r of rows(); track $index; let i = $index) {
                   <tr [attr.data-row]="i">
                     <td>{{ i + 1 }}</td>
-                    <td><input class="in sm" type="number" min="1" step="1" [value]="r.boxes" (input)="setRow(i, 'boxes', v($event))" aria-label="Boxes" /></td>
+                    <td><input class="in sm" type="number" min="1" step="1" [attr.data-field]="'row' + i" [class.bad]="!!err('row' + i)" [value]="r.boxes" (input)="setRow(i, 'boxes', v($event))" aria-label="Boxes" /></td>
                     <td><input class="in sm" type="number" min="0" step="0.001" [value]="r.weightPerBox" (input)="setRow(i, 'weightPerBox', v($event))" aria-label="Weight per box" /></td>
                     <td class="n">{{ weights()[i].actual }}</td>
                     <td class="lwh">
@@ -194,6 +198,7 @@ function todayIst(): string {
               <tfoot><tr><td></td><td><b data-total-boxes>{{ totalBoxes() }}</b></td><td></td><td class="n"><b>{{ totalActual() }}</b></td><td></td>
                 <td><b data-total-chargeable>{{ totalChargeable() }}</b></td><td></td></tr></tfoot>
             </table></div>
+            @for (r of rows(); track $index; let i = $index) { @if (err('row' + i); as m) { <small class="err" [attr.data-err]="'row' + i" role="alert">{{ m }}</small> } }
             <p class="hint">Chargeable = the larger of actual and volumetric (L × W × H ÷ 5000 per box), or a higher weight you type.</p>
           </section>
         </div>
@@ -202,14 +207,19 @@ function todayIst(): string {
           <h2 class="sec"><mat-icon>receipt_long</mat-icon> Charges</h2>
           @for (k of chargeKeys; track k) {
             <label class="cr"><span>{{ labels[k] }}</span>
-              <input class="in num" type="number" min="0" step="0.01" inputmode="decimal" [value]="charges()[k]" (input)="setCharge(k, v($event))" [attr.data-charge]="k" /></label>
+              <input class="in num" type="number" min="0" step="0.01" inputmode="decimal" [value]="charges()[k]" (input)="setCharge(k, v($event))" [attr.data-charge]="k"
+              [attr.data-field]="k === 'freight' ? 'charges' : null" [class.bad]="!!err('charge-' + k) || (k === 'freight' && !!err('charges'))" /></label>
+            @if (err('charge-' + k); as m) { <small class="err" role="alert">{{ m }}</small> }
           }
+          @if (err('charges'); as m) { <small class="err" data-err="charges" role="alert">{{ m }}</small> }
           <div class="tot"><span>Total</span><b data-total>{{ inr(totals().total) }}</b></div>
           <div class="tot"><span>Fuel {{ fuelPercent() }}% <small>(courier master)</small></span><b data-fuel>{{ inr(totals().fuel) }}</b></div>
           <div class="tot"><span>Sub total</span><b data-sub>{{ inr(totals().subTotal) }}</b></div>
           @for (k of gstKeys; track k) {
             <label class="cr"><span>{{ labels[k] }}</span>
-              <input class="in num" type="number" min="0" step="0.01" inputmode="decimal" [value]="charges()[k]" (input)="setCharge(k, v($event))" [attr.data-charge]="k" /></label>
+              <input class="in num" type="number" min="0" step="0.01" inputmode="decimal" [value]="charges()[k]" (input)="setCharge(k, v($event))" [attr.data-charge]="k"
+              [class.bad]="!!err('charge-' + k)" /></label>
+            @if (err('charge-' + k); as m) { <small class="err" role="alert">{{ m }}</small> }
           }
           <div class="grand"><span>Grand total</span><b data-grand>{{ inr(totals().grandTotal) }}</b></div>
           <label class="cr"><span>Pay by</span>
@@ -223,9 +233,12 @@ function todayIst(): string {
             <label class="cr"><span>Ref no</span><input class="in" maxlength="60" [value]="refNo()" (input)="refNo.set(v($event))" placeholder="UTR / txn id" /></label>
           }
           @if (billType() === 'CASH' && payBy() === 'CASH') { <p class="hint" data-petty>Cash received adds to your petty cash.</p> }
+          @if (submitted() && invalidCount()) {
+            <p class="errsum" data-error-summary role="alert"><mat-icon>error</mat-icon> Fix {{ invalidCount() }} {{ invalidCount() === 1 ? 'field' : 'fields' }} marked in red to book.</p>
+          }
           <div class="acts">
-            <app-button icon="print" variant="stroked" [loading]="busy()" (pressed)="submit(true)" data-book-print>Book &amp; print</app-button>
-            <app-button icon="check" [loading]="busy()" (pressed)="submit(false)" data-book>Book</app-button>
+            <app-button icon="print" variant="stroked" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0" (pressed)="submit(true)" data-book-print>Book &amp; print</app-button>
+            <app-button icon="check" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0" (pressed)="submit(false)" data-book>Book</app-button>
           </div>
         </aside>
       </div>
@@ -270,6 +283,10 @@ function todayIst(): string {
     .warn { display:flex; align-items:center; gap:8px; margin:0; padding:10px 14px; border-radius:var(--r-field); background:var(--warning-bg, #fff6e0); color:var(--content-fg); }
     .cr { display:grid; grid-template-columns:1fr 140px; align-items:center; gap:8px; font:500 14px var(--font-sans); color:var(--content-muted); }
     .num { text-align:right; }
+    .in.bad { border-color:var(--danger); box-shadow:0 0 0 1px var(--danger); }
+    .err { display:block; font:500 12.5px var(--font-sans); color:var(--danger); }
+    .errsum { display:flex; align-items:center; gap:6px; margin:4px 0 0; font:500 13px var(--font-sans); color:var(--danger); }
+    .errsum mat-icon { font-size:18px; width:18px; height:18px; }
     .tot { display:flex; justify-content:space-between; font:500 14px var(--font-sans); color:var(--content-muted); padding:2px 0; } .tot b { color:var(--content-fg); }
     .grand { display:flex; justify-content:space-between; align-items:center; margin:6px 0; padding:12px 14px; border-radius:14px;
       background:linear-gradient(155deg,#1e1b3a,#3a3570); color:#fff; font:600 15px var(--font-sans); } .grand b { font-size:22px; }
@@ -287,6 +304,7 @@ export class IntlBooking {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly isAdmin = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
@@ -314,6 +332,7 @@ export class IntlBooking {
   protected readonly product = signal<IntlProduct>('NON_DOCUMENT');
   protected readonly forwardNo = signal('');
   protected readonly description = signal('');
+  protected readonly declaredValue = signal('');
 
   protected readonly customer = signal<Customer | null>(null);
   protected readonly custQuery = signal('');
@@ -342,6 +361,13 @@ export class IntlBooking {
     { freight: '', destination: '', ess: '', transport: '', clearance: '', other: '', cgst: '', sgst: '', igst: '' });
   protected readonly payBy = signal<IntlPayBy>('CASH');
   protected readonly refNo = signal('');
+
+  /** Fields the user has left (their errors show from then on); after a Book press every error shows. */
+  protected readonly touched = signal<ReadonlySet<string>>(new Set());
+  protected readonly submitted = signal(false);
+  /** Every problem of the form, by field key, in form order: empty when the booking can be sent. */
+  protected readonly errors = computed(() => this.validate());
+  protected readonly invalidCount = computed(() => Object.keys(this.errors()).length);
 
   protected readonly courier = computed(() => this.couriers().find((c) => c.id === this.courierId()) ?? null);
   protected readonly fuelPercent = computed(() => Number(this.courier()?.fuelSurchargePercent ?? 0));
@@ -434,49 +460,121 @@ export class IntlBooking {
     this.charges.update((c) => ({ ...c, [key]: value }));
   }
 
+  /** The field's error, once the field was left or Book was pressed; null otherwise. */
+  protected err(key: string): string | null {
+    const m = this.errors()[key];
+    return m && (this.submitted() || this.touched().has(key)) ? m : null;
+  }
+
+  protected touch(key: string): void {
+    if (!this.touched().has(key)) this.touched.update((t) => new Set(t).add(key));
+  }
+
   /** The first thing missing or wrong, in form order; null when the booking can be sent. */
   protected problem(): string | null {
-    if (this.companyWide && !this.branchId()) return 'Choose the branch.';
-    if (!this.courierId()) return 'Choose the courier.';
-    if (!/^[A-Z0-9-]{4,40}$/.test(this.awbNo().trim().replace(/\s+/g, ''))) return 'Enter the airway number (letters, digits and -, 4 to 40).';
-    if (this.billType() === 'CREDIT' && !this.customer()) return 'A credit booking needs the customer.';
-    if (!this.cnName().trim() || !this.cnContact().trim() || !this.cnAddress().trim()) return 'Enter the consigner name, contact and address.';
-    if (this.cnPincode().trim() && !/^\d{6}$/.test(this.cnPincode().trim())) return 'The consigner pincode has 6 digits.';
-    if (this.kycType() && !this.kycNumber().trim()) return 'Enter the KYC number.';
-    if (!this.ceName().trim() || !this.ceAddress().trim()) return 'Enter the consignee name and address.';
-    if (!this.countryInfo()) return 'Choose the destination country.';
+    return Object.values(this.errors())[0] ?? null;
+  }
+
+  /**
+   * IS027: every rule of the booking, as the server's Bean Validation checks it. Required: courier, airway number,
+   * content description, declared value (non-document), consigner name / 10-digit Indian mobile / address / 6-digit
+   * pincode / city, consignee name / country / address / city / zip (where the country uses one) / phone (7 to 15 digits),
+   * box rows (boxes >= 1, weight > 0, all three sizes > 0 or none) and a charge; email and KYC number checked when given.
+   */
+  private validate(): Record<string, string> {
+    const e: Record<string, string> = {};
+    const blank = (s: string) => !s.trim();
+    if (this.companyWide && !this.branchId()) e['branch'] = 'Choose the branch.';
+    if (!this.courierId()) e['courier'] = 'Choose the courier.';
+    const awb = this.awbNo().trim().replace(/\s+/g, '');
+    if (!awb) e['awb'] = 'Enter the airway number.';
+    else if (!/^[A-Z0-9-]{4,30}$/.test(awb)) e['awb'] = 'Enter the airway number (letters, digits and -, 4 to 30).';
+    if (this.billType() === 'CREDIT' && !this.customer()) e['customer'] = 'A credit booking needs the customer.';
+    if (blank(this.description())) e['description'] = 'Enter the content description.';
+    const declared = num(this.declaredValue());
+    if (declared !== null && !(declared >= 0)) e['declaredValue'] = 'The declared value cannot be negative.';
+    else if (this.product() === 'NON_DOCUMENT' && !(declared !== null && declared > 0)) e['declaredValue'] = 'Enter the declared value of the contents.';
+
+    if (blank(this.cnName())) e['cnName'] = 'Enter the consigner name.';
+    if (blank(this.cnContact())) e['cnContact'] = 'Enter the consigner mobile number.';
+    else if (!indianMobile(this.cnContact())) e['cnContact'] = 'Enter a 10-digit Indian mobile number.';
+    if (blank(this.cnAddress())) e['cnAddress'] = 'Enter the consigner address.';
+    if (blank(this.cnPincode())) e['cnPincode'] = 'Enter the consigner pincode.';
+    else if (!isPincode(this.cnPincode())) e['cnPincode'] = 'The pincode has 6 digits.';
+    if (blank(this.cnCity())) e['cnCity'] = 'Enter the consigner city.';
+    if (this.kycType()) {
+      const k = blank(this.kycNumber()) ? `Enter the ${this.kycType()} number.` : kycProblem(this.kycType(), this.kycNumber());
+      if (k) e['kycNumber'] = k;
+    }
+
+    if (blank(this.ceName())) e['ceName'] = 'Enter the consignee name.';
+    const country = this.countryInfo();
+    if (!country) e['country'] = 'Choose the destination country.';
+    if (blank(this.ceAddress())) e['ceAddress'] = 'Enter the consignee address.';
+    if (blank(this.ceCity())) e['ceCity'] = 'Enter the consignee city.';
+    if (blank(this.ceZip())) { if (country?.postcode !== false) e['ceZip'] = 'Enter the zip / postal code.'; }
+    else if (!isZip(this.ceZip())) e['ceZip'] = 'Letters, digits, space or dash (2 to 12).';
+    const phone = this.consigneePhone();
+    if (!phone) e['ceContact'] = 'Enter the consignee phone number.';
+    else if (!isIntlPhone(phone)) e['ceContact'] = 'Enter a phone number with 7 to 15 digits (with the country code).';
+    else if (phone.length > 20) e['ceContact'] = 'The phone number is too long.';
+    if (!blank(this.ceEmail()) && !isEmail(this.ceEmail())) e['ceEmail'] = 'Enter a valid email.';
+
     for (const [i, r] of this.rows().entries()) {
       const boxes = num(r.boxes), wt = num(r.weightPerBox);
-      if (boxes === null || !Number.isInteger(boxes) || boxes < 1) return `Row ${i + 1}: enter the number of boxes.`;
-      if (wt === null || !(wt > 0)) return `Row ${i + 1}: enter the weight per box.`;
-      const dims = [r.lengthCm, r.widthCm, r.heightCm].filter((d) => (num(d) ?? 0) > 0).length;
-      if (dims !== 0 && dims !== 3) return `Row ${i + 1}: enter all of length, width and height, or none.`;
+      const dims = [r.lengthCm, r.widthCm, r.heightCm].map(num);
+      const given = dims.filter((d) => d !== null && d !== 0).length;
+      let m: string | null = null;
+      if (boxes === null || !Number.isInteger(boxes) || boxes < 1) m = `Row ${i + 1}: enter the number of boxes (1 or more).`;
+      else if (wt === null || !(wt > 0)) m = `Row ${i + 1}: enter the weight per box (more than 0 kg).`;
+      else if (dims.some((d) => d !== null && !(d >= 0))) m = `Row ${i + 1}: the length, width and height must be more than 0 cm.`;
+      else if (given !== 0 && given !== 3) m = `Row ${i + 1}: enter all of length, width and height, or none.`;
+      else if (num(r.chargeableWeight) !== null && !(num(r.chargeableWeight)! >= 0)) m = `Row ${i + 1}: the chargeable weight is not valid.`;
+      if (m) e['row' + i] = m;
     }
     const c = this.charges();
     for (const k of [...CHARGE_KEYS, ...GST_KEYS]) {
       const n = num(c[k]);
-      if (n !== null && !(n >= 0)) return `The ${CHARGE_LABELS[k].toLowerCase()} is not valid.`;
+      if (n !== null && !(n >= 0)) e['charge-' + k] = `The ${CHARGE_LABELS[k].toLowerCase()} cannot be negative.`;
     }
-    if (!(this.totals().total > 0)) return 'Enter the freight or another charge.';
-    return null;
+    if (!(this.totals().total > 0)) e['charges'] = 'Enter the freight or another charge.';
+    return e;
+  }
+
+  /** The consignee phone as it is sent: with the country's dialling code unless typed with a +. */
+  private consigneePhone(): string | null {
+    const contact = this.ceContact().trim();
+    if (!contact) return null;
+    return contact.startsWith('+') ? contact : `${this.countryInfo()?.dial ?? '+'} ${contact}`;
+  }
+
+  /** Scrolls to and focuses the first field with an error. */
+  private focusFirstInvalid(): void {
+    const key = Object.keys(this.errors())[0];
+    if (!key) return;
+    setTimeout(() => {
+      const el = this.host.nativeElement.querySelector<HTMLElement>(`[data-field="${key}"]`);
+      if (!el) return;
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+    });
   }
 
   protected request(): IntlBookRequest {
     const c = this.charges();
     const country = this.countryInfo()!;
-    const contact = this.ceContact().trim();
     return {
       branchId: this.companyWide ? this.branchId() || null : null, bookingDate: this.bookingDate() || null,
       direction: this.direction(), billType: this.billType(), product: this.product(), courierId: this.courierId(),
       awbNo: this.awbNo().trim().replace(/\s+/g, ''), forwardNo: this.forwardNo().trim() || null,
-      description: this.description().trim() || null, customerId: this.customer()?.id ?? null,
+      description: this.description().trim() || null, declaredValue: num(this.declaredValue()), customerId: this.customer()?.id ?? null,
       consignerName: this.cnName().trim(), consignerContact: this.cnContact().trim(), consignerAddress: this.cnAddress().trim(),
       consignerPincode: this.cnPincode().trim() || null, consignerState: this.cnState().trim() || null, consignerCity: this.cnCity().trim() || null,
       kycType: this.kycType() || null, kycNumber: this.kycType() ? this.kycNumber().trim() || null : null,
       consigneeName: this.ceName().trim(), consigneeCompany: this.ceCompany().trim() || null, consigneeAddress: this.ceAddress().trim(),
       consigneeCity: this.ceCity().trim() || null, consigneeZipcode: this.ceZip().trim() || null,
       countryCode: country.code, countryName: country.name,
-      consigneeContact: contact ? (contact.startsWith('+') ? contact : `${country.dial} ${contact}`) : null,
+      consigneeContact: this.consigneePhone(),
       consigneeEmail: this.ceEmail().trim() || null,
       packages: this.rows().map((r) => ({
         boxes: Number(r.boxes), weightPerBox: Number(r.weightPerBox), lengthCm: num(r.lengthCm) || null, widthCm: num(r.widthCm) || null,
@@ -491,8 +589,13 @@ export class IntlBooking {
   }
 
   protected submit(print: boolean): void {
+    this.submitted.set(true);
     const p = this.problem();
-    if (p) { this.notify.error(p); return; }
+    if (p) {
+      this.notify.error(this.invalidCount() > 1 ? `${p} (${this.invalidCount()} fields need attention.)` : p);
+      this.focusFirstInvalid();
+      return;
+    }
     this.busy.set(true);
     this.service.book(this.request()).subscribe({
       next: (s: IntlShipment) => {
@@ -501,7 +604,11 @@ export class IntlBooking {
         if (print) printIntlReceipt(s, this.auth.companyName());
         this.router.navigate(['/shipments/international']);
       },
-      error: (err: HttpErrorResponse) => { this.busy.set(false); this.notify.error(err.error?.message ?? 'Could not book the shipment.'); }
+      error: (err: HttpErrorResponse) => {
+        this.busy.set(false);
+        // A 400 from the server's Bean Validation lists the fields; show the first one's message.
+        this.notify.error(err.error?.errors?.[0]?.message ?? err.error?.message ?? 'Could not book the shipment.');
+      }
     });
   }
 }

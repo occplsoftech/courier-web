@@ -31,6 +31,8 @@ export interface IntlCharges {
 export interface IntlBookRequest {
   branchId: string | null; bookingDate: string | null; direction: IntlDirection; billType: IntlBillType; product: IntlProduct;
   courierId: string; awbNo: string; forwardNo: string | null; description: string | null; customerId: string | null;
+  /** Declared (customs) value in rupees; required for a non-document (IS027). */
+  declaredValue: number | null;
   consignerName: string; consignerContact: string; consignerAddress: string; consignerPincode: string | null;
   consignerState: string | null; consignerCity: string | null; kycType: IntlKycType | null; kycNumber: string | null;
   consigneeName: string; consigneeCompany: string | null; consigneeAddress: string; consigneeCity: string | null;

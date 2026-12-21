@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { Subject, merge, of } from 'rxjs';
+import { catchError, debounceTime, filter, map, switchMap } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -19,8 +22,9 @@ function istDay(offsetDays = 0): string {
 }
 
 /**
- * International Shipments (V248): the international bookings of a period, newest first, with search by AWB, forward
- * number or a name. Print the receipt again, or cancel a booking with a reason. A company admin sees every branch.
+ * International Shipments (V248): the international bookings of a period, newest first. The search (IS028) runs as you
+ * type (debounced) and looks at every date: shipment / AWB, tracking or forward number, consigner, consignee or the
+ * destination country, partial and any case. Print the receipt again, or cancel a booking with a reason. A company admin sees every branch.
  */
 @Component({
   selector: 'app-intl-shipments',
@@ -46,13 +50,15 @@ function istDay(offsetDays = 0): string {
         <label class="f"><span class="f__l">From</span><input class="in" type="date" [value]="from()" (change)="from.set(v($event)); load()" /></label>
         <label class="f"><span class="f__l">To</span><input class="in" type="date" [value]="to()" (change)="to.set(v($event)); load()" /></label>
         <label class="f grow"><span class="f__l">Search</span>
-          <input class="in" [value]="q()" (input)="q.set(v($event))" (keyup.enter)="load()" placeholder="Shipment No., forward no, consigner or consignee" /></label>
+          <input class="in" type="search" data-search [value]="q()" (input)="onSearch(v($event))" (keyup.enter)="load()"
+            placeholder="Shipment No., AWB / forward no, consigner, consignee or country" aria-label="Search international shipments" /></label>
         <div class="acts">
           <app-button icon="search" (pressed)="load()">Search</app-button>
           <app-button icon="download" variant="stroked" [disabled]="!rows().length" (pressed)="exportCsv()">Export</app-button>
         </div>
       </section>
 
+      @if (searched()) { <p class="muted hint" data-search-note>Showing matches for '{{ searched() }}' from every date; clear the search to see the period.</p> }
       <div class="sum" data-summary>
         <span><b>{{ live().length }}</b> booked</span><span><b>{{ boxes() }}</b> boxes</span>
         <span><b>{{ weight() }}</b> kg chargeable</span><span><b>{{ inr(value()) }}</b> grand total</span>
@@ -60,7 +66,10 @@ function istDay(offsetDays = 0): string {
 
       <section class="card">
         @if (loading()) { <p class="muted">Loading…</p> }
-        @else if (!rows().length) { <p class="muted" data-empty>No international bookings in this period.</p> }
+        @else if (!rows().length) {
+          @if (searched()) { <p class="muted" data-empty>No international shipments match '{{ searched() }}'.</p> }
+          @else { <p class="muted" data-empty>No international bookings in this period.</p> }
+        }
         @else {
           <div class="scroll"><table class="t">
             <thead><tr><th>Date</th><th>Shipment No.</th><th>Courier</th><th>Type</th><th>Consigner</th><th>Consignee</th><th>Country</th>
@@ -105,6 +114,7 @@ function istDay(offsetDays = 0): string {
     .t small { display:block; color:var(--content-muted); } .mono { font-family:var(--font-mono, monospace); }
     .n { text-align:right; } .r { text-align:right; }
     .off td { color:var(--content-muted); } .st { padding:2px 10px; border-radius:999px; background:var(--success-bg); color:var(--success); font:600 13px var(--font-sans); }
+    .hint { font:400 13px var(--font-sans); }
     .st--off { background:var(--danger-bg, #fde8e8); color:var(--danger); } .muted { color:var(--content-muted); margin:0; }
     @media (max-width:560px) { .filters .f, .acts { flex:1 1 100%; } .acts app-button { flex:1; } }
   `]
@@ -115,6 +125,11 @@ export class IntlShipments {
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(DialogService);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  /** A load now (filters, Enter, Search, after a cancel). */
+  private readonly reload$ = new Subject<void>();
+  /** The search box as typed: loads 300 ms after typing stops. */
+  private readonly typed$ = new Subject<string>();
 
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
   protected readonly canBook = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR]);
@@ -125,6 +140,8 @@ export class IntlShipments {
   protected readonly q = signal('');
   protected readonly rows = signal<IntlShipment[]>([]);
   protected readonly loading = signal(false);
+  /** The term the rows on screen were found with ('' = the whole period). */
+  protected readonly searched = signal('');
 
   protected readonly live = computed(() => this.rows().filter((s) => s.status !== 'CANCELLED'));
   protected readonly boxes = computed(() => this.live().reduce((a, s) => a + s.totalBoxes, 0));
@@ -134,7 +151,29 @@ export class IntlShipments {
   constructor() {
     inject(BreadcrumbService).set([{ label: 'OCCPL Operation' }, { label: 'International Shipments' }]);
     if (this.companyWide) this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    // switchMap: only the latest request's rows land, so a slow older answer never shows rows for another term.
+    merge(this.reload$, this.typed$.pipe(debounceTime(300), map((t) => t.trim()), filter((t) => t !== this.searched())))
+      .pipe(
+        switchMap(() => {
+          const term = this.q().trim();
+          this.loading.set(true);
+          return this.service.list({ branchId: this.branchId() || null, from: this.from() || null, to: this.to() || null, q: term || null })
+            .pipe(map((rows) => ({ rows, term, error: null as HttpErrorResponse | null })),
+              catchError((error: HttpErrorResponse) => of({ rows: [] as IntlShipment[], term, error })));
+        }),
+        takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ rows, term, error }) => {
+        this.loading.set(false);
+        if (error) { this.notify.error(error.error?.message ?? 'Could not load the bookings.'); return; }
+        this.rows.set(rows);
+        this.searched.set(term);
+      });
     this.load();
+  }
+
+  protected onSearch(value: string): void {
+    this.q.set(value);
+    this.typed$.next(value);
   }
 
   protected v(e: Event): string {
@@ -150,12 +189,7 @@ export class IntlShipments {
   }
 
   load(): void {
-    this.loading.set(true);
-    this.service.list({ branchId: this.branchId() || null, from: this.from() || null, to: this.to() || null, q: this.q().trim() || null })
-      .subscribe({
-        next: (r) => { this.rows.set(r); this.loading.set(false); },
-        error: (err: HttpErrorResponse) => { this.loading.set(false); this.notify.error(err.error?.message ?? 'Could not load the bookings.'); }
-      });
+    this.reload$.next();
   }
 
   protected print(s: IntlShipment): void {
