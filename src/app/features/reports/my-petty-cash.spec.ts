@@ -135,6 +135,25 @@ describe('MyPettyCash', () => {
     flushAll([]);
   });
 
+  it('a debit by an admin shows as a minus with the reason, never as cash received or handed over', () => {
+    const { f, el, http } = render();
+    const debit = { id: 'd1', userId: 'admin', userName: 'Meera', toUserId: ME, kind: 'CASH_TAKEN', mode: 'CASH', amount: 300,
+      status: 'APPROVED', remarks: 'handed to you by mistake', submittedAt: '2026-12-09T12:00:00Z', handoverDate: '2026-12-09' };
+    http.match(() => true).forEach((r) => r.flush({ success: true,
+      data: r.request.url.endsWith('/user-performance') ? { rows: [{ ...row, cashTaken: 300 }] }
+        : r.request.url.endsWith('/cash-handovers') ? [debit] : [] }));
+    f.detectChanges();
+
+    const tr = el.querySelector('[data-debit]')!;
+    expect(tr.textContent).toContain('Debited by');
+    expect(tr.textContent).toContain('Meera');
+    expect(tr.textContent).toContain('handed to you by mistake');
+    expect(tr.textContent).toContain('−₹300');
+    expect(tr.textContent).not.toContain('+');
+    expect(el.querySelector('[data-section="handovers"]')!.textContent).toContain('Approved ₹0');
+    expect(el.querySelector('[data-sum]')!.textContent).toContain('debited by admin ₹300');
+  });
+
   it('a user with no branch is told so and nothing is asked', () => {
     const { el, http } = render(null);
     expect(el.textContent).toContain('placed at a branch');

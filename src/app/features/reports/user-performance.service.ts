@@ -7,7 +7,7 @@ export type PerformanceMetric = 'BOOKINGS' | 'COUNTER' | 'DELIVERIES' | 'WALLET'
 export type CashHandoverMode = 'CASH' | 'BANK_DEPOSIT' | 'UPI';
 export type CashHandoverStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'VOIDED';
 
-export type CashHandoverKind = 'HANDOVER' | 'EXPENSE' | 'UPI_BOOKING' | 'CASH_GIVEN';
+export type CashHandoverKind = 'HANDOVER' | 'EXPENSE' | 'UPI_BOOKING' | 'CASH_GIVEN' | 'CASH_TAKEN';
 /** The app an admin sent money with (V247). */
 export type UpiApp = 'GOOGLE_PAY' | 'PHONEPE' | 'PAYTM' | 'OTHER_UPI';
 export type ExpenseCategory = 'PETROL' | 'REFRESHMENTS' | 'STATIONERY' | 'LOCAL_CONVEYANCE' | 'REPAIRS' | 'UTILITIES' | 'OTHER';
@@ -31,6 +31,8 @@ export interface UserPerformanceRow {
   expenses?: number;
   /** Money a company admin sent the user by Google Pay / PhonePe / UPI in the window (V247); adds to outstanding. */
   cashGiven?: number;
+  /** Debited from the user's petty cash by a company admin in the window (V279); comes off outstanding. */
+  cashTaken?: number;
 }
 
 export interface UserPerformanceReconciliation {
@@ -92,6 +94,11 @@ export interface GiveCashRequest {
   reference?: string | null; remarks?: string | null; givenOn?: string | null; proofImageUrl?: string | null;
 }
 
+/** A debit from a user's petty cash (V279): approved at once, it comes off that user's outstanding cash. */
+export interface TakeCashRequest {
+  branchId?: string | null; userId: string; amount: number; reason: string; takenOn?: string | null;
+}
+
 export interface PerformanceQuery {
   branchId?: string | null; from?: string | null; to?: string | null; attribution?: Attribution;
 }
@@ -149,6 +156,11 @@ export class UserPerformanceService {
   /** Company admin: records money sent to a user; it adds to their outstanding cash at once (V247). */
   giveCash(body: GiveCashRequest) {
     return this.api.post<CashHandover>(`${this.handovers}/give`, body);
+  }
+
+  /** Company admin: take an amount off a user's petty cash, with a reason (V279). */
+  takeCash(body: TakeCashRequest) {
+    return this.api.post<CashHandover>(`${this.handovers}/take`, body);
   }
 
   submitHandover(body: SubmitCashHandoverRequest) {

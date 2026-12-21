@@ -223,6 +223,21 @@ describe('UserPerformanceReport', () => {
     expect(el.textContent).toContain('Add expense');
   });
 
+  it('only a company admin gets "Debit petty cash"; the Debited by admin column shows what was taken off', () => {
+    const m = create([AppRole.BRANCH_MANAGER]);
+    flushReport(m.http, report());
+    m.fixture.detectChanges();
+    expect(m.el.querySelector('[data-take-cash]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const { fixture, http, el } = create([AppRole.COMPANY_ADMIN]);
+    flushReport(http, report({ rows: [row({ cashTaken: 750 })], total: row({ userId: null, userName: 'Branch total', cashTaken: 750 }) }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-take-cash]')).not.toBeNull();
+    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Debited by admin');
+    expect(el.textContent).toContain('₹750.00');
+  });
+
   it('only a company admin gets "Money sent to user"; the Sent by admin column shows what they sent', () => {
     const m = create([AppRole.BRANCH_MANAGER]);
     flushReport(m.http, report());
