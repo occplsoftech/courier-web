@@ -202,7 +202,7 @@ export class StatementList {
   protected readonly tdsTotal = computed(() => (this.tds() ?? []).reduce((s, r) => Math.round((s + r.tds) * 100) / 100, 0));
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Statements' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Statements' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
   }

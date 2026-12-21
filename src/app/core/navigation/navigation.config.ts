@@ -402,19 +402,23 @@ export const NAVIGATION: NavNode[] = [
     // Phase 1: the partner payee master and approvals; phase 2: rate cards; phase 3: cost lines; phase 4: statements,
     // notes, invoices, payments and TDS; phase 5: collections; phase 6: monthly fixed deals; phase 7: reports (the
     // partner portal sits under PDP Management as My Billing).
-    id: 'vendor-billing', title: 'Vendor Billing', icon: 'request_quote', order: 6.05,
+    id: 'vendor-billing', title: 'Vendor', icon: 'request_quote', order: 6.05,
     children: [
-      { id: 'billing-partners', title: 'Billing Partners', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
-      { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
-      { id: 'rate-cards', title: 'Rate Cards', icon: 'price_change', route: '/vendor-billing/rate-cards', roles: COMPANY_ONLY },
-      { id: 'cost-lines', title: 'Cost Lines', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
-      { id: 'partner-statements', title: 'Statements', icon: 'description', route: '/vendor-billing/statements', roles: COMPANY_ONLY },
-      { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
-      { id: 'box-exceptions', title: 'Short and Extra Boxes', icon: 'inventory', route: '/vendor-billing/box-exceptions', roles: COMPANY_ONLY },
-      { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
+      { id: 'billing-overview', title: 'Dashboard', icon: 'dashboard', route: '/vendor-billing', roles: COMPANY_ONLY },
+      { id: 'billing-partners', title: 'Partner Master', icon: 'handshake', route: '/vendor-billing/partners', roles: COMPANY_ONLY },
+      // Hidden for now (not in the prototype menu): the pages and routes still work. Remove the comment marks to show them again.
+      // { id: 'billing-partner-import', title: 'Import Partners', icon: 'upload_file', route: '/vendor-billing/partners/import', roles: COMPANY_ONLY },
+      { id: 'rate-cards', title: 'Rate & Service Mapping', icon: 'price_change', route: '/vendor-billing/rate-cards', roles: COMPANY_ONLY },
+      { id: 'billing-allocation', title: 'Allocation', icon: 'swap_horiz', route: '/vendor-billing/allocation', roles: COMPANY_ONLY },
+      { id: 'cost-lines', title: 'DRS / Manifest Activities', icon: 'receipt_long', route: '/vendor-billing/cost-lines', roles: COMPANY_ONLY },
+      { id: 'partner-statements', title: 'Billing & Statements', icon: 'description', route: '/vendor-billing/statements', roles: COMPANY_ONLY },
+      { id: 'billing-payments', title: 'Payments', icon: 'payments', route: '/vendor-billing/payments', roles: COMPANY_ONLY },
+      // { id: 'adjustment-notes', title: 'Notes and Disputes', icon: 'note_add', route: '/vendor-billing/notes', roles: COMPANY_ONLY },
+      // { id: 'box-exceptions', title: 'Short and Extra Boxes', icon: 'inventory', route: '/vendor-billing/box-exceptions', roles: COMPANY_ONLY },
+      // { id: 'billing-reports', title: 'Billing Reports', icon: 'insights', route: '/vendor-billing/reports', roles: COMPANY_ONLY },
       // Whoever holds an approval step's role decides it, so every company user can open the inbox.
-      { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
-      { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }
+      // { id: 'approvals', title: 'Approvals', icon: 'task_alt', route: '/approvals', companyStaff: true },
+      // { id: 'approval-settings', title: 'Approval Settings', icon: 'rule', route: '/approvals/settings', roles: COMPANY_ONLY }
     ]
   },
 

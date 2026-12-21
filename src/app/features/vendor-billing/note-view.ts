@@ -45,7 +45,7 @@ export class NoteView {
   protected readonly failed = signal<string | null>(null);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Adjustment Note' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Adjustment Note' }]);
     inject(StatementService).note(inject(ActivatedRoute).snapshot.paramMap.get('id')!).subscribe({
       next: (n) => this.n.set(n),
       error: (e: HttpErrorResponse) => this.failed.set(e.error?.message ?? 'Could not open the note.')

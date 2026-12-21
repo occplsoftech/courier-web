@@ -7,7 +7,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
-import { CardSummary, CopyReport, statusLabel } from './rate-card.model';
+import { CardSummary, CopyReport, LEGS, LEG_SHORT, Leg, statusLabel } from './rate-card.model';
 import { RateCardService } from './rate-card.service';
 import { gstLabel } from './vendor-billing.model';
 
@@ -65,6 +65,10 @@ export function cardBucket(c: CardSummary, on: string): Exclude<StatusFilter, 'A
           <select class="in" aria-label="Role" [value]="role()" (change)="role.set($any($event.target).value)">
             <option value="ALL">All roles</option><option value="VENDOR">Vendors</option><option value="CO_LOADER">Co-loaders</option>
           </select>
+          <select class="in" aria-label="Leg" [value]="leg()" (change)="leg.set($any($event.target).value)">
+            <option value="ALL">All legs</option>
+            @for (l of legs; track l.value) { <option [value]="l.value">{{ l.label }}</option> }
+          </select>
           <select class="in" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value)">
             <option value="ALL">All cards</option><option value="IN_USE">In use</option><option value="DRAFT">Drafts</option>
             <option value="PENDING_APPROVAL">Waiting for approval</option><option value="OLD">Ended</option>
@@ -75,11 +79,12 @@ export function cardBucket(c: CardSummary, on: string): Exclude<StatusFilter, 'A
           <p class="muted">@if (rows().length) { No card matches. } @else { No rate cards yet. Start one, or copy your PDP rates into drafts. }</p>
         } @else {
           <table class="t">
-            <thead><tr><th>Partner</th><th>Role</th><th>Version</th><th>Valid</th><th>Bills per</th><th>GST</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Partner</th><th>Role</th><th>Legs</th><th>Version</th><th>Valid</th><th>Bills per</th><th>GST</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (c of pager.rows(); track c.id) {
               <tr [class.off]="cardBucket(c) === 'OLD'">
                 <td><a class="name" [routerLink]="['/vendor-billing/rate-cards', c.id]">{{ c.partnerName || 'Partner' }}</a></td>
                 <td>{{ c.partnerRole === 'VENDOR' ? 'Vendor' : 'Co-loader' }}</td>
+                <td>@for (g of c.legs ?? []; track g) { <span class="leg">{{ legShort[g] }}</span> } @empty { <span class="sub">—</span> }</td>
                 <td>v{{ c.cardVersion }}@if (c.source === 'PDP_COPY') { <span class="sub"> · from PDP</span> }</td>
                 <td>{{ c.validFrom | date: 'd MMM y' }} – @if (c.validTo) { {{ c.validTo | date: 'd MMM y' }} } @else { open }</td>
                 <td>{{ c.billingUnit === 'MANIFEST_LR' ? 'Manifest LR' : 'Shipment' }}</td>
@@ -108,6 +113,7 @@ export function cardBucket(c: CardSummary, on: string): Exclude<StatusFilter, 'A
     .t { width: 100%; border-collapse: collapse; } .t th, .t td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--surface-border); font: 400 15px var(--font-sans); vertical-align: top; }
     .t th { color: var(--content-muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; } .r { text-align: right; white-space: nowrap; }
     .name { font-weight: 600; color: var(--content-fg); } .sub { color: var(--content-muted); font-size: 14px; }
+    .leg { display: inline-block; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 999px; background: #eef1f6; color: var(--content-fg); font: 600 12px var(--font-sans); white-space: nowrap; }
     .off td { color: var(--content-muted); }
     .st { padding: 2px 10px; border-radius: 999px; background: var(--surface-muted); font: 600 13px var(--font-sans); white-space: nowrap; }
     .st[data-b=IN_USE] { background: var(--success-bg); color: var(--success); } .st[data-b=PENDING_APPROVAL] { background: #fff4e0; color: #8a5300; }
@@ -128,6 +134,9 @@ export class RateCardList {
   protected readonly report = signal<CopyReport | null>(null);
   protected readonly q = signal('');
   protected readonly role = signal<'ALL' | 'VENDOR' | 'CO_LOADER'>('ALL');
+  protected readonly leg = signal<'ALL' | Leg>('ALL');
+  protected readonly legs = LEGS;
+  protected readonly legShort = LEG_SHORT;
   protected readonly status = signal<StatusFilter>('ALL');
   private readonly on = today();
 
@@ -135,6 +144,7 @@ export class RateCardList {
     const q = this.q().trim().toLowerCase();
     return this.rows().filter((c) =>
       (this.role() === 'ALL' || c.partnerRole === this.role())
+      && (this.leg() === 'ALL' || (c.legs ?? []).includes(this.leg() as Leg))
       && (this.status() === 'ALL' || cardBucket(c, this.on) === this.status())
       && (!q || (c.partnerName ?? '').toLowerCase().includes(q)));
   });
@@ -145,7 +155,7 @@ export class RateCardList {
   protected readonly gst = (c: CardSummary) => gstLabel(c.gstType, c.gstRate);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor Billing' }, { label: 'Rate Cards' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate Cards' }]);
     this.load();
   }
 
