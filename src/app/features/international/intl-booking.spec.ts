@@ -53,6 +53,8 @@ describe('IntlBooking', () => {
 
     fill(el, '#ib-courier', 'c-dhl');
     fill(el, '#ib-awb', 'awb 123');
+    fill(el, byLabel(el, 'Shipment', 'Content description'), 'Cotton shirts');
+    fill(el, byLabel(el, 'Shipment', 'Declared value'), '5000');
     fill(el, byLabel(el, 'Consigner', 'Name'), 'Ravi Shah');
     fill(el, byLabel(el, 'Consigner', 'Contact'), '9876543210');
     fill(el, byLabel(el, 'Consigner', 'Address'), '12 MG Road');
@@ -60,6 +62,8 @@ describe('IntlBooking', () => {
     fill(el, byLabel(el, 'Consignee', 'Name'), 'John Smith');
     fill(el, '#ib-country', 'GB');
     fill(el, byLabel(el, 'Consignee', 'Address'), '1 High St');
+    fill(el, byLabel(el, 'Consignee', 'City'), 'London');
+    fill(el, byLabel(el, 'Consignee', 'Zip code'), 'SW1A 1AA');
     fill(el, byLabel(el, 'Consignee', 'Contact'), '20 7946 0000');
     fill(el, 'tr[data-row="0"] input[aria-label="Boxes"]', '2');
     fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '3.5');
@@ -87,6 +91,7 @@ describe('IntlBooking', () => {
     const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/international/shipments'));
     expect(req.request.body).toMatchObject({
       branchId: null, direction: 'EXPORT', billType: 'CASH', courierId: 'c-dhl', awbNo: 'AWB123', customerId: null,
+      description: 'Cotton shirts', declaredValue: 5000, consigneeCity: 'London', consigneeZipcode: 'SW1A 1AA',
       consignerName: 'Ravi Shah', consignerPincode: '411001', consignerCity: 'Pune', consignerState: 'Maharashtra',
       countryCode: 'GB', countryName: 'United Kingdom', consigneeContact: '+44 20 7946 0000', payBy: 'CASH',
       packages: [{ boxes: 2, weightPerBox: 3.5, lengthCm: null, widthCm: null, heightCm: null, chargeableWeight: null },
@@ -98,22 +103,110 @@ describe('IntlBooking', () => {
     expect(navigate).toHaveBeenCalledWith(['/shipments/international']);
   });
 
-  it('sends nothing until the courier, AWB and the rest are there; credit needs a customer', () => {
+  it('IS027: an empty form is refused with an inline message per field, the summary, disabled Book and focus on the first', async () => {
     const { fixture, http, el, notify } = create();
     http.expectOne((r) => r.url.endsWith('/international/couriers')).flush({ success: true, data: [DHL, FEDEX] });
     fixture.detectChanges();
+    expect(el.querySelector('[data-err]')).toBeNull();
+
     el.querySelector<HTMLElement>('[data-book] button')!.click();
-    expect(notify.error).toHaveBeenLastCalledWith('Choose the courier.');
-    fill(el, '#ib-courier', 'c-fedex');
-    fill(el, '#ib-awb', 'AB1');
+    fixture.detectChanges();
+    expect(notify.error.mock.lastCall![0]).toContain('Choose the courier.');
+    for (const k of ['courier', 'awb', 'description', 'declaredValue', 'cnName', 'cnContact', 'cnAddress', 'cnPincode', 'cnCity',
+      'ceName', 'country', 'ceAddress', 'ceCity', 'ceZip', 'ceContact', 'row0', 'charges']) {
+      expect(el.querySelector(`[data-err="${k}"]`), k).not.toBeNull();
+    }
+    expect(el.querySelector('#ib-courier')!.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('[data-error-summary]')!.textContent).toContain('17 fields');
+    expect(el.querySelector<HTMLButtonElement>('[data-book] button')!.disabled).toBe(true);
+    await new Promise((r) => setTimeout(r));
+    expect(document.activeElement).toBe(el.querySelector('#ib-courier'));
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('IS027: formats are checked as fields are left: mobile, pincode, phone, email, KYC, zip by country, box rows', () => {
+    const { fixture, http, el } = create();
+    http.expectOne((r) => r.url.endsWith('/international/couriers')).flush({ success: true, data: [DHL] });
+    fixture.detectChanges();
+    const leave = (sel: string, value: string) => {
+      fill(el, sel, value);
+      el.querySelector(sel)!.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    const errOf = (k: string) => el.querySelector(`[data-err="${k}"]`)?.textContent?.trim() ?? null;
+
+    leave(byLabel(el, 'Consigner', 'Contact'), '12345');
+    expect(errOf('cnContact')).toContain('10-digit Indian mobile');
+    leave(byLabel(el, 'Consigner', 'Contact'), '+91 98765 43210');
+    expect(errOf('cnContact')).toBeNull();
+    leave(byLabel(el, 'Consigner', 'Pincode'), '01100');
+    expect(errOf('cnPincode')).toContain('6 digits');
+    leave('#ib-awb', 'AB1');
+    expect(errOf('awb')).toContain('4 to 30');
+
+    fill(el, '#ib-country', 'US');
+    leave(byLabel(el, 'Consignee', 'Contact'), '12 34');
+    expect(errOf('ceContact')).toContain('7 to 15 digits');
+    leave(byLabel(el, 'Consignee', 'Contact'), '212 555 0100');
+    expect(errOf('ceContact')).toBeNull();
+    leave(byLabel(el, 'Consignee', 'Email'), 'john@example');
+    expect(errOf('ceEmail')).toContain('valid email');
+    leave(byLabel(el, 'Consignee', 'Zip code'), '');
+    expect(errOf('ceZip')).toContain('zip');
+    fill(el, '#ib-country', 'AE');
+    fixture.detectChanges();
+    expect(errOf('ceZip')).toBeNull();
+
+    fill(el, 'select[aria-label="KYC type"]', 'PAN');
+    fixture.detectChanges();
+    leave('input[aria-label="KYC number"]', 'ABC12');
+    expect(errOf('kycNumber')).toContain('ABCDE1234F');
+    leave('input[aria-label="KYC number"]', 'abcde1234f');
+    expect(errOf('kycNumber')).toBeNull();
+
+    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '2');
+    fill(el, 'tr[data-row="0"] input[aria-label="Length"]', '10');
     el.querySelector<HTMLElement>('[data-book] button')!.click();
-    expect(notify.error.mock.lastCall![0]).toContain('airway number');
-    fill(el, '#ib-awb', 'FX10001');
+    fixture.detectChanges();
+    expect(errOf('row0')).toContain('length, width and height');
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('IS027: a document needs no declared value; credit needs a customer; a server 400 shows its first field message', () => {
+    const { fixture, http, el, notify } = create();
+    http.expectOne((r) => r.url.endsWith('/international/couriers')).flush({ success: true, data: [DHL] });
+    fixture.detectChanges();
+    fill(el, byLabel(el, 'Shipment', 'Product'), 'DOCUMENT');
+    fill(el, '#ib-awb', 'DOC12345');
+    fill(el, byLabel(el, 'Shipment', 'Content description'), 'Papers');
+    fill(el, byLabel(el, 'Consigner', 'Name'), 'Ravi');
+    fill(el, byLabel(el, 'Consigner', 'Contact'), '9876543210');
+    fill(el, byLabel(el, 'Consigner', 'Address'), '12 MG Road');
+    fill(el, byLabel(el, 'Consigner', 'Pincode'), '411001');
+    fill(el, byLabel(el, 'Consignee', 'Name'), 'Ali');
+    fill(el, '#ib-country', 'AE');
+    fill(el, byLabel(el, 'Consignee', 'Address'), 'Tower 1');
+    fill(el, byLabel(el, 'Consignee', 'City'), 'Dubai');
+    fill(el, byLabel(el, 'Consignee', 'Contact'), '4 123 4567');
+    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '0.5');
+    fill(el, '[data-charge="freight"]', '800');
     el.querySelector<HTMLButtonElement>('[data-bill="CREDIT"]')!.click();
     fixture.detectChanges();
     el.querySelector<HTMLElement>('[data-book] button')!.click();
+    fixture.detectChanges();
     expect(notify.error).toHaveBeenLastCalledWith('A credit booking needs the customer.');
     http.expectNone((r) => r.method === 'POST');
+
+    el.querySelector<HTMLButtonElement>('[data-bill="CASH"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-err]')).toBeNull();
+    el.querySelector<HTMLElement>('[data-book] button')!.click();
+    const req = http.expectOne((r) => r.method === 'POST');
+    expect(req.request.body).toMatchObject({ product: 'DOCUMENT', declaredValue: null, consigneeZipcode: null,
+      consigneeContact: '+971 4 123 4567', consignerCity: 'Pune' });
+    req.flush({ success: false, message: 'Request validation failed', errors: [{ field: 'consigneeContact', message: 'Enter the consignee phone number with 7 to 15 digits.' }] },
+      { status: 400, statusText: 'Bad Request' });
+    expect(notify.error).toHaveBeenLastCalledWith('Enter the consignee phone number with 7 to 15 digits.');
   });
 
   it('tells the user when there are no couriers, with the master link for an admin', () => {

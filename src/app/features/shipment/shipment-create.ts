@@ -81,7 +81,7 @@ interface ServiceRate {
 }
 
 /** A business customer's own charges the server adds on every booking for them, except these (their own rules). */
-const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION'];
+const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION', 'APPOINTMENT'];
 
 @Component({
   selector: 'app-shipment-create',

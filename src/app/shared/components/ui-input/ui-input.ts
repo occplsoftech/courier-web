@@ -17,7 +17,8 @@ import { MatIconModule } from '@angular/material/icon';
         <input class="field__input" [type]="effectiveType()" [placeholder]="placeholder()"
                [formControl]="control()" [attr.autocomplete]="autocomplete()"
                [attr.min]="min()" [attr.max]="max()" [attr.step]="step()"
-               [attr.maxlength]="maxLength()" (focus)="selectNumber($event)" />
+               [attr.maxlength]="maxLength()" [attr.inputmode]="digitsOnly() ? 'numeric' : null"
+               (input)="keepDigits($event)" (focus)="selectNumber($event)" />
         @if (canToggle()) {
           <button type="button" class="field__eye" (click)="reveal.set(!reveal())"
                   [attr.aria-label]="reveal() ? 'Hide password' : 'Show password'" tabindex="-1">
@@ -63,6 +64,8 @@ export class UiInput {
   readonly max = input<number | null>(null);
   readonly step = input<number | null>(null);
   readonly maxLength = input<number | null>(null);
+  /** Numbers only: anything else typed or pasted is dropped, and the value is cut to maxLength. */
+  readonly digitsOnly = input(false);
   /**
    * Overrides the generic message when the caller knows a better one — a pattern the
    * caller declared, for instance, where "Invalid value." says nothing useful. Empty
@@ -73,6 +76,18 @@ export class UiInput {
   protected readonly reveal = signal(false);
   protected readonly canToggle = computed(() => this.togglePassword() && this.type() === 'password');
   protected readonly effectiveType = computed(() => (this.canToggle() && this.reveal() ? 'text' : this.type()));
+
+  /** For a digitsOnly field: strips non-digits (and anything past maxLength) as the user types or pastes. */
+  protected keepDigits(e: Event): void {
+    if (!this.digitsOnly()) return;
+    const el = e.target as HTMLInputElement;
+    const max = this.maxLength();
+    let clean = el.value.replace(/\D+/g, '');
+    if (max != null && max > 0) clean = clean.slice(0, max);
+    if (clean === el.value) return;
+    el.value = clean;
+    this.control().setValue(clean);
+  }
 
   /** A number field selects its value on focus, so typing replaces the old number instead of adding to it. */
   protected selectNumber(e: FocusEvent): void {
@@ -92,6 +107,7 @@ export class UiInput {
     if (e['maxlength']) return `At most ${e['maxlength'].requiredLength} characters.`;
     if (e['min']) return `Must be at least ${e['min'].min}.`;
     if (e['max']) return `Must be at most ${e['max'].max}.`;
+    if (e['mobile']) return 'Enter 10 to 12 digits, numbers only.';
     return 'Invalid value.';
   }
 }

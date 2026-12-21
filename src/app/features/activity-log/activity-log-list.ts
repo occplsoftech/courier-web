@@ -110,6 +110,8 @@ const STATUS_OPTIONS: SelectOption[] = [
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
     .filters { display:flex; gap:16px; flex-wrap:wrap; }
     .filters > * { min-width:160px; flex:1 1 160px; }
+    /* The search box carries the longest placeholder: give it room first (IS024); ui-search ellipsises the rest. */
+    .filters > app-search { flex:2 1 300px; }
     .filters--dates { align-items:flex-end; margin-top:12px; }
     .dt { display:flex; flex-direction:column; gap:6px; flex:1 1 160px; }
     .dt__l { font:500 16px var(--font-sans); color:var(--content-fg); }

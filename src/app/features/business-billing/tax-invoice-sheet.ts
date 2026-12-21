@@ -21,7 +21,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
  * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, the charge breakup — freight,
  * docket, mathadi, packing, fuel surcharge, FOV, ODA, other; columns that are zero on every line are left out — and the
  * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable its shipment numbers open the booking for
- * editing and ✕ takes a shipment off it (`remove`). The company stamp (Invoice settings) prints above the signature.
+ * editing, ✎ edits a line's booking in a small form (`edit`, IS015) and ✕ takes a shipment off it (`remove`).
+ * Neither prints. The company stamp (Invoice settings) prints above the signature.
  */
 @Component({
   selector: 'app-tax-invoice-sheet',
@@ -136,11 +137,11 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
       <table class="ti-grid ti-lines" [class.ti-lines--wide]="chargeCols().length > 0">
         <thead>
           <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th [attr.colspan]="5 + chargeCols().length">{{ co?.name }}</th>
-            @if (removable()) { <th class="ti-x"></th> }</tr>
+            @if (editable()) { <th class="ti-x"></th> }</tr>
           <tr><th>SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
             @for (c of chargeCols(); track c.key) { <th class="n">{{ c.label }}</th> }
             <th class="n">{{ chargeCols().length ? 'TOTAL' : 'FREIGHT CH.' }}</th><th class="n">SUBTOTAL</th>
-            @if (removable()) { <th class="ti-x"></th> }</tr>
+            @if (editable()) { <th class="ti-x"></th> }</tr>
         </thead>
         <tbody>
           @for (l of i.lines; track l.id; let n = $index) {
@@ -162,9 +163,15 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
               }
               <td class="n">{{ freight(l) | number: '1.2-2' }}</td>
               <td class="n">{{ freight(l) + (l.expenseAmount || 0) | number: '1.2-2' }}</td>
-              @if (removable()) {
-                <td class="ti-x"><button type="button" class="ti-x__btn" (click)="remove.emit(l)"
-                  [attr.aria-label]="'Remove ' + l.shipmentNumber + ' from this proforma'" title="Remove from this proforma">✕</button></td>
+              @if (editable()) {
+                <td class="ti-x"><span class="ti-acts">
+                  <button type="button" class="ti-pen" (click)="edit.emit(l)"
+                    [attr.aria-label]="'Edit the booking of ' + l.shipmentNumber" title="Edit this booking (consignee, destination, weight, pieces, charges)">✎</button>
+                  @if (removable()) {
+                    <button type="button" class="ti-x__btn" (click)="remove.emit(l)"
+                      [attr.aria-label]="'Remove ' + l.shipmentNumber + ' from this proforma'" title="Remove from this proforma">✕</button>
+                  }
+                </span></td>
               }
             </tr>
           }
@@ -173,7 +180,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           <tr><td colspan="5" class="ti-c">TOTAL</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
             @for (c of chargeCols(); track c.key) { <td class="n">{{ chargeTotal(c.key) | number: '1.2-2' }}</td> }
             <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td>
-            @if (removable()) { <td class="ti-x"></td> }</tr>
+            @if (editable()) { <td class="ti-x"></td> }</tr>
         </tfoot>
       </table>
       <div class="ti-terms">
@@ -214,6 +221,9 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-lines--wide { font-size:10px; } .ti-lines--wide td, .ti-lines--wide th { padding:4px 4px; }
     .ti-stamp { display:block; margin:6px auto; max-width:140px; max-height:80px; object-fit:contain; }
     .ti-x { width:28px; text-align:center !important; }
+    .ti-acts { display:inline-flex; gap:2px; white-space:nowrap; }
+    .ti-pen { border:0; background:none; color:#1a56db; font-size:14px; line-height:1; cursor:pointer; padding:2px 4px; border-radius:4px; }
+    .ti-pen:hover, .ti-pen:focus-visible { background:#e1effe; }
     .ti-x__btn { border:0; background:none; color:#b42318; font-size:14px; line-height:1; cursor:pointer; padding:2px 4px; border-radius:4px; }
     .ti-x__btn:hover, .ti-x__btn:focus-visible { background:#fee4e2; }
     .ti-link { color:#1a56db; font-weight:600; text-decoration:underline; }
@@ -239,6 +249,8 @@ export class TaxInvoiceSheet {
   readonly returnUrl = input('/business-customer/billing');
   /** ✕ on a line: take that shipment off the proforma (the parent confirms and calls the backend). */
   readonly remove = output<InvoiceLine>();
+  /** ✎ on a line (IS015): edit that booking from the proforma (the parent opens the form and calls the backend). */
+  readonly edit = output<InvoiceLine>();
 
   /** ✕ shows on an editable proforma with more than one shipment (the last one cannot be removed: cancel instead). */
   protected readonly removable = computed(() => this.editable() && this.invoice().lines.length > 1);

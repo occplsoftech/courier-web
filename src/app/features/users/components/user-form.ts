@@ -12,11 +12,11 @@ import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { Lookup } from '../user.service';
 import { BranchTicks } from '@shared/components/branch-ticks/branch-ticks';
+import { MOBILE_MAX_DIGITS, mobileNumberValidator } from '@shared/utils/mobile-number';
 
 /** Role codes of a delivery boy: only these users get the "delivery branches" ticks. */
 const RIDER_ROLE_CODES = new Set(['DELIVERY_PERSON', 'DELIVERY_OPERATOR']);
 
-const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const USERNAME = /^[A-Za-z0-9._-]{3,100}$/;
 
 // Mirrors backend DefaultRoleCatalog.BRANCH_ROLE_CODES / HUB_MANAGER — the system roles
@@ -76,8 +76,8 @@ const GENDERS: SelectOption[] = [
             <div class="stat"><span class="stat__l">Username</span>
               <span class="stat__v">{{ user()?.username || '—' }}</span><span class="stat__h">Immutable</span></div>
           }
-          <app-input [control]="c('mobile')" label="Mobile (used to sign in)" type="tel" placeholder="+91 90000 00000" [maxLength]="20" />
-          <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="+91 80 0000 0000" [maxLength]="20" />
+          <app-input [control]="c('mobile')" label="Mobile (used to sign in)" type="tel" placeholder="9000000000" [maxLength]="MOBILE_MAX" [digitsOnly]="true" />
+          <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="8000000000" [maxLength]="MOBILE_MAX" [digitsOnly]="true" />
         </div>
       </app-card>
 
@@ -161,6 +161,8 @@ const GENDERS: SelectOption[] = [
   `]
 })
 export class UserForm {
+  /** Mobile fields: 10–12 digits (IS021/IS022). */
+  protected readonly MOBILE_MAX = MOBILE_MAX_DIGITS;
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -305,8 +307,8 @@ export class UserForm {
       middleName: ['', Validators.maxLength(100)],
       lastName: ['', Validators.maxLength(100)],
       displayName: ['', Validators.maxLength(150)],
-      mobile: ['', Validators.pattern(PHONE)],
-      alternateMobile: ['', Validators.pattern(PHONE)],
+      mobile: ['', mobileNumberValidator],
+      alternateMobile: ['', mobileNumberValidator],
       gender: [null as string | null],
       dateOfBirth: [''],
       departmentId: [null as string | null],

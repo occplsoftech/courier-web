@@ -16,6 +16,7 @@ import {
   BranchUserRequest, CreateBranchRequest, UpdateBranchRequest
 } from '@core/models/branch.model';
 import { BranchService, GeographyOption, Lookup } from '../branch.service';
+import { MOBILE_MAX_DIGITS, mobileNumberValidator } from '@shared/utils/mobile-number';
 
 function toOptions(rows: GeographyOption[]): SelectOption[] {
   return rows.map((r) => ({ value: r.id, label: r.name }));
@@ -23,7 +24,6 @@ function toOptions(rows: GeographyOption[]): SelectOption[] {
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const GSTIN = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z]Z[0-9A-Za-z]$/;
 const PAN = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -87,8 +87,8 @@ function emailish(control: AbstractControl): ValidationErrors | null {
       <app-card title="Contact" subtitle="How to reach this branch.">
         <div class="grid">
           <app-input [control]="c('email')" label="Email" type="email" placeholder="pune@company.com" [maxLength]="255" />
-          <app-input [control]="c('mobile')" label="Mobile" type="tel" placeholder="+91 90000 00000" [maxLength]="20" />
-          <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="+91 80 0000 0000" [maxLength]="20" />
+          <app-input [control]="c('mobile')" label="Mobile" type="tel" placeholder="9000000000" [maxLength]="MOBILE_MAX" [digitsOnly]="true" />
+          <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="8000000000" [maxLength]="MOBILE_MAX" [digitsOnly]="true" />
         </div>
       </app-card>
 
@@ -157,7 +157,7 @@ function emailish(control: AbstractControl): ValidationErrors | null {
           <div class="grid">
             <app-input [control]="u('email')" label="Login Email" type="email" [maxLength]="255"
                        placeholder="Defaults to the branch email, then to a derived address" />
-            <app-input [control]="u('mobile')" label="Mobile" type="tel" [maxLength]="20"
+            <app-input [control]="u('mobile')" label="Mobile" type="tel" [maxLength]="MOBILE_MAX" [digitsOnly]="true"
                        placeholder="Defaults to the branch mobile" />
             <app-input [control]="u('firstName')" label="First Name" [maxLength]="100"
                        placeholder="Defaults to the branch name" />
@@ -242,6 +242,8 @@ function emailish(control: AbstractControl): ValidationErrors | null {
   `]
 })
 export class BranchForm {
+  /** Mobile fields: 10–12 digits (IS021/IS022). */
+  protected readonly MOBILE_MAX = MOBILE_MAX_DIGITS;
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(BranchService);
 
@@ -375,8 +377,8 @@ export class BranchForm {
       branchType: [null as BranchType | null, Validators.required],
       managerId: [null as string | null],
       email: ['', [emailish, Validators.maxLength(255)]],
-      mobile: ['', Validators.pattern(PHONE)],
-      alternateMobile: ['', Validators.pattern(PHONE)],
+      mobile: ['', mobileNumberValidator],
+      alternateMobile: ['', mobileNumberValidator],
       addressLine1: ['', Validators.maxLength(255)],
       addressLine2: ['', Validators.maxLength(255)],
       country: ['', Validators.maxLength(100)],
@@ -414,7 +416,7 @@ export class BranchForm {
         email: ['', [emailish, Validators.maxLength(255)]],
         firstName: ['', Validators.maxLength(100)],
         lastName: ['', Validators.maxLength(100)],
-        mobile: ['', Validators.pattern(PHONE)],
+        mobile: ['', mobileNumberValidator],
         password: ['', Validators.maxLength(128)]
       })
     });

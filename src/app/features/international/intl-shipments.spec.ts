@@ -68,4 +68,61 @@ describe('IntlShipments', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-cancel]')).toBeNull();
   });
+
+  it('IS028: typing searches after a pause, sends the trimmed term, and says when nothing matches', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, http, el } = create([AppRole.BRANCH_MANAGER]);
+      http.expectOne((r) => r.url.endsWith('/international/shipments')).flush({ success: true, data: [ROW, { ...ROW, id: 's2', awbNo: 'ZZ9' }] });
+      fixture.detectChanges();
+      const box = el.querySelector<HTMLInputElement>('[data-search]')!;
+      box.value = '  awb12';
+      box.dispatchEvent(new Event('input'));
+      box.value = '  awb123 ';
+      box.dispatchEvent(new Event('input'));
+      http.expectNone((r) => r.url.endsWith('/international/shipments'));
+      vi.advanceTimersByTime(300);
+      const req = http.expectOne((r) => r.url.endsWith('/international/shipments'));
+      expect(req.request.params.get('q')).toBe('awb123');
+      req.flush({ success: true, data: [ROW] });
+      fixture.detectChanges();
+      expect(el.querySelectorAll('tr[data-awb]').length).toBe(1);
+      expect(el.querySelector('[data-search-note]')!.textContent).toContain("'awb123'");
+
+      box.value = 'nobody';
+      box.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(300);
+      http.expectOne((r) => r.params.get('q') === 'nobody').flush({ success: true, data: [] });
+      fixture.detectChanges();
+      expect(el.querySelector('[data-empty]')!.textContent).toContain("No international shipments match 'nobody'");
+
+      box.value = '';
+      box.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(300);
+      const all = http.expectOne((r) => r.url.endsWith('/international/shipments'));
+      expect(all.request.params.has('q')).toBe(false);
+      all.flush({ success: true, data: [] });
+      fixture.detectChanges();
+      expect(el.querySelector('[data-empty]')!.textContent).toContain('No international bookings in this period');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('IS028: only the latest search lands: an older, slower answer is dropped', () => {
+    const { fixture, http, el } = create([AppRole.BRANCH_MANAGER]);
+    http.expectOne((r) => r.url.endsWith('/international/shipments')).flush({ success: true, data: [] });
+    const box = el.querySelector<HTMLInputElement>('[data-search]')!;
+    box.value = 'old';
+    box.dispatchEvent(new Event('input'));
+    box.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    box.value = 'AWB123';
+    box.dispatchEvent(new Event('input'));
+    box.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    const [older, latest] = http.match((r) => r.url.endsWith('/international/shipments'));
+    expect(older.cancelled).toBe(true);
+    latest.flush({ success: true, data: [ROW] });
+    fixture.detectChanges();
+    expect(el.querySelector('tr[data-awb="AWB123"]')).not.toBeNull();
+  });
 });

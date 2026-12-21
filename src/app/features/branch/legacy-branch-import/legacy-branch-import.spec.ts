@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -55,5 +56,32 @@ describe('Import Old Branches', () => {
     const row = f.nativeElement.querySelector('table tbody tr')?.textContent ?? '';
     expect(row).toContain('bc0002@occpl.local');
     expect(row).toContain('Pass@12345');
+  });
+
+  it('the × beside the chosen file removes it, its check and picks, and empties the file input (IS023)', () => {
+    const { c, http, f } = setup();
+    c['choose'](file('branch_master.xlsx'));
+    http.expectOne(`${API}/legacy-branches/import/preview`).flush({ success: true, data: report([line({})]) });
+    c['choices'].set({ BC0002: 'b-kot' });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('branch_master.xlsx');
+    const x = el.querySelector<HTMLButtonElement>('button.fclear')!;
+    expect(x.getAttribute('aria-label')).toBe('Remove branch_master.xlsx');
+
+    const input = el.querySelector<HTMLInputElement>('input[type=file]')!;
+    const cleared = vi.spyOn(c as { removeFile: (i: HTMLInputElement) => void }, 'removeFile');
+    x.click();
+    f.detectChanges();
+
+    expect(cleared).toHaveBeenCalledWith(input);
+    expect(input.value).toBe('');
+    expect(c['file']()).toBeNull();
+    expect(c['preview']()).toBeNull();
+    expect(c['choices']()).toEqual({});
+    expect(el.querySelector('button.fclear')).toBeNull();
+    expect(el.textContent).not.toContain('branch_master.xlsx');
+    expect(el.textContent).toContain('Choose file');
+    http.verify();
   });
 });
