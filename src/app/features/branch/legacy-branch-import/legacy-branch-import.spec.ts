@@ -43,6 +43,21 @@ describe('Import Old Branches', () => {
     expect(f.nativeElement.textContent).toContain('Tmp#1');
   });
 
+  it('shows the default password new branch logins get, before and after the import', () => {
+    const { c, http, f } = setup();
+    c['choose'](file('branch_master.xlsx'));
+    http.expectOne(`${API}/legacy-branches/import/preview`).flush({ success: true, data: report([line({})], { defaultPassword: 'Pass@12345' }) });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[data-default-password]')?.textContent).toContain('Pass@12345');
+    c['apply']();
+    http.expectOne((r) => r.url === `${API}/legacy-branches/import`).flush({ success: true, data: report([
+      line({ login: 'bc0002@occpl.local', temporaryPassword: null })], { applied: true, defaultPassword: 'Pass@12345' }) });
+    f.detectChanges();
+    const row = f.nativeElement.querySelector('table tbody tr')?.textContent ?? '';
+    expect(row).toContain('bc0002@occpl.local');
+    expect(row).toContain('Pass@12345');
+  });
+
   it('the × beside the chosen file removes it, its check and picks, and empties the file input (IS023)', () => {
     const { c, http, f } = setup();
     c['choose'](file('branch_master.xlsx'));

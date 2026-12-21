@@ -37,7 +37,7 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
           <li>Each old branch is matched to a branch here (same code, else same name), or you pick one, or it is created new with its branch login.</li>
           <li>The <b>old code</b> becomes the branch code, also on a matched branch (new shipment numbers use it; old ones keep theirs). A matched branch keeps its name; only its empty fields are filled.</li>
           <li>City, district and state come from the <b>pincode master</b> (the old sheet's city is often wrong). PAN from the GST.</li>
-          <li>The last column (<b>Contact Person</b>) is the branch user: a new branch's login is made in that name, with the branch's contact number.</li>
+          <li>The last column (<b>Contact Person</b>) is the branch user: a new branch's login is made in that name, with the branch's contact number. Every new login is a <b>Branch Manager</b> with the default password, changed at first sign-in.</li>
         </ul>
       </app-card>
 
@@ -64,6 +64,9 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
               </tbody>
             </table>
           </div>
+          @if (p.create && p.defaultPassword) {
+            <p class="text-caption" data-default-password>New branch logins: role <b>Branch Manager</b>, password <b class="code">{{ p.defaultPassword }}</b>. Each branch must set its own password at first sign-in.</p>
+          }
           <div class="actions">
             <app-button icon="done_all" [loading]="busy()" [disabled]="p.create + p.update === 0" (pressed)="apply()">Import: {{ p.create }} new, {{ p.update }} matched</app-button>
           </div>
@@ -73,10 +76,10 @@ import { BranchImportAction, BranchImportLine, BranchImportReport, LegacyBranchI
       @if (done(); as d) {
         <app-card title="Imported" [subtitle]="d.create + ' branch(es) added · ' + d.update + ' matched · ' + d.errors + ' with errors'">
           @if (logins().length) {
-            <p class="warn">Branch logins — shown <b>only now</b>. Note them or hand them over; each branch changes its password on first sign-in.</p>
+            <p class="warn">Branch logins (role Branch Manager). Hand them over; each branch must set its own password at first sign-in.</p>
             <div class="scroll"><table>
-              <thead><tr><th>Branch</th><th>Login</th><th>Temporary password</th></tr></thead>
-              <tbody>@for (l of logins(); track l.row) { <tr><td>{{ l.oldName }} ({{ l.oldCode }})</td><td>{{ l.login }}</td><td class="code">{{ l.temporaryPassword }}</td></tr> }</tbody>
+              <thead><tr><th>Branch</th><th>Login</th><th>Password</th></tr></thead>
+              <tbody>@for (l of logins(); track l.row) { <tr><td>{{ l.oldName }} ({{ l.oldCode }})</td><td>{{ l.login }}</td><td class="code">{{ l.temporaryPassword || d.defaultPassword }}</td></tr> }</tbody>
             </table></div>
           }
           <p class="text-caption">Next: Business Customer → Import Old Customers, then Import Old Shipments.</p>
