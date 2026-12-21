@@ -121,8 +121,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * The single-page Shipment Booking (`shipment-create.ts`) stays as it is.
  * With {@link SHIPMENT_EDIT} it shows a saved shipment, and its last button saves the changes to it instead of booking.
  */
-/** Charges a credit booking never adds from the client's rates on its own: each has its own rule. */
-const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION'];
+/** Charges a credit booking never adds from the client's rates on its own: each has its own rule (Appointment: only when ticked). */
+const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLATION', 'APPOINTMENT'];
 
 @Component({
   selector: 'app-domestic-cash-booking',
