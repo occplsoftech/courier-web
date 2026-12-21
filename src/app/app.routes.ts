@@ -550,6 +550,14 @@ export const routes: Routes = [
         path: 'vendor-billing', title: 'Vendor Billing', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/billing-dashboard').then((m) => m.BillingDashboard)
       },
+      {
+        path: 'vendor-billing/allocation', title: 'Allocation', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/billing-allocation').then((m) => m.BillingAllocation)
+      },
+      {
+        path: 'vendor-billing/payments', title: 'Payments', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/vendor-billing/billing-payments').then((m) => m.BillingPayments)
+      },
       // Vendor Billing (phase 1): the partner payee master and its Excel import — company admins.
       {
         path: 'vendor-billing/partners', title: 'Billing Partners', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
