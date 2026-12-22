@@ -259,7 +259,7 @@ describe('MasterForm', () => {
       vi.advanceTimersByTime(600);
       return http.expectOne((r) => r.url.includes('/global-masters/pincodes/lookup/' + code));
     };
-    const areaShown = () => component.groups().some((g) => g.fields.some((f) => f.key === 'areaId'));
+    const areaShown = () => component.showAreaPicker();
 
     it('says why Save does nothing while no Area is set, instead of silently refusing', () => {
       build(MASTER_DEFINITIONS.pincodes);
@@ -288,12 +288,23 @@ describe('MasterForm', () => {
       typePincode('999999').flush({ success: true, data: { matched: false } });
       expect(areaShown()).toBe(true);
       component.submit();
-      expect(component.blocked()).toBe('Pick the Area for this pincode, then save.');
+      expect(component.blocked()).toBe('Pick the Area for this pincode, or add a new one, then save.');
       component.controlFor('areaId').setValue('area-1');
       let payload: Record<string, unknown> | undefined;
       component.saved.subscribe((p) => (payload = p));
       component.submit();
       expect(payload!['areaId']).toBe('area-1');
+    });
+
+    it('lets the user choose another area, or add one, even when the lookup matched', () => {
+      typePincode('411038').flush({ success: true, data: {
+        matched: true, areaId: 'area-kothrud', areaName: 'Kothrud', cityName: 'Pune', districtName: 'Pune',
+        stateName: 'Maharashtra', countryName: 'India', postOfficeName: 'Kothrud', alternateCount: 1, areas: [] } });
+      expect(areaShown()).toBe(false);
+      component.areaManual.set(true);
+      expect(areaShown()).toBe(true);
+      expect(component.controlFor('areaId').value).toBe('area-kothrud');
+      expect(component.groups().some((g) => g.fields.some((f) => f.key === 'areaId'))).toBe(false);
     });
 
     it('shows the Area picker when the lookup itself fails', () => {
