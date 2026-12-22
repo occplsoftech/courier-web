@@ -10,7 +10,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { PICKUP_STATUS_LABEL, PickupRequest, PickupStats, PickupStatus } from '@core/models/pdp.model';
+import { PICKUP_STATUS_LABEL, PickupRequest, PickupStats, PickupStatus, pickupRef } from '@core/models/pdp.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -46,7 +46,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
               @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.label }}</option> }
             </select>
           }
-          <app-search placeholder="Search no., name, mobile, pincode…" (changed)="onSearch($event)" />
+          <app-search placeholder="Search shipment no., name, mobile, pincode…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="store" (pressed)="receiveSelfDrop()">Receive self drop</app-button>
           @if (isAdmin()) { <app-button icon="add" (pressed)="create()">New Pickup</app-button> }
         </div>
@@ -65,7 +65,8 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [startIndex]="page().page * page().size"
                  emptyTitle="No pickup requests" emptyHint="Create a pickup request to get started." idKey="id">
         <ng-template #row let-p>
-          <td><strong>{{ p.pickupNo }}</strong><div class="text-caption">{{ day(p.createdDate) }}</div></td>
+          <td><strong>{{ ref(p) }}</strong>@if (!p.shipmentNo) { <div class="text-caption">No shipment no. yet</div> }
+            <div class="text-caption">{{ day(p.createdDate) }}</div></td>
           <td><div class="cs">{{ p.contactName }}</div><div class="text-caption">{{ p.contactMobile }}</div></td>
           <td>{{ p.addressLine }}<div class="text-caption">{{ p.city || '' }} {{ p.pincode }}</div></td>
           <td>{{ p.actualWeightKg ?? p.expectedWeightKg ?? '—' }}<div class="text-caption">{{ p.actualParcels ?? p.expectedParcels }} parcel(s)</div></td>
@@ -73,7 +74,6 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
           <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
           <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
             @if (p.selfDrop) { <div class="text-caption">Self drop at {{ p.bookingBranchName || 'branch' }}</div> }
-            @if (p.shipmentNo) { <div class="text-caption">{{ p.shipmentNo }}</div> }
             @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
             @if (p.status === 'FAILED') { <div class="text-caption warn">{{ p.failReason }}</div> }</td>
           <td class="col-actions">
@@ -143,7 +143,7 @@ export class PickupList implements OnInit {
   private query: PageQuery = { page: 0, size: 20 };
 
   protected readonly columns: TableColumn<PickupRequest>[] = [
-    { key: 'pickupNo', header: 'Pickup' },
+    { key: 'shipmentNo', header: 'Shipment No.' },
     { key: 'contact', header: 'Contact' },
     { key: 'address', header: 'Address' },
     { key: 'weight', header: 'Weight' },
@@ -167,6 +167,7 @@ export class PickupList implements OnInit {
 
   protected setBranch(id: string): void { this.branchId.set(id); this.query = { ...this.query, page: 0 }; this.load(); }
 
+  protected readonly ref = pickupRef;
   protected label(s: PickupStatus): string { return PICKUP_STATUS_LABEL[s]; }
   protected total(s: PickupStats): number { return Object.values(s.byStatus).reduce((a, b) => a + b, 0); }
   /** A partner works only requests assigned to their own branch; an admin may work any. */
@@ -240,7 +241,7 @@ export class PickupList implements OnInit {
   }
 
   protected withReason(p: PickupRequest, title: string, confirmLabel: string, call: (reason: string) => Observable<PickupRequest>, ok: string): void {
-    this.dialogs.prompt({ title, message: `${p.pickupNo} — ${p.contactName}`, label: 'Reason', confirmLabel, danger: true, maxLength: 255 })
+    this.dialogs.prompt({ title, message: `${pickupRef(p)} — ${p.contactName}`, label: 'Reason', confirmLabel, danger: true, maxLength: 255 })
       .subscribe((reason) => { if (reason) this.run(call(reason), ok); });
   }
 

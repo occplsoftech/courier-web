@@ -112,6 +112,9 @@ export interface PickupRequest {
   version: number;
 }
 
+/** What staff know a pickup by: its shipment number, or the pickup number until it has one. */
+export function pickupRef(p: Pick<PickupRequest, 'pickupNo' | 'shipmentNo'>): string { return p.shipmentNo || p.pickupNo; }
+
 export interface SavePickupRequest {
   contactName: string;
   contactMobile: string;
