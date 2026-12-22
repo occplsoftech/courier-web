@@ -27,6 +27,8 @@ export class PickupService {
   accept(id: string) { return this.api.patch<PickupRequest>(`${API.pickups}/${id}/accept`, {}); }
   reject(id: string, reason: string) { return this.api.patch<PickupRequest>(`${API.pickups}/${id}/reject`, { reason }); }
   start(id: string) { return this.api.patch<PickupRequest>(`${API.pickups}/${id}/start`, {}); }
+  /** The open pickup with exactly this shipment or pickup number, in any branch: a customer may drop the parcel at any branch. */
+  findForSelfDrop(number: string) { return this.api.get<PickupRequest>(`${API.pickups}/self-drop`, { number }); }
   /** Self drop: the customer brought the parcel to the branch, so no pickup partner is needed. */
   selfDrop(id: string, actualParcels: number, actualWeightKg: number, branchId?: string) {
     return this.api.patch<PickupRequest>(`${API.pickups}/${id}/self-drop`, { actualParcels, actualWeightKg, branchId });

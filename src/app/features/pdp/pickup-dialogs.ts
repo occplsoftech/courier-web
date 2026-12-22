@@ -43,7 +43,7 @@ export class PickupAssignDialog {
     <mat-dialog-content>
       @if (data.selfDrop) { <p class="sub">The customer brought the parcel to the branch: no delivery boy is assigned.</p>
         @if (data.branches) { <app-select [control]="branch" label="Received at branch" [options]="data.branches" placeholder="Select the branch" /> }
-        @else if (data.pickup.bookingBranchName) { <p class="sub">Received at <strong>{{ data.pickup.bookingBranchName }}</strong></p> }
+        @else { <p class="sub">Received at <strong>your branch</strong>@if (data.pickup.shipmentNo) {, shipment {{ data.pickup.shipmentNo }}}</p> }
       }
       <p class="sub">{{ data.pickup.pickupNo }} — expected {{ data.pickup.expectedParcels }} parcel(s)@if (data.pickup.expectedWeightKg) { , {{ data.pickup.expectedWeightKg }} kg}</p>
       <div class="g">
@@ -62,7 +62,7 @@ export class PickupAssignDialog {
 export class PickupCompleteDialog {
   /** {@code selfDrop}: the same counts, for a parcel the customer brought to the branch. {@code branches}: ask which branch received it. */
   protected readonly data = inject<{ pickup: PickupRequest; selfDrop?: boolean; branches?: SelectOption[] }>(MAT_DIALOG_DATA);
-  protected readonly branch = new FormControl<string>('', { nonNullable: true, validators: this.data.branches ? [Validators.required] : [] });
+  protected readonly branch = new FormControl<string>(this.data.branches ? this.data.pickup.bookingBranchId ?? '' : '', { nonNullable: true, validators: this.data.branches ? [Validators.required] : [] });
   protected readonly ref = inject(MatDialogRef<PickupCompleteDialog>);
   protected readonly parcels = new FormControl<number>(this.data.pickup.expectedParcels, { nonNullable: true, validators: [Validators.required, Validators.min(1)] });
   protected readonly weight = new FormControl<number>(this.data.pickup.expectedWeightKg ?? 0, { nonNullable: true, validators: [Validators.required, Validators.min(0.001)] });
