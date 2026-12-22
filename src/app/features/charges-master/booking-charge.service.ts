@@ -31,6 +31,15 @@ export const NO_SETTINGS: CustomerChargeSettings = {
   fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
   cftSurface: null, cftAir: null, codSlabs: null
 };
+/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type. */
+export interface CustomerChargeRow {
+  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null;
+  settings: CustomerChargeSettings; charges: BookingChargeRate[];
+}
+/** `settings` left out = unchanged; `charges` holds only the changed ones, null removes the customer's own charge. */
+export interface CustomerChargeRowInput {
+  settings?: CustomerChargeSettings; charges?: Partial<Record<BookingChargeCode, ChargeRateInput | null>>;
+}
 export interface ChargeQuote { lines: ChargeQuoteLine[]; settings: CustomerChargeSettings | null; }
 
 /** Tiered FOV, as the server: % up to the limit, the other % above it, at least the minimum; null without a rule. */
@@ -70,6 +79,12 @@ export class BookingChargeService {
 
   company() { return this.api.get<BookingChargeRate[]>(API.bookingCharges); }
   saveCompany(code: BookingChargeCode, body: ChargeRateInput) { return this.api.put<BookingChargeRate>(`${API.bookingCharges}/${code}`, body); }
+  /** Every active business customer's own charges (company admin). */
+  customerRows() { return this.api.get<CustomerChargeRow[]>(`${API.bookingCharges}/customers`); }
+  /** Saves one line, all or nothing. */
+  saveCustomerRow(customerId: string, serviceTypeId: string | null, body: CustomerChargeRowInput) {
+    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId)}`, body);
+  }
   /** `serviceTypeId` null = All Modes. */
   customer(customerId: string, serviceTypeId: string | null = null) {
     return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId)}`);
