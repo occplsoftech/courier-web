@@ -5,7 +5,19 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SelectOption } from '../ui-select/ui-select';
 
-const MAX_VISIBLE_OPTIONS = 10;
+const MAX_VISIBLE_OPTIONS = 50;
+
+/** How well a label matches: 0 the name starts with the text, 1 a word of it does, 2 the name contains it, 3 only the trailing
+ *  "(CODE)" helps; -1 no match. Every typed word must be in the label, in any order. */
+function matchRank(label: string, words: string[]): number {
+  const text = label.toLowerCase();
+  if (!words.every((w) => text.includes(w))) return -1;
+  const name = text.replace(/\s*\([^()]*\)\s*$/, '');
+  if (name.startsWith(words.join(' '))) return 0;
+  if (!words.every((w) => name.includes(w))) return 3;
+  const nameWords = name.split(/[^\p{L}\p{N}]+/u);
+  return words.every((w) => nameWords.some((n) => n.startsWith(w))) ? 1 : 2;
+}
 
 /** Labelled type-to-filter combobox over a FormControl — same {value,label} options shape
  *  as `UiSelect`, for fields with a long enough option list that scrolling a dropdown is
@@ -26,6 +38,7 @@ const MAX_VISIBLE_OPTIONS = 10;
           @for (opt of filtered(); track opt.value) {
             <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
           }
+          @if (hidden() > 0) { <mat-option disabled>{{ hidden() }} more. Type more letters to narrow the list.</mat-option> }
         </mat-autocomplete>
       </mat-form-field>
     </label>
@@ -50,12 +63,19 @@ export class UiAutocomplete {
 
   protected readonly query = signal('');
 
-  protected readonly filtered = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    const opts = this.options();
-    const matches = q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
-    return matches.slice(0, MAX_VISIBLE_OPTIONS);
+  /** Best match first; options that match equally well keep their given order. */
+  private readonly matches = computed(() => {
+    const words = this.query().trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return this.options();
+    return this.options()
+      .map((option) => ({ option, rank: matchRank(option.label, words) }))
+      .filter((m) => m.rank >= 0)
+      .sort((x, y) => x.rank - y.rank)
+      .map((m) => m.option);
   });
+
+  protected readonly filtered = computed(() => this.matches().slice(0, MAX_VISIBLE_OPTIONS));
+  protected readonly hidden = computed(() => this.matches().length - this.filtered().length);
 
   protected readonly displayWith = (value: string | null): string =>
     this.options().find((o) => o.value === value)?.label ?? '';
