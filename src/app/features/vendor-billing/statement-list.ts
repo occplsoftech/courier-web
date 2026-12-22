@@ -3,6 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { forkJoin } from 'rxjs';
 import { Page } from '@core/models/page.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -14,6 +15,8 @@ import {
   STATEMENT_STATUSES, STATEMENT_STATUS_LABEL, StatementRow, StatementStatus, TdsRow, ToPay, financialYear, lastMonth, netLabel,
   periodLabel
 } from './statement.model';
+import { CostSplit, costSplit, monthRange } from './cost-line.model';
+import { CostLineService } from './cost-line.service';
 import { StatementService } from './statement.service';
 import { BillingPartner } from './vendor-billing.model';
 import { VendorBillingService } from './vendor-billing.service';
@@ -48,6 +51,16 @@ type Tab = 'statements' | 'to-pay' | 'tds';
 
       @switch (tab()) {
         @case ('statements') {
+          <section class="pay" aria-label="Payable">
+            <div class="ptile"><span class="ptile__k">Vendor-side payable</span><b>{{ split() ? '₹' + (split()!.vendorSide | number: '1.2-2') : '—' }}</b>
+              <span class="sub">Pickup, delivery, RTO and reverse work</span></div>
+            <div class="ptile"><span class="ptile__k">Co-loader payable</span><b>{{ split() ? '₹' + (split()!.coLoader | number: '1.2-2') : '—' }}</b>
+              <span class="sub">Manifest transport</span></div>
+            <a class="ptile" [class.ptile--warn]="(split()?.waiting ?? 0) > 0" routerLink="/vendor-billing/cost-lines"><span class="ptile__k">Pending verification</span>
+              <b>{{ split() ? split()!.waiting : '—' }}</b> <span class="sub">Line(s) with no final price yet</span></a>
+            <p class="sub pay__n">Work done in {{ filter().period ? period(filter().period) : 'every month' }}@if (partnerName(); as n) { by {{ n }} }, priced from the rate cards,
+              before GST, TDS and notes. Each handover is charged once.</p>
+          </section>
           <section class="card">
             <h2>Draft statements</h2>
             <div class="filters">
@@ -162,10 +175,17 @@ type Tab = 'statements' | 'to-pay' | 'tds';
       }
     </div>
   `,
-  styles: [BILLING_CSS]
+  styles: [`
+    .pay { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .pay__n { grid-column: 1 / -1; margin: 0; }
+    .ptile { display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--surface-border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-clay-sm); color: var(--content-fg); text-decoration: none; }
+    .ptile b { font: 700 24px var(--font-sans); } .ptile__k { color: var(--content-muted); font: 600 13px var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
+    .ptile--warn { border-color: #e0a800; background: #fff9e8; }
+    @media (max-width: 900px) { .pay { grid-template-columns: 1fr; } }
+  `, BILLING_CSS]
 })
 export class StatementList {
   private readonly service = inject(StatementService);
+  private readonly costApi = inject(CostLineService);
   private readonly partnersApi = inject(VendorBillingService);
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
@@ -185,6 +205,9 @@ export class StatementList {
     { period: this.latest, status: '', partnerId: '', page: 0 });
   protected readonly page = signal<Page<StatementRow> | null>(null);
   protected readonly loading = signal(true);
+  /** What the chosen month's work costs; null while loading or when it could not be read. */
+  protected readonly split = signal<CostSplit | null>(null);
+  protected readonly partnerName = computed(() => this.partners().find((p) => p.id === this.filter().partnerId)?.name ?? '');
   protected readonly busy = signal(false);
   protected readonly genPeriod = signal(this.latest);
   protected readonly genPartner = signal('');
@@ -205,6 +228,7 @@ export class StatementList {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Billing & Statements' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
+    this.loadSplit();
   }
 
   protected go(t: Tab): void {
@@ -216,6 +240,20 @@ export class StatementList {
   protected set(change: Partial<{ period: string; status: StatementStatus | ''; partnerId: string; page: number }>, resetPage = true): void {
     this.filter.update((f) => ({ ...f, ...change, ...(resetPage ? { page: 0 } : {}) }));
     this.load();
+    if ('period' in change || 'partnerId' in change) this.loadSplit();
+  }
+
+  private loadSplit(): void {
+    const { period, partnerId } = this.filter();
+    const f = { partnerId, leg: '' as const, status: '' as const, ...monthRange(period, this.on), q: '', page: 0 };
+    this.split.set(null);
+    forkJoin([this.costApi.search(f), this.costApi.search({ ...f, leg: 'LINEHAUL' })]).subscribe({
+      next: ([all, haul]) => {
+        const now = this.filter();
+        if (now.period === period && now.partnerId === partnerId) this.split.set(costSplit(all.totals, haul.totals));
+      },
+      error: () => undefined
+    });
   }
 
   private load(): void {

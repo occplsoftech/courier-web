@@ -228,6 +228,71 @@ export function blankCard(partnerId: string | null, role: PartnerRole, today: st
   };
 }
 
+/**
+ * A new card with another card's rates: starts today with no end date and no partner yet. Ticked customers are covered from
+ * the new card's first day, since the old card's dates mean nothing on it.
+ */
+export function copyOf(v: CardView, today: string): CardForm {
+  const f = toCardForm(v);
+  return {
+    ...f, partnerId: null, validFrom: today, validTo: null,
+    lines: f.lines.map((l) => ({ ...l, customers: l.customers.map((c) => ({ ...c, coveredFrom: today, coveredTo: null })) }))
+  };
+}
+
+const rupees = (n: number | null | undefined): string =>
+  '₹' + Number(n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** What a line pays, in a few words for a list. */
+export function rateText(l: LineView): string {
+  switch (l.basis) {
+    case 'PER_KG': return `${rupees(l.rate)} / kg`;
+    case 'SLAB_KG': {
+      const r = l.slabs.map((s) => s.rate).filter((x): x is number => x != null);
+      if (!r.length) return '—';
+      const [lo, hi] = [Math.min(...r), Math.max(...r)];
+      return `${lo === hi ? rupees(lo) : `${rupees(lo)} – ${rupees(hi)}`} / kg, ${l.slabs.length} slab${l.slabs.length === 1 ? '' : 's'}`;
+    }
+    case 'BASE_PLUS_KG': return `${rupees(l.baseAmount)} up to ${l.baseKg ?? 0} kg, then ${rupees(l.rate)} / ${l.extraKgStep && l.extraKgStep !== 1 ? `${l.extraKgStep} kg` : 'kg'}`;
+    case 'PER_BOX': return `${rupees(l.rate)} / box`;
+    case 'BOX_MIN_PLUS_KG': return `${rupees(l.boxRate)} / box + ${rupees(l.excessRate)} / extra kg`;
+    case 'PER_LR': return `${rupees(l.rate)} / LR`;
+    case 'PER_TRIP': return `${rupees(l.rate)} / trip`;
+    case 'PCT_OF_VALUE': return `${l.pct ?? 0}% of value`;
+    case 'PCT_OF_FORWARD': return `${l.pct ?? 0}% of forward freight`;
+    case 'FREE': return 'Free';
+    case 'MONTHLY_FIXED': return `${rupees(monthlyTotal(l))} / month`;
+  }
+}
+
+/** A monthly fixed line's charge for a full month: every ticked customer's amount, or the group's one amount. */
+export function monthlyTotal(l: { fixedMode?: FixedMode | null; groupAmount?: number | null; customers?: { monthlyAmount?: number | null }[] }): number {
+  if (l.fixedMode === 'GROUP') return l.groupAmount ?? 0;
+  return Math.round((l.customers ?? []).reduce((a, c) => a + (c.monthlyAmount ?? 0), 0) * 100) / 100;
+}
+
+/** Whose or which shipments a line prices: the ticked customers, or the lane. */
+export function clientRoute(l: LineView): string {
+  if (l.basis !== 'MONTHLY_FIXED') return l.laneLabel || laneText(toLineForm(l));
+  const names = (l.customers ?? []).map((c) => c.customerName || 'Customer');
+  if (!names.length) return 'No client ticked';
+  return names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} + ${names.length - 3} more`;
+}
+
+/** A line's minimums and the card's extras that apply to its leg. */
+export function minimumsText(l: LineView, addons: Addon[]): string {
+  const parts: string[] = [];
+  if (l.minKg != null) parts.push(l.basis === 'BOX_MIN_PLUS_KG' ? `${l.minKg} kg included per box` : `min ${l.minKg} kg`);
+  if (l.minCharge != null) parts.push(`min ${rupees(l.minCharge)}`);
+  if (l.groupLrCap != null) parts.push(`cap ${l.groupLrCap} LRs`);
+  // A ticked client's shipments cost nothing on their own, so no per-shipment extra applies to a monthly fixed line.
+  (l.basis === 'MONTHLY_FIXED' ? [] : addons).filter((a) => a.code && (!a.leg || a.leg === l.leg)).forEach((a) => {
+    const calc = ADDON_CALCS.find((c) => c.value === a.calc)?.label ?? '';
+    parts.push(`${labelOf(ADDON_CODES, a.code)} ${calc.startsWith('₹') ? rupees(a.value) + calc.slice(1) : `${a.value ?? 0}${calc}`}`);
+  });
+  return parts.join(' · ') || '—';
+}
+
 /** The request: only the chosen lane and the basis's own fields are sent. */
 export function toRequest(f: CardForm): RateCardRequest {
   return {

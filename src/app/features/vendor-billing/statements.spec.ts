@@ -105,8 +105,37 @@ describe('StatementList', () => {
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(`${API}/billing-partners`).flush(ok([partner()]));
+    payable(http, 3250, 2100);
     return { f, c: f.componentInstance as unknown as Record<string, any>, http };
   }
+  /** The two cost-line reads behind the payable tiles: every leg, then line-haul alone. */
+  function payable(http: HttpTestingController, vendorSide: number, coLoader: number) {
+    const reqs = http.match((r) => r.url === `${API}/cost-lines`);
+    expect(reqs.map((r) => r.request.params.get('leg'))).toEqual([null, 'LINEHAUL']);
+    const total = (taxable: number) => ok({ page: emptyPage, totals: [{ status: 'PRICED', lines: 1, taxable, gst: 0 }, { status: 'UNPRICED', lines: 4, taxable: 0, gst: 0 }] });
+    reqs[0].flush(total(vendorSide + coLoader));
+    reqs[1].flush(total(coLoader));
+    return reqs[0].request.params;
+  }
+
+  it('shows what the month owes on each side, and reads it again for another month or partner only', () => {
+    const { f, c, http } = setup();
+    http.expectOne((r) => r.url === `${API}/statements`).flush(ok(emptyPage));
+    f.detectChanges();
+    const text = () => (f.nativeElement as HTMLElement).querySelector('.pay')?.textContent ?? '';
+    expect(text()).toContain('₹3,250.00');
+    expect(text()).toContain('₹2,100.00');
+    expect(text()).toContain('4');
+    c['set']({ status: 'SENT' });
+    http.expectOne((r) => r.url === `${API}/statements`).flush(ok(emptyPage));
+    http.expectNone((r) => r.url === `${API}/cost-lines`);
+    c['set']({ period: '2026-11', partnerId: 'p1' });
+    http.expectOne((r) => r.url === `${API}/statements`).flush(ok(emptyPage));
+    const p = payable(http, 10, 5);
+    expect([p.get('from'), p.get('to'), p.get('partnerId')]).toEqual(['2026-11-01', '2026-11-30', 'p1']);
+    f.detectChanges();
+    expect(text()).toContain('Nov 2026 by Pune Express');
+  });
 
   it('lists last month\'s statements with the net either way', () => {
     const { f, http } = setup();
@@ -132,6 +161,7 @@ describe('StatementList', () => {
     const again = http.expectOne((r) => r.url === `${API}/statements`);
     expect(again.request.params.get('period')).toBe('2026-11');
     again.flush(ok(emptyPage));
+    payable(http, 0, 0);
   });
 
   it('builds the bank file from the chosen statements', () => {

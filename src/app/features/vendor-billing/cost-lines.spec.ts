@@ -3,8 +3,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
-import { CostLineList } from './cost-line-list';
-import { CostLinePage, CostLineView, RefreshResult, addonsOf, daysBefore, fixedText, firstOfMonth, pdpDifference, refreshSummary, toQuery } from './cost-line.model';
+import { Router } from '@angular/router';
+import { CostLineList, shipmentsOf } from './cost-line-list';
+import { CostLinePage, CostLineView, RefreshResult, addonsOf, costSplit, monthRange, daysBefore, fixedText, firstOfMonth, pdpDifference, refreshSummary, toQuery } from './cost-line.model';
 
 const API = environment.apiBaseUrl;
 
@@ -62,6 +63,20 @@ describe('Cost line model', () => {
     expect(refreshSummary({ ...r, handovers: 0, newlyPriced: 0, locked: 4 })).toContain('4 handover(s) are on accepted statements');
   });
 
+  it('splits a period into vendor-side and line-haul cost', () => {
+    const all = [{ status: 'PRICED' as const, lines: 5, taxable: 5350.1, gst: 0 }, { status: 'UNPRICED' as const, lines: 2, taxable: 0, gst: 0 },
+      { status: 'PROVISIONAL' as const, lines: 1, taxable: 40, gst: 0 }];
+    expect(costSplit(all, [{ status: 'PRICED', lines: 2, taxable: 2100, gst: 0 }]))
+      .toEqual({ vendorSide: 3250.1, coLoader: 2100, vendorLines: 3, coLoaderLines: 2, waiting: 3 });
+    expect(costSplit([], [])).toEqual({ vendorSide: 0, coLoader: 0, vendorLines: 0, coLoaderLines: 0, waiting: 0 });
+  });
+
+  it('knows the days of a month', () => {
+    expect(monthRange('2028-02', '2028-03-05')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(monthRange('2026-12', '2026-12-22')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(monthRange('', '2026-12-22')).toEqual({ from: '2000-01-01', to: '2026-12-22' });
+  });
+
   it('works out days', () => {
     expect(firstOfMonth('2026-12-11')).toBe('2026-12-01');
     expect(daysBefore('2026-03-01', 1)).toBe('2026-02-28');
@@ -114,6 +129,35 @@ describe('CostLineList', () => {
     expect(text).toContain('AWB1-2');
     expect(text).toContain('Payable to partner');
     expect(text).toContain('₹118.00');
+  });
+
+  it('has a tab for each kind of work', () => {
+    const { f, http } = setup();
+    http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: page([]) });
+    f.detectChanges();
+    const tabs = Array.from((f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.tab'));
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['All', 'Delivery / DRS', 'RTO', 'Reverse Pickup', 'Co-loader Manifest', 'Pickup']);
+    tabs[4].click();
+    const req = http.expectOne((r) => r.url === `${API}/cost-lines`);
+    expect(req.request.params.get('leg')).toBe('LINEHAUL');
+    req.flush({ success: true, data: page([]) });
+  });
+
+  it('opens the shipment for the evidence of a one-shipment line, and lists them for several', () => {
+    const { f, c, http } = setup();
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne((r) => r.url === `${API}/cost-lines`).flush({ success: true, data: page([line()]) });
+    const box = (shipmentNumber: string, n: number) => ({ label: `${shipmentNumber}-${n}`, shipmentNumber, billedKg: 1, amount: 1, live: true });
+    const one = { line: line(), working: [], addonsJson: null, boxes: [box('AWB1', 1), box('AWB1', 2)] };
+    expect(shipmentsOf(one)).toEqual(['AWB1']);
+    c['evidence'](line());
+    http.expectOne(`${API}/cost-lines/l1`).flush({ success: true, data: one });
+    http.expectOne(`${API}/shipments/track/AWB1`).flush({ success: true, data: { id: 'sh1' } });
+    expect(nav).toHaveBeenCalledWith(['/shipments', 'sh1']);
+    c['evidence'](line());
+    http.expectOne(`${API}/cost-lines/l1`).flush({ success: true, data: { ...one, boxes: [box('AWB1', 1), box('AWB2', 1)] } });
+    f.detectChanges();
+    expect(Array.from((f.nativeElement as HTMLElement).querySelectorAll('.ev button')).map((b) => b.textContent?.trim())).toEqual(['AWB1', 'AWB2']);
   });
 
   it('a status tile filters and goes back to the first page', () => {
