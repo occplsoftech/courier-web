@@ -71,7 +71,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
           <td>{{ p.bookingBranchName || '—' }}<div class="text-caption">{{ p.bookingBranchCode || '' }}</div></td>
           <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
           <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
-            @if (p.selfDrop) { <div class="text-caption">Self drop at branch</div> }
+            @if (p.selfDrop) { <div class="text-caption">Self drop at {{ p.bookingBranchName || 'branch' }}</div> }
             @if (p.shipmentNo) { <div class="text-caption">{{ p.shipmentNo }}</div> }
             @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
             @if (p.status === 'FAILED') { <div class="text-caption warn">{{ p.failReason }}</div> }</td>
@@ -188,9 +188,11 @@ export class PickupList implements OnInit {
   }
 
   protected selfDrop(p: PickupRequest): void {
-    this.matDialog.open(PickupCompleteDialog, { data: { pickup: p, selfDrop: true }, autoFocus: false, panelClass: 'app-dialog' })
-      .afterClosed().subscribe((v: { parcels: number; weight: number } | undefined) => {
-        if (v) this.run(this.svc.selfDrop(p.id, v.parcels, v.weight), 'Parcel received at the branch.');
+    // An admin has no branch of their own: for a pickup with none yet they say which branch received it.
+    const branches = this.isAdmin() && !p.bookingBranchId ? this.branches().map((b) => ({ value: b.id, label: b.label })) : undefined;
+    this.matDialog.open(PickupCompleteDialog, { data: { pickup: p, selfDrop: true, branches }, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((v: { parcels: number; weight: number; branchId?: string } | undefined) => {
+        if (v) this.run(this.svc.selfDrop(p.id, v.parcels, v.weight, v.branchId), 'Parcel received at the branch.');
       });
   }
 

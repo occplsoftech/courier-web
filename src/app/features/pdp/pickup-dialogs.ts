@@ -37,11 +37,14 @@ export class PickupAssignDialog {
   selector: 'app-pickup-complete-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, ReactiveFormsModule, UiButton, UiInput],
+  imports: [MatDialogModule, ReactiveFormsModule, UiButton, UiInput, UiSelect],
   template: `
     <h2 mat-dialog-title>{{ data.selfDrop ? 'Self drop: received at the branch' : 'Goods collected' }}</h2>
     <mat-dialog-content>
-      @if (data.selfDrop) { <p class="sub">The customer brought the parcel to the branch: no delivery boy is assigned.</p> }
+      @if (data.selfDrop) { <p class="sub">The customer brought the parcel to the branch: no delivery boy is assigned.</p>
+        @if (data.branches) { <app-select [control]="branch" label="Received at branch" [options]="data.branches" placeholder="Select the branch" /> }
+        @else if (data.pickup.bookingBranchName) { <p class="sub">Received at <strong>{{ data.pickup.bookingBranchName }}</strong></p> }
+      }
       <p class="sub">{{ data.pickup.pickupNo }} — expected {{ data.pickup.expectedParcels }} parcel(s)@if (data.pickup.expectedWeightKg) { , {{ data.pickup.expectedWeightKg }} kg}</p>
       <div class="g">
         <app-input [control]="parcels" [label]="data.selfDrop ? 'Parcels received' : 'Parcels collected'" type="number" [min]="1" />
@@ -50,14 +53,16 @@ export class PickupAssignDialog {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <app-button variant="stroked" (pressed)="ref.close()">Cancel</app-button>
-      <app-button icon="inventory_2" [disabled]="parcels.invalid || weight.invalid" (pressed)="ref.close({ parcels: +parcels.value, weight: +weight.value })">Confirm</app-button>
+      <app-button icon="inventory_2" [disabled]="parcels.invalid || weight.invalid || branch.invalid"
+        (pressed)="ref.close({ parcels: +parcels.value, weight: +weight.value, branchId: branch.value || undefined })">Confirm</app-button>
     </mat-dialog-actions>
   `,
   styles: [`.sub { font:400 16px var(--font-sans); color:var(--content-muted); margin:0 0 12px; } .g { display:grid; grid-template-columns:1fr 1fr; gap:16px; } mat-dialog-content { min-width:360px; }`]
 })
 export class PickupCompleteDialog {
-  /** {@code selfDrop}: the same counts, for a parcel the customer brought to the branch. */
-  protected readonly data = inject<{ pickup: PickupRequest; selfDrop?: boolean }>(MAT_DIALOG_DATA);
+  /** {@code selfDrop}: the same counts, for a parcel the customer brought to the branch. {@code branches}: ask which branch received it. */
+  protected readonly data = inject<{ pickup: PickupRequest; selfDrop?: boolean; branches?: SelectOption[] }>(MAT_DIALOG_DATA);
+  protected readonly branch = new FormControl<string>('', { nonNullable: true, validators: this.data.branches ? [Validators.required] : [] });
   protected readonly ref = inject(MatDialogRef<PickupCompleteDialog>);
   protected readonly parcels = new FormControl<number>(this.data.pickup.expectedParcels, { nonNullable: true, validators: [Validators.required, Validators.min(1)] });
   protected readonly weight = new FormControl<number>(this.data.pickup.expectedWeightKg ?? 0, { nonNullable: true, validators: [Validators.required, Validators.min(0.001)] });

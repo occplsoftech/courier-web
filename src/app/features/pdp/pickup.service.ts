@@ -28,8 +28,8 @@ export class PickupService {
   reject(id: string, reason: string) { return this.api.patch<PickupRequest>(`${API.pickups}/${id}/reject`, { reason }); }
   start(id: string) { return this.api.patch<PickupRequest>(`${API.pickups}/${id}/start`, {}); }
   /** Self drop: the customer brought the parcel to the branch, so no pickup partner is needed. */
-  selfDrop(id: string, actualParcels: number, actualWeightKg: number) {
-    return this.api.patch<PickupRequest>(`${API.pickups}/${id}/self-drop`, { actualParcels, actualWeightKg });
+  selfDrop(id: string, actualParcels: number, actualWeightKg: number, branchId?: string) {
+    return this.api.patch<PickupRequest>(`${API.pickups}/${id}/self-drop`, { actualParcels, actualWeightKg, branchId });
   }
 
   complete(id: string, actualParcels: number, actualWeightKg: number) {
