@@ -81,7 +81,7 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
         </header>
 
         @if (profile() !== 'PLATFORM') {
-          <app-card class="dash__track" title="Track Shipment" subtitle="Enter a Shipment No.">
+          <app-card class="dash__track" title="Track Shipment" subtitle="Enter a Shipment No. or Forwarder No.">
             <app-track-box />
           </app-card>
         }

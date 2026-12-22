@@ -8,10 +8,10 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { matchesScan } from '@features/shipment/shipment-label-print.util';
 
-/** One box, AWB (Tracking No.) or Shipment No.; resolves to the shipment and navigates
+/** One box, AWB (Tracking No.), Shipment No. or Forwarder No.; resolves to the shipment and navigates
  *  straight to its full details view (`ShipmentView`, `/shipments/:id`) — that page shows
  *  Timeline and Charges inline itself, so there's nothing to duplicate here. Shared by the
- *  Track page and the Dashboard. */
+ *  Track page, the Dashboard and the shipment page itself (to track the next number). */
 @Component({
   selector: 'app-track-box',
   standalone: true,
@@ -19,7 +19,7 @@ import { matchesScan } from '@features/shipment/shipment-label-print.util';
   imports: [ReactiveFormsModule, UiButton, UiInput],
   template: `
     <div class="row">
-      <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No." (keydown.enter)="track()" />
+      <app-input [control]="searchControl" label="Shipment No. / Forwarder No." placeholder="Shipment No. or Forwarder No." (keydown.enter)="track()" />
       <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
     </div>
     @if (notFound()) {
@@ -66,7 +66,7 @@ export class TrackBox {
     // label), not only the ones their own branch touches. The list search is branch-scoped, so it is only the
     // fallback for partial numbers.
     this.shipmentService.getByTrackingNumber(encodeURIComponent(raw)).subscribe({
-      next: (s) => { this.searching.set(false); this.router.navigate(['/shipments', s.id]); },
+      next: (s) => { this.open(s.id); },
       error: (e: HttpErrorResponse) => {
         if (e.status === 404) { this.searchList(raw); return; }
         this.searching.set(false);
@@ -76,13 +76,20 @@ export class TrackBox {
     });
   }
 
+  /** The box stays on screen on the shipment page, so it is emptied for the next number. */
+  private open(id: string): void {
+    this.searching.set(false);
+    this.searchControl.setValue('');
+    this.router.navigate(['/shipments', id]);
+  }
+
   private searchList(raw: string): void {
     this.shipmentService.list({ page: 0, size: 5, search: raw }).subscribe({
       next: (p) => {
-        this.searching.set(false);
         const shipment = p.content.find((s) => matchesScan(s, raw));
-        if (shipment) this.router.navigate(['/shipments', shipment.id]);
-        else this.notFound.set(true);
+        if (shipment) { this.open(shipment.id); return; }
+        this.searching.set(false);
+        this.notFound.set(true);
       },
       error: (e: HttpErrorResponse) => {
         this.searching.set(false);
