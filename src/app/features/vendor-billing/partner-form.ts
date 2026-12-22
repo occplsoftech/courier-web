@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -226,7 +228,11 @@ export class PartnerForm {
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
 
-  protected readonly id: string | null;
+  private readonly breadcrumbs = inject(BreadcrumbService);
+
+  /** The partner on screen; null while adding one. Follows the address: New and Edit share this page. */
+  private readonly partnerId = signal<string | null>(null);
+  protected get id(): string | null { return this.partnerId(); }
   protected readonly gstTypes = GST_TYPES;
   protected readonly constitutions = CONSTITUTIONS;
   protected readonly f = signal<PartnerRequest>(blankPartner());
@@ -254,13 +260,23 @@ export class PartnerForm {
   protected readonly bankBusy = signal(false);
 
   constructor() {
-    const param = inject(ActivatedRoute).snapshot.paramMap.get('id');
-    this.id = param && param !== 'new' ? param : null;
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partner Master', route: '/vendor-billing/partners' }, { label: this.id ? 'Edit' : 'Add' }]);
+    inject(ActivatedRoute).paramMap.pipe(
+      map((p) => p.get('id')), map((id) => (id && id !== 'new' ? id : null)), distinctUntilChanged(), takeUntilDestroyed()
+    ).subscribe((id) => this.open(id));
+  }
+
+  /** Starts clean for this address, so nothing typed for one partner is ever saved on another. */
+  private open(id: string | null): void {
+    this.partnerId.set(id);
+    this.saved.set(null);
+    this.f.set(blankPartner());
+    this.kind.set(null);
+    for (const s of [this.bankHolder, this.bankNumber, this.bankIfsc, this.bankName]) s.set('');
+    this.breadcrumbs.set([{ label: 'Vendor' }, { label: 'Partner Master', route: '/vendor-billing/partners' }, { label: this.id ? 'Edit' : 'Add' }]);
     this.service.linkOptions().subscribe({ next: (o) => this.options.set(o), error: () => this.notify.error('Could not load the branches and co-loaders.') });
-    if (this.id) {
-      this.service.get(this.id).subscribe({
-        next: (p) => this.loaded(p),
+    if (id) {
+      this.service.get(id).subscribe({
+        next: (p) => { if (this.id === id) this.loaded(p); },
         error: () => this.notify.error('Could not load the partner.')
       });
     }

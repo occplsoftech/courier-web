@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
@@ -395,7 +397,11 @@ export class RateCardEditor {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly id: string | null;
+  private readonly breadcrumbs = inject(BreadcrumbService);
+
+  /** The card on screen; null while making one. Follows the address: a new version opens on this same page. */
+  private readonly cardId = signal<string | null>(null);
+  protected get id(): string | null { return this.cardId(); }
   protected readonly legs = LEGS;
   protected readonly lanes = LANES;
   protected readonly bases = BASES;
@@ -433,11 +439,20 @@ export class RateCardEditor {
   protected readonly hasTrip = computed(() => (this.view()?.lines ?? []).some((l) => l.basis === 'PER_TRIP'));
 
   constructor() {
-    const param = this.route.snapshot.paramMap.get('id');
-    this.id = param && param !== 'new' ? param : null;
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate & Service Mapping', route: '/vendor-billing/rate-cards' }, { label: this.id ? 'Card' : 'New' }]);
-    if (this.id) {
-      this.load(this.id);
+    this.route.paramMap.pipe(
+      map((p) => p.get('id')), map((id) => (id && id !== 'new' ? id : null)), distinctUntilChanged(), takeUntilDestroyed()
+    ).subscribe((id) => this.open(id));
+  }
+
+  /** Starts clean for this address, so one card's rates are never saved on another. */
+  private open(id: string | null): void {
+    this.cardId.set(id);
+    this.view.set(null);
+    this.f.set(blankCard(null, 'VENDOR', today()));
+    this.sim.set(null);
+    this.breadcrumbs.set([{ label: 'Vendor' }, { label: 'Rate & Service Mapping', route: '/vendor-billing/rate-cards' }, { label: this.id ? 'Card' : 'New' }]);
+    if (id) {
+      this.load(id);
     } else {
       this.partnerService.list().subscribe({
         next: (ps) => this.partners.set(ps.filter((p) => p.status === 'ACTIVE')),
@@ -448,7 +463,7 @@ export class RateCardEditor {
 
   private load(id: string): void {
     this.service.get(id).subscribe({
-      next: (v) => this.loaded(v),
+      next: (v) => { if (this.id === id) this.loaded(v); },
       error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'Could not load the rate card.')
     });
   }

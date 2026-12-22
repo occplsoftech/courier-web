@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { environment } from '@env/environment';
 import { PartnerList } from './partner-list';
 import { PartnerForm, blankPartner, kindOf, previewTdsRate } from './partner-form';
@@ -26,13 +27,16 @@ const options = {
 };
 
 function setup<T>(cmp: Type<T>, id: string | null = null) {
+  const params = new BehaviorSubject(convertToParamMap(id ? { id } : {}));
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id ? { id } : {}) } } }]
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: params.value }, paramMap: params } }]
   });
   const f = TestBed.createComponent(cmp);
   f.detectChanges();
-  return { f, c: f.componentInstance as unknown as Record<string, any>, http: TestBed.inject(HttpTestingController) };
+  return { f, c: f.componentInstance as unknown as Record<string, any>, http: TestBed.inject(HttpTestingController),
+    /** The address changes while the page stays open, as Angular does between /new and /:id. */
+    goTo: (to: string) => { params.next(convertToParamMap({ id: to })); f.detectChanges(); } };
 }
 
 describe('Vendor billing labels and TDS preview', () => {
@@ -101,6 +105,31 @@ describe('Billing Partner form', () => {
     expect(req.request.body).toMatchObject({ name: 'Nashik Movers', vendorBranchId: 'b2', vendorGstType: 'FORWARD', gstin: '27ABCDE1234F1Z5', coLoaderGstType: 'NONE', creditDays: 30 });
     req.flush({ success: true, data: partner({ id: 'p9' }) });
     expect(nav).toHaveBeenCalledWith(['/vendor-billing/partners', 'p9']);
+  });
+
+  it('after adding, the same page becomes the saved partner with its bank section; going back to New starts blank', () => {
+    const { c, http, f, goTo } = setup(PartnerForm, 'new');
+    const el = f.nativeElement as HTMLElement;
+    const links = () => http.expectOne(`${API}/billing-partners/link-options`).flush({ success: true, data: options });
+    links();
+    expect(el.textContent).not.toContain('Bank account');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation((to) => { goTo(to[1]); return Promise.resolve(true); });
+    c['setKind']('VENDOR'); c['set']('vendorBranchId', 'b2');
+    c['save']();
+    http.expectOne((r) => r.method === 'POST' && r.url === `${API}/billing-partners`).flush({ success: true, data: partner({ id: 'p9', name: 'Nashik Movers' }) });
+    links();
+    http.expectOne(`${API}/billing-partners/p9`).flush({ success: true, data: partner({ id: 'p9', name: 'Nashik Movers' }) });
+    f.detectChanges();
+    expect(el.querySelector('h1')?.textContent).toBe('Edit partner');
+    expect(el.textContent).toContain('Bank account');
+    c['save']();
+    http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/billing-partners/p9`).flush({ success: true, data: partner({ id: 'p9' }) });
+
+    goTo('new');
+    expect(el.querySelector('h1')?.textContent).toBe('Add partner');
+    expect(c['f']()).toEqual(blankPartner());
+    expect(c['kind']()).toBeNull();
+    expect(el.textContent).not.toContain('Bank account');
   });
 
   it('edits a partner and sends a bank account for approval', () => {
