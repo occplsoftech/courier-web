@@ -46,4 +46,23 @@ describe('TrackBox', () => {
     expect(box.notFound()).toBe(true);
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  it('clears the number and stays in the box once found, ready for the next one; keeps a number not found', () => {
+    shipments.getByTrackingNumber.mockReturnValue(of({ id: 's1' }));
+    create();
+    const f = TestBed.createComponent(TrackBox);
+    document.body.appendChild(f.nativeElement);
+    f.detectChanges();
+    f.componentInstance.searchControl.setValue('759252');
+    f.componentInstance.track();
+    expect(f.componentInstance.searchControl.value).toBe('');
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('input'));
+
+    shipments.getByTrackingNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+    shipments.list.mockReturnValue(of({ content: [] }));
+    f.componentInstance.searchControl.setValue('NOPE');
+    f.componentInstance.track();
+    expect(f.componentInstance.searchControl.value).toBe('NOPE');
+    f.nativeElement.remove();
+  });
 });
