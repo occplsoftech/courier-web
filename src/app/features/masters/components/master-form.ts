@@ -8,6 +8,7 @@ import { MasterOption, MasterRecord, PincodeAreaLookup, PincodeAreaPreview } fro
 import { MasterDataService } from '../master-data.service';
 import { MasterDefinition, MasterField, MasterKey } from '../master.config';
 import { MasterFieldControl } from './master-field-control';
+import { PincodeAreaPicker } from './pincode-area-picker';
 
 type PincodeLookupState =
   | { status: 'idle' | 'loading' | 'not-found' | 'error' }
@@ -29,7 +30,7 @@ type PincodeLookupState =
   selector: 'app-master-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiCard, MasterFieldControl],
+  imports: [ReactiveFormsModule, UiButton, UiCard, MasterFieldControl, PincodeAreaPicker],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="mform">
       @for (group of groups(); track group.name) {
@@ -42,18 +43,28 @@ type PincodeLookupState =
                 <div class="mform__lookup">
                   @switch (pincodeLookup().status) {
                     @case ('loading') { <span class="mform__lookup--pending">Looking up area…</span> }
-                    @case ('matched') { <span class="mform__lookup--ok">{{ lookupMessage() }}</span> }
-                    @case ('not-found') { <span class="mform__lookup--warn">No postal record for this pincode, so its Area could not be found. Pick the Area below.</span> }
-                    @case ('error') { <span class="mform__lookup--warn">The Area lookup failed. Pick the Area below, or retype the pincode to try again.</span> }
+                    @case ('matched') {
+                      <span class="mform__lookup--ok">{{ lookupMessage() }}</span>
+                      @if (!areaManual()) {
+                        <button type="button" class="mform__link" (click)="areaManual.set(true)">Choose another area, or add a new one</button>
+                      }
+                    }
+                    @case ('not-found') { <span class="mform__lookup--warn">No postal record for this pincode, so its Area could not be found. Pick the Area below, or add a new one.</span> }
+                    @case ('error') { <span class="mform__lookup--warn">The Area lookup failed. Pick the Area below or add a new one, or retype the pincode to try again.</span> }
                   }
                 </div>
+                @if (showAreaPicker()) {
+                  <div class="mform__picker">
+                    <app-pincode-area-picker [control]="controlFor('areaId')" [pincode]="controlFor('code').value" />
+                  </div>
+                }
               }
             }
           </div>
         </app-card>
       }
 
-      @if (def().key === 'pincodes' && !record() && pincodeAreaPreview().length) {
+      @if (def().key === 'pincodes' && !record() && !areaManual() && pincodeAreaPreview().length) {
         <app-card title="Areas served by this pincode">
           <div class="mform__areas-wrap">
             <table class="mform__areas">
@@ -93,6 +104,9 @@ type PincodeLookupState =
     .mform__lookup--pending { color:var(--content-muted); }
     .mform__lookup--ok { color:var(--success, #2e7d32); }
     .mform__lookup--warn { color:var(--content-muted); }
+    .mform__link { margin-left:8px; padding:0; border:0; background:none; color:var(--brand-600); font:500 15px var(--font-sans);
+      text-decoration:underline; cursor:pointer; }
+    .mform__picker { grid-column:1 / -1; }
     .mform__blocked { margin:0 0 12px; color:var(--status-danger, #c62828); font-size:13px; }
     .mform__areas-wrap { overflow-x:auto; }
     .mform__areas { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); }
@@ -126,6 +140,15 @@ export class MasterForm implements OnInit {
    *  page's "Areas served" card shows after creation, primary first. Nothing here is
    *  saved until the pincode itself is; ODA is only ever set from the detail page. */
   readonly pincodeAreaPreview = signal<PincodeAreaPreview[]>([]);
+  /** Pincode create: the user chose to pick the Area by hand (or add a new one) instead of the postal match. */
+  readonly areaManual = signal(false);
+  /** Pincode create: the State → District → City → Area picker, with "New area", replaces the plain Area dropdown
+   *  (which could only list the first 100 areas) whenever the Area is not taken from the postal match. */
+  readonly showAreaPicker = computed(() => {
+    if (this.def().key !== 'pincodes' || this.record()) return false;
+    const status = this.pincodeLookup().status;
+    return this.areaManual() || status === 'not-found' || status === 'error';
+  });
 
   readonly def = input.required<MasterDefinition>();
   /** The row being edited, or null when creating. */
@@ -164,10 +187,8 @@ export class MasterForm implements OnInit {
   });
 
   private isHiddenField(field: MasterField): boolean {
-    if (this.def().key === 'pincodes' && field.key === 'areaId') {
-      const status = this.pincodeLookup().status;
-      return !!this.record() || (status !== 'not-found' && status !== 'error');
-    }
+    // Pincode's Area is set by the postal lookup or by the area picker under the pincode field, never the plain dropdown.
+    if (this.def().key === 'pincodes' && field.key === 'areaId') return true;
     // A transient field (Country/State narrowing City's District) only helps a create
     // form find the right option — an edit form has nothing to re-derive it from and
     // falls back to the plain unscoped list on the field it's actually persisted on.
@@ -240,6 +261,7 @@ export class MasterForm implements OnInit {
   }
 
   private applyPincodeLookupResult(result: PincodeAreaLookup | null): void {
+    this.areaManual.set(false);
     if (!result) {
       this.pincodeLookup.set({ status: 'error' });
       this.pincodeAreaPreview.set([]);
@@ -349,7 +371,7 @@ export class MasterForm implements OnInit {
     if (this.def().key === 'pincodes' && invalid.some((f) => f.key === 'areaId')) {
       const status = this.pincodeLookup().status;
       if (status === 'loading') return 'Still looking up the Area for this pincode. Wait a moment, then save.';
-      if (status === 'not-found' || status === 'error') return 'Pick the Area for this pincode, then save.';
+      if (this.areaManual() || status === 'not-found' || status === 'error') return 'Pick the Area for this pincode, or add a new one, then save.';
       return 'Enter a valid pincode first: its Area is filled in from the postal directory.';
     }
     const labels = invalid.map((f) => f.label);

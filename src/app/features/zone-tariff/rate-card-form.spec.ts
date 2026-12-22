@@ -1,4 +1,4 @@
-import { defaultSlabs, isDocumentPackage } from './rate-card-form';
+import { defaultSlabs, isDocumentPackage, laneHeading } from './rate-card-form';
 
 describe('rate card lane defaults', () => {
   it('tells Document from Non Document package types', () => {
@@ -21,5 +21,11 @@ describe('rate card lane defaults', () => {
 
   it('keeps the general template until a package type is chosen', () => {
     expect(defaultSlabs().length).toBe(4);
+  });
+
+  it('names the from zone in the lane heading', () => {
+    expect(laneHeading(false, 'PUNE')).toBe('Add a lane from PUNE');
+    expect(laneHeading(true, 'PUNE')).toBe('Edit lane from PUNE');
+    expect(laneHeading(false, null)).toBe('Add a lane');
   });
 });

@@ -55,6 +55,18 @@ describe('Bulk Shipment Booking', () => {
     expect(c.selectedTotal()).toBe(390);
   });
 
+  it("shows each row's booking date, branch and forwarding number, or what an empty one means", () => {
+    const { fixture, c } = checked();
+    c.branches.set([{ id: 'b-1', label: 'HO PUNE (B001)' }]);
+    c.preview.set({ ...preview(), rows: [
+      row({ fields: { 'Booking Date': '01-12-2026', Branch: 'Kothrud Branch', 'Forwarding Number': '100474274579' } }), row({ row: 3 })] });
+    fixture.detectChanges();
+    const cells = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'))
+      .map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent!.trim()));
+    expect(cells[0].slice(3, 7)).toEqual(['01-12-2026', 'Kothrud Branch', 'Auto', '100474274579']);
+    expect(cells[1].slice(3, 7)).toEqual(['Today', 'HO PUNE (B001)', 'Auto', '—']);
+  });
+
   it('books only the ticked ready rows and shows the results', () => {
     const { fixture, c, http } = checked();
     c.toggle(3);

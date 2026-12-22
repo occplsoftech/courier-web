@@ -61,6 +61,11 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
   ];
 }
 
+/** "Add a lane from PUNE" / "Edit lane from PUNE"; without the zone while it is not known. */
+export function laneHeading(editing: boolean, fromZone: string | null | undefined): string {
+  return (editing ? 'Edit lane' : 'Add a lane') + (fromZone ? ` from ${fromZone}` : '');
+}
+
 /**
  * One rate card: its header (from zone, dates, GST, rounding), its lanes — every weight slab of one to zone × service
  * type × package type, saved together — and its charges. A new card is created inactive; activate it once it has rates.
@@ -209,7 +214,7 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
 
             @if (canUpdate()) {
               <div class="editor">
-                <h3 class="text-h3">{{ editingLane() ? 'Edit lane' : 'Add a lane' }}</h3>
+                <h3 class="text-h3">{{ laneTitle() }}</h3>
                 <div class="grid grid--3">
                   <app-select [control]="laneTo" label="To zone" [options]="toZoneOpts()" placeholder="Select a to zone" />
                   <app-select [control]="laneService" label="Service type" [options]="serviceOpts()" placeholder="Select" />
@@ -404,6 +409,8 @@ export class RateCardForm implements OnInit {
   protected readonly editingLane = signal<string | null>(null);
   protected readonly editingCharge = signal<string | null>(null);
 
+  /** The lane form's heading, with the saved card's from zone: a lane always starts there. */
+  protected readonly laneTitle = computed(() => laneHeading(!!this.editingLane(), this.card()?.fromZoneCode));
   protected readonly fromZoneOpts = signal<SelectOption[]>([]);
   protected readonly toZoneOpts = signal<SelectOption[]>([]);
   protected readonly serviceOpts = signal<SelectOption[]>([]);
