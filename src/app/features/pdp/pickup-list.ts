@@ -47,6 +47,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
             </select>
           }
           <app-search placeholder="Search shipment no., name, mobile, pincode…" (changed)="onSearch($event)" />
+          <app-button variant="stroked" icon="store" (pressed)="receiveSelfDrop()">Receive self drop</app-button>
           @if (isAdmin()) { <app-button icon="add" (pressed)="create()">New Pickup</app-button> }
         </div>
       </header>
@@ -72,7 +73,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
           <td>{{ p.bookingBranchName || '—' }}<div class="text-caption">{{ p.bookingBranchCode || '' }}</div></td>
           <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
           <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
-            @if (p.selfDrop) { <div class="text-caption">Self drop at branch</div> }
+            @if (p.selfDrop) { <div class="text-caption">Self drop at {{ p.bookingBranchName || 'branch' }}</div> }
             @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
             @if (p.status === 'FAILED') { <div class="text-caption warn">{{ p.failReason }}</div> }</td>
           <td class="col-actions">
@@ -188,10 +189,24 @@ export class PickupList implements OnInit {
     return open && (this.canRoute(p) || (!p.bookingBranchId && !!this.auth.user()?.branchId));
   }
 
+  /** Any branch may receive a parcel, also one whose pickup is another branch's (not in this list): found by its number. */
+  protected receiveSelfDrop(): void {
+    this.dialogs.prompt({ title: 'Receive self drop', message: 'The customer brought the parcel to the branch.', icon: 'store',
+      label: 'Shipment number or pickup number', confirmLabel: 'Find', maxLength: 50 }).subscribe((number) => {
+      if (!number) return;
+      this.svc.findForSelfDrop(number).subscribe({
+        next: (p) => this.selfDrop(p),
+        error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'The pickup could not be found.')
+      });
+    });
+  }
+
   protected selfDrop(p: PickupRequest): void {
-    this.matDialog.open(PickupCompleteDialog, { data: { pickup: p, selfDrop: true }, autoFocus: false, panelClass: 'app-dialog' })
-      .afterClosed().subscribe((v: { parcels: number; weight: number } | undefined) => {
-        if (v) this.run(this.svc.selfDrop(p.id, v.parcels, v.weight), 'Parcel received at the branch.');
+    // An admin has no branch of their own: they say which branch received it (the pickup's own is preselected).
+    const branches = this.isAdmin() ? this.branches().map((b) => ({ value: b.id, label: b.label })) : undefined;
+    this.matDialog.open(PickupCompleteDialog, { data: { pickup: p, selfDrop: true, branches }, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((v: { parcels: number; weight: number; branchId?: string } | undefined) => {
+        if (v) this.run(this.svc.selfDrop(p.id, v.parcels, v.weight, v.branchId), 'Parcel received at the branch.');
       });
   }
 

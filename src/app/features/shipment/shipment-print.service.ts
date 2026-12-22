@@ -11,6 +11,7 @@ import { itemsText, printConsignmentNote } from './consignment-note-print.util';
 import { ShipmentLabelData } from './shipment-label-print.util';
 import { DeliveryChallanData, printDeliveryChallan, printDlc2 } from './delivery-challan-print.util';
 import { ShipmentLabelsDialog } from './shipment-labels-dialog';
+import { CashBillDialog, CashBillDialogData } from './cash-bill-dialog';
 import { ShipmentService } from './shipment.service';
 
 /** Master names the prints show in place of ids. */
@@ -37,6 +38,11 @@ export class ShipmentPrintService {
   printCopy(id: string): Observable<void> {
     return forkJoin({ s: this.shipments.get(id), c: this.shipments.charges(id), l: this.labels() }).pipe(
       switchMap(({ s, c, l }) => this.copyData(s, c, l)), map((data) => printConsignmentNote(data)));
+  }
+
+  /** The GST bill of a cash booking: create it, or print the one it has. */
+  openCashBill(data: CashBillDialogData): void {
+    this.matDialog.open(CashBillDialog, { data, width: '520px', maxWidth: '95vw', autoFocus: false, panelClass: 'app-dialog' });
   }
 
   /** Delivery Challan of a shipment, by id. */

@@ -27,5 +27,7 @@ describe('PickupService (13.4 branch filter)', () => {
     const req = http.expectOne((r) => r.url.endsWith('/pickups/p1/self-drop'));
     expect(req.request.method).toBe('PATCH');
     expect(req.request.body).toEqual({ actualParcels: 2, actualWeightKg: 4.5 });
+    svc.selfDrop('p2', 1, 1, 'b1').subscribe();
+    expect(http.expectOne((r) => r.url.endsWith('/pickups/p2/self-drop')).request.body.branchId).toBe('b1');
   });
 });
