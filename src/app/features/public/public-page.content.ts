@@ -1,16 +1,18 @@
 /** Static copy for the public (no-login) informational pages linked from the
  *  login screen — required so Razorpay's business-verification reviewers can
- *  see Amazing Logistics' business/contact/policy details without an account.
- *  Real business facts (address/email/phone/GSTIN) as supplied by the business
- *  owner; policy figures (refund window, etc.) are standard industry defaults —
+ *  see OCCPL's business/contact/policy details without an account.
+ *  Name, address, email and phone are the ones on OCCPL's own website
+ *  (occpllogistics.com); policy figures (refund window, etc.) are standard industry defaults —
  *  review before relying on them as binding legal text. */
 
 export const BUSINESS = {
-  legalName: 'Amazing Logistics',
-  supportEmail: 'ashwin@amazinglpl.com',
-  supportPhone: '+91 93710 09372',
-  gstin: '27AFNPH9732E1Z8',
-  address: ['BEHIND HANS TRAVELS, PARKING NO 3, SANGAMWADI', 'Pune, Maharashtra — 411003', 'India'] as string[]
+  brandName: 'OCCPL Logistics',
+  legalName: 'OCCPL Logistics Pvt. Ltd.',
+  supportEmail: 'info@occpllogistics.com',
+  supportPhone: '+91 93703 21219',
+  /** Shown only when set; waiting for the owner to confirm OCCPL's GSTIN. */
+  gstin: '' as string,
+  address: ['Shop No. 8, Riverview Apartment, 264/4 Shaniwar Peth', 'Pune, Maharashtra — 411030', 'India'] as string[]
 } as const;
 
 export type PublicPageKey =
@@ -35,11 +37,11 @@ export const PUBLIC_PAGE_LINKS: { key: PublicPageKey; label: string }[] = [
 
 export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
   home: {
-    title: 'Amazing Logistics',
+    title: BUSINESS.brandName,
     intro: 'A courier and logistics service provider based in Pune, Maharashtra, offering domestic parcel pickup, delivery and shipment tracking for individuals and businesses.',
     sections: [
       { heading: 'What we do', body: [
-        'Amazing Logistics runs pickup, transportation and delivery of parcels and consignments across India, with branch and hub operations, real-time shipment tracking and dedicated support for business (B2B) customers.'
+        `${BUSINESS.brandName} runs pickup, transportation and delivery of parcels and consignments across India, with branch and hub operations, real-time shipment tracking and dedicated support for business (B2B) customers.`
       ] },
       { heading: 'Get in touch', body: [
         `Have a shipment, a query, or need a quote? Reach us at ${BUSINESS.supportEmail} or ${BUSINESS.supportPhone} — see Contact Us for full details.`
@@ -48,7 +50,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
   },
   services: {
     title: 'Services',
-    intro: 'Amazing Logistics offers the following core courier and logistics services.',
+    intro: `${BUSINESS.brandName} offers the following core courier and logistics services.`,
     sections: [
       { heading: 'Domestic Parcel Delivery', body: [
         'Pickup and delivery of documents and parcels across serviceable pin codes in India, with branch-to-branch and hub-based routing.'
@@ -87,8 +89,8 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
       { heading: 'Who we are', body: [
         `${BUSINESS.legalName} provides parcel pickup, transportation and delivery services, serving both individual customers and business accounts across India through a network of branches and hubs.`
       ] },
-      { heading: 'Registered office', body: BUSINESS.address },
-      { heading: 'Business registration', body: [ `GSTIN: ${BUSINESS.gstin}` ] }
+      { heading: 'Office', body: BUSINESS.address },
+      ...(BUSINESS.gstin ? [{ heading: 'Business registration', body: [ `GSTIN: ${BUSINESS.gstin}` ] }] : [])
     ]
   },
   contact: {
@@ -97,7 +99,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
     sections: [
       { heading: 'Support email', body: [ BUSINESS.supportEmail ] },
       { heading: 'Support phone', body: [ BUSINESS.supportPhone ] },
-      { heading: 'Registered address', body: BUSINESS.address }
+      { heading: 'Address', body: BUSINESS.address }
     ]
   },
   terms: {
@@ -145,7 +147,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
   },
   'refund-policy': {
     title: 'Refund / Cancellation Policy',
-    intro: 'This policy covers cancellation of a booking and refund of amounts paid to Amazing Logistics.',
+    intro: `This policy covers cancellation of a booking and refund of amounts paid to ${BUSINESS.legalName}`,
     sections: [
       { heading: 'Cancellation before pickup', body: [
         'A booking can be cancelled free of charge any time before the shipment is picked up. Any amount already paid for that booking will be refunded in full.'
@@ -166,7 +168,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
   },
   'shipping-policy': {
     title: 'Shipping & Delivery Policy',
-    intro: 'How pickup, transit and delivery work for shipments booked with Amazing Logistics.',
+    intro: `How pickup, transit and delivery work for shipments booked with ${BUSINESS.brandName}.`,
     sections: [
       { heading: 'Serviceable areas', body: [
         'We service pin codes covered by our branch and hub network across India; serviceability for a specific route can be confirmed at the time of booking.'
@@ -187,7 +189,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
   },
   'payment-policy': {
     title: 'Payment Policy',
-    intro: 'How payments for bookings, billing and COD remittance work at Amazing Logistics.',
+    intro: `How payments for bookings, billing and COD remittance work at ${BUSINESS.brandName}.`,
     sections: [
       { heading: 'Accepted payment methods', body: [
         'Online payments (UPI, debit/credit cards, net banking, wallets) via Razorpay, and Cash on Delivery (COD) where offered for a shipment.'
@@ -196,7 +198,7 @@ export const PUBLIC_PAGE_CONTENT: Record<PublicPageKey, PublicPageContent> = {
         'Registered business customers may use a prepaid wallet billed against their bookings, per the terms agreed with their account.'
       ] },
       { heading: 'Invoicing & GST', body: [
-        `GST is charged as applicable on our services. Our GSTIN is ${BUSINESS.gstin}. Invoices are made available for completed shipments.`
+        `GST is charged as applicable on our services.${BUSINESS.gstin ? ` Our GSTIN is ${BUSINESS.gstin}.` : ''} Invoices are made available for completed shipments.`
       ] },
       { heading: 'Failed / duplicate payments', body: [
         `If a payment is deducted but a booking is not confirmed, or a duplicate charge occurs, contact ${BUSINESS.supportEmail} with the payment reference for resolution.`

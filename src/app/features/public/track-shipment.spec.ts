@@ -50,14 +50,14 @@ describe('TrackShipment', () => {
     fixture.detectChanges();
     const head = (fixture.nativeElement as HTMLElement).querySelector('header')!;
     expect(head.textContent).toContain('OCCPL COURIER');
-    expect(head.textContent).not.toContain('Amazing Logistics');
+    expect(head.textContent).not.toContain('OCCPL Logistics');
     expect(head.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA');
   });
 
   it('keeps the platform name before a shipment is found', () => {
     const fixture = create();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('header')!.textContent).toContain('Amazing Logistics');
+    expect((fixture.nativeElement as HTMLElement).querySelector('header')!.textContent).toContain('OCCPL Logistics');
   });
 
   it('timeline and status in words, not codes', () => {

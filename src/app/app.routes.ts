@@ -101,13 +101,13 @@ export const routes: Routes = [
   ...(['home', 'services', 'pricing', 'about', 'contact', 'terms', 'privacy',
        'refund-policy', 'shipping-policy', 'payment-policy'] as const).map((pageKey) => ({
     path: pageKey,
-    title: `Amazing Logistics — ${pageKey}`,
+    title: `OCCPL Logistics — ${pageKey}`,
     data: { pageKey },
     loadComponent: () => import('@features/public/public-page').then((m) => m.PublicPage)
   })),
   {
     path: 'track-shipment',
-    title: 'Track Shipment — Amazing Logistics',
+    title: 'Track Shipment — OCCPL Logistics',
     loadComponent: () => import('@features/public/track-shipment').then((m) => m.TrackShipment)
   },
   {

@@ -102,7 +102,7 @@ export interface PublicTrackDetail {
             <span>{{ company }}</span>
           </span>
         } @else {
-          <a class="pub__brand" routerLink="/home">Amazing Logistics</a>
+          <a class="pub__brand" routerLink="/home">{{ business.brandName }}</a>
         }
         <a class="pub__signin" routerLink="/login">Sign in</a>
       </header>
@@ -227,7 +227,7 @@ export interface PublicTrackDetail {
             <a [routerLink]="'/' + link.key">{{ link.label }}</a>
           }
         </nav>
-        <p class="text-caption">© {{ year }} {{ business.legalName }}. All rights reserved.</p>
+        <p class="text-caption">© {{ year }} {{ business.legalName }} All rights reserved.</p>
       </footer>
     </div>
   `,

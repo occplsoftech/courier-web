@@ -16,7 +16,7 @@ import { BUSINESS, PUBLIC_PAGE_CONTENT, PUBLIC_PAGE_LINKS, PublicPageKey } from 
   template: `
     <div class="pub">
       <header class="pub__bar">
-        <a class="pub__brand" routerLink="/home">Amazing Logistics</a>
+        <a class="pub__brand" routerLink="/home">{{ business.brandName }}</a>
         <a class="pub__signin" routerLink="/login">Sign in</a>
       </header>
 
@@ -39,7 +39,7 @@ import { BUSINESS, PUBLIC_PAGE_CONTENT, PUBLIC_PAGE_LINKS, PublicPageKey } from 
             <a [routerLink]="'/' + link.key">{{ link.label }}</a>
           }
         </nav>
-        <p class="text-caption">© {{ year }} {{ business.legalName }}. All rights reserved. GSTIN {{ business.gstin }}.</p>
+        <p class="text-caption">© {{ year }} {{ business.legalName }} All rights reserved.@if (business.gstin) { GSTIN {{ business.gstin }}. }</p>
       </footer>
     </div>
   `,
