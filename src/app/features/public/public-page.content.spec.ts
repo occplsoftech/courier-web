@@ -9,7 +9,9 @@ describe('public page content', () => {
     expect(text).not.toMatch(/amazing|93710 09372|27AFNPH9732E1Z8|sangamwadi/i);
   });
 
-  it('leaves the GSTIN out while none is set', () => {
-    expect(BUSINESS.gstin === '' && /GSTIN/.test(text)).toBe(false);
+  it("shows OCCPL's GSTIN on About Us and in the payment policy", () => {
+    expect(BUSINESS.gstin).toBe('27AABCO9027D1ZK');
+    expect(JSON.stringify(PUBLIC_PAGE_CONTENT.about)).toContain('GSTIN: 27AABCO9027D1ZK');
+    expect(JSON.stringify(PUBLIC_PAGE_CONTENT['payment-policy'])).toContain('Our GSTIN is 27AABCO9027D1ZK.');
   });
 });

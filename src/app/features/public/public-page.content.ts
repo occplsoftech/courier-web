@@ -2,7 +2,7 @@
  *  login screen — required so Razorpay's business-verification reviewers can
  *  see OCCPL's business/contact/policy details without an account.
  *  Name, address, email and phone are the ones on OCCPL's own website
- *  (occpllogistics.com); policy figures (refund window, etc.) are standard industry defaults —
+ *  (occpllogistics.com), the GSTIN is from the owner; policy figures (refund window, etc.) are standard industry defaults —
  *  review before relying on them as binding legal text. */
 
 export const BUSINESS = {
@@ -10,8 +10,8 @@ export const BUSINESS = {
   legalName: 'OCCPL Logistics Pvt. Ltd.',
   supportEmail: 'info@occpllogistics.com',
   supportPhone: '+91 93703 21219',
-  /** Shown only when set; waiting for the owner to confirm OCCPL's GSTIN. */
-  gstin: '' as string,
+  /** Confirmed by the owner, 2026-12-22. Left out of the pages when empty. */
+  gstin: '27AABCO9027D1ZK' as string,
   address: ['Shop No. 8, Riverview Apartment, 264/4 Shaniwar Peth', 'Pune, Maharashtra — 411030', 'India'] as string[]
 } as const;
 
