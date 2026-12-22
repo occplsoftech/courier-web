@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { PickupRequest } from '@core/models/pdp.model';
@@ -29,5 +30,27 @@ describe('Pickup Requests: self drop', () => {
     expect(c['canSelfDrop'](pickup({ bookingBranchId: 'b1', status: 'OUT_FOR_PICKUP' }))).toBe(false);
     expect(c['canSelfDrop'](pickup({ bookingBranchId: 'other', status: 'REQUESTED' }))).toBe(false);
     expect(c['canSelfDrop'](pickup({ bookingBranchId: null, status: 'REQUESTED' }))).toBe(true);
+  });
+
+  it('asks an admin, not branch staff, which branch received it', () => {
+    const c = component(null, true);
+    c['branches'].set([{ id: 'b1', label: 'HO PUNE (BC0001)' }]);
+    const opened: any[] = [];
+    c['matDialog'] = { open: (_: unknown, o: any) => { opened.push(o.data.branches); return { afterClosed: () => of(undefined) }; } };
+    c['selfDrop'](pickup({ bookingBranchId: null }));
+    c['isAdmin'] = () => false;
+    c['selfDrop'](pickup({ bookingBranchId: 'b1' }));
+    expect(opened).toEqual([[{ value: 'b1', label: 'HO PUNE (BC0001)' }], undefined]);
+  });
+
+  it('receives another branch\'s pickup by its number', () => {
+    const c = component('b2');
+    const asked: string[] = [];
+    const received: any[] = [];
+    c['dialogs'] = { prompt: () => of('1300045') };
+    c['svc'] = { findForSelfDrop: (n: string) => { asked.push(n); return of(pickup({ bookingBranchId: 'b1', shipmentNo: n })); } };
+    c['selfDrop'] = (p: PickupRequest) => received.push(p.shipmentNo);
+    c['receiveSelfDrop']();
+    expect([asked, received]).toEqual([['1300045'], ['1300045']]);
   });
 });
