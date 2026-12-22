@@ -900,7 +900,7 @@ export const routes: Routes = [
         // Reached from Shipment Search, Track, Weigh Boxes, POD upload, Delivery and POD Review, and from Booking / Business
         // Booking right after a booking is saved: a created role with any of those menus opens it.
         data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ', 'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ', 'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE'] },
-        loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
+        loadComponent: () => import('@features/shipment/shipment-page').then((m) => m.ShipmentPage)
       },
       {
         path: 'shipments/:id/edit', title: 'Edit Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
