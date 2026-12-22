@@ -4,7 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { PickupRequest, SavePickupRequest } from '@core/models/pdp.model';
+import { PickupRequest, SavePickupRequest, pickupRef } from '@core/models/pdp.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
@@ -24,7 +24,7 @@ const SLOTS: SelectOption[] = ['Morning (9-12)', 'Afternoon (12-4)', 'Evening (4
   template: `
     <div class="page">
       <header class="page__head"><div>
-        <h1 class="text-h1">{{ editing() ? 'Edit ' + editing()!.pickupNo : 'New Pickup Request' }}</h1>
+        <h1 class="text-h1">{{ editing() ? 'Edit pickup ' + ref(editing()!) : 'New Pickup Request' }}</h1>
         <p class="text-caption">Where and what to collect.</p></div></header>
       @if (loading()) { <app-loader [minHeight]="240" caption="Loading…" /> } @else {
         <form [formGroup]="form" (ngSubmit)="save()" class="f">
@@ -89,6 +89,7 @@ export class PickupForm implements OnInit {
   protected readonly loading = signal(!!this.id);
   protected readonly saving = signal(false);
   protected readonly editing = signal<PickupRequest | null>(null);
+  protected readonly ref = pickupRef;
   protected readonly partners = signal<SelectOption[]>([]);
   protected readonly slots = SLOTS;
 
