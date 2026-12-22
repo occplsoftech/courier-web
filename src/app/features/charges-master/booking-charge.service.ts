@@ -43,6 +43,12 @@ export function customerFov(s: CustomerChargeSettings | null | undefined, value:
   return Math.round(Math.max(raw, Number(s.fovMin) || 0) * 100) / 100;
 }
 
+/** The customer's CFT (kg = L x W x H / CFT) for a mode's effective settings, as the server: air for Air / Air Cargo
+ *  service types, else surface; null = the service type's own divisor. */
+export function customerCft(s: CustomerChargeSettings | null | undefined, air: boolean): number | null {
+  return (air ? s?.cftAir : s?.cftSurface) || null;
+}
+
 /** The customer's fuel surcharge: % of freight, or of the total (before GST); 0 without one. */
 export function customerFuel(s: CustomerChargeSettings | null | undefined, freight: number, total: number): number {
   if (!s || !s.fuelPercent) return 0;
@@ -81,9 +87,10 @@ export class BookingChargeService {
     return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`);
   }
   /** This scope's own settings and the effective ones a booking uses. */
-  settings(customerId: string, serviceTypeId: string | null = null) {
+  settings(customerId: string, serviceTypeId: string | null = null, opts: { silent?: boolean } = {}) {
     return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
-      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
+      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, undefined,
+      opts.silent ? new HttpContext().set(SILENT_ERRORS, true) : undefined);
   }
   saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null) {
     return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, body);

@@ -30,7 +30,7 @@ import {
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
 import {
-  BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerFov, customerFuel
+  BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel
 } from '@features/charges-master/booking-charge.service';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
@@ -895,8 +895,15 @@ export class ShipmentCreate implements OnInit {
   /** Service Type id -> its volumetric divisor; the item grid divides L×W×H by the chosen one. */
   private readonly serviceTypeDivisors = signal<Map<string, number | null>>(new Map());
   private readonly chosenServiceTypeId = signal<string | null>(null);
-  protected readonly volumetricDivisor = computed(() =>
-    this.serviceTypeDivisors().get(this.chosenServiceTypeId() ?? '') ?? null);
+  /** Service types on the Air / Air Cargo networks: a customer's air CFT applies, else their surface one. */
+  private readonly airServiceTypes = signal<Set<string>>(new Set());
+  /** The business customer's effective settings on the chosen service type, for their CFT. */
+  private readonly customerModeSettings = signal<CustomerChargeSettings | null>(null);
+  /** The customer's CFT on this service type first, as the server weighs it; else the service type's own divisor. */
+  protected readonly volumetricDivisor = computed(() => {
+    const id = this.chosenServiceTypeId() ?? '';
+    return customerCft(this.customerModeSettings(), this.airServiceTypes().has(id)) ?? this.serviceTypeDivisors().get(id) ?? null;
+  });
   /** `bookingDate + serviceType.deliveryDays`, client-side and instant (mirrors the
    *  server's own `ShipmentServiceImpl.expectedDeliveryDate`) — a live preview only, the
    *  saved value still comes from the create/update response. */
@@ -1163,6 +1170,15 @@ export class ShipmentCreate implements OnInit {
   protected readonly crossingBranchOptions = computed(() => this.branchOptions());
 
   constructor() {
+    effect((onCleanup) => {
+      const customerId = this.selectedBusinessCustomer();
+      const serviceTypeId = this.chosenServiceTypeId();
+      untracked(() => this.customerModeSettings.set(null));
+      if (!customerId || !serviceTypeId) return;
+      const sub = this.chargeMaster.settings(customerId, serviceTypeId, { silent: true })
+        .subscribe({ next: (r) => this.customerModeSettings.set(r?.effective ?? null), error: () => {} });
+      onCleanup(() => sub.unsubscribe());
+    });
     // An edit's booking branch is picked above this screen: its names and the price follow it.
     if (!this.edit) return;
     let last = this.edit.branchId();
@@ -1464,6 +1480,7 @@ export class ShipmentCreate implements OnInit {
     this.masters.serviceTypeDirectory().subscribe((rows) => {
       this.serviceTypeDeliveryDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays])));
       this.serviceTypeDivisors.set(new Map(rows.map((r) => [r.id, r.volumetricDivisor ?? null])));
+      this.airServiceTypes.set(new Set(rows.filter((r) => r.network === 'AIR' || r.network === 'AIR_CARGO').map((r) => r.id)));
       this.updateDeliveryPreview();
     });
     this.chosenServiceTypeId.set(this.c('serviceTypeId').value ?? null);
