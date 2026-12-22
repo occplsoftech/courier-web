@@ -25,24 +25,42 @@ export interface PincodeSheetRow {
   livePremium?: boolean | null; liveAirCargo?: boolean | null; liveSurfaceCargo?: boolean | null;
   livePremiumOda?: boolean | null; liveAirCargoOda?: boolean | null; liveSurfaceCargoOda?: boolean | null;
   livePremiumTat?: number | null; liveAirCargoTat?: number | null; liveSurfaceCargoTat?: number | null;
+  liveDocument?: boolean | null; liveSurface?: boolean | null; liveAir?: boolean | null;
+  liveDocumentOda?: boolean | null; liveSurfaceOda?: boolean | null; liveAirOda?: boolean | null;
+  liveDocumentTat?: number | null; liveSurfaceTat?: number | null; liveAirTat?: number | null;
+  /** The pincode's own on/off in the pincode master: when off, no network books whatever its switch says. */
+  livePincodeServiceable?: boolean | null;
   /** The pincode is in the pincode master, so its coverage can be changed. */
   inMaster?: boolean;
 }
 
 /** One network's live coverage as the server returns it after a change. */
 interface Live { serviceable: boolean | null; oda: boolean | null; tatHours: number | null; }
-interface LiveCoverage { premium: Live; airCargo: Live; surfaceCargo: Live; }
+interface LiveCoverage {
+  premium: Live; airCargo: Live; surfaceCargo: Live; document?: Live; surface?: Live; air?: Live;
+  pincodeServiceable?: boolean;
+}
+type NetworkKey = 'premium' | 'airCargo' | 'surfaceCargo' | 'document' | 'surface' | 'air';
 
 /** The networks the sheet can switch per pincode, with the row field holding each one's live state. */
-export type SwitchNetwork = 'PREMIUM' | 'AIR_CARGO' | 'SURFACE_CARGO';
-type OnField = 'livePremium' | 'liveAirCargo' | 'liveSurfaceCargo';
-type OdaField = 'livePremiumOda' | 'liveAirCargoOda' | 'liveSurfaceCargoOda';
-type TatField = 'livePremiumTat' | 'liveAirCargoTat' | 'liveSurfaceCargoTat';
-export interface SwitchDef { network: SwitchNetwork; on: OnField; oda: OdaField; tat: TatField; key: keyof LiveCoverage; label: string; }
+export type SwitchNetwork = 'DOCUMENT' | 'SURFACE' | 'AIR' | 'PREMIUM' | 'AIR_CARGO' | 'SURFACE_CARGO';
+type OnField = 'liveDocument' | 'liveSurface' | 'liveAir' | 'livePremium' | 'liveAirCargo' | 'liveSurfaceCargo';
+type OdaField = 'liveDocumentOda' | 'liveSurfaceOda' | 'liveAirOda' | 'livePremiumOda' | 'liveAirCargoOda' | 'liveSurfaceCargoOda';
+type TatField = 'liveDocumentTat' | 'liveSurfaceTat' | 'liveAirTat' | 'livePremiumTat' | 'liveAirCargoTat' | 'liveSurfaceCargoTat';
+export interface SwitchDef {
+  network: SwitchNetwork; on: OnField; oda: OdaField; tat: TatField; key: NetworkKey;
+  /** Full name, used in messages and screen-reader labels. */
+  label: string;
+  /** Short name shown in the compact grid. */
+  short: string;
+}
 export const SWITCHES: SwitchDef[] = [
-  { network: 'PREMIUM', on: 'livePremium', oda: 'livePremiumOda', tat: 'livePremiumTat', key: 'premium', label: 'Premium' },
-  { network: 'AIR_CARGO', on: 'liveAirCargo', oda: 'liveAirCargoOda', tat: 'liveAirCargoTat', key: 'airCargo', label: 'Air Cargo' },
-  { network: 'SURFACE_CARGO', on: 'liveSurfaceCargo', oda: 'liveSurfaceCargoOda', tat: 'liveSurfaceCargoTat', key: 'surfaceCargo', label: 'Surface Cargo' }
+  { network: 'DOCUMENT', on: 'liveDocument', oda: 'liveDocumentOda', tat: 'liveDocumentTat', key: 'document', label: 'Document', short: 'Doc' },
+  { network: 'SURFACE', on: 'liveSurface', oda: 'liveSurfaceOda', tat: 'liveSurfaceTat', key: 'surface', label: 'Surface', short: 'Surface' },
+  { network: 'AIR', on: 'liveAir', oda: 'liveAirOda', tat: 'liveAirTat', key: 'air', label: 'Air', short: 'Air' },
+  { network: 'PREMIUM', on: 'livePremium', oda: 'livePremiumOda', tat: 'livePremiumTat', key: 'premium', label: 'Premium', short: 'Premium' },
+  { network: 'AIR_CARGO', on: 'liveAirCargo', oda: 'liveAirCargoOda', tat: 'liveAirCargoTat', key: 'airCargo', label: 'Air Cargo', short: 'Air Cargo' },
+  { network: 'SURFACE_CARGO', on: 'liveSurfaceCargo', oda: 'liveSurfaceCargoOda', tat: 'liveSurfaceCargoTat', key: 'surfaceCargo', label: 'Surface Cargo', short: 'Surf. Cargo' }
 ];
 
 const PAGE_SIZE = 50;
@@ -53,8 +71,9 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
  * OCCPL's pincode master sheet (Pincode_Master_NEW_DT_15-4-2024) exactly as given: same columns, same values, same
  * row order, read only. The working data built from it lives on the pincodes and the tariff zones.
  *
- * Beside the sheet's columns, three live switches per row — Premium, Air Cargo, Surface Cargo — show and change what the
- * pincode master says (what a booking on those services checks). They never change the sheet's own text. Company and
+ * Beside the sheet's columns, six live switches per row — Document, Surface, Air, Premium, Air Cargo, Surface Cargo,
+ * grouped in one compact cell — show and change what the pincode master says (what a booking on those services checks).
+ * Switching a network on also switches the pincode itself on when it was off. They never change the sheet's own text. Company and
  * super admins switch them; everyone else sees On / Off.
  */
 @Component({
@@ -85,36 +104,44 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
           <td>{{ r.state }}</td>
           <td>{{ r.region }}</td>
           <td>{{ r.zone }}</td>
-          @for (sw of switches; track sw.network) {
-            <td class="live">
-              @if (!r.inMaster) { <span class="muted" title="Not in the pincode master">—</span> }
-              @else if (canSwitch) {
-                <div class="cov" [class.cov--busy]="busy().has(r.pincode + sw.network)">
-                  <label class="sw">
-                    <input type="checkbox" [checked]="!!r[sw.on]" [disabled]="busy().has(r.pincode + sw.network)"
-                           (change)="save(r, sw, { serviceable: $any($event.target).checked }, $any($event.target))"
-                           [attr.aria-label]="sw.label + ' at ' + r.pincode" />
-                    <span>{{ r[sw.on] ? 'On' : 'Off' }}</span>
-                  </label>
-                  <label class="sw sw--sm">
-                    <input type="checkbox" [checked]="!!r[sw.oda]" [disabled]="busy().has(r.pincode + sw.network)"
-                           (change)="save(r, sw, { oda: $any($event.target).checked }, $any($event.target))"
-                           [attr.aria-label]="sw.label + ' ODA at ' + r.pincode" />
-                    <span>ODA</span>
-                  </label>
-                  <label class="tat">
-                    <input type="number" min="1" max="2400" [value]="r[sw.tat] ?? ''" [disabled]="busy().has(r.pincode + sw.network)"
-                           (keydown.enter)="$any($event.target).blur()" (blur)="saveTat(r, sw, $any($event.target))"
-                           [attr.aria-label]="sw.label + ' TAT hours at ' + r.pincode" placeholder="—" />
-                    <span>h</span>
-                  </label>
-                </div>
-              } @else {
-                <span [class.on]="r[sw.on]">{{ r[sw.on] ? 'On' : 'Off' }}</span>
-                <span class="muted"> · ODA {{ r[sw.oda] ? 'Yes' : 'No' }} · {{ r[sw.tat] != null ? r[sw.tat] + ' h' : '—' }}</span>
+          <td class="live">
+            @if (!r.inMaster) { <span class="muted" title="Not in the pincode master">—</span> }
+            @else {
+              @if (r.livePincodeServiceable === false) {
+                <div class="pin-off" title="Switching any network on also switches the pincode on">Pincode off — no network books</div>
               }
-            </td>
-          }
+              <div class="grid">
+                @for (sw of switches; track sw.network) {
+                  <div class="cov" [class.cov--busy]="busy().has(r.pincode + sw.network)">
+                    <span class="net" [title]="sw.label">{{ sw.short }}</span>
+                    @if (canSwitch) {
+                      <label class="sw">
+                        <input type="checkbox" [checked]="!!r[sw.on]" [disabled]="busy().has(r.pincode + sw.network)"
+                               (change)="save(r, sw, { serviceable: $any($event.target).checked }, $any($event.target))"
+                               [attr.aria-label]="sw.label + ' at ' + r.pincode" />
+                        <span [class.on]="r[sw.on]">{{ r[sw.on] ? 'On' : 'Off' }}</span>
+                      </label>
+                      <label class="sw sw--sm">
+                        <input type="checkbox" [checked]="!!r[sw.oda]" [disabled]="busy().has(r.pincode + sw.network)"
+                               (change)="save(r, sw, { oda: $any($event.target).checked }, $any($event.target))"
+                               [attr.aria-label]="sw.label + ' ODA at ' + r.pincode" />
+                        <span>ODA</span>
+                      </label>
+                      <label class="tat">
+                        <input type="number" min="1" max="2400" [value]="r[sw.tat] ?? ''" [disabled]="busy().has(r.pincode + sw.network)"
+                               (keydown.enter)="$any($event.target).blur()" (blur)="saveTat(r, sw, $any($event.target))"
+                               [attr.aria-label]="sw.label + ' TAT hours at ' + r.pincode" placeholder="—" />
+                        <span>h</span>
+                      </label>
+                    } @else {
+                      <span [class.on]="r[sw.on]">{{ r[sw.on] ? 'On' : 'Off' }}</span>
+                      <span class="muted">· ODA {{ r[sw.oda] ? 'Yes' : 'No' }} · {{ r[sw.tat] != null ? r[sw.tat] + ' h' : '—' }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </td>
           <td>{{ r.docIsOda }}</td>
           <td>{{ r.docServ }}</td>
           <td>{{ r.docTat }}</td>
@@ -139,7 +166,10 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
     .filters { display:grid; grid-template-columns:repeat(2,minmax(0,280px)); gap:16px; margin:16px 0; }
     .pin { font-weight:600; font-variant-numeric:tabular-nums; }
     .live { white-space:nowrap; }
-    .cov { display:flex; align-items:center; gap:10px; }
+    .grid { display:grid; grid-template-columns:repeat(3, auto); gap:4px 18px; justify-content:start; }
+    .cov { display:flex; align-items:center; gap:8px; }
+    .net { min-width:66px; font-size:12px; font-weight:600; color:var(--content-muted); }
+    .pin-off { margin-bottom:4px; font-size:12px; font-weight:600; color:var(--danger-600, #b91c1c); }
     .cov--busy { opacity:.55; cursor:progress; }
     .sw { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
     .sw input { width:16px; height:16px; accent-color:var(--brand-600); cursor:pointer; }
@@ -179,9 +209,7 @@ export class PincodeSheet implements OnInit {
     { key: 'state', header: 'State' },
     { key: 'region', header: 'Region' },
     { key: 'zone', header: 'zone' },
-    { key: 'livePremium', header: 'Premium (live) · ODA · TAT' },
-    { key: 'liveAirCargo', header: 'Air Cargo (live) · ODA · TAT' },
-    { key: 'liveSurfaceCargo', header: 'Surface Cargo (live) · ODA · TAT' },
+    { key: 'liveCoverage', header: 'Live coverage (what bookings check) · On · ODA · TAT' },
     { key: 'docIsOda', header: 'Doc Is ODA' },
     { key: 'docServ', header: 'Doc Serv y/n' },
     { key: 'docTat', header: 'Doc TAT' },
@@ -247,6 +275,7 @@ export class PincodeSheet implements OnInit {
           const l = live?.[d.key];
           if (l) { patch[d.on] = l.serviceable; patch[d.oda] = l.oda; patch[d.tat] = l.tatHours; }
         }
+        if (live && typeof live.pincodeServiceable === 'boolean') patch.livePincodeServiceable = live.pincodeServiceable;
         this.patch(row.pincode!, patch);
         this.done(key);
         const what = change.serviceable !== undefined ? (change.serviceable ? 'on' : 'off')
