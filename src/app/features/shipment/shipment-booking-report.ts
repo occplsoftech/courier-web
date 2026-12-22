@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
@@ -17,6 +18,7 @@ import { ShipmentFilter } from './components/shipment-filter';
 import { ShipmentStatusBadge } from './components/shipment-status-badge';
 import { ShipmentService } from './shipment.service';
 import { ShipmentPrintService } from './shipment-print.service';
+import { paymentLabel } from './consignment-note-print.util';
 
 /** The forwarder numbers a row has: the courier partner's AWB (hub forward) and the co-loader's number (outscan). */
 export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardAwb' | 'forwarderNumber'>): string[] {
@@ -94,6 +96,10 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
                           (pressed)="printCopy(s)">Shipment Copy</app-button>
               <app-button variant="stroked" icon="label" [loading]="busy() === s.id + ':label'" data-print-label
                           (pressed)="printLabel(s)">Print Label</app-button>
+              @if (isCash(s)) {
+                <app-button variant="stroked" icon="receipt_long" data-cash-bill
+                            (pressed)="cashBill(s)">Cash Bill (GST)</app-button>
+              }
             </div>
           </td>
         </ng-template>
@@ -131,6 +137,7 @@ export class ShipmentBookingReport implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
 
+  private readonly cashModes = signal<ReadonlySet<string>>(new Set());
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
   protected readonly branchOptions = signal<SelectOption[]>([]);
@@ -176,6 +183,10 @@ export class ShipmentBookingReport implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'OCCPL Operation' }, { label: 'Shipment Booking Report' }]);
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    if (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR])) {
+      this.masters.options('payment-modes').subscribe((o) =>
+        this.cashModes.set(new Set(o.filter((m) => paymentLabel(m.label) === 'Cash').map((m) => m.value))));
+    }
     this.load();
   }
 
@@ -214,6 +225,13 @@ export class ShipmentBookingReport implements OnInit {
   protected sizes(s: Shipment): string { return boxSizes(s); }
   protected branchLabel(id: string | null | undefined): string {
     return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
+  }
+
+  /** Paid bookings, for booking staff (the payment modes are loaded only for them). */
+  protected isCash(s: Shipment): boolean { return this.cashModes().has(s.paymentModeId); }
+
+  cashBill(s: Shipment): void {
+    this.printer.openCashBill({ shipmentId: s.id, shipmentNumber: s.shipmentNumber });
   }
 
   printChallan(s: Shipment): void {

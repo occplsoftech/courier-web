@@ -32,7 +32,7 @@ import { PodFile, PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
-import { printConsignmentNote } from './consignment-note-print.util';
+import { paymentLabel, printConsignmentNote } from './consignment-note-print.util';
 import { PrintLabels, ShipmentPrintService } from './shipment-print.service';
 import { ShipmentForwardDialog } from './shipment-forward-dialog';
 import { ShipmentResolveForwardDialog } from './shipment-resolve-forward-dialog';
@@ -150,6 +150,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           <app-button variant="stroked" icon="label" (pressed)="printLabels()">Print Labels</app-button>
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="print3(c)">Booking Receipt</app-button>
+          }
+          @if (canCashBill()) {
+            <app-button variant="stroked" icon="receipt_long" (pressed)="cashBill()" data-cash-bill>Cash Bill (GST)</app-button>
           }
           @if (canEdit()) {
             <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button>
@@ -1201,6 +1204,18 @@ export class ShipmentView implements OnInit {
   /** One label per package (`numberOfPackages`), all under this shipment's single AWB. */
   printLabels(): void {
     this.printer.labelData(this.shipment()!, this.printLabelNames()).subscribe((data) => this.printer.openLabels(data));
+  }
+
+  /** Booking staff, on a domestic Paid booking; the dialog says why when it still gets no bill (e.g. a business customer's). */
+  readonly canCashBill = computed(() => {
+    const s = this.shipment();
+    return !!s && !s.international && this.perms.canAccess({ roles: WRITERS })
+      && paymentLabel(this.paymentModeLabel(s.paymentModeId)) === 'Cash';
+  });
+
+  cashBill(): void {
+    const s = this.shipment()!;
+    this.printer.openCashBill({ shipmentId: s.id, shipmentNumber: s.shipmentNumber });
   }
 
   print3(c: ShipmentCharge): void {
