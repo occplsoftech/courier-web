@@ -57,7 +57,7 @@ export function estimateSummary(e: CostEstimate | null): string {
   const missing = billed.flatMap((l) => l.lines.filter((x) => x.problem).map((x) => `${x.ref} (${(LEG_NAMES[l.leg] ?? l.leg).toLowerCase()})`));
   if (missing.length) {
     const named = missing.slice(0, 3).join(', ') + (missing.length > 3 ? ` and ${missing.length - 3} more` : '');
-    return `No rate yet for ${named}: it can still be dispatched, and is priced later from Cost Lines.`;
+    return `No rate yet for ${named}: it can still be dispatched, and is priced later on DRS / Manifest Activities.`;
   }
   const total = billed.reduce((a, l) => a + l.taxable, 0);
   return `Partner cost about ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} before GST (rates of ${e.pricedOn}).`;

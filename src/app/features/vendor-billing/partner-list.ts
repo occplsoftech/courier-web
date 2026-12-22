@@ -24,7 +24,7 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
   template: `
     <div class="pl">
       <header class="page__head">
-        <div><h1 class="text-h1">Billing Partners</h1>
+        <div><h1 class="text-h1">Partner Master</h1>
           <p class="text-caption">Vendors and co-loaders we pay: tax set-up, TDS, credit days and bank account.</p></div>
         <div class="head-acts">
           <a class="pill" routerLink="/vendor-billing/partners/import"><mat-icon>upload_file</mat-icon> Import from Excel</a>
@@ -126,7 +126,7 @@ export class PartnerList {
   };
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partners' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partner Master' }]);
     this.load();
   }
 

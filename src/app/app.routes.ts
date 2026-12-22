@@ -547,7 +547,7 @@ export const routes: Routes = [
       },
       // Vendor Billing: overview of partners, rate cards, unpriced work and what is due — company admins.
       {
-        path: 'vendor-billing', title: 'Vendor', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing', title: 'Dashboard', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/billing-dashboard').then((m) => m.BillingDashboard)
       },
       {
@@ -560,7 +560,7 @@ export const routes: Routes = [
       },
       // Vendor Billing (phase 1): the partner payee master and its Excel import — company admins.
       {
-        path: 'vendor-billing/partners', title: 'Billing Partners', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing/partners', title: 'Partner Master', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/partner-list').then((m) => m.PartnerList)
       },
       {
@@ -568,12 +568,12 @@ export const routes: Routes = [
         loadComponent: () => import('@features/vendor-billing/partner-import').then((m) => m.PartnerImport)
       },
       {
-        path: 'vendor-billing/partners/:id', title: 'Billing Partner', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing/partners/:id', title: 'Partner', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/partner-form').then((m) => m.PartnerForm)
       },
       // Approvals: every company user sees what waits for them (the steps name roles); settings are the admin's.
       {
-        path: 'vendor-billing/rate-cards', title: 'Rate Cards', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing/rate-cards', title: 'Rate & Service Mapping', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/rate-card-list').then((m) => m.RateCardList)
       },
       {
@@ -586,16 +586,16 @@ export const routes: Routes = [
         loadComponent: () => import('@features/vendor-billing/rate-card-editor').then((m) => m.RateCardEditor)
       },
       {
-        path: 'vendor-billing/cost-lines', title: 'Cost Lines', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing/cost-lines', title: 'DRS / Manifest Activities', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/cost-line-list').then((m) => m.CostLineList)
       },
       {
-        path: 'vendor-billing/statements', title: 'Partner Statements', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        path: 'vendor-billing/statements', title: 'Billing & Statements', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/vendor-billing/statement-list').then((m) => m.StatementList)
       },
       {
         // Approvers who are not admins open a statement waiting for them from Approvals; the API decides who may read it.
-        path: 'vendor-billing/statements/:id', title: 'Partner Statement', canActivate: [companyStaffGuard],
+        path: 'vendor-billing/statements/:id', title: 'Statement', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/vendor-billing/statement-detail').then((m) => m.StatementDetail)
       },
       {

@@ -37,7 +37,7 @@ export function cardBucket(c: CardSummary, on: string): Exclude<StatusFilter, 'A
   template: `
     <div class="rl">
       <header class="page__head">
-        <div><h1 class="text-h1">Rate Cards</h1>
+        <div><h1 class="text-h1">Rate &amp; Service Mapping</h1>
           <p class="text-caption">What each vendor and co-loader is paid, by leg and lane. A card prices parcels only after it is approved.</p></div>
         <div class="head-acts">
           <button type="button" class="pill" [disabled]="copying()" (click)="copy()"><mat-icon>content_copy</mat-icon> Copy from PDP rates</button>
@@ -155,7 +155,7 @@ export class RateCardList {
   protected readonly gst = (c: CardSummary) => gstLabel(c.gstType, c.gstRate);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate Cards' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Rate & Service Mapping' }]);
     this.load();
   }
 

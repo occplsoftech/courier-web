@@ -33,7 +33,7 @@ type Tab = 'statements' | 'to-pay' | 'tds';
   template: `
     <div class="pg">
       <header class="page__head">
-        <div><h1 class="text-h1">Partner Statements</h1>
+        <div><h1 class="text-h1">Billing &amp; Statements</h1>
           <p class="text-caption">Each partner's month: priced work and approved notes, GST, TDS, and the net to pay or receive.</p></div>
         <div class="head-acts">
           <a class="pill" routerLink="/vendor-billing/notes"><mat-icon>note_add</mat-icon> Notes and disputes</a>
@@ -202,7 +202,7 @@ export class StatementList {
   protected readonly tdsTotal = computed(() => (this.tds() ?? []).reduce((s, r) => Math.round((s + r.tds) * 100) / 100, 0));
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Statements' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Billing & Statements' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
   }
@@ -237,7 +237,7 @@ export class StatementList {
         this.busy.set(false);
         const parts = [`${g.created} statement(s) drafted for ${periodLabel(g.period)}`];
         if (g.existing) parts.push(`${g.existing} already drafted`);
-        if (g.unpriced) parts.push(`${g.unpriced} line(s) still unpriced and left out — price them on Cost Lines`);
+        if (g.unpriced) parts.push(`${g.unpriced} line(s) still unpriced and left out — price them on DRS / Manifest Activities`);
         if (g.created || g.existing) this.notify.success(parts.join('; ') + '.');
         else this.notify.error(`Nothing to bill for ${periodLabel(g.period)}${g.unpriced ? `: ${g.unpriced} line(s) are still unpriced` : ''}.`);
         this.set({ period: g.period });

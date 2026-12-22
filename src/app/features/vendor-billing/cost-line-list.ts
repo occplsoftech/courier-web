@@ -30,7 +30,7 @@ import { VendorBillingService } from './vendor-billing.service';
   template: `
     <div class="cl">
       <header class="page__head">
-        <div><h1 class="text-h1">Cost Lines</h1>
+        <div><h1 class="text-h1">DRS / Manifest Activities</h1>
           <p class="text-caption">What each vendor and co-loader is owed for each pickup, manifest and delivery, priced from its approved rate card.</p></div>
         <div class="head-acts">
           <button type="button" class="pill pill--main" [disabled]="busy()" (click)="toggleRefresh()"><mat-icon>sync</mat-icon> Refresh rates</button>
@@ -244,7 +244,7 @@ export class CostLineList {
   protected readonly gst = (l: CostLineView) => gstLabel(l.gstType, l.gstRate);
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Cost Lines' }]);
+    inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'DRS / Manifest Activities' }]);
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
   }
