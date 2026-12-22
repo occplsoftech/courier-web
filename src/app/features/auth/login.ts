@@ -57,32 +57,15 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
       @if (ssoAvailable()) {
         <a class="login__sso" routerLink="/sso">Sign in with OCCPL</a>
       }
-
-      @if (devMode) {
-        <div class="login__dev">
-          <span class="login__dev-label">Dev quick fill</span>
-          <div class="login__dev-btns">
-            <button type="button" class="login__dev-btn" (click)="fill('occplSupport')">OCCPL Support</button>
-            <button type="button" class="login__dev-btn" (click)="fill('admin')">Super Admin</button>
-            <button type="button" class="login__dev-btn" (click)="fill('company')">Company Admin</button>
-            <button type="button" class="login__dev-btn" (click)="fill('pune')">Pune Branch</button>
-            <button type="button" class="login__dev-btn" (click)="fill('satara')">Satara Branch</button>
-            <button type="button" class="login__dev-btn" (click)="fill('kolhapur')">Kolhapur Branch</button>
-            <button type="button" class="login__dev-btn" (click)="fill('hub')">Pune Test Hub</button>
-            <button type="button" class="login__dev-btn" (click)="fill('hubPun')">Pune Hub (HB-PUN)</button>
-          </div>
-        </div>
-      }
     </div>
 
     <footer class="login-public">
-      <div class="login-public__brand">Amazing Logistics</div>
       <nav class="login-public__links">
         @for (link of publicLinks; track link.key) {
           <a [routerLink]="'/' + link.key">{{ link.label }}</a>
         }
       </nav>
-      <p class="text-caption">© {{ year }} Amazing Logistics. All rights reserved.</p>
+      <p class="text-caption">© {{ year }} All rights reserved.</p>
     </footer>
     </div>
   `,
@@ -100,16 +83,9 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
     .login__first { margin:4px 0 0; font:500 14px var(--font-sans); color:var(--brand-700, #9b1230); }
     .login__error { background:var(--danger-bg); color:var(--danger); padding:10px 12px; border-radius:10px; font:500 16px var(--font-sans); margin:0; }
     app-button { display:block; }
-    .login__dev { margin-top:20px; padding-top:16px; border-top:1px dashed var(--surface-border); }
-    .login__dev-label { display:block; font:600 13px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--content-muted); margin-bottom:8px; }
-    .login__dev-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .login__dev-btn { flex:1; padding:8px 10px; border:0; border-radius:10px; background:var(--surface-muted);
-      box-shadow:var(--shadow-clay-inset); color:var(--content-fg); font:600 15px var(--font-sans); cursor:pointer; transition:color .15s; }
-    .login__dev-btn:hover { color:var(--brand-700); }
     .login__unlock { align-self:flex-start; margin-top:-8px; padding:0; border:0; background:none; color:var(--brand-600);
       font:500 15px var(--font-sans); cursor:pointer; text-decoration:underline; }
     .login-public { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; padding:0 4px; }
-    .login-public__brand { font:700 17px var(--font-display); color:var(--content-fg); letter-spacing:-.01em; }
     .login-public__links { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; }
     .login-public__links a { font:500 15px var(--font-sans); color:var(--content-muted); text-decoration:none; }
     .login-public__links a:hover { color:var(--brand-600); text-decoration:underline; }
@@ -127,7 +103,7 @@ export class Login {
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  /** Dev-only credential quick-fill; stripped from production builds. */
+  /** Development builds always show the company code field. */
   readonly devMode = !environment.production;
   /** True while the company code is prefilled from this hostname's own domain map
    *  (see {@link companyCodeForHostname}) — shows the field (even outside devMode)
@@ -172,28 +148,6 @@ export class Login {
   }
 
   ctrl(name: 'companyCode' | 'email' | 'password' | 'newPassword' | 'confirmPassword') { return this.form.controls[name]; }
-
-  /** Fills known dev credentials. Super admin signs in with no company code; the rest use
-   *  the current dev company, AMAZING_LOGISTICS — COMPANY-C1's fixtures were wiped when
-   *  courier_db was replaced with a prod dump on 2026-09-18. No Latur/Hub branch exists
-   *  under this company, so those slots were repointed to real branches (Satara/Kolhapur)
-   *  instead of being left broken. */
-  fill(kind: 'occplSupport' | 'admin' | 'company' | 'pune' | 'satara' | 'kolhapur' | 'hub' | 'hubPun'): void {
-    this.error.set(null);
-    const creds: Record<typeof kind, { companyCode: string; email: string; password: string }> = {
-      // The dev server's own company (courier.dev.occplsoftech.com).
-      occplSupport: { companyCode: 'OCCPL', email: 'support@occplsoftech.com', password: 'Shubhu@9767' },
-      admin:     { companyCode: '', email: 'it.shubham.rk@gmail.com', password: 'Password@1234' },
-      company:   { companyCode: 'AMAZING_LOGISTICS', email: 'ashwin@amazinglpl.com', password: 'Verify@1234' },
-      pune:      { companyCode: 'AMAZING_LOGISTICS', email: 'shubham@gmail.com', password: 'Password@1234' },
-      satara:    { companyCode: 'AMAZING_LOGISTICS', email: 'jagtaptransportservice@gmail.com', password: 'Password@1234' },
-      kolhapur:  { companyCode: 'AMAZING_LOGISTICS', email: 'mohasinbargir007@gmail.in', password: 'Password@1234' },
-      hub:       { companyCode: 'AMAZING_LOGISTICS', email: 'hub.pune.test@amazinglpl.com', password: 'Password@1234' },
-      hubPun:    { companyCode: 'AMAZING_LOGISTICS', email: 'punehub@gmail.com', password: 'Password@1234' }
-    };
-    const { companyCode, email, password } = creds[kind];
-    this.form.patchValue({ companyCode, email, password });
-  }
 
   submit(): void {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
