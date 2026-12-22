@@ -62,6 +62,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
           <ul class="rules">
             <li>With a <b>business customer</b> picked, every row is billed to them; the sender may be left empty (the customer's name, mobile, address and pincode are used).</li>
             <li><b>Shipment No</b>: optional. Filled = that number is used; empty = the next number is given.</li>
+            <li><b>Booking Date</b> (DD-MM-YYYY), <b>Forwarding Number</b> and <b>Branch</b>: optional. Empty date = today; empty branch = the booking branch above.</li>
             <li>Freight, ODA, FOV and fuel are worked out as on a single booking. Charge columns: <b>Y</b> = as set in the Charges Master, a number = that amount. COD rows get the COD charge automatically.</li>
           </ul>
         </app-card>
@@ -79,7 +80,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
               <table>
                 <thead><tr>
                   <th><input type="checkbox" aria-label="Select all ready rows" [checked]="allPicked()" (change)="toggleAll()" /></th>
-                  <th>Row</th><th>Customer</th><th>Shipment No</th><th>Receiver</th><th>Pincode</th><th class="num">Weight</th><th>Service</th><th>Payment</th><th class="num">Total</th><th></th>
+                  <th>Row</th><th>Customer</th><th>Booking Date</th><th>Branch</th><th>Shipment No</th><th>Forwarding No</th><th>Receiver</th><th>Pincode</th><th class="num">Weight</th><th>Service</th><th>Payment</th><th class="num">Total</th><th></th>
                 </tr></thead>
                 <tbody>
                   @for (r of p.rows; track r.row) {
@@ -87,7 +88,10 @@ const MAX_BYTES = 5 * 1024 * 1024;
                       <td>@if (r.ok) { <input type="checkbox" [checked]="picked().has(r.row)" (change)="toggle(r.row)" [attr.aria-label]="'Book row ' + r.row" /> }</td>
                       <td>{{ r.row }}</td>
                       <td class="wrap">{{ r.credit ? (r.customerName || r.fields['Customer Code']) : 'Cash' }}</td>
+                      <td>{{ r.fields['Booking Date'] || 'Today' }}</td>
+                      <td class="wrap">{{ r.fields['Branch'] || branchLabel() }}</td>
                       <td>{{ r.awb || 'Auto' }}</td>
+                      <td>{{ r.fields['Forwarding Number'] || '—' }}</td>
                       <td class="wrap">{{ r.receiverName || '—' }}</td>
                       <td>{{ r.deliveryPincode || '—' }}</td>
                       <td class="num">{{ r.weightKg ?? '—' }}</td>
@@ -164,7 +168,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
     .stat { border:1px solid var(--surface-border); border-radius:999px; padding:6px 14px; font:400 15px var(--font-sans); }
     .stat--err b, .bad b { color:var(--danger, #b3123a); }
     .scroll { overflow-x:auto; border:1px solid var(--surface-border); border-radius:10px; }
-    table { width:100%; min-width:980px; border-collapse:collapse; font:400 15px var(--font-sans); }
+    table { width:100%; min-width:1320px; border-collapse:collapse; font:400 15px var(--font-sans); }
     table.small { min-width:620px; }
     th, td { padding:9px 12px; text-align:left; vertical-align:top; border-bottom:1px solid var(--surface-border); white-space:nowrap; }
     th { background:var(--surface-muted); color:var(--content-muted); font-weight:600; }
@@ -203,6 +207,9 @@ export class BulkBooking implements OnInit {
   protected readonly branches = signal<{ id: string; label: string }[]>([]);
   protected readonly branchId = signal<string>(this.auth.user()?.branchId ?? '');
   protected readonly ownBranchLabel = computed(() => this.branches().find((b) => b.id === this.ownBranch())?.label ?? 'Your branch');
+
+  /** The branch a row without its own Branch is booked from. */
+  protected readonly branchLabel = computed(() => this.branches().find((b) => b.id === this.branchId())?.label ?? '—');
 
   protected readonly fileName = signal('');
   protected readonly preview = signal<BulkPreview | null>(null);
