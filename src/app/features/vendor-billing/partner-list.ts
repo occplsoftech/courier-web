@@ -7,6 +7,12 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
+import { of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { capabilityRows } from './billing-dashboard';
+import { CardSummary, LEG_SHORT, Leg } from './rate-card.model';
+import { today } from './rate-card-list';
+import { RateCardService } from './rate-card.service';
 import { BillingPartner, gstLabel, rolesLabel } from './vendor-billing.model';
 import { VendorBillingService } from './vendor-billing.service';
 
@@ -34,7 +40,7 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
 
       <section class="card">
         <div class="filters">
-          <input class="in" type="search" placeholder="Search name, branch code, mobile, GSTIN" aria-label="Search partners"
+          <input class="in" type="search" placeholder="Search name, ID, city, contact, mobile, GSTIN" aria-label="Search partners"
                  [value]="q()" (input)="q.set($any($event.target).value)" />
           <select class="in" aria-label="Role" [value]="role()" (change)="role.set($any($event.target).value)">
             <option value="ALL">All roles</option><option value="VENDOR">Vendors</option><option value="CO_LOADER">Co-loaders</option>
@@ -48,19 +54,21 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
           <p class="muted">@if (rows().length) { No partner matches. } @else { No partners yet. Add one, or import your vendor list. }</p>
         } @else {
           <table class="t">
-            <thead><tr><th>Partner</th><th>Role</th><th>Linked to</th><th>GST</th><th>TDS</th><th>Credit</th><th>Bank</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>ID</th><th>Partner</th><th>Category</th><th>Services</th><th>City</th><th>Contact</th><th>GST / TDS</th><th>Bank / credit</th><th>Status</th><th></th></tr></thead>
             <tbody>@for (p of pager.rows(); track p.id) {
               <tr [class.off]="p.status !== 'ACTIVE'">
+                <td class="nw">{{ p.vendorBranchCode || '—' }}</td>
                 <td><a class="name" [routerLink]="['/vendor-billing/partners', p.id]">{{ p.name }}</a>
-                  @if (p.mobile) { <div class="sub">{{ p.mobile }}</div> }</td>
+                  @if (p.vendorBranchName && p.vendorBranchName !== p.name) { <div class="sub">Branch: {{ p.vendorBranchName }}</div> }
+                  @if (p.coLoaderName && p.coLoaderName !== p.name) { <div class="sub">Co-loader: {{ p.coLoaderName }}</div> }</td>
                 <td>{{ roles(p) }}</td>
-                <td>@if (p.vendorBranchCode) { <div>{{ p.vendorBranchName }} <span class="sub">({{ p.vendorBranchCode }})</span></div> }
-                  @if (p.coLoaderName) { <div>{{ p.coLoaderName }} <span class="sub">(co-loader)</span></div> }</td>
-                <td>{{ gst(p) }}</td>
-                <td>@if (p.tdsExempt) { Exempt } @else { {{ p.tdsSection || '194C' }} · {{ p.effectiveTdsRate }}% }</td>
-                <td>{{ p.creditDays }} days</td>
+                <td>@for (g of services(p); track g) { <span class="leg">{{ legShort[g] }}</span> } @empty { <span class="sub">{{ cards() ? 'No rate card in use' : '—' }}</span> }</td>
+                <td>{{ p.city || '—' }}</td>
+                <td>@if (p.contactPerson) { <div>{{ p.contactPerson }}</div> }@if (p.mobile) { <div class="nw">{{ p.mobile }}</div> }@if (!p.contactPerson && !p.mobile) { — }</td>
+                <td class="nw"><div>{{ gst(p) }}</div><div class="sub">TDS @if (p.tdsExempt) { exempt } @else { {{ p.tdsSection || '194C' }} · {{ p.effectiveTdsRate }}% }</div></td>
                 <td>@if (p.pendingBank) { <span class="st st--warn">Awaiting approval</span> }
-                  @else if (p.activeBank) { {{ p.activeBank.accountNumber }} } @else { <span class="sub">None</span> }</td>
+                  @else if (p.activeBank) { {{ p.activeBank.accountNumber }} } @else { <span class="sub">None</span> }
+                  <div class="sub">{{ p.creditDays }} days credit</div></td>
                 <td><span class="st" [class.st--off]="p.status !== 'ACTIVE'">{{ p.status === 'ACTIVE' ? 'Active' : 'Inactive' }}</span></td>
                 <td class="r"><button type="button" class="ico" [routerLink]="['/vendor-billing/partners', p.id]" [attr.aria-label]="'Edit ' + p.name"><mat-icon>edit</mat-icon></button>
                   <button type="button" class="pill" (click)="toggle(p)">{{ p.status === 'ACTIVE' ? 'Deactivate' : 'Activate' }}</button></td>
@@ -87,11 +95,13 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
     .t { width: 100%; border-collapse: collapse; } .t th, .t td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--surface-border); font: 400 15px var(--font-sans); vertical-align: top; }
     .t th { color: var(--content-muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; } .r { text-align: right; white-space: nowrap; }
     .name { font-weight: 600; color: var(--content-fg); } .sub { color: var(--content-muted); font-size: 14px; }
+    .nw { white-space: nowrap; }
+    .leg { display: inline-block; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 999px; background: #eef1f6; color: var(--content-fg); font: 600 12px var(--font-sans); white-space: nowrap; }
     .off td { color: var(--content-muted); }
     .st { padding: 2px 10px; border-radius: 999px; background: var(--success-bg); color: var(--success); font: 600 13px var(--font-sans); white-space: nowrap; }
     .st--off { background: var(--surface-muted); color: var(--content-muted); } .st--warn { background: #fff4e0; color: #8a5300; }
     .muted { color: var(--content-muted); margin: 0; }
-    @media (max-width: 900px) { .t { display: block; overflow-x: auto; } }
+    @media (max-width: 1200px) { .t { display: block; overflow-x: auto; } }
   `]
 })
 export class PartnerList {
@@ -101,6 +111,12 @@ export class PartnerList {
 
   protected readonly rows = signal<BillingPartner[]>([]);
   protected readonly loading = signal(true);
+  /** Null while loading or when the cards could not be read. */
+  protected readonly cards = signal<CardSummary[] | null>(null);
+  protected readonly legShort = LEG_SHORT;
+  private readonly legsOf = computed(() => new Map(capabilityRows(this.rows(), this.cards() ?? [], today()).map((r) => [r.partner.id, [...r.legs]])));
+  /** What the partner's rate card in use prices. */
+  protected readonly services = (p: BillingPartner): Leg[] => this.legsOf().get(p.id) ?? [];
   protected readonly q = signal('');
   protected readonly role = signal<RoleFilter>('ALL');
   protected readonly showInactive = signal(false);
@@ -111,7 +127,7 @@ export class PartnerList {
     return this.rows().filter((p) =>
       (this.showInactive() || p.status === 'ACTIVE')
       && (role === 'ALL' || p.roles.includes(role))
-      && (!q || [p.name, p.vendorBranchCode, p.vendorBranchName, p.coLoaderName, p.mobile, p.gstin, p.city]
+      && (!q || [p.name, p.vendorBranchCode, p.vendorBranchName, p.coLoaderName, p.contactPerson, p.mobile, p.gstin, p.city]
         .some((v) => !!v && v.toLowerCase().includes(q))));
   });
   protected readonly pager = clientPager(() => this.shown());
@@ -128,6 +144,7 @@ export class PartnerList {
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partner Master' }]);
     this.load();
+    inject(RateCardService).list().pipe(catchError(() => of(null))).subscribe((c) => this.cards.set(c));
   }
 
   private load(): void {

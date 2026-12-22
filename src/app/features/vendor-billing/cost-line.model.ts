@@ -100,3 +100,28 @@ export function daysBefore(day: string, n: number): string {
   const t = new Date(Date.UTC(y, m - 1, d - n));
   return t.toISOString().slice(0, 10);
 }
+
+/** Priced work split the way partners are paid: line-haul on manifests (co-loaders) and everything else (vendor side). Before GST. */
+export interface CostSplit { vendorSide: number; coLoader: number; vendorLines: number; coLoaderLines: number; waiting: number; }
+
+/**
+ * Splits a period's totals into vendor-side and line-haul work, from the totals of every leg and those of the line-haul leg.
+ * "Waiting" is work that has no final price yet: unpriced, or a return still on its way back.
+ */
+export function costSplit(all: StatusTotal[], linehaul: StatusTotal[]): CostSplit {
+  const of = (t: StatusTotal[], s: CostLineStatus) => t.find((x) => x.status === s) ?? { lines: 0, taxable: 0 };
+  const every = of(all, 'PRICED');
+  const haul = of(linehaul, 'PRICED');
+  return {
+    vendorSide: Math.round((every.taxable - haul.taxable) * 100) / 100, coLoader: haul.taxable,
+    vendorLines: every.lines - haul.lines, coLoaderLines: haul.lines,
+    waiting: of(all, 'UNPRICED').lines + of(all, 'PROVISIONAL').lines
+  };
+}
+
+/** First and last day of a yyyy-mm month; every day on record when no month is chosen. */
+export function monthRange(period: string, today: string): { from: string; to: string } {
+  if (!period) return { from: '2000-01-01', to: today };
+  const [y, m] = period.split('-').map(Number);
+  return { from: `${period}-01`, to: `${period}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}` };
+}

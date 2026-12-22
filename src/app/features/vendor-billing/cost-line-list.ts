@@ -1,21 +1,33 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { ShipmentService } from '../shipment/shipment.service';
 import {
   COST_STATUS_LABEL, CostFilter, CostLineDetail, CostLinePage, CostLineStatus, CostLineView, RefreshResult, SOURCE_LABEL, addonsOf, fixedText,
   refreshSummary,
   daysBefore, firstOfMonth, pdpDifference
 } from './cost-line.model';
 import { CostLineService } from './cost-line.service';
-import { ADDON_CODES, AddonCode, LEGS, labelOf } from './rate-card.model';
+import { ADDON_CODES, AddonCode, LEGS, LEG_SHORT, Leg, labelOf } from './rate-card.model';
 import { today } from './rate-card-list';
 import { BillingPartner, gstLabel } from './vendor-billing.model';
 import { VendorBillingService } from './vendor-billing.service';
+
+/** The kinds of work, one tab each. First-mile pickups keep their own tab so nothing is left out. */
+export const ACTIVITY_TABS: { leg: Leg | ''; label: string }[] = [
+  { leg: '', label: 'All' }, { leg: 'LAST_MILE', label: 'Delivery / DRS' }, { leg: 'RTO', label: 'RTO' },
+  { leg: 'REVERSE_PICKUP', label: 'Reverse Pickup' }, { leg: 'LINEHAUL', label: 'Co-loader Manifest' }, { leg: 'FIRST_MILE', label: 'Pickup' }
+];
+
+/** The shipments a line covers, once each: from its boxes. */
+export function shipmentsOf(d: CostLineDetail): string[] {
+  return [...new Set(d.boxes.map((b) => b.shipmentNumber).filter((n) => !!n))];
+}
 
 /**
  * Vendor Billing → Cost Lines: what each partner is owed for each pickup, manifest and delivery, priced from its approved
@@ -72,6 +84,12 @@ import { VendorBillingService } from './vendor-billing.service';
         </section>
       }
 
+      <nav class="tabs" aria-label="Kind of work">
+        @for (t of tabs; track t.leg) {
+          <button type="button" class="tab" [class.on]="filter().leg === t.leg" [attr.aria-pressed]="filter().leg === t.leg" (click)="set({ leg: t.leg })">{{ t.label }}</button>
+        }
+      </nav>
+
       <section class="tot" aria-label="Totals">
         @for (s of statuses; track s) {
           <button type="button" class="tile" [class.on]="filter().status === s" (click)="set({ status: filter().status === s ? '' : s })">
@@ -90,10 +108,6 @@ import { VendorBillingService } from './vendor-billing.service';
             <option value="">All partners</option>
             @for (p of partners(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
           </select>
-          <select class="in" aria-label="Leg" [value]="filter().leg" (change)="set({ leg: $any($event.target).value })">
-            <option value="">All legs</option>
-            @for (l of legs; track l.value) { <option [value]="l.value">{{ l.label }}</option> }
-          </select>
           <select class="in" aria-label="Status" [value]="filter().status" (change)="set({ status: $any($event.target).value })">
             <option value="">All statuses</option>
             @for (s of statuses; track s) { <option [value]="s">{{ statusLabel[s] }}</option> }
@@ -107,23 +121,28 @@ import { VendorBillingService } from './vendor-billing.service';
           <p class="muted">No cost lines in this period. Lines are written when a partner picks up, a co-loader manifest is dispatched or a partner delivers.</p>
         } @else {
           <table class="t">
-            <thead><tr><th>Date</th><th>Work</th><th>Partner</th><th>Leg</th><th class="num">Billed kg</th><th class="num">Amount</th><th class="num">PDP today</th><th>Status</th></tr></thead>
+            <thead><tr><th>Date</th><th>LR / Manifest</th><th>Partner</th><th>Route</th><th class="num">Boxes / weight</th><th>Operational status</th><th class="num">Amount</th><th class="num">PDP today</th><th>Billing status</th><th>Evidence</th></tr></thead>
             <tbody>@for (l of data()!.page.content; track l.id) {
               <tr class="row" [class.sel]="openId() === l.id" [class.off]="l.status === 'REVERSED'" tabindex="0" (click)="open(l)" (keydown.enter)="open(l)">
                 <td class="nw">{{ l.eventDate | date: 'd MMM y' }}</td>
-                <td><b>{{ l.unitRef }}</b><div class="sub">{{ source[l.source] }}@if (l.unitType === 'MANIFEST') { · one LR }
-                  @if (fixed(l); as fx) { · {{ fx }} } @else if (l.basis === 'MONTHLY_FIXED') { · covered by the monthly charge }</div></td>
+                <td><b>{{ l.unitRef }}</b>@if (l.unitType === 'MANIFEST') { <div class="sub">One LR</div> }
+                  @if (fixed(l); as fx) { <div class="sub">{{ fx }}</div> } @else if (l.basis === 'MONTHLY_FIXED') { <div class="sub">Covered by the monthly charge</div> }</td>
                 <td>{{ l.partnerName || l.doneBy || '—' }}<div class="sub">{{ l.role === 'VENDOR' ? 'Vendor' : 'Co-loader' }}</div></td>
-                <td>{{ leg(l) }}</td>
-                <td class="num">{{ l.billedKg == null ? '—' : (l.billedKg | number: '1.0-3') }}</td>
+                <td>{{ l.laneLabel || '—' }}</td>
+                <td class="num">@if (l.boxes != null) { <div>{{ l.boxes }} box(es)</div> }@if (l.billedKg != null) { <div>{{ l.billedKg | number: '1.0-3' }} kg</div> }
+                  @if (l.boxes == null && l.billedKg == null) { — }</td>
+                <td>{{ source[l.source] }}@if (!filter().leg) { <div class="sub">{{ legShort[l.leg] }}</div> }</td>
                 <td class="num">@if (l.taxable != null) { ₹{{ l.taxable | number: '1.2-2' }} } @else { — }</td>
                 <td class="num">@if (l.pdpAmount != null) { ₹{{ l.pdpAmount | number: '1.2-2' }}
                   @if (diff(l); as d) { <div class="sub" [class.up]="d > 0">{{ d > 0 ? '+' : '' }}{{ d | number: '1.2-2' }}</div> } } @else { — }</td>
                 <td><span class="st" [attr.data-s]="l.status">{{ statusLabel[l.status] }}</span>
                   @if (l.status === 'UNPRICED') { <div class="why">{{ l.reason }}</div> }</td>
+                <td>@if (l.unitType === 'SHIPMENT' || l.unitType === 'MANIFEST') {
+                  <button type="button" class="lnk" [disabled]="opening()" [attr.aria-label]="'View evidence for ' + l.unitRef"
+                    (click)="$event.stopPropagation(); evidence(l)" (keydown.enter)="$event.stopPropagation()">View</button> } @else { — }</td>
               </tr>
               @if (openId() === l.id) {
-                <tr class="det"><td colspan="8">
+                <tr class="det"><td colspan="10">
                   @if (detail(); as d) {
                     <div class="det__grid">
                       <div>
@@ -155,6 +174,11 @@ import { VendorBillingService } from './vendor-billing.service';
                               <td class="num">{{ b.amount == null ? '—' : '₹' + (b.amount | number: '1.2-2') }}</td></tr>
                           }</tbody>
                         </table>
+                        <h3>Evidence</h3>
+                        <p class="sub">Open a shipment for its delivery proof, photos and scan history.</p>
+                        <div class="ev">@for (n of shipmentsIn(d); track n) {
+                          <button type="button" class="lnk" [disabled]="opening()" (click)="openShipment(n)">{{ n }}</button>
+                        }</div>
                       </div>
                       }
                     </div>
@@ -178,6 +202,11 @@ import { VendorBillingService } from './vendor-billing.service';
     .tile.on { border-color: var(--brand-primary, #1f4fd8); box-shadow: 0 0 0 1px var(--brand-primary, #1f4fd8); }
     .tile__k { color: var(--content-muted); font: 600 13px var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
     .tile b { font-size: 22px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--surface-border); flex-wrap: wrap; }
+    .tab { border: 0; background: none; padding: 10px 14px; font: 600 15px var(--font-sans); color: var(--content-muted); cursor: pointer; border-bottom: 3px solid transparent; }
+    .tab.on { color: var(--content-fg); border-bottom-color: var(--brand-primary, #1f4fd8); }
+    .lnk { border: 0; background: none; padding: 0; color: var(--brand-primary, #1f4fd8); font: 600 14px var(--font-sans); cursor: pointer; text-decoration: underline; } .lnk:disabled { opacity: .55; }
+    .ev { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 160px; overflow: auto; }
     .filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
     .in { height: 44px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: var(--r-field); background: var(--surface); color: var(--content-fg); font: 400 16px var(--font-sans); min-width: 0; }
     .grow { flex: 1 1 200px; } .filters select.in { flex: 0 1 190px; }
@@ -207,6 +236,8 @@ import { VendorBillingService } from './vendor-billing.service';
 export class CostLineList {
   private readonly service = inject(CostLineService);
   private readonly partnersApi = inject(VendorBillingService);
+  private readonly shipments = inject(ShipmentService);
+  private readonly router = inject(Router);
   private readonly notify = inject(NotificationService);
 
   protected readonly on = today();
@@ -215,7 +246,10 @@ export class CostLineList {
   protected readonly statusLabel = COST_STATUS_LABEL;
   protected readonly source = SOURCE_LABEL;
   protected readonly fixed = fixedText;
-  protected readonly legs = LEGS;
+  protected readonly tabs = ACTIVITY_TABS;
+  protected readonly legShort = LEG_SHORT;
+  protected readonly shipmentsIn = shipmentsOf;
+  protected readonly opening = signal(false);
 
   protected readonly filter = signal<CostFilter>({ partnerId: '', leg: '', status: '', from: firstOfMonth(this.on), to: this.on, q: '', page: 0 });
   protected readonly data = signal<CostLinePage | null>(null);
@@ -237,7 +271,6 @@ export class CostLineList {
 
   private readonly totals = computed(() => new Map((this.data()?.totals ?? []).map((t) => [t.status, t])));
   protected readonly total = (s: CostLineStatus) => this.totals().get(s) ?? { status: s, lines: 0, taxable: 0, gst: 0 };
-  protected readonly leg = (l: CostLineView) => labelOf(LEGS, l.leg);
   protected readonly diff = (l: CostLineView) => pdpDifference(l);
   protected readonly addons = (d: CostLineDetail) => addonsOf(d.addonsJson);
   protected readonly addonName = (c: string) => labelOf(ADDON_CODES, c as AddonCode) || c;
@@ -245,6 +278,8 @@ export class CostLineList {
 
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'DRS / Manifest Activities' }]);
+    const leg = inject(ActivatedRoute).snapshot?.queryParamMap?.get('leg');
+    if (LEGS.some((l) => l.value === leg)) this.filter.update((f) => ({ ...f, leg: leg as Leg }));
     this.partnersApi.list().subscribe({ next: (p) => this.partners.set([...p].sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     this.load();
   }
@@ -273,6 +308,30 @@ export class CostLineList {
     this.service.get(l.id).subscribe({
       next: (d) => { if (this.openId() === l.id) this.detail.set(d); },
       error: () => this.notify.error('Could not open the cost line.')
+    });
+  }
+
+  /** The proof is on the shipment: a line for one shipment opens it, a line for several opens here to pick one. */
+  protected evidence(l: CostLineView): void {
+    this.opening.set(true);
+    this.service.get(l.id).subscribe({
+      next: (d) => {
+        this.opening.set(false);
+        const refs = shipmentsOf(d);
+        if (refs.length === 1) { this.openShipment(refs[0]); return; }
+        if (!refs.length) { this.notify.error('This line has no shipment on record.'); return; }
+        this.openId.set(l.id);
+        this.detail.set(d);
+      },
+      error: () => { this.opening.set(false); this.notify.error('Could not open the evidence.'); }
+    });
+  }
+
+  protected openShipment(ref: string): void {
+    this.opening.set(true);
+    this.shipments.getByTrackingNumber(ref).subscribe({
+      next: (s) => { this.opening.set(false); this.router.navigate(['/shipments', s.id]); },
+      error: () => { this.opening.set(false); this.notify.error(`Could not open shipment ${ref}.`); }
     });
   }
 

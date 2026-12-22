@@ -3,10 +3,14 @@ import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map, shareReplay } from 'rxjs/operators';
 import { Page } from '@core/models/page.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
-import { CostLinePage } from './cost-line.model';
+import { ShipmentService } from '../shipment/shipment.service';
+import { CoLoaderService } from '../manifest/co-loader.service';
+import { ManifestService } from '../manifest/manifest.service';
+import { AllocationRow, loadAllocationRows } from './billing-allocation';
+import { CostFilter, CostLinePage, costSplit, firstOfMonth } from './cost-line.model';
 import { CostLineService } from './cost-line.service';
 import { CardSummary, LEG_SHORT, Leg } from './rate-card.model';
 import { RateCardService } from './rate-card.service';
@@ -52,10 +56,21 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
         <div class="head-acts"><a class="pill pill--main" routerLink="/vendor-billing/partners/new"><mat-icon>add</mat-icon> Add partner</a></div>
       </header>
 
+      <div class="notice"><b>Partner category and service are separate.</b> A partner may be a vendor, a co-loader or both. What it can be paid for comes
+        from its rate card in use: pickup, delivery, RTO and reverse pickup on the vendor side, and line-haul transport for a co-loader.</div>
+
       @if (loading()) { <p class="muted">Loading…</p> } @else {
-        <section class="kpis">
+        <section class="kpis" aria-label="This month">
           <a class="kpi" routerLink="/vendor-billing/partners"><span class="kpi__l">Active partners</span><b>{{ active().length }}</b>
             <span class="sub">{{ vendors() }} vendor · {{ coLoaders() }} co-loader · {{ both() }} both</span></a>
+          <a class="kpi" routerLink="/shipments"><span class="kpi__l">Booked shipments</span><b>{{ booked() == null ? '—' : (booked() | number) }}</b>
+            <span class="sub">Booked this month</span></a>
+          <a class="kpi" routerLink="/vendor-billing/cost-lines"><span class="kpi__l">Vendor-side cost</span><b>₹{{ split().vendorSide | number: '1.2-2' }}</b>
+            <span class="sub">Pickup, delivery, RTO and reverse this month · {{ split().vendorLines }} line(s), before GST</span></a>
+          <a class="kpi" routerLink="/vendor-billing/cost-lines" [queryParams]="{ leg: 'LINEHAUL' }"><span class="kpi__l">Co-loader cost</span><b>₹{{ split().coLoader | number: '1.2-2' }}</b>
+            <span class="sub">Manifest transport this month · {{ split().coLoaderLines }} line(s), before GST</span></a>
+        </section>
+        <section class="kpis kpis--3">
           <a class="kpi" routerLink="/vendor-billing/rate-cards"><span class="kpi__l">Rate cards in use</span><b>{{ cardCount().IN_USE }}</b>
             <span class="sub">{{ cardCount().DRAFT }} draft · {{ cardCount().PENDING_APPROVAL }} waiting for approval</span></a>
           <a class="kpi" [class.warn]="unpriced() > 0" routerLink="/vendor-billing/cost-lines">
@@ -63,6 +78,20 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
             <span class="sub">{{ unpriced() ? 'No card priced these: add a rate or price them again' : 'Everything handed over is priced' }}</span></a>
           <a class="kpi" routerLink="/vendor-billing/statements"><span class="kpi__l">Due to pay</span><b>₹{{ dueTotal() | number: '1.2-2' }}</b>
             <span class="sub">{{ due().length }} approved statement(s)@if (noBank() > 0) { · {{ noBank() }} without an approved bank account }</span></a>
+        </section>
+
+        <section class="card">
+          <div class="h2row"><h2 class="h2">Shipments with a partner</h2><a class="link" routerLink="/vendor-billing/allocation">See all</a></div>
+          @if (!recent()) { <p class="muted">Loading…</p> }
+          @else if (!recent()!.length) { <p class="muted">No shipment is on a manifest with a co-loader or vendor yet.</p> }
+          @else {
+            <div class="tw"><table class="t ship">
+              <thead><tr><th>LR</th><th>Client</th><th>Destination</th><th>Delivery partner</th><th>Manifest</th><th>Co-loader</th></tr></thead>
+              <tbody>@for (r of recent(); track $index) {
+                <tr><td><b>{{ r.lr }}</b></td><td>{{ r.client }}</td><td>{{ r.destination || '—' }}</td><td>{{ r.deliveryPartner }}</td><td>{{ r.manifest }}</td><td>{{ r.coLoader }}</td></tr>
+              }</tbody>
+            </table></div>
+          }
         </section>
 
         <section class="grid2">
@@ -76,7 +105,7 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
             </ul>
           </div>
           <div class="card">
-            <h2 class="h2">Cost lines by status</h2>
+            <h2 class="h2">Cost lines by status, this month</h2>
             <ul class="rows">
               @for (t of costTotals(); track t.status) {
                 <li><span>{{ t.status }}</span><b>{{ t.lines }} · ₹{{ t.taxable | number: '1.2-2' }}</b></li>
@@ -110,6 +139,9 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
     .head-acts { display: flex; gap: 10px; }
     .card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--r-card); padding: 20px; box-shadow: var(--shadow-clay-sm); }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .notice { background: #eff5ff; color: #3c5d96; padding: 12px 14px; border-radius: 8px; font: 400 15px/1.5 var(--font-sans); }
+    .h2row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .link { font: 600 14px var(--font-sans); color: var(--brand-primary, #1f4fd8); }
     .kpi { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--r-card); padding: 16px; text-decoration: none; color: var(--content-fg); box-shadow: var(--shadow-clay-sm); }
     .kpi b { font: 700 26px var(--font-sans); } .kpi__l { color: var(--content-muted); font: 600 13px var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
     .kpi.warn { border-color: #e0a800; background: #fff9e8; }
@@ -124,7 +156,7 @@ export function capabilityRows(partners: BillingPartner[], cards: CardSummary[],
     .nocard td { background: #fff9e8; }
     .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--surface-border); background: var(--surface); color: var(--content-fg); border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font-sans); text-decoration: none; }
     .pill--main { background: var(--brand-primary, #1f4fd8); border-color: transparent; color: #fff; } .pill mat-icon { font-size: 18px; width: 18px; height: 18px; }
-    @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .kpis, .kpis--3 { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } }
   `]
 })
 export class BillingDashboard {
@@ -139,6 +171,12 @@ export class BillingDashboard {
   private readonly partners = signal<BillingPartner[]>([]);
   private readonly cards = signal<CardSummary[]>([]);
   protected readonly costTotals = signal<CostLinePage['totals']>([]);
+  private readonly haulTotals = signal<CostLinePage['totals']>([]);
+  protected readonly split = computed(() => costSplit(this.costTotals(), this.haulTotals()));
+  /** Null when the count could not be read. */
+  protected readonly booked = signal<number | null>(null);
+  /** The newest five; null while loading. */
+  protected readonly recent = signal<AllocationRow[] | null>(null);
   protected readonly due = signal<ToPay[]>([]);
   protected readonly stmt = signal({ sent: 0, pending: 0 });
   private readonly on = today();
@@ -161,10 +199,17 @@ export class BillingDashboard {
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Dashboard' }]);
     const safe = <T>(o: Observable<T>, v: T): Observable<T> => o.pipe(catchError(() => of(v)));
+    const month: CostFilter = { partnerId: '', leg: '', status: '', from: firstOfMonth(this.on), to: this.on, q: '', page: 0 };
+    const partners$ = safe(this.partnersApi.list(), [] as BillingPartner[]).pipe(shareReplay(1));
+    loadAllocationRows(inject(ManifestService), inject(CoLoaderService), partners$, 5)
+      .subscribe((rows) => this.recent.set(rows.slice(0, 5)));
     forkJoin({
-      partners: safe(this.partnersApi.list(), [] as BillingPartner[]),
+      partners: partners$,
       cards: safe(this.cardsApi.list(), [] as CardSummary[]),
-      cost: safe<CostLinePage | null>(this.costApi.search({ partnerId: '', leg: '', status: '', from: '', to: '', q: '', page: 0 }), null),
+      cost: safe<CostLinePage | null>(this.costApi.search(month), null),
+      haul: safe<CostLinePage | null>(this.costApi.search({ ...month, leg: 'LINEHAUL' }), null),
+      booked: safe<number | null>(inject(ShipmentService).list({ bookingDateFrom: month.from, bookingDateTo: month.to, page: 0, size: 1 })
+        .pipe(map((p) => p.totalElements)), null),
       due: safe(this.stmtApi.toPay(), [] as ToPay[]),
       sent: safe<Page<StatementRow> | null>(this.stmtApi.search({ period: '', status: 'SENT', partnerId: '', page: 0 }), null),
       pending: safe<Page<StatementRow> | null>(this.stmtApi.search({ period: '', status: 'PENDING_APPROVAL', partnerId: '', page: 0 }), null)
@@ -172,6 +217,8 @@ export class BillingDashboard {
       this.partners.set(r.partners);
       this.cards.set(r.cards);
       this.costTotals.set(r.cost?.totals ?? []);
+      this.haulTotals.set(r.haul?.totals ?? []);
+      this.booked.set(r.booked);
       this.due.set(r.due);
       this.stmt.set({ sent: r.sent?.totalElements ?? 0, pending: r.pending?.totalElements ?? 0 });
       this.loading.set(false);

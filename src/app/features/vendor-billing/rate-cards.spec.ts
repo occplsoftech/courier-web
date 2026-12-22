@@ -7,7 +7,7 @@ import { BehaviorSubject } from 'rxjs';
 import { environment } from '@env/environment';
 import { RateCardEditor } from './rate-card-editor';
 import { RateCardList, cardBucket } from './rate-card-list';
-import { CardSummary, CardView, blankCard, blankLine, fieldsFor, laneText, nextSlab, statusLabel, toCardForm, toRequest } from './rate-card.model';
+import { CardSummary, CardView, blankCard, LineView, blankLine, clientRoute, copyOf, fieldsFor, laneText, minimumsText, monthlyTotal, nextSlab, rateText, statusLabel, toCardForm, toRequest } from './rate-card.model';
 import { subjectLink } from '../approvals/approval.model';
 
 const API = environment.apiBaseUrl;
@@ -217,10 +217,10 @@ describe('RateCardEditor', () => {
       content: [{ id: 'k1', displayName: 'Apex Traders' }, { id: 'k2', displayName: 'Kiran Stores' }], page: 0, size: 100,
       totalElements: 2, totalPages: 1, first: true, last: true, hasNext: false } });
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Tick a business customer');
-    c['tick'](key, 'k1');
-    c['tick'](key, 'k2');
-    expect(c['untickedFor'](c['f']().lines[1])).toEqual([]);
+    expect(f.nativeElement.textContent).toContain('Selected clients');
+    c['tick'](key, ['k1']);
+    c['toggleClient'](key, 'k2');
+    expect(c['f']().lines[1].customers.length).toBe(2);
     c['fixed'](key, 0, { monthlyAmount: 15000, lrCap: 10, overCapRate: 120 });
     c['fixed'](key, 1, { monthlyAmount: 8000, coveredFrom: '2026-11-16' });
     f.detectChanges();
@@ -273,5 +273,108 @@ describe('Rate card list: Leg filter', () => {
     f.detectChanges();
     expect(rows().length).toBe(1);
     expect(rows()[0]).toContain('Coloader B');
+  });
+});
+
+describe('Rate card in words', () => {
+  const line = (over: Partial<LineView>): LineView => ({ ...view().lines[0], slabs: [], minKg: null, ...over });
+  it('writes the rate of each basis', () => {
+    expect(rateText(view().lines[0])).toBe('₹6 – ₹8 / kg, 2 slabs');
+    expect(rateText(line({ basis: 'PER_KG', rate: 12.5 }))).toBe('₹12.5 / kg');
+    expect(rateText(line({ basis: 'BASE_PLUS_KG', baseAmount: 100, baseKg: 10, rate: 5, extraKgStep: 1 }))).toBe('₹100 up to 10 kg, then ₹5 / kg');
+    expect(rateText(line({ basis: 'PCT_OF_FORWARD', pct: 50 }))).toBe('50% of forward freight');
+    expect(rateText(line({ basis: 'MONTHLY_FIXED', customers: [{ monthlyAmount: 5000 }, { monthlyAmount: 6000 }] as never }))).toBe('₹11,000 / month');
+  });
+  it('totals a group as its one amount', () => {
+    expect(monthlyTotal({ fixedMode: 'GROUP', groupAmount: 25000, customers: [{ monthlyAmount: 1 }] })).toBe(25000);
+  });
+  it('names the ticked clients or the lane, and the minimums with the extras of the leg', () => {
+    expect(clientRoute(view().lines[0])).toBe('Pincodes 411001, 411002');
+    const four = ['HDFC', 'Axis', 'Kotak', 'SBI'].map((customerName) => ({ customerName })) as never;
+    expect(clientRoute(line({ basis: 'MONTHLY_FIXED', customers: four }))).toBe('HDFC, Axis, Kotak + 1 more');
+    expect(minimumsText(view().lines[0], [{ leg: null, code: 'FUEL', calc: 'PCT_OF_FREIGHT', value: 10, minValue: null },
+      { leg: 'RTO', code: 'ODA', calc: 'PER_LR', value: 50, minValue: null }])).toBe('min 3 kg · Fuel surcharge 10% of freight');
+    expect(minimumsText(line({}), [{ leg: null, code: 'DOCKET', calc: 'PER_LR', value: 30, minValue: null }])).toBe('Docket ₹30 per LR');
+    expect(minimumsText(line({}), [])).toBe('—');
+    expect(minimumsText(line({ basis: 'MONTHLY_FIXED' }), [{ leg: null, code: 'DOCKET', calc: 'PER_LR', value: 30, minValue: null }])).toBe('—');
+  });
+  it('copies a card to a new one: no partner, from today, clients covered from today', () => {
+    const v = view({ card: summary({ validTo: '2026-06-30' }) });
+    v.lines[0] = { ...v.lines[0], basis: 'MONTHLY_FIXED', customers: [{ customerId: 'k1', customerName: 'HDFC', monthlyAmount: 5000, coveredFrom: '2026-01-01',
+      coveredTo: '2026-06-30', prorate: true, lrCap: null, overCapRate: null }] };
+    const f = copyOf(v, '2026-12-22');
+    expect(f).toMatchObject({ partnerId: null, validFrom: '2026-12-22', validTo: null });
+    expect(f.lines[0].customers[0]).toMatchObject({ customerId: 'k1', monthlyAmount: 5000, coveredFrom: '2026-12-22', coveredTo: null });
+  });
+});
+
+describe('Rate card list: rates of each card', () => {
+  it('reads each card on the page and shows its rate, minimums and Copy; a card that fails still lists', () => {
+    const { f, http } = setup(RateCardList);
+    http.expectOne(`${API}/rate-cards`).flush({ success: true, data: [summary({ legs: ['LAST_MILE'] }), summary({ id: 'c2', partnerName: 'Nashik', legs: ['RTO'] })] });
+    f.detectChanges();
+    const line = view().lines[0];
+    http.expectOne(`${API}/rate-cards/c1`).flush({ success: true, data: view({ lines: Array.from({ length: 7 }, (_, i) => ({ ...line, id: 'l' + i })) }) });
+    http.expectOne(`${API}/rate-cards/c2`).flush({}, { status: 404, statusText: 'x' });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('₹6 – ₹8 / kg, 2 slabs');
+    expect(el.textContent).toContain('min 3 kg · Fuel surcharge 10% of freight');
+    expect(el.textContent).toContain('and 2 more line(s)');
+    expect(el.textContent).toContain('No rates to show');
+    expect(el.querySelector('a[href*="rate-cards/new?from=c1"]')?.textContent).toContain('Copy');
+  });
+});
+
+describe('Rate card editor: many clients', () => {
+  const customers = (http: HttpTestingController) => http.expectOne((r) => r.url === `${API}/customers`).flush({ success: true, data: {
+    content: [{ id: 'k1', displayName: 'HDFC Mumbai' }, { id: 'k2', displayName: 'HDFC Pune' }, { id: 'k3', displayName: 'Kotak' }], page: 0, size: 100,
+    totalElements: 3, totalPages: 1, first: true, last: true, hasNext: false } });
+
+  it('selects all found clients at one amount, keeps amounts already set, and totals the month', () => {
+    const { f, c, http } = setup(RateCardEditor, 'c1');
+    http.expectOne(`${API}/rate-cards/c1`).flush({ success: true, data: view() });
+    const key = c['f']().lines[0].key;
+    c['patch'](key, { basis: 'MONTHLY_FIXED' });
+    customers(http);
+    f.detectChanges();
+    c['tick'](key, ['k1']);
+    c['fixed'](key, 0, { monthlyAmount: 7000 });
+    c['setPerClient'](key, { target: { value: '5000' } });
+    c['setClientQ'](key, 'hdfc');
+    c['tickAll'](key);
+    const amounts = () => c['f']().lines[0].customers.map((x: { customerId: string; monthlyAmount: number }) => [x.customerId, x.monthlyAmount]);
+    expect(amounts()).toEqual([['k1', 7000], ['k2', 5000]]);
+    f.detectChanges();
+    const sum = () => (f.nativeElement as HTMLElement).querySelector('.cl__sum')?.textContent;
+    expect(sum()).toContain('₹5,000 to ₹7,000');
+    expect(sum()).toContain('₹12,000');
+    c['applyPerClient'](key);
+    expect(amounts()).toEqual([['k1', 5000], ['k2', 5000]]);
+    c['toggleClient'](key, 'k1');
+    expect(amounts()).toEqual([['k2', 5000]]);
+    c['clearClients'](key);
+    expect(amounts()).toEqual([]);
+  });
+
+  it('opens a new card filled from another and creates it for the partner picked', () => {
+    const q = convertToParamMap({ from: 'c1' });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: q }, paramMap: new BehaviorSubject(convertToParamMap({})) } }] });
+    const f = TestBed.createComponent(RateCardEditor);
+    f.detectChanges();
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(`${API}/billing-partners`).flush({ success: true, data: [{ id: 'p2', name: 'Nashik', status: 'ACTIVE', roles: ['VENDOR'] }] });
+    http.expectOne(`${API}/rate-cards/c1`).flush({ success: true, data: view({ card: summary({ billingUnit: 'MANIFEST_LR' }) }) });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Rates copied from Pune Express, version 1');
+    expect(c['f']().partnerId).toBeNull();
+    c['pickPartner']('p2');
+    expect(c['f']().billingUnit).toBe('MANIFEST_LR');
+    c['save']();
+    const req = http.expectOne({ method: 'POST', url: `${API}/rate-cards` });
+    expect(req.request.body).toMatchObject({ partnerId: 'p2' });
+    expect(req.request.body.lines[0].slabs.length).toBe(2);
   });
 });

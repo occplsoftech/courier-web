@@ -85,6 +85,20 @@ describe('Billing Partners list', () => {
   });
 });
 
+describe('Partner Master columns', () => {
+  it('shows ID, city, contact and the services of the rate card in use', () => {
+    const { http, f } = setup(PartnerList);
+    http.expectOne(`${API}/billing-partners`).flush({ success: true, data: [partner({ contactPerson: 'Asha' }), partner({ id: 'p2', name: 'Nashik', vendorBranchCode: null })] });
+    http.expectOne(`${API}/rate-cards`).flush({ success: true, data: [
+      { id: 'c1', partnerId: 'p1', partnerRole: 'VENDOR', status: 'APPROVED', validFrom: '2026-01-01', validTo: null, legs: ['LAST_MILE', 'RTO'] },
+      { id: 'c2', partnerId: 'p2', partnerRole: 'VENDOR', status: 'DRAFT', validFrom: '2026-01-01', validTo: null, legs: ['LAST_MILE'] }] });
+    f.detectChanges();
+    const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tbody tr')).map((r) => r.textContent ?? '');
+    for (const t of ['PDP1', 'Pune', 'Asha', '9876543210', 'Last mile', 'RTO', '30 days']) expect(rows[0]).toContain(t);
+    expect(rows[1]).toContain('No rate card in use');
+  });
+});
+
 describe('Billing Partner form', () => {
   it('adds a partner: name from the picked branch, linked options locked, then opens it for the bank account', () => {
     const { c, http } = setup(PartnerForm);

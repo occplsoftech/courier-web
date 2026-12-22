@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { forkJoin, of } from 'rxjs';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -36,6 +36,22 @@ export function allocationRows(
       deliveryService: m.manifest.vendorBranchId ? 'Forward Delivery' : '—', manifest: m.manifest.manifestNumber,
       coLoader: m.manifest.coLoaderId ? coName.get(m.manifest.coLoaderId) ?? 'Co-loader' : '—', status: statusText(s.status)
     })));
+}
+
+/** The newest manifests that name a co-loader or a vendor (at most {@code limit} of them), as one row per shipment. */
+export function loadAllocationRows(
+  manifestsApi: ManifestService, coLoadersApi: CoLoaderService, partners$: Observable<BillingPartner[]>, limit: number
+): Observable<AllocationRow[]> {
+  return forkJoin({
+    partners: partners$.pipe(catchError(() => of([] as BillingPartner[]))),
+    coLoaders: coLoadersApi.list(true).pipe(map((cs) => cs.map((c) => ({ id: c.id, name: c.name }))), catchError(() => of([]))),
+    manifests: manifestsApi.list({ page: 0, size: 30 }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[])))
+  }).pipe(switchMap((r) => {
+    const used = r.manifests.filter((m) => m.coLoaderId || m.vendorBranchId).slice(0, limit);
+    const per$ = used.length ? forkJoin(used.map((m) => manifestsApi.shipments(m.id)
+      .pipe(map((shipments) => ({ manifest: m, shipments })), catchError(() => of({ manifest: m, shipments: [] as Shipment[] }))))) : of([]);
+    return per$.pipe(map((data) => allocationRows(data, r.partners, r.coLoaders)));
+  }));
 }
 
 /**
@@ -90,32 +106,12 @@ export function allocationRows(
   `]
 })
 export class BillingAllocation {
-  private readonly manifestsApi = inject(ManifestService);
-  private readonly coLoadersApi = inject(CoLoaderService);
-  private readonly partnersApi = inject(VendorBillingService);
-
   protected readonly loading = signal(true);
-  private readonly data = signal<{ manifest: Manifest; shipments: Shipment[] }[]>([]);
-  private readonly partners = signal<BillingPartner[]>([]);
-  private readonly coLoaders = signal<{ id: string; name: string }[]>([]);
-  protected readonly rows = computed(() => allocationRows(this.data(), this.partners(), this.coLoaders()));
+  protected readonly rows = signal<AllocationRow[]>([]);
 
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Allocation' }]);
-    forkJoin({
-      partners: this.partnersApi.list().pipe(catchError(() => of([] as BillingPartner[]))),
-      coLoaders: this.coLoadersApi.list(true).pipe(catchError(() => of([]))),
-      manifests: this.manifestsApi.list({ page: 0, size: 30 }).pipe(map((p) => p.content), catchError(() => of([] as Manifest[])))
-    }).pipe(switchMap((r) => {
-      const used = r.manifests.filter((m) => m.coLoaderId || m.vendorBranchId).slice(0, 30);
-      const per$ = used.length ? forkJoin(used.map((m) => this.manifestsApi.shipments(m.id)
-        .pipe(map((shipments) => ({ manifest: m, shipments })), catchError(() => of({ manifest: m, shipments: [] as Shipment[] }))))) : of([]);
-      return per$.pipe(map((data) => ({ ...r, data })));
-    })).subscribe((r) => {
-      this.partners.set(r.partners);
-      this.coLoaders.set((r.coLoaders as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name })));
-      this.data.set(r.data);
-      this.loading.set(false);
-    });
+    loadAllocationRows(inject(ManifestService), inject(CoLoaderService), inject(VendorBillingService).list(), 30)
+      .subscribe((rows) => { this.rows.set(rows); this.loading.set(false); });
   }
 }

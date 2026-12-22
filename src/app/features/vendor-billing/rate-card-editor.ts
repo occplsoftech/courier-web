@@ -15,8 +15,8 @@ import { Customer } from '@core/models/customer.model';
 import { BusinessCustomerService } from '../business-customer/business-customer.service';
 import {
   ADDON_CALCS, ADDON_CODES, Addon, BASES, COMPONENTS, CardForm, CardView, FIXED_MODES, FixedCustomer, LANES, LEGS, LaneKind, Leg,
-  LineForm, RateBasis, RateField, SimParcel, SimResult, blankCard, blankFixedCustomer, blankLine, blankParcel, fieldsFor, laneText,
-  nextSlab, statusLabel, toCardForm,
+  LineForm, RateBasis, RateField, SimParcel, SimResult, blankCard, blankFixedCustomer, blankLine, blankParcel, copyOf, fieldsFor, laneText,
+  monthlyTotal, nextSlab, statusLabel, toCardForm,
   toRequest
 } from './rate-card.model';
 import { RateCardService } from './rate-card.service';
@@ -63,6 +63,9 @@ function rateLabel(b: RateBasis): string {
         <a class="pill" routerLink="/vendor-billing/rate-cards">Back to rate cards</a>
       </header>
 
+      @if (copiedFrom(); as c) {
+        <p class="banner">Rates copied from {{ c }}. Pick the partner, check the dates and rates, then save the draft. The card copied from is not changed.</p>
+      }
       @if (view(); as v) {
         @if (v.card.status === 'PENDING_APPROVAL') {
           <p class="banner">Waiting for approval, so it can't be changed. To change it, withdraw the request in <a routerLink="/approvals">Approvals</a>.</p>
@@ -203,7 +206,7 @@ function rateLabel(b: RateBasis): string {
                       Pro-rata for part months (the days at least one customer was covered)</label>
                   }
                 </div>
-                <div class="fxc"><table class="slabs">
+                @if (l.customers.length) { <div class="fxc"><table class="slabs">
                   <thead><tr><th>Customer</th>@if (l.fixedMode === 'PER_CUSTOMER') { <th>Monthly ₹</th> }<th>Covered from</th><th>to</th>
                     @if (l.fixedMode === 'PER_CUSTOMER') { <th>Pro-rata</th><th>LR cap</th><th>₹ above cap</th> }<th></th></tr></thead>
                   <tbody>@for (c of l.customers; track $index; let j = $index) {
@@ -220,13 +223,33 @@ function rateLabel(b: RateBasis): string {
                       }
                       <td><button type="button" class="ico" [attr.aria-label]="'Untick ' + c.customerName" (click)="untick(l.key, j)"><mat-icon>close</mat-icon></button></td></tr>
                   }</tbody>
-                </table></div>
+                </table></div> }
                 @if (editable()) {
-                  <label class="f f--tick"><span class="f__l">Tick a business customer</span>
-                    <select class="in" [attr.aria-label]="'Tick a customer on line ' + (i + 1)" (change)="tick(l.key, $any($event.target).value); $any($event.target).value = ''">
-                      <option value="">Choose…</option>
-                      @for (c of untickedFor(l); track c.id) { <option [value]="c.id">{{ c.displayName }}</option> }
-                    </select></label>
+                  <div class="cl">
+                    <div class="cl__bar">
+                      <input class="in in--s" type="search" placeholder="Search clients" [attr.aria-label]="'Search clients on line ' + (i + 1)" [value]="clientQ(l.key)" (input)="setClientQ(l.key, $any($event.target).value)" />
+                      <button type="button" class="pill" [disabled]="!clientsShown(l).length" (click)="tickAll(l.key)">Select all{{ clientQ(l.key).trim() ? ' found' : '' }}</button>
+                      <button type="button" class="pill" [disabled]="!l.customers.length" (click)="clearClients(l.key)">Clear</button>
+                      @if (l.fixedMode === 'PER_CUSTOMER') {
+                        <label class="cl__amt"><span class="f__l">Amount per client / month ₹</span>
+                          <input class="in in--s" inputmode="decimal" [attr.aria-label]="'Amount per client on line ' + (i + 1)" [value]="perClient(l.key) ?? ''" (input)="setPerClient(l.key, $event)" /></label>
+                        <button type="button" class="pill" [disabled]="perClient(l.key) == null || !l.customers.length" (click)="applyPerClient(l.key)">Set for all selected</button>
+                      }
+                    </div>
+                    <div class="cl__list" role="group" [attr.aria-label]="'Clients of line ' + (i + 1)">
+                      @for (c of clientsShown(l); track c.id) {
+                        <label class="cl__c"><input type="checkbox" [checked]="isTicked(l, c.id)" (change)="toggleClient(l.key, c.id)" /> {{ c.displayName }}</label>
+                      } @empty { <span class="sub">{{ bizCustomers().length ? 'No client matches.' : 'No business customers to tick.' }}</span> }
+                    </div>
+                  </div>
+                }
+                <div class="cl__sum" aria-live="polite">
+                  <div>Selected clients<b>{{ l.customers.length }}</b></div>
+                  @if (l.fixedMode === 'PER_CUSTOMER') { <div>Amount per client / month<b>{{ amountText(l) }}</b></div> }
+                  <div>Combined monthly commitment<b>₹{{ monthlyTotal(l) | number: '1.0-2' }}</b></div>
+                </div>
+                @if (l.customers.length && l.fixedMode === 'PER_CUSTOMER' && unpriced(l)) {
+                  <p class="hint warn">{{ unpriced(l) }} selected client(s) have no monthly amount yet.</p>
                 }
                 <p class="hint">Shipments of a ticked customer on this leg cost nothing on their own while it is covered; on the 1st each customer
                   (or the group) is charged the month's amount, pro-rata if it was covered part of the month, plus each LR above the cap.
@@ -371,7 +394,13 @@ function rateLabel(b: RateBasis): string {
     .slabs td { padding: 3px 6px; }
     .fxc { max-width: 100%; overflow-x: auto; } .fxc .in--s { min-width: 110px; } .fxc .nm { font: 500 15px var(--font-sans); white-space: nowrap; }
     .chk { display: flex; gap: 8px; align-items: center; font: 400 14px var(--font-sans); grid-column: span 2; }
-    .f--tick { max-width: 360px; }
+    .cl { margin-top: 10px; padding: 12px; border: 1px solid var(--surface-border); border-radius: 12px; }
+    .cl__bar { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; } .cl__bar > .in { flex: 1 1 200px; width: auto; }
+    .cl__amt { display: flex; flex-direction: column; gap: 4px; width: 200px; }
+    .cl__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 14px; margin-top: 10px; max-height: 220px; overflow: auto; }
+    .cl__c { display: flex; gap: 8px; align-items: center; font: 400 15px var(--font-sans); cursor: pointer; }
+    .cl__sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface-muted); color: var(--content-muted); font: 400 14px var(--font-sans); }
+    .cl__sum b { display: block; color: var(--content-fg); font: 700 19px var(--font-sans); } .warn { color: #8a5300; }
     .hint { margin: 8px 0 0; color: var(--content-muted); font: 400 14px var(--font-sans); }
     .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--surface-border); background: var(--surface); color: var(--content-fg); border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font-sans); cursor: pointer; text-decoration: none; }
     .pill mat-icon { font-size: 18px; width: 18px; height: 18px; }
@@ -419,6 +448,8 @@ export class RateCardEditor {
   protected readonly f = signal<CardForm>(blankCard(null, 'VENDOR', today()));
   protected readonly partners = signal<BillingPartner[]>([]);
   protected readonly busy = signal(false);
+  /** The card a new one was copied from, in words. */
+  protected readonly copiedFrom = signal<string | null>(null);
   private readonly perms = inject(PermissionService);
   protected readonly isAdmin = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] }));
 
@@ -450,6 +481,7 @@ export class RateCardEditor {
     this.view.set(null);
     this.f.set(blankCard(null, 'VENDOR', today()));
     this.sim.set(null);
+    this.copiedFrom.set(null);
     this.breadcrumbs.set([{ label: 'Vendor' }, { label: 'Rate & Service Mapping', route: '/vendor-billing/rate-cards' }, { label: this.id ? 'Card' : 'New' }]);
     if (id) {
       this.load(id);
@@ -458,7 +490,24 @@ export class RateCardEditor {
         next: (ps) => this.partners.set(ps.filter((p) => p.status === 'ACTIVE')),
         error: () => this.notify.error('Could not load the partners.')
       });
+      const from = this.route.snapshot?.queryParamMap?.get('from');
+      if (from) this.startFrom(from);
     }
+  }
+
+  /** A new card filled with another card's rates; nothing is saved until the user picks the partner and saves. */
+  private startFrom(id: string): void {
+    this.service.get(id).subscribe({
+      next: (v) => {
+        if (this.id) return;
+        const picked = this.f().partnerId;
+        this.f.set(copyOf(v, today()));
+        if (picked) this.pickPartner(picked);
+        this.copiedFrom.set(`${v.card.partnerName ?? 'a card'}, version ${v.card.cardVersion}`);
+        if (v.lines.some((l) => l.basis === 'MONTHLY_FIXED')) this.loadCustomers();
+      },
+      error: (e: HttpErrorResponse) => this.notify.error(e.error?.message ?? 'Could not load the card to copy.')
+    });
   }
 
   private load(id: string): void {
@@ -493,8 +542,9 @@ export class RateCardEditor {
   protected pickPartner(id: string): void {
     const p = this.partners().find((x) => x.id === id);
     const role: PartnerRole = p?.roles.includes(this.f().partnerRole) ? this.f().partnerRole : p?.roles[0] ?? 'VENDOR';
+    const same = role === this.f().partnerRole;
     this.f.update((f) => ({ ...f, partnerId: id || null }));
-    this.pickRole(role);
+    if (!same) this.pickRole(role); // a copied card keeps its own billing unit
   }
 
   protected pickRole(role: PartnerRole): void {
@@ -531,15 +581,53 @@ export class RateCardEditor {
   }
   protected removeLine(key: number): void { this.f.update((f) => ({ ...f, lines: f.lines.filter((l) => l.key !== key) })); }
 
-  protected untickedFor(l: LineForm): Customer[] {
-    const ticked = new Set(l.customers.map((c) => c.customerId));
-    return this.bizCustomers().filter((c) => !ticked.has(c.id));
+  /** What is typed in each line's client box, by line: a search, and the amount newly ticked clients get. */
+  private readonly clientBox = signal<Record<number, { q?: string; amount?: number | null }>>({});
+  protected clientQ(key: number): string { return this.clientBox()[key]?.q ?? ''; }
+  protected setClientQ(key: number, q: string): void { this.clientBox.update((b) => ({ ...b, [key]: { ...b[key], q } })); }
+  protected perClient(key: number): number | null { return this.clientBox()[key]?.amount ?? null; }
+  protected setPerClient(key: number, e: Event): void {
+    const amount = num((e.target as HTMLInputElement).value);
+    this.clientBox.update((b) => ({ ...b, [key]: { ...b[key], amount } }));
   }
-  protected tick(key: number, customerId: string): void {
+
+  protected clientsShown(l: LineForm): Customer[] {
+    const q = this.clientQ(l.key).trim().toLowerCase();
+    return q ? this.bizCustomers().filter((c) => c.displayName.toLowerCase().includes(q)) : this.bizCustomers();
+  }
+  protected isTicked(l: LineForm, customerId: string): boolean { return l.customers.some((c) => c.customerId === customerId); }
+  protected toggleClient(key: number, customerId: string): void {
     const l = this.f().lines.find((x) => x.key === key);
-    const c = this.bizCustomers().find((x) => x.id === customerId);
-    if (!l || !c) return;
-    this.patch(key, { customers: [...l.customers, { ...blankFixedCustomer(this.f().validFrom || null), customerId: c.id, customerName: c.displayName }] });
+    if (!l) return;
+    if (this.isTicked(l, customerId)) this.untick(key, l.customers.findIndex((c) => c.customerId === customerId));
+    else this.tick(key, [customerId]);
+  }
+  /** Adds the clients not ticked yet, each at the amount typed above; the ones already there keep theirs. */
+  protected tick(key: number, customerIds: string[]): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    if (!l) return;
+    const add = this.bizCustomers().filter((c) => customerIds.includes(c.id) && !this.isTicked(l, c.id));
+    this.patch(key, { customers: [...l.customers, ...add.map((c) => ({
+      ...blankFixedCustomer(this.f().validFrom || null), customerId: c.id, customerName: c.displayName, monthlyAmount: this.perClient(key)
+    }))] });
+  }
+  protected tickAll(key: number): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    if (l) this.tick(key, this.clientsShown(l).map((c) => c.id));
+  }
+  protected clearClients(key: number): void { this.patch(key, { customers: [] }); }
+  protected applyPerClient(key: number): void {
+    const l = this.f().lines.find((x) => x.key === key);
+    if (l) this.patch(key, { customers: l.customers.map((c) => ({ ...c, monthlyAmount: this.perClient(key) })) });
+  }
+  protected readonly monthlyTotal = monthlyTotal;
+  protected unpriced(l: LineForm): number { return l.customers.filter((c) => c.monthlyAmount == null).length; }
+  /** One amount when every client pays the same, else the range. */
+  protected amountText(l: LineForm): string {
+    const a = l.customers.map((c) => c.monthlyAmount).filter((x): x is number => x != null);
+    if (!a.length) return '—';
+    const [lo, hi] = [Math.min(...a), Math.max(...a)].map((x) => '₹' + x.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
+    return lo === hi ? lo : `${lo} to ${hi}`;
   }
   protected untick(key: number, j: number): void {
     const l = this.f().lines.find((x) => x.key === key);
