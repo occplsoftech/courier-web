@@ -29,7 +29,6 @@ const SHORT_LABELS: Record<string, string> = {
       </header>
       <div class="auth__body">
         <div class="auth__stage">
-          @if (occpl) { <p class="auth__pitch">From Pune&ngsp;<span>to all of</span>&ngsp;<span>India</span></p> }
           <div class="auth__map" aria-hidden="true">
             <img src="assets/images/india-map.svg" alt="" />
             @if (occpl) {
@@ -59,18 +58,15 @@ const SHORT_LABELS: Record<string, string> = {
     </div>
   `,
   styles: [`
-    .auth { color-scheme:light; --scene:#fbe9ec; --ink:#17193a; --pitch:#8f0f30; --route:#2a2490; --label:#3a0716; --link:#c01a40;
+    .auth { color-scheme:light; --scene:#fbe9ec; --ink:#17193a; --route:#2a2490; --label:#3a0716; --link:#c01a40;
       min-height:100vh; display:flex; flex-direction:column; background:var(--scene); color:var(--ink); font-family:var(--font-sans); }
-    :host-context(html[data-theme='dark']) .auth { color-scheme:dark; --scene:#24060f; --ink:#fff; --pitch:#ffd9e0; --route:#a9a5ff; --label:#fff; --link:#ffb3c1; }
+    :host-context(html[data-theme='dark']) .auth { color-scheme:dark; --scene:#24060f; --ink:#fff; --route:#a9a5ff; --label:#fff; --link:#ffb3c1; }
     .auth__top { display:flex; align-items:center; gap:16px; padding:24px 64px 0; }
     .auth__logo { width:152px; height:auto; border-radius:12px; }
     .auth__track { margin-left:auto; padding:10px 0; font:600 17px var(--font-sans); color:var(--link); text-decoration:none; }
     .auth__track:hover { text-decoration:underline; }
     .auth__body { flex:1; display:flex; align-items:center; gap:40px; padding:12px 64px 28px; }
-    .auth__stage { position:relative; flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-end; }
-    .auth__pitch { position:absolute; left:0; top:36px; z-index:1; margin:0; font:700 clamp(40px, 3.75vw, 54px)/1.03 var(--font-display);
-      letter-spacing:-.035em; color:var(--pitch); }
-    .auth__pitch span { display:block; }
+    .auth__stage { flex:1; min-width:0; display:flex; justify-content:center; }
     .auth__map { position:relative; width:min(100%, max(400px, (100vh - 200px) * .892), 760px); aspect-ratio:632 / 708; }
     .auth__map img, .auth__map svg { position:absolute; inset:0; width:100%; height:100%; }
     :host-context(html[data-theme='dark']) .auth__map img { opacity:.3; }
@@ -94,8 +90,6 @@ const SHORT_LABELS: Record<string, string> = {
     .auth__links a:hover { text-decoration:underline; }
     @media (max-width: 1279px) {
       .auth__top { padding:20px 32px 0; } .auth__body { padding:12px 32px 24px; gap:28px; } .auth__foot { padding:16px 32px; }
-      .auth__stage { align-items:center; }
-      .auth__pitch { position:static; margin-bottom:8px; font-size:32px; } .auth__pitch span { display:inline; }
     }
     @media (max-width: 899px) {
       .auth__top { padding:16px 16px 0; } .auth__logo { width:118px; border-radius:10px; }
