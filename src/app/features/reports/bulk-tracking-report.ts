@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { BulkTrackRow } from '@core/models/shipment.model';
+import { BulkTrackRow, Shipment } from '@core/models/shipment.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -64,8 +64,10 @@ const MAX_NUMBERS = 200;
               <td><span class="mono">{{ r.shipment.shipmentNumber }}</span></td>
               <td>{{ r.shipment.bookingDate }}</td>
               <td>{{ branchLabel(r.shipment.bookingBranchId) }}</td>
+              <td>{{ r.bookedBy || '—' }}</td>
+              <td>{{ currentBranch(r.shipment) || '—' }}</td>
               <td>{{ branchLabel(r.shipment.deliveryBranchId) }}</td>
-              <td>{{ r.shipment.status === 'DELIVERED' ? '—' : ('Stock at ' + branchLabel(r.shipment.currentLocationId ?? '')) }}</td>
+              <td>{{ r.deliveredBy || '—' }}</td>
               <td>{{ r.shipment.senderName }}</td>
               <td>{{ r.shipment.receiverName }}</td>
               <td class="num">{{ r.shipment.chargeableWeight | number: '1.3-3' }} kg</td>
@@ -74,7 +76,7 @@ const MAX_NUMBERS = 200;
               <td>{{ r.shipment.deliveredAt ? (r.shipment.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
               <td><app-shipment-status-badge [status]="r.shipment.status" /></td>
             } @else {
-              <td colspan="13" class="not-found">Not Found</td>
+              <td colspan="15" class="not-found">Not Found</td>
             }
           </ng-template>
         </app-table>
@@ -119,8 +121,10 @@ export class BulkTrackingReport implements OnInit {
     { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'bookingDate', header: 'Booking Date' },
     { key: 'bookingBranchId', header: 'Booking Branch' },
+    { key: 'bookedBy', header: 'Booked By' },
+    { key: 'currentLocationId', header: 'Current Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'currentLocationId', header: 'Current Location' },
+    { key: 'deliveredBy', header: 'Delivered By' },
     { key: 'senderName', header: 'Sender' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'chargeableWeight', header: 'Chargeable Wt.', align: 'right' as const },
@@ -161,6 +165,13 @@ export class BulkTrackingReport implements OnInit {
 
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
+  /** Where the parcel is now; blank once delivered. A dispatched one is on the road, not in the stock of the branch it left. */
+  protected currentBranch(s: Shipment): string {
+    if (s.status === 'DELIVERED') return '';
+    if (s.status !== 'DISPATCHED') return 'Stock at ' + this.branchLabel(s.currentLocationId);
+    return s.nextLocationId ? 'In transit to ' + this.branchLabel(s.nextLocationId) : 'In transit from ' + this.branchLabel(s.currentLocationId);
+  }
+
   view(r: BulkTrackRow): void {
     // New tab, so the batch of results stays on screen while each shipment is checked.
     if (r.found && r.shipment) window.open(this.router.serializeUrl(this.router.createUrlTree(['/shipments', r.shipment.id])), '_blank');
@@ -169,19 +180,21 @@ export class BulkTrackingReport implements OnInit {
   exportCsv(): void {
     const rows = this.results() ?? [];
     const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
-      'bookingBranch', 'deliveryBranch', 'currentLocation', 'sender', 'receiver', 'chargeableWeight',
+      'bookingBranch', 'bookedBy', 'currentBranch', 'deliveryBranch', 'deliveredBy', 'sender', 'receiver', 'chargeableWeight',
       'netAmount', 'receivedDate', 'deliveryDate', 'status'];
     const lines = rows.map((r) => [
       r.number, r.found ? 'Yes' : 'No',
       r.shipment?.shipmentNumber ?? '', r.shipment?.bookingDate ?? '',
       r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '',
+      r.bookedBy ?? '',
+      r.shipment ? this.currentBranch(r.shipment) : '',
       r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
-      r.shipment && r.shipment.status !== 'DELIVERED' ? 'Stock at ' + this.branchLabel(r.shipment.currentLocationId ?? '') : '',
+      r.deliveredBy ?? '',
       r.shipment?.senderName ?? '', r.shipment?.receiverName ?? '',
       r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',
       r.shipment?.receivedAt ?? '', r.shipment?.deliveredAt ?? '', r.shipment?.status ?? ''
     ]);
-    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11]);
+    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [11, 12]);
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }
