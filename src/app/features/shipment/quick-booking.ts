@@ -327,7 +327,7 @@ function readDone(): BookingRow[] {
     .req { color: var(--danger); font-weight: 600; }
     .row { display: flex; align-items: center; gap: 8px; }
     .f__wrap { position: relative; display: flex; flex: 1; min-width: 0; }
-    .f__i { width: 100%; box-sizing: border-box; border: 2px solid var(--content-muted); border-radius: var(--r-field, 8px); padding: 9px 11px;
+    .f__i { width: 100%; box-sizing: border-box; border: 1px solid var(--content-muted); border-radius: var(--r-field, 8px); padding: 10px 12px;
       font: 400 17px var(--font-sans); color: var(--content-fg); background: var(--surface); outline: 0; flex: 1; min-width: 0; }
     .f__i--big { font-size: 22px; padding: 8px 12px; }
     .f__ta { resize: vertical; min-height: 64px; line-height: 1.4; font-family: var(--font-sans); }
