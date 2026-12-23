@@ -40,6 +40,24 @@ describe('Edit Manifest (draft)', () => {
     http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/manifests/m1/shipments/a1'));
   });
 
+  it('lists the shipments as on create: issues in their own pane, the latest scan on top', () => {
+    const { f, c, http } = setup([ship('a1'), ship('b2')]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const order = () => Array.from(el.querySelectorAll('.pane--ok [data-row]')).map((r) => r.getAttribute('data-row'));
+    expect(order()).toEqual(['a1', 'b2']);
+    expect(el.querySelector('.pane--issue')!.textContent).toContain('Scanned but issue (0)');
+    c['addAwb']('c3');
+    http.expectOne((r) => r.method === 'POST').flush({ data: {} });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/manifests/m1/shipments')).flush({ data: [ship('a1'), ship('b2'), ship('c3')] });
+    f.detectChanges();
+    expect(order()).toEqual(['c3', 'a1', 'b2']);
+    expect(el.querySelector('.pane--ok')!.textContent).toContain('3 shipment(s) · 3 pcs · 6 kg');
+    c['addAwb']('A1');
+    f.detectChanges();
+    expect(el.querySelector('.pane--issue')!.textContent).toContain('Already on this manifest');
+  });
+
   it('the scan box is empty after a scan', () => {
     const { f } = setup([ship('a1')]);
     f.detectChanges();
