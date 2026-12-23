@@ -46,6 +46,31 @@ describe('Pickup Requests: shipment number', () => {
   });
 });
 
+describe('Pickup Requests: shipment already on its way', () => {
+  it('shows where the shipment is and offers nothing to do; one still at the branch keeps its actions', () => {
+    component('b1', true);
+    const f = TestBed.createComponent(PickupList);
+    f.detectChanges();
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['loading'].set(false);
+    c['page'].set({ ...c['page'](), content: [
+      pickup({ shipmentNo: '1300076', status: 'REQUESTED', shipmentStatus: 'MANIFEST_CREATED' }),
+      pickup({ id: 'p2', shipmentNo: '1300075', status: 'REQUESTED', shipmentStatus: 'BOOKED' }),
+      pickup({ id: 'p3', shipmentNo: '1300074', status: 'ASSIGNED', shipmentStatus: 'DELIVERED' })] });
+    f.detectChanges();
+    const rows = [...f.nativeElement.querySelectorAll('tbody tr')].map((r: Element) => r.textContent ?? '');
+    expect(rows[0]).toContain('Loading Sheet Created');
+    expect(rows[0]).not.toMatch(/Requested|Assign|Self drop|Edit|Cancel/);
+    expect(rows[1]).toContain('Requested');
+    expect(rows[1]).toContain('Assign');
+    expect(rows[1]).toContain('Self drop');
+    expect(rows[2]).toContain('Delivered');
+    expect(rows[2]).toContain('Pickup: Assigned');
+    expect(rows[2]).toContain('Accept'); // the partner still records the collection it is paid for
+    expect(rows[2]).not.toMatch(/Reassign|Self drop/);
+  });
+});
+
 describe('Pickup Requests: self drop', () => {
   it('offers Self drop to the pickup\'s own branch until a partner sets out, and for a pickup with no branch yet', () => {
     const c = component('b1');
