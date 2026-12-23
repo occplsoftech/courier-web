@@ -3,6 +3,7 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 import { signInCompanyCode } from '@core/config/company-domain-map';
 import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
 import { INDIA_CITIES } from './india-routes';
+import { RunawayTruck } from './runaway-truck';
 
 /** Shorter footer names, so the public pages fit on one line. */
 const SHORT_LABELS: Record<string, string> = {
@@ -18,9 +19,10 @@ const SHORT_LABELS: Record<string, string> = {
   selector: 'app-auth-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink],
+  imports: [RouterOutlet, RouterLink, RunawayTruck],
   template: `
     <div class="auth">
+      <app-runaway-truck />
       <header class="auth__top">
         @if (occpl) {
           <img class="auth__logo" src="assets/images/occpl-logistics-logo.jpg" alt="OCCPL Logistics Pvt. Ltd." width="360" height="185" />
@@ -70,8 +72,11 @@ const SHORT_LABELS: Record<string, string> = {
   `,
   styles: [`
     .auth { color-scheme:light; --scene:#fbe9ec; --ink:#17193a; --route:#2a2490; --label:#3a0716; --link:#c01a40;
-      min-height:100vh; display:flex; flex-direction:column; background:var(--scene); color:var(--ink); font-family:var(--font-sans); }
+      position:relative; isolation:isolate; min-height:100vh; display:flex; flex-direction:column; background:var(--scene); color:var(--ink); font-family:var(--font-sans); }
     :host-context(html[data-theme='dark']) .auth { color-scheme:dark; --scene:#24060f; --ink:#fff; --route:#a9a5ff; --label:#fff; --link:#ffb3c1; }
+    /* The truck drives over the map and behind everything people use. */
+    app-runaway-truck { z-index:1; }
+    .auth__top, .auth__panel, .auth__foot { position:relative; z-index:2; }
     .auth__top { display:flex; align-items:center; gap:16px; padding:24px 64px 0; }
     .auth__logo { width:152px; height:auto; border-radius:12px; }
     .auth__track { margin-left:auto; padding:10px 0; font:600 17px var(--font-sans); color:var(--link); text-decoration:none; }
