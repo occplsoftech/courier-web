@@ -116,6 +116,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
       color:var(--content-fg); font:400 17px var(--font-sans); max-width:260px; }
     .chip { border:1px solid var(--surface-border); background:transparent; border-radius:999px; padding:6px 12px; font:500 16px var(--font-sans); cursor:pointer; color:var(--content-fg); }
     .chip b { margin-left:4px; } .chip.on { background:var(--primary, #1a56db); color:#fff; border-color:transparent; }
+    app-shipment-status-badge { white-space:nowrap; }
     .cs { font:600 17px var(--font-sans); } .warn { color:var(--danger); }
     .col-actions { text-align:right; white-space:nowrap; } .col-actions app-button { margin-left:6px; }
   `]
