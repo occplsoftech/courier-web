@@ -40,7 +40,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
     </div>
   `,
   styles: [`
-    .auth-card { width:400px; max-width:100%; padding:32px; }
+    .auth-card { padding:40px 44px 32px; border-radius:26px; }
+    @media (max-width: 480px) { .auth-card { padding:28px 22px; } }
     .auth-card__head { margin-bottom:24px; }
     .auth-card__form { display:flex; flex-direction:column; gap:16px; }
     .auth-card__error { background:var(--danger-bg); color:var(--danger); padding:10px 12px;

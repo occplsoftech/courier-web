@@ -14,19 +14,22 @@ import { PlatformSsoService } from '@core/auth/platform-sso.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
-    <div class="login-wrap">
-      <div class="login app-card">
-        <div class="login__head">
-          <h1 class="text-h1">Signing you in</h1>
-          @if (!error()) { <p class="text-caption">Connecting to the OCCPL platform…</p> }
-        </div>
-        @if (error()) {
-          <p class="login__error" role="alert">{{ error() }}</p>
-          <a class="login__forgot" routerLink="/login">Back to sign in</a>
-        }
-      </div>
+    <div class="login app-card">
+      <h1 class="text-h1">{{ error() ? 'Sign-in not completed' : 'Signing you in' }}</h1>
+      @if (error()) {
+        <p class="login__error" role="alert">{{ error() }}</p>
+        <a class="login__back" routerLink="/login">← Back to sign in</a>
+      } @else {
+        <p class="text-caption">Connecting to the OCCPL platform…</p>
+      }
     </div>
-  `
+  `,
+  styles: [`
+    .login { padding:40px 44px 32px; border-radius:26px; }
+    .login__error { margin:16px 0 0; padding:10px 12px; border-radius:10px; background:var(--danger-bg); color:var(--danger); font:500 16px var(--font-sans); }
+    .login__back { display:inline-block; margin-top:20px; font:600 16px var(--font-sans); color:var(--brand-600); text-decoration:none; }
+    @media (max-width: 480px) { .login { padding:28px 22px; } }
+  `]
 })
 export class PlatformSignIn implements OnInit {
   private readonly sso = inject(PlatformSsoService);

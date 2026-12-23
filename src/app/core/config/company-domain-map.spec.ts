@@ -1,4 +1,4 @@
-import { companyCodeForHostname } from './company-domain-map';
+import { companyCodeForHostname, signInCompanyCode } from './company-domain-map';
 
 describe('companyCodeForHostname', () => {
   it('defaults OCCPL on occplsoftech.com and its subdomains', () => {
@@ -13,5 +13,13 @@ describe('companyCodeForHostname', () => {
     expect(companyCodeForHostname('www.occpllogistics.com')).toBeUndefined();
     expect(companyCodeForHostname('evil-occplsoftech.com')).toBeUndefined();
     expect(companyCodeForHostname('localhost')).toBeUndefined();
+  });
+});
+
+describe('signInCompanyCode', () => {
+  it('is OCCPL unless the address belongs to another company', () => {
+    expect(signInCompanyCode('portal.occpllogistics.com')).toBe('OCCPL');
+    expect(signInCompanyCode('localhost')).toBe('OCCPL');
+    expect(signInCompanyCode('vendor.amazinglpl.com')).toBe('AMAZING_LOGISTICS');
   });
 });

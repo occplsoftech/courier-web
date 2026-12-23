@@ -14,6 +14,7 @@ type Variant = 'primary' | 'stroked' | 'text' | 'danger';
   template: `
     <button
       [class]="'app-btn app-btn--' + variant()"
+      [class.app-btn--block]="block()"
       [disabled]="disabled() || loading()"
       [type]="type()"
       (click)="pressed.emit()">
@@ -29,6 +30,7 @@ type Variant = 'primary' | 'stroked' | 'text' | 'danger';
     .app-btn { display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 22px;
       border-radius:var(--r-field); font:600 17px/1 var(--font-sans); cursor:pointer;
       border:1px solid transparent; transition:background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+    .app-btn--block { width:100%; justify-content:center; }
     .app-btn:disabled { opacity:.55; cursor:not-allowed; }
     .app-btn__icon { font-size:18px; width:18px; height:18px; }
     .app-btn--primary { background:var(--occpl-gradient-button); border-color:var(--brand-700); color:#fff; font-weight:700; }
@@ -46,6 +48,8 @@ export class UiButton {
   readonly icon = input<string | null>(null);
   readonly disabled = input(false);
   readonly loading = input(false);
+  /** Full width of its container. */
+  readonly block = input(false);
   readonly type = input<'button' | 'submit'>('button');
   readonly pressed = output<void>();
 }

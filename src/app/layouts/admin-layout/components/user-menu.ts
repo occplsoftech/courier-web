@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '@core/auth/auth.service';
+import { RiderService } from '@core/services/rider.service';
 
 /** Header avatar + dropdown: identity, quick links, sign out. */
 @Component({
@@ -28,6 +29,9 @@ import { AuthService } from '@core/auth/auth.service';
       </div>
       <button mat-menu-item (click)="go('/settings')"><mat-icon>person</mat-icon> Profile</button>
       <button mat-menu-item (click)="go('/settings')"><mat-icon>settings</mat-icon> Settings</button>
+      @if (rider.possible()) {
+        <button mat-menu-item (click)="rider.toggle()"><mat-icon>two_wheeler</mat-icon> {{ rider.shown() ? 'Hide delivery rider' : 'Show delivery rider' }}</button>
+      }
       <button mat-menu-item class="um__signout" (click)="logout()"><mat-icon>logout</mat-icon> Sign out</button>
     </mat-menu>
   `,
@@ -55,6 +59,7 @@ import { AuthService } from '@core/auth/auth.service';
 })
 export class UserMenu {
   protected readonly auth = inject(AuthService);
+  protected readonly rider = inject(RiderService);
   private readonly router = inject(Router);
 
   readonly initials = computed(() => {

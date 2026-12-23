@@ -9,6 +9,8 @@ import { IdleTimeoutService } from '@core/auth/idle-timeout.service';
 import { Sidebar } from './components/sidebar';
 import { Header } from './components/header';
 import { Footer } from './components/footer';
+import { DeliveryRider } from './components/delivery-rider/delivery-rider';
+import { RiderService } from '@core/services/rider.service';
 
 /**
  * The authenticated shell. One toggle drives two behaviours by viewport:
@@ -21,7 +23,7 @@ import { Footer } from './components/footer';
   selector: 'app-admin-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, Sidebar, Header, Footer, MatIconModule],
+  imports: [RouterOutlet, Sidebar, Header, Footer, DeliveryRider, MatIconModule],
   template: `
     <div class="shell">
       <app-sidebar [mobileOpen]="drawerOpen()" (navigate)="closeDrawer()" />
@@ -38,12 +40,13 @@ import { Footer } from './components/footer';
         <app-header (toggleSidebar)="toggle()" />
         <main class="shell__content app-scroll"><router-outlet /></main>
         <app-footer />
+        @if (rider.possible() && rider.shown()) { <app-delivery-rider /> }
       </div>
     </div>
   `,
   styles: [`
     .shell { display:flex; height:100vh; overflow:hidden; background:transparent; }
-    .shell__main { flex:1; display:flex; flex-direction:column; min-width:0; }
+    .shell__main { position:relative; flex:1; display:flex; flex-direction:column; min-width:0; }
     .shell__content { flex:1; overflow:auto; padding:20px 28px 32px; background:transparent; }
     .shell__backdrop { position:fixed; inset:0; z-index:50; background:rgb(20 20 40 / 45%); backdrop-filter:blur(1px); }
     .imp-banner { display:flex; align-items:center; gap:10px; padding:8px 20px; font:600 16px var(--font-sans);
@@ -64,6 +67,7 @@ export class AdminLayout {
   private readonly router = inject(Router);
   private readonly idleTimeout = inject(IdleTimeoutService);
   protected readonly auth = inject(AuthService);
+  protected readonly rider = inject(RiderService);
 
   /** Mobile/tablet: drawer visible. Desktop collapse lives in NavigationService (persisted). */
   readonly drawerOpen = signal(false);
