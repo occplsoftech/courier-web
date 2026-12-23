@@ -59,7 +59,7 @@ import { VehicleService } from './vehicle.service';
                 @for (row of rowsPager.rows(); track row.id; let i = $index) {
                   <tr>
                     <td>{{ rowsPager.offset() + i + 1 }}</td>
-                    <td class="mono">{{ row.vehicleNumber }}</td>
+                    <td class="mono">{{ row.vehicleNumber }} @if (row.verified === false) { <app-status-badge value="UNVERIFIED" tone="warning" /> }</td>
                     <td>{{ row.vehicleType }}</td>
                     <td>{{ makeModel(row) }}</td>
                     <td class="mono">{{ row.capacityKg != null ? (row.capacityKg | number: '1.0-3') : '—' }}</td>
@@ -68,6 +68,9 @@ import { VehicleService } from './vehicle.service';
                     <td><app-status-badge [value]="row.active ? 'ACTIVE' : 'INACTIVE'" /></td>
                     @if (canWrite()) {
                       <td class="tbl__actions">
+                        @if (row.verified === false) {
+                          <app-button variant="text" icon="verified" [loading]="busyRowId() === row.id" (pressed)="verifyRow(row)">Verify</app-button>
+                        }
                         <app-button variant="text" icon="edit" [loading]="busyRowId() === row.id" (pressed)="openEdit(row)">Edit</app-button>
                         @if (row.active) {
                           <app-button variant="text" icon="block" [loading]="busyRowId() === row.id" (pressed)="deactivateRow(row)">Deactivate</app-button>
@@ -162,6 +165,15 @@ export class VehicleList {
     this.vehicleService.activate(row.id).subscribe({
       next: () => { this.busyRowId.set(null); this.notify.success('Vehicle activated.'); this.load(); },
       error: (e) => { this.busyRowId.set(null); this.notify.error(e?.error?.message ?? 'Could not activate the vehicle.'); }
+    });
+  }
+
+  /** A number typed at dispatch from the mobile app, now checked by a manager. */
+  protected verifyRow(row: Vehicle): void {
+    this.busyRowId.set(row.id);
+    this.vehicleService.verify(row.id).subscribe({
+      next: () => { this.busyRowId.set(null); this.notify.success('Vehicle verified.'); this.load(); },
+      error: (e) => { this.busyRowId.set(null); this.notify.error(e?.error?.message ?? 'Could not verify the vehicle.'); }
     });
   }
 

@@ -15,5 +15,6 @@ export class VehicleService {
   create(body: CreateVehicleRequest) { return this.api.post<Vehicle>(API.vehicles, body); }
   update(id: string, body: UpdateVehicleRequest) { return this.api.put<Vehicle>(`${API.vehicles}/${id}`, body); }
   activate(id: string) { return this.api.patch<Vehicle>(`${API.vehicles}/${id}/activate`, {}); }
+  verify(id: string) { return this.api.patch<Vehicle>(`${API.vehicles}/${id}/verify`, {}); }
   deactivate(id: string) { return this.api.patch<Vehicle>(`${API.vehicles}/${id}/deactivate`, {}); }
 }
