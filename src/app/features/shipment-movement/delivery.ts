@@ -137,9 +137,9 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                 <span class="pay__badge pay__badge--paid"><mat-icon>check_circle</mat-icon>{{ pm.name }}</span>
               } @else {
                 <span class="pay__badge">{{ pm.name }}</span>
-                @if (pm.collectAtDelivery && s.codAmount) {
+                @if ((pm.collectAtDelivery || pm.requiresCreditAccount) && s.codAmount) {
                   <!-- portal COD: the goods value for the customer (freight was paid online) -->
-                  <span class="pay__amount">Collect ₹{{ s.codAmount | number: '1.2-2' }} <span class="pay__hint">COD for the customer</span></span>
+                  <span class="pay__amount">Collect ₹{{ s.codAmount | number: '1.2-2' }} <span class="pay__hint">for the customer</span></span>
                 } @else if (pm.collectAtDelivery && s.netAmount != null) {
                   <span class="pay__amount">Collect ₹{{ s.netAmount | number: '1.2-2' }}</span>
                 }

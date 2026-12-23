@@ -57,6 +57,8 @@ describe('Consignment note print (owner MASTER_COPY layout)', () => {
     expect(printedAmount(data({ paymentModeLabel: 'To Pay (TO_PAY)', toPayCharge: 20 }))).toBe(270);
     expect(printedAmount(data())).toBeNull();
     expect(renderConsignmentNoteHtml(data(), false)).not.toContain('Amount &#8377;');
+    expect(renderConsignmentNoteHtml(data(), false)).not.toContain('Collect &#8377;');
+    expect(renderConsignmentNoteHtml(data({ collectAmount: 3500 }), false)).toContain('Collect &#8377; 3500.00');
     expect(renderConsignmentNoteHtml(data({ paymentModeLabel: 'Paid (PAID)' }), false)).toContain('Amount &#8377; 250.00');
   });
 

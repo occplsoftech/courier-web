@@ -114,7 +114,7 @@ function copy(d: ConsignmentPrintData, label: string, first: boolean, qr: string
       <table class="goods">
         <tr><th>CONTENTS</th><th>PIECES</th><th>WEIGHT</th></tr>
         <tr class="g"><td>${esc(d.contents || d.packageTypeLabel)}</td><td class="c">${d.numberOfPackages}</td><td class="r">${esc(weightText(d.chargeableWeight))}</td></tr>
-        <tr class="pay"><td><b>${esc(pay)}</b></td><td colspan="2" class="r">${amount === null ? '' : `<b>Amount &#8377; ${amount.toFixed(2)}</b>`}</td></tr>
+        <tr class="pay"><td><b>${esc(pay)}</b></td><td colspan="2" class="r">${amount !== null ? `<b>Amount &#8377; ${amount.toFixed(2)}</b>` : d.collectAmount ? `<b>Collect &#8377; ${d.collectAmount.toFixed(2)}</b>` : ''}</td></tr>
       </table>
     </div>
   </section>`;

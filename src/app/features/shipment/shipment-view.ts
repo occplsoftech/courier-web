@@ -129,7 +129,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         <app-booking-summary-card
           [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
           [toCity]="shipment()!.toCity ?? null" [toPincode]="shipment()!.deliveryPincode"
-          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId)" [defaultRate]="shipment()!.defaultRate === true" [paymentStatus]="counterPayment()?.status ?? null"
+          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId) + (shipment()!.codAmount ? ' · collect ₹' + shipment()!.codAmount : '')" [defaultRate]="shipment()!.defaultRate === true" [paymentStatus]="counterPayment()?.status ?? null"
           [forwardingNumbers]="forwardingNumbers()"
           [bookingBranch]="branchLabel(shipment()!.bookingBranchId)"
           [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate"

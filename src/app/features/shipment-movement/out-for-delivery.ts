@@ -470,7 +470,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     if (!rows.length) return;
     const drsNo = this.drsNumber() ?? '—';
     const collectIds = this.collectAtDeliveryModeIds();
-    const collect = (s: Shipment): number | null => collectIds.has(s.paymentModeId) ? (s.netAmount ?? 0) : null;
+    const collect = (s: Shipment): number | null => s.codAmount || (collectIds.has(s.paymentModeId) ? (s.netAmount ?? 0) : null);
     const ok = printLetterhead({
       title: 'DELIVERY RUN SHEET', company: this.companyLetterhead(), logo: this.auth.companyLogo(), qr: drsNo !== '—' ? drsNo : null,
       rowHeight: '38mm', tableFontPx: 13,

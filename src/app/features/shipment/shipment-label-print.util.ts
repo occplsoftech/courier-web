@@ -19,6 +19,8 @@ export interface ShipmentLabelData {
   receiverAddress: string;
   weight: number;
   paymentModeLabel: string;
+  /** What the rider collects from the receiver for the shipper; nothing printed without one. */
+  collectAmount?: number | null;
   serviceTypeLabel: string;
   /** Free-form routing line, e.g. "Pune → Hub Nagpur → Raipur". Null when unknown. */
   routing: string | null;
@@ -87,7 +89,7 @@ function label(d: ShipmentLabelData, n: number): string {
       <tr><td class="k">Address</td><td colspan="3" class="addr">${esc(d.receiverAddress)}</td></tr>
       <tr><td class="k">From</td><td>${esc(d.senderName)}</td><td class="k">Origin</td><td>${esc(d.bookingBranchLabel)}</td></tr>
       <tr><td class="k">Date</td><td>${esc(d.bookingDate)}</td><td class="k">Weight</td><td>${esc(weight)} kg</td></tr>
-      <tr><td class="k">Payment</td><td colspan="3"><b>${esc(d.paymentModeLabel)}</b></td></tr>
+      <tr><td class="k">Payment</td><td colspan="3"><b>${esc(d.paymentModeLabel)}${d.collectAmount ? ` &middot; COLLECT &#8377;${d.collectAmount.toFixed(2)}` : ''}</b></td></tr>
       ${d.routing ? `<tr><td class="k">Route</td><td colspan="3">${esc(d.routing)}</td></tr>` : ''}
     </table>
   </section>`;

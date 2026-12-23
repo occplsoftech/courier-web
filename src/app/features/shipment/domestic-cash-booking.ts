@@ -289,7 +289,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
                 <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ gstOf(m) + fovGst() | number: '1.2-2' }}</span></div>
                 }
-                @if (isCod() && codAmount()) { <div class="sum__row"><span>COD to collect</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
+                @if (isCod() && codAmount()) { <div class="sum__row"><span>To collect from the receiver</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
               }
               @if (showRates() && !kept) {
@@ -484,10 +484,10 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   }
                 </div>
               }
-              @if (credit && codModeId()) {
+              @if (credit) {
                 <label class="fov">
-                  <input type="checkbox" [checked]="isCod()" [disabled]="!!lock('paymentModeId')" (change)="setCreditCod($any($event.target).checked)" />
-                  <span>Cash on Delivery (COD) <small class="muted">· freight billed to the client; the rider collects the COD amount</small></span>
+                  <input type="checkbox" data-collect [checked]="isCod()" [disabled]="!!lock('codAmount') || (codMode() && !!lock('paymentModeId'))" (change)="setCreditCod($any($event.target).checked)" />
+                  <span>Collect an amount from the receiver <small class="muted">· the booking stays credit; freight is billed to the client</small></span>
                 </label>
                 @if (isCod()) { <ng-container [ngTemplateOutlet]="tCod" /> }
               }
@@ -601,7 +601,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
       </ng-template>
 
       <ng-template #tCod>
-              <label class="f f--narrow cod"><span class="f__l">COD Collection Amount (₹)</span>
+              <label class="f f--narrow cod"><span class="f__l">{{ credit ? 'Amount to collect (₹)' : 'COD Collection Amount (₹)' }}</span>
                 <input class="f__i" inputmode="numeric" data-cod [value]="codAmount()" [disabled]="!!lock('codAmount')" (input)="setCodAmount($event)" />
                 <app-edit-lock field="codAmount" /></label>
               <p class="cod__hint">The rider collects this from the consignee for the shipper.@if (showRates() && !kept) { COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}}</p>
@@ -672,7 +672,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   } @else {
                     <tr class="inv__total"><td>Total</td><td>₹ {{ totalOf(m) | number: '1.0-0' }}</td></tr>
                   }
-                  @if (isCod() && codAmount()) { <tr><td>COD to collect from consignee</td><td>₹ {{ codAmount() | number: '1.0-0' }}</td></tr> }
+                  @if (isCod() && codAmount()) { <tr><td>To collect from the receiver</td><td>₹ {{ codAmount() | number: '1.0-0' }}</td></tr> }
                 }
               </tbody>
             </table>
@@ -1024,7 +1024,11 @@ export class DomesticCashBooking implements OnInit {
   }
   /** Cash on Delivery: the payment mode is COD; the rider collects {@link codAmount}; the shipper pays a COD charge. */
   protected readonly codModeId = computed(() => this.paymentOptions().find((o) => isCodOption(o.label))?.value?.toString() ?? null);
-  protected readonly isCod = computed(() => !!this.paymentModeId() && this.paymentModeId() === this.codModeId());
+  protected readonly codMode = computed(() => !!this.paymentModeId() && this.paymentModeId() === this.codModeId());
+  /** Credit booking: the rider also collects {@link codAmount} for the client. The payment mode stays To Be Billed. */
+  private readonly collectOn = signal(false);
+  /** The rider collects an amount for the shipper: Cash on Delivery, or a credit booking with an amount to collect. */
+  protected readonly isCod = computed(() => this.codMode() || this.credit && this.collectOn());
   protected readonly codAmount = signal('');
   protected readonly codPercent = COD_PERCENT;
   protected readonly codMin = COD_MINIMUM;
@@ -1173,13 +1177,15 @@ export class DomesticCashBooking implements OnInit {
     el.value = el.value.replace(/\D/g, '').slice(0, 9);
     this.codAmount.set(el.value);
   }
-  /** Credit: COD switches the payment mode between COD and To Be Billed. */
+  /** Credit: an amount to collect, on or off. An older credit booking saved as COD goes back to To Be Billed when it is taken off. */
   protected setCreditCod(on: boolean): void {
+    this.collectOn.set(on);
+    if (on || !this.codMode()) return;
     const tbb = this.paymentOptions().find((o) => /\(TBB\)$/i.test(o.label)) ?? this.paymentOptions().find((o) => /credit|to be billed/i.test(o.label));
-    this.paymentModeId.set(on ? this.codModeId() : tbb ? String(tbb.value) : null);
+    this.paymentModeId.set(tbb ? String(tbb.value) : null);
   }
   private codError(): string | null {
-    return this.isCod() && !this.kept && !(Number(this.codAmount()) > 0) ? 'Enter the COD collection amount.' : null;
+    return this.isCod() && !this.kept && !(Number(this.codAmount()) > 0) ? (this.credit ? 'Enter the amount to collect from the receiver.' : 'Enter the COD collection amount.') : null;
   }
   protected readonly cargoMin = CARGO_MIN_KG;
   protected cargoNote(m: ModeRate): boolean { return !!m.cargo && m.chargeable < CARGO_MIN_KG; }
@@ -1263,7 +1269,7 @@ export class DomesticCashBooking implements OnInit {
     const area = this.toPincode() !== s.deliveryPincode ? to.areaId : !s.destinationAreaId ? null : to.state === 'loading' ? s.destinationAreaId : to.areaId ?? s.destinationAreaId;
     const parcels = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : this.rows().map((r) => [r.length, r.width, r.height, r.weightGrams, r.pieces]);
     return JSON.stringify([this.branchId, this.edit.bookingDate(), this.fromPincode(), this.toPincode(), area,
-      this.itemType(), this.numPieces(), parcels, this.modeId(), this.paymentModeId(), this.client()?.id, this.fovOn(), this.codAmount(),
+      this.itemType(), this.numPieces(), parcels, this.modeId(), this.paymentModeId(), this.client()?.id, this.fovOn(), this.isCod(), this.codAmount(),
       this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits(), this.typedOda()]);
   });
   private readonly chargeAmountEdits = signal(0);
@@ -1351,6 +1357,7 @@ export class DomesticCashBooking implements OnInit {
     this.fovOn.set(s.insuranceApplicable);
     this.paymentModeId.set(s.paymentModeId);
     this.codAmount.set(s.codAmount ? String(s.codAmount) : '');
+    this.collectOn.set(!!s.codAmount);
     this.chargePicks.set({ ...Object.fromEntries(f.chargeLines.filter((l) => l.code !== 'COD').map((l) => [l.code, { on: true, amount: l.amount }])),
       ...(s.codAmount ? { COD: { on: codes.has('COD') || !!charge?.codCharge } } : {}) });
     this.payMethod.set(f.paymentMethod ?? 'CASH');

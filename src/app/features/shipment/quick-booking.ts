@@ -28,6 +28,8 @@ export interface QuickBookingFields {
   consigneeName: string; toPincode: string; consigneeAddress: string; consigneePhone: string;
   /** The service picked from the rated cards (as on Credit Booking); lock it to keep it for the next parcel. */
   serviceTypeId: string;
+  /** Optional: what the rider collects from the receiver for the client. The booking stays credit. */
+  collectAmount: string;
 }
 type Field = keyof QuickBookingFields;
 type Locks = Partial<Record<Field, boolean>>;
@@ -54,11 +56,11 @@ interface PinInfo {
 
 const EMPTY: QuickBookingFields = {
   clientId: '', consignorName: '', fromPincode: '', parcelType: 'PARCEL', pieces: '', weightGrams: '', awbNumber: '',
-  declaredValue: '', consigneeName: '', toPincode: '', consigneeAddress: '', consigneePhone: '', serviceTypeId: ''
+  declaredValue: '', consigneeName: '', toPincode: '', consigneeAddress: '', consigneePhone: '', serviceTypeId: '', collectAmount: ''
 };
 /** The batch: locked from the start, since they rarely change within a run of parcels. */
 const BATCH: Field[] = ['clientId', 'consignorName', 'fromPincode', 'parcelType'];
-const DIGITS: Partial<Record<Field, number>> = { pieces: 5, weightGrams: 9, declaredValue: 9, fromPincode: 6, toPincode: 6, consigneePhone: 10 };
+const DIGITS: Partial<Record<Field, number>> = { pieces: 5, weightGrams: 9, declaredValue: 9, collectAmount: 9, fromPincode: 6, toPincode: 6, consigneePhone: 10 };
 const PINCODE = /^\d{6}$/;
 
 /** Locks, the values they keep, and this session's AWBs live in this browser tab only: kept across reloads, gone when it closes. */
@@ -183,6 +185,7 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeAddress', label: 'Address', req: true, hint: 'Shift+Enter for a new line' }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'collectAmount', label: 'Amount to collect (₹)', hint: 'If receiver pays' }" />
           </div>
           <div class="f" aria-label="Service" data-qb-services>
             <span class="f__l">Service <b class="req">*</b>
@@ -292,6 +295,7 @@ function readDone(): BookingRow[] {
         @if (pin?.state === 'error') { <span class="f__err">{{ pin.message }}</span> }
         @if (err) { <span class="f__err">{{ err }}</span> }
         @if (k === 'awbNumber') { <app-edit-lock field="shipmentNumber" /> }
+        @if (k === 'collectAmount') { <app-edit-lock field="codAmount" /> }
       </div>
     </ng-template>
 
@@ -553,13 +557,14 @@ export class QuickBooking {
       clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: document ? 'DOCUMENT' : 'PARCEL',
       pieces: String(item?.quantity ?? s.numberOfPackages), weightGrams: String(Math.round((item?.weight ?? s.actualWeight) * 1000)),
       awbNumber: s.shipmentNumber, declaredValue: s.declaredValue == null ? '' : String(s.declaredValue), consigneeName: s.receiverName,
-      toPincode: s.deliveryPincode ?? '', consigneeAddress: s.receiverAddress, consigneePhone: s.receiverContact, serviceTypeId: s.serviceTypeId
+      toPincode: s.deliveryPincode ?? '', consigneeAddress: s.receiverAddress, consigneePhone: s.receiverContact, serviceTypeId: s.serviceTypeId,
+      collectAmount: s.codAmount ? String(s.codAmount) : ''
     };
   }
 
   /** Why a field cannot be changed on this shipment; null when it can. */
   protected lockReason(k: string): string | null {
-    const field = ({ clientId: 'businessCustomerId', awbNumber: 'shipmentNumber' } as Record<string, EditLock>)[k];
+    const field = ({ clientId: 'businessCustomerId', awbNumber: 'shipmentNumber', collectAmount: 'codAmount' } as Record<string, EditLock>)[k];
     return (field && this.edit?.form.locks[field]) ?? null;
   }
 
@@ -799,7 +804,8 @@ export class QuickBooking {
       serviceTypeId, packageTypeId: this.packageTypeId(), paymentModeId: this.tbbModeId!,
       declaredValue: value, numberOfPackages: Number(s.pieces),
       items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value }],
-      remarks: 'Quick Booking', deliveryType: 'DOOR', businessCustomerId: s.clientId
+      remarks: 'Quick Booking', deliveryType: 'DOOR', businessCustomerId: s.clientId,
+      codAmount: Number(s.collectAmount) || null
     } as CreateShipmentRequest;
   }
 

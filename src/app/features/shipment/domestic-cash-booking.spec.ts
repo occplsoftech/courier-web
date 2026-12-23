@@ -593,12 +593,22 @@ describe('DomesticCashBooking', () => {
       expect(c['buildRequest']()).toMatchObject({ businessCustomerId: 'cust-9', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-srf' });
     });
 
-    it('COD on a credit booking switches the payment mode between COD and To Be Billed', () => {
+    it('an amount to collect keeps a credit booking To Be Billed', () => {
       const c = makeCredit();
       c['paymentOptions'].set([{ value: 'pm-tbb', label: 'To Be Billed (TBB)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
       c['paymentModeId'].set('pm-tbb');
       c['setCreditCod'](true);
-      expect(c['paymentModeId']()).toBe('pm-cod');
+      expect(c['paymentModeId']()).toBe('pm-tbb');
+      expect(c['isCod']()).toBe(true);
+      expect(c['codError']()).toBe('Enter the amount to collect from the receiver.');
+      c['codAmount'].set('3500');
+      expect(c['codError']()).toBeNull();
+      c['setCreditCod'](false);
+      expect(c['paymentModeId']()).toBe('pm-tbb');
+      expect(c['isCod']()).toBe(false);
+      // Older credit bookings were saved as COD: taking the amount off bills them again.
+      c['paymentModeId'].set('pm-cod');
+      expect(c['isCod']()).toBe(true);
       c['setCreditCod'](false);
       expect(c['paymentModeId']()).toBe('pm-tbb');
     });

@@ -167,6 +167,7 @@ export class ShipmentPrintService {
       doorDeliveryCharge: c.doorDeliveryCharge,
       toPayCharge: c.toPayCharge,
       codCharge: c.codCharge ?? 0,
+      collectAmount: s.codAmount ?? null,
       remarks: s.remarks ?? null,
       createdByName: s.createdByName ?? null,
       invoiceValue: s.invoiceValue ?? null,
@@ -190,6 +191,7 @@ export class ShipmentPrintService {
         receiverName: s.receiverName, receiverContact: s.receiverContact, receiverAddress: s.receiverAddress,
         weight: s.chargeableWeight,
         paymentModeLabel: l.paymentMode(s.paymentModeId),
+        collectAmount: s.codAmount ?? null,
         serviceTypeLabel: l.serviceType(s.serviceTypeId),
         routing: s.fromCity && s.toCity ? `${s.fromCity} → ${s.toCity}` : null,
         numberOfPackages: Math.max(1, s.numberOfPackages || 1)
