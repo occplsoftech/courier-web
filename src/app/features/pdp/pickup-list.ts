@@ -10,13 +10,14 @@ import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { PICKUP_STATUS_LABEL, PickupRequest, PickupStats, PickupStatus, pickupRef } from '@core/models/pdp.model';
+import { PICKUP_STATUS_LABEL, PickupRequest, PickupStats, PickupStatus, pickupMoved, pickupRef } from '@core/models/pdp.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { ShipmentStatusBadge } from '@features/shipment/components/shipment-status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PickupService } from './pickup.service';
 import { PdpService } from './pdp.service';
@@ -33,7 +34,7 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
   selector: 'app-pickup-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiSearch, UiTable, UiPagination, StatusBadge],
+  imports: [ReactiveFormsModule, UiButton, UiSearch, UiTable, UiPagination, StatusBadge, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -72,12 +73,14 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
           <td>{{ p.actualWeightKg ?? p.expectedWeightKg ?? '—' }}<div class="text-caption">{{ p.actualParcels ?? p.expectedParcels }} parcel(s)</div></td>
           <td>{{ p.bookingBranchName || '—' }}<div class="text-caption">{{ p.bookingBranchCode || '' }}</div></td>
           <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
-          <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
+          <td>@if (moved(p)) { <app-shipment-status-badge [status]="p.shipmentStatus" />
+              @if (p.status !== 'REQUESTED') { <div class="text-caption">Pickup: {{ label(p.status) }}</div> } }
+            @else { <app-status-badge [value]="p.status" [label]="label(p.status)" /> }
             @if (p.selfDrop) { <div class="text-caption">Self drop at {{ p.bookingBranchName || 'branch' }}</div> }
-            @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
+            @if (!moved(p) && p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }
             @if (p.status === 'FAILED') { <div class="text-caption warn">{{ p.failReason }}</div> }</td>
           <td class="col-actions">
-            @if (canRoute(p) && (p.status === 'REQUESTED' || p.status === 'ASSIGNED' || p.status === 'ACCEPTED')) {
+            @if (!moved(p) && canRoute(p) && (p.status === 'REQUESTED' || p.status === 'ASSIGNED' || p.status === 'ACCEPTED')) {
               <app-button variant="stroked" icon="person_add" (pressed)="assign(p)">{{ p.pdpBranchId ? 'Reassign' : 'Assign' }}</app-button>
             }
             @if (canSelfDrop(p)) {
@@ -95,10 +98,10 @@ import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
               }
               @if (p.status === 'PICKED_UP') { <app-button icon="local_shipping" (pressed)="book(p)">Book shipment</app-button> }
             }
-            @if (isAdmin() && (p.status === 'REQUESTED' || p.status === 'ASSIGNED')) {
+            @if (!moved(p) && isAdmin() && (p.status === 'REQUESTED' || p.status === 'ASSIGNED')) {
               <app-button variant="stroked" icon="edit" (pressed)="edit(p)">Edit</app-button>
             }
-            @if (isAdmin() && p.status !== 'PICKED_UP' && p.status !== 'BOOKED' && p.status !== 'FAILED' && p.status !== 'CANCELLED' && p.status !== 'OUT_FOR_PICKUP') {
+            @if (!moved(p) && isAdmin() && p.status !== 'PICKED_UP' && p.status !== 'BOOKED' && p.status !== 'FAILED' && p.status !== 'CANCELLED' && p.status !== 'OUT_FOR_PICKUP') {
               <app-button variant="stroked" icon="block" (pressed)="cancel(p)">Cancel</app-button>
             }
           </td>
@@ -168,6 +171,7 @@ export class PickupList implements OnInit {
   protected setBranch(id: string): void { this.branchId.set(id); this.query = { ...this.query, page: 0 }; this.load(); }
 
   protected readonly ref = pickupRef;
+  protected readonly moved = pickupMoved;
   protected label(s: PickupStatus): string { return PICKUP_STATUS_LABEL[s]; }
   protected total(s: PickupStats): number { return Object.values(s.byStatus).reduce((a, b) => a + b, 0); }
   /** A partner works only requests assigned to their own branch; an admin may work any. */
@@ -186,7 +190,7 @@ export class PickupList implements OnInit {
    */
   protected canSelfDrop(p: PickupRequest): boolean {
     const open = p.status === 'REQUESTED' || p.status === 'ASSIGNED' || p.status === 'ACCEPTED';
-    return open && (this.canRoute(p) || (!p.bookingBranchId && !!this.auth.user()?.branchId));
+    return open && !pickupMoved(p) && (this.canRoute(p) || (!p.bookingBranchId && !!this.auth.user()?.branchId));
   }
 
   /** Any branch may receive a parcel, also one whose pickup is another branch's (not in this list): found by its number. */

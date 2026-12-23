@@ -1,3 +1,5 @@
+import { ShipmentStatus } from './shipment.model';
+
 /**
  * Pickup-Delivery Partner (PDP) rate cards — mirrors backend `com.courier.modules.pdp`
  * (`PdpRateDtos`). A partner is a Branch of type PICKUP_DELIVERY_PARTNER; its pickup and
@@ -101,6 +103,8 @@ export interface PickupRequest {
   cancelReason?: string | null;
   shipmentId?: string | null;
   shipmentNo?: string | null;
+  /** Where the shipment is now; absent without one. */
+  shipmentStatus?: ShipmentStatus | null;
   /** The branch this pickup belongs to (its pincode is mapped to it); it assigns the pickup. */
   bookingBranchId?: string | null;
   bookingBranchCode?: string | null;
@@ -111,6 +115,9 @@ export interface PickupRequest {
   updatedDate?: string | null;
   version: number;
 }
+
+/** The shipment already left the branch (outscan, dispatch, delivery …) or was cancelled: nothing is left to pick up. */
+export function pickupMoved(p: Pick<PickupRequest, 'shipmentStatus'>): boolean { return !!p.shipmentStatus && p.shipmentStatus !== 'BOOKED'; }
 
 /** What staff know a pickup by: its shipment number, or the pickup number until it has one. */
 export function pickupRef(p: Pick<PickupRequest, 'pickupNo' | 'shipmentNo'>): string { return p.shipmentNo || p.pickupNo; }
