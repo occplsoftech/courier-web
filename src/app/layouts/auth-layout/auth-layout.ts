@@ -38,9 +38,20 @@ const SHORT_LABELS: Record<string, string> = {
                     <path class="auth__line" pathLength="1" [attr.d]="city.line" />
                     <path class="auth__head" [attr.d]="city.head" />
                   }
+                  @if (city.line) {
+                    <circle class="auth__ping" [attr.cx]="city.x" [attr.cy]="city.y" r="4.6" [style.animation-delay.s]="start($index)" />
+                  }
                   <circle class="auth__city" [attr.cx]="city.x" [attr.cy]="city.y" r="4.6" />
                   <text [attr.x]="city.labelX" [attr.y]="city.labelY" [attr.text-anchor]="city.anchor">{{ city.name }}</text>
                 }
+                @for (city of cities; track city.name) {
+                  @if (city.line) {
+                    <g class="auth__parcel" [style.offset-path]="'path(&quot;' + city.line + '&quot;)'" [style.animation-delay.s]="start($index)">
+                      <rect x="-8" y="-7" width="16" height="14" rx="2.5" /><path d="M-2.2-7h4.4v6h-4.4z" />
+                    </g>
+                  }
+                }
+                <circle class="auth__pulse" cx="119" cy="441" r="10" />
                 <circle class="auth__hub" cx="119" cy="441" r="10" />
                 <text class="auth__hub-name" x="106" y="464" text-anchor="end">Pune</text>
               </svg>
@@ -79,7 +90,23 @@ const SHORT_LABELS: Record<string, string> = {
     @media (prefers-reduced-motion: no-preference) {
       .auth__line { stroke-dasharray:1; animation:auth-draw 1.1s cubic-bezier(.3,0,.2,1) backwards; }
       .auth__head { animation:auth-show .2s 1s backwards; }
+      .auth__panel { animation:auth-rise .6s cubic-bezier(.2,.8,.2,1) backwards; }
+      .auth__parcel { animation:auth-travel 9s cubic-bezier(.45,.05,.55,.95) infinite backwards; }
+      .auth__ping { animation:auth-ping 9s ease-out infinite backwards; }
+      .auth__pulse { animation:auth-pulse 3s ease-out infinite; }
     }
+    /* Parcels leave Pune in turn; a city rings as its parcel lands. Hidden when the person asked for less motion. */
+    .auth__parcel { opacity:0; offset-rotate:0deg; }
+    .auth__parcel rect { fill:#d9964f; stroke:var(--scene); stroke-width:1.5; }
+    .auth__parcel path { fill:#fbe3c0; }
+    .auth__ping, .auth__pulse { opacity:0; fill:none; stroke:#d61f45; stroke-width:2; transform-box:fill-box; transform-origin:center; }
+    @keyframes auth-travel {
+      0% { offset-distance:0%; opacity:0; } 3% { opacity:1; } 24% { opacity:1; }
+      27%, 100% { offset-distance:100%; opacity:0; }
+    }
+    @keyframes auth-ping { 0%, 25% { opacity:0; transform:scale(1); } 26% { opacity:.9; } 38%, 100% { opacity:0; transform:scale(4); } }
+    @keyframes auth-pulse { 0% { opacity:.7; transform:scale(1); } 70%, 100% { opacity:0; transform:scale(3); } }
+    @keyframes auth-rise { from { opacity:0; transform:translateY(16px); } }
     @keyframes auth-draw { from { stroke-dashoffset:1; } }
     @keyframes auth-show { from { opacity:0; } }
     .auth__panel { flex:0 0 460px; max-width:100%; min-width:0; display:grid; grid-template-columns:minmax(0, 1fr); color:var(--content); }
@@ -104,5 +131,7 @@ export class AuthLayout {
   protected readonly year = new Date().getFullYear();
   protected readonly occpl = signInCompanyCode(window.location.hostname) === 'OCCPL';
   protected readonly cities = INDIA_CITIES;
+  /** Seconds before a city's first parcel leaves: after the arrows are drawn, one a second. */
+  protected start(index: number): number { return 1.2 + index; }
   protected readonly links = PUBLIC_PAGE_LINKS.map((l) => ({ key: l.key, label: SHORT_LABELS[l.key] ?? l.label }));
 }
