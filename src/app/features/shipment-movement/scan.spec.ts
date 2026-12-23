@@ -318,4 +318,46 @@ describe('Scan: DRS and Manifest tabs', () => {
     expect(c['manPage']()).toHaveLength(25);
   });
 
+  it('Manifest tab: filters by branch or vendor, and by vehicle number however it is typed', () => {
+    const f = TestBed.createComponent(Scan);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    f.detectChanges();
+    c['branchNames'].set(new Map([['me', 'Pune (PN)'], ['b1', 'Mumbai (MB)'], ['b2', 'Nashik (NK)'], ['v1', 'Shree (SH)']]));
+    c['vendorOpts'].set([{ value: 'v1', label: 'Shree (SH)' }]);
+    c['vehicles'].set([{ value: 'x1', label: 'MH12AB1234' }, { value: 'x2', label: 'MH 14 CD 9' }]);
+    const m = (id: string, o: Record<string, unknown>) => ({ id, manifestNumber: id, status: 'CREATED', bookingBranchId: 'me', deliveryBranchId: null,
+      shipmentCount: 1, totalPackages: 1, totalWeight: 1, ...o });
+    c['sheets'].set([m('m1', { deliveryBranchId: 'b1', vehicleId: 'x1' }), m('m2', { deliveryBranchId: 'b2', vendorBranchId: 'v1', vehicleId: 'x2' }), m('m3', { vendorBranchId: 'v1' })]);
+    c['incoming'].set([m('i1', { bookingBranchId: 'b2', deliveryBranchId: 'me', status: 'DISPATCHED', vehicleId: 'x1' })]);
+    c['tab'].set('man');
+    c['loading'].set(false);
+    f.detectChanges();
+    const ids = () => c['manRows']().map((x: any) => x.id);
+    expect(ids()).toEqual(['m1', 'm2', 'm3']);
+    expect(c['manBranchOpts']().map((o: any) => o.label)).toEqual(['Mumbai (MB)', 'Nashik (NK)', 'Shree (SH) (vendor)']);
+    c['manBranchCtl'].setValue('v1');
+    expect(ids()).toEqual(['m2', 'm3']);
+    c['manBranchCtl'].setValue('b1');
+    expect(ids()).toEqual(['m1']);
+    c['manView'].set('in');                      // nothing from Mumbai: the pick still shows, with Clear
+    expect(ids()).toEqual([]);
+    expect(c['manBranchOpts']().map((o: any) => o.value)).toEqual(['b1', 'b2']);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('No manifest here matches these filters.');
+    (f.nativeElement.querySelector('#sc-man-clear') as HTMLButtonElement).click();
+    expect(ids()).toEqual(['i1']);
+    c['manBranchCtl'].setValue('b2');            // Incoming goes by the branch it came from
+    expect(ids()).toEqual(['i1']);
+    c['clearManFilters']();
+    c['manView'].set('sent');
+    f.detectChanges();
+    const box = f.nativeElement.querySelector('#sc-man-vehicle') as HTMLInputElement;
+    box.value = 'mh14-cd'; box.dispatchEvent(new Event('input'));
+    expect(ids()).toEqual(['m2']);
+    box.value = '1234'; box.dispatchEvent(new Event('input'));
+    expect(ids()).toEqual(['m1']);
+    box.value = ' - '; box.dispatchEvent(new Event('input'));
+    expect(ids()).toEqual(['m1', 'm2', 'm3']);
+  });
+
 });

@@ -51,6 +51,8 @@ function bookedAt(s: Shipment): string | null { return s.createdDate ?? s.bookin
  */
 /** Cards per page on the DRS and Manifest tabs. */
 export const CARD_PAGE = 20;
+/** "mh 12-ab 1234" and "MH12AB1234" are the same vehicle. */
+function plateKey(v: string): string { return v.replace(/[^a-z0-9]/gi, '').toUpperCase(); }
 /** Newest first: dispatched (or created) latest on top. */
 function newestManifestsFirst(list: Manifest[]): Manifest[] {
   return [...list].sort((a, b) => ((b.dispatchedAt || b.createdAt) ?? '').localeCompare((a.dispatchedAt || a.createdAt) ?? ''));
@@ -131,10 +133,13 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
               <button type="button" class="pill" id="sc-man-sent" [class.pill--on]="manView() === 'sent'" (click)="manView.set('sent')">Sent ({{ sheets().length }})</button>
               <button type="button" class="pill" id="sc-man-in" [class.pill--on]="manView() === 'in'" (click)="manView.set('in')">Incoming ({{ incoming().length }})</button>
             </div>
+            <div class="f f--inline f--pick" id="sc-man-branch"><app-select [control]="manBranchCtl" label="Branch / Vendor" [options]="manBranchOpts()" [allowEmpty]="true" emptyLabel="All" placeholder="All" /></div>
             <div class="f f--inline f--pick" id="sc-man-cl"><app-select [control]="manCoLoaderCtl" label="Co-Loader" [options]="coLoaderOpts()" [allowEmpty]="true" emptyLabel="All" placeholder="All" /></div>
+            <input class="in" id="sc-man-vehicle" [value]="manVehicle()" (input)="manVehicle.set($any($event.target).value)" placeholder="Vehicle no…" aria-label="Vehicle number" autocomplete="off" />
+            @if (manFiltered()) { <button type="button" class="pill" id="sc-man-clear" (click)="clearManFilters()"><mat-icon>close</mat-icon>Clear</button> }
             <button type="button" class="ico" (click)="reload()" title="Refresh" aria-label="Refresh"><mat-icon>refresh</mat-icon></button>
           </div>
-          @if (!manRows().length) { <p class="muted empty">{{ manView() === 'sent' ? 'No open manifests from this branch (one the receiving branch has in-scanned is not listed).' : 'No manifests on their way to this branch.' }}</p> }
+          @if (!manRows().length) { <p class="muted empty">{{ manFiltered() ? 'No manifest here matches these filters.' : manView() === 'sent' ? 'No open manifests from this branch (one the receiving branch has in-scanned is not listed).' : 'No manifests on their way to this branch.' }}</p> }
           @else {
             <div class="cards cards--scroll" data-man-cards (scroll)="onCardsScroll($event, manRows().length)">
               @for (m of manPage(); track m.id) {
@@ -825,7 +830,7 @@ export class Scan {
   });
   /** Cards shown per page on the DRS and Manifest tabs: 20, then 20 more on scrolling to the bottom. */
   protected readonly cardsShown = signal(CARD_PAGE);
-  private readonly resetCards = effect(() => { this.tab(); this.drsWho(); this.manView(); this.manCoLoader(); untracked(() => this.cardsShown.set(CARD_PAGE)); });
+  private readonly resetCards = effect(() => { this.tab(); this.drsWho(); this.manView(); this.manCoLoader(); this.manBranch(); this.manVehicle(); untracked(() => this.cardsShown.set(CARD_PAGE)); });
   protected readonly drsPage = computed(() => this.drsRows().slice(0, this.cardsShown()));
   protected moreCards(total: number): void { if (this.cardsShown() < total) this.cardsShown.update((n) => n + CARD_PAGE); }
   protected onCardsScroll(e: Event, total: number): void {
@@ -839,8 +844,26 @@ export class Scan {
   protected readonly manView = signal<'sent' | 'in'>('sent');
   protected readonly manRows = computed(() => {
     const list = this.manView() === 'sent' ? this.sheets() : this.incoming();
-    return this.manCoLoader() ? list.filter((m) => m.coLoaderId === this.manCoLoader()) : list;
+    const coLoader = this.manCoLoader(), branch = this.manBranch(), vehicle = plateKey(this.manVehicle());
+    return list.filter((m) => (!coLoader || m.coLoaderId === coLoader)
+      && (!branch || this.otherEnd(m) === branch || m.vendorBranchId === branch)
+      && (!vehicle || plateKey(this.vehicleLabel(m.vehicleId)).includes(vehicle)));
   });
+  /** Branch / Vendor filter: the branch at the other end (To on Sent, From on Incoming) or the vendor named on the manifest. */
+  protected readonly manBranch = signal('');
+  protected readonly manBranchCtl = controlFor(this.manBranch);
+  /** Only the branches and vendors on the manifests listed, plus the one picked (its last manifest may have just left the list). */
+  protected readonly manBranchOpts = computed<Opt[]>(() => {
+    const list = this.manView() === 'sent' ? this.sheets() : this.incoming();
+    const ids = new Set([this.manBranch(), ...list.flatMap((m) => [this.otherEnd(m), m.vendorBranchId])].filter((id): id is string => !!id));
+    const vendors = new Set(this.vendorOpts().map((o) => o.value));
+    return [...ids].map((id) => ({ value: id, label: this.branchName(id) + (vendors.has(id) ? ' (vendor)' : '') }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  });
+  protected readonly manVehicle = signal('');
+  protected readonly manFiltered = computed(() => !!(this.manBranch() || this.manCoLoader() || plateKey(this.manVehicle())));
+  protected clearManFilters(): void { this.manBranchCtl.setValue(''); this.manCoLoaderCtl.setValue(''); this.manVehicle.set(''); }
+  private otherEnd(m: Manifest): string | null { return this.manView() === 'sent' ? m.deliveryBranchId : m.bookingBranchId; }
   protected readonly manPage = computed(() => this.manRows().slice(0, this.cardsShown()));
   // ---- cards: AWB lists folded open on demand
   protected readonly manOpen = signal<Record<string, Shipment[] | undefined>>({});

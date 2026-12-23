@@ -189,7 +189,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
     .main { padding: 18px 20px; display: grid; grid-template-rows: auto minmax(120px, .8fr) minmax(180px, 1.2fr) auto auto; gap: 12px; min-width: 0; min-height: 0; }
     .f { display: flex; flex-direction: column; gap: 6px; } .f__l { font: 500 14px var(--font-sans); color: var(--content-muted); } .req { color: var(--danger); }
     .in { height: 44px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: var(--r-field); background: var(--surface); color: var(--content-fg); font: 400 15px var(--font-sans); min-width: 0; width: 100%; }
-    .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .g2 app-select { min-width: 0; }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .opt { display: flex; align-items: center; gap: 8px; text-align: left; border: 1.5px solid var(--surface-border); background: var(--surface); color: var(--content-fg);
       border-radius: 12px; padding: 10px; font: 400 14px var(--font-sans); cursor: pointer; }
