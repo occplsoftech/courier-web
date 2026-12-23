@@ -22,7 +22,7 @@ const SHORT_LABELS: Record<string, string> = {
   imports: [RouterOutlet, RouterLink, RunawayTruck],
   template: `
     <div class="auth">
-      <app-runaway-truck />
+      <app-runaway-truck [name]="occpl ? 'OCCPL' : ''" />
       <header class="auth__top">
         @if (occpl) {
           <img class="auth__logo" src="assets/images/occpl-logistics-logo.jpg" alt="OCCPL Logistics Pvt. Ltd." width="360" height="185" />

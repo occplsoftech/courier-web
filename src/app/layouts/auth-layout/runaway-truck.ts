@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, input, viewChild } from '@angular/core';
+import { isNight } from '@core/utils/night.util';
 import { Point, Truck, driveTruck } from './truck-motion';
 
 /**
@@ -10,23 +11,41 @@ import { Point, Truck, driveTruck } from './truck-motion';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <svg #truck class="truck" viewBox="-36 -18 72 36" width="72" height="36">
-      <path d="M-32-9h64v22h-64z" opacity=".16" />
-      <path fill="#17193a" d="M-24-14h11v3h-11zM-24 11h11v3h-11zM15-13h9v3h-9zM15 10h9v3h-9z" />
-      <rect x="-33" y="-12" width="45" height="24" rx="3" fill="#fff" stroke="#2a2490" stroke-width="1.6" />
-      <path fill="#2a2490" d="M-33-3.5h45v7h-45z" />
-      <path fill="#d61f45" d="M13-10.5h13q7 0 7 7v7q0 7-7 7H13z" />
-      <path fill="#d5e9fb" d="M22-7.5q5 0 5 4v7q0 4-5 4z" />
-      <path fill="#ffd873" d="M31-8.5h3v4h-3zM31 4.5h3v4h-3z" />
+    <svg #truck class="truck" viewBox="-54 -20 108 40" width="124" height="46">
+      <g class="truck__light">
+        <path d="M46-10 150-44v52L46-5zM46 5 150-8v52L46 10z" fill="url(#truck-beam)" />
+        <circle cx="47" cy="-7.5" r="5" /><circle cx="47" cy="7.5" r="5" />
+      </g>
+      <path d="M-47-10h92v25h-92z" opacity=".16" />
+      <path fill="#17193a" d="M-37-16h13v3h-13zM-37 13h13v3h-13zM26-15h10v3H26zM26 12h10v3H26z" />
+      <rect x="-48" y="-14" width="70" height="28" rx="3" fill="#fff" stroke="#2a2490" stroke-width="1.6" />
+      @if (name()) {
+        <path fill="#d61f45" d="M-47-12.5h68v3h-68zM-47 9.5h68v3h-68z" />
+        <text #label x="-13" y="6" text-anchor="middle" textLength="56" lengthAdjust="spacingAndGlyphs">{{ name() }}</text>
+      } @else {
+        <path fill="#2a2490" d="M-47-4h68v8h-68z" />
+      }
+      <path fill="#d61f45" d="M24-12h15q8 0 8 8v8q0 8-8 8H24z" />
+      <path fill="#d5e9fb" d="M34-9q6 0 6 5v8q0 5-6 5z" />
+      <path fill="#ffd873" d="M44.5-10h3v5h-3zM44.5 5h3v5h-3z" />
+      <defs><linearGradient id="truck-beam" gradientUnits="userSpaceOnUse" x1="46" x2="150" y1="0" y2="0">
+        <stop stop-color="#ffcd54" stop-opacity=".8" /><stop offset="1" stop-color="#ffde8c" stop-opacity="0" />
+      </linearGradient></defs>
     </svg>
   `,
   styles: [`
     :host { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-    .truck { position:absolute; left:-36px; top:-18px; visibility:hidden; will-change:transform; }
+    .truck { position:absolute; left:-62px; top:-23px; overflow:visible; visibility:hidden; will-change:transform; }
+    .truck text { font:800 18px var(--font-display); fill:#d61f45; }
+    .truck__light { opacity:0; fill:#ffe9a3; transition:opacity .4s; }
+    .truck--night .truck__light { opacity:1; }
   `],
   host: { 'aria-hidden': 'true' }
 })
 export class RunawayTruck {
+  /** The company name on its roof; none on another company's address. */
+  readonly name = input('');
+  private readonly label = viewChild<ElementRef<SVGTextElement>>('label');
   private readonly svg = viewChild.required<ElementRef<SVGSVGElement>>('truck');
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly zone = inject(NgZone);
@@ -41,7 +60,7 @@ export class RunawayTruck {
     if (!allowed) return;
     const el = this.svg().nativeElement;
     let cursor: Point | null = null, target: Point = { x: 0, y: 0 }, targetAge = Infinity, last = 0, frame = 0;
-    let truck: Truck = { x: -40, y: this.host.clientHeight * .6, vx: 0, vy: 0, angle: 0 };
+    let truck: Truck = { x: -45, y: this.host.clientHeight * .6, vx: 0, vy: 0, angle: 0 };
 
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
@@ -56,6 +75,9 @@ export class RunawayTruck {
       }
       truck = driveTruck(truck, target, cursor, area, dt);
       el.style.transform = `translate(${truck.x.toFixed(1)}px, ${truck.y.toFixed(1)}px) rotate(${truck.angle.toFixed(3)}rad)`;
+      el.classList.toggle('truck--night', isNight());
+      // Heading left would put the name upside down, so it turns round on the roof.
+      this.label()?.nativeElement.setAttribute('transform', Math.cos(truck.angle) < 0 ? 'rotate(180 -13 0)' : '');
     };
     const move = (e: PointerEvent) => {
       const box = this.host.getBoundingClientRect();

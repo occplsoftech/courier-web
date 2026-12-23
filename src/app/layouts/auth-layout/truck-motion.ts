@@ -6,9 +6,9 @@ export interface Area { width: number; height: number }
 /** The truck notices a cursor closer than this. */
 const SCARE = 200;
 /** The cursor never gets closer than this, however fast it moves. */
-export const KEEP_AWAY = 70;
+export const KEEP_AWAY = 85;
 /** How far past an edge the truck goes before it comes back in from the opposite one, so it cannot be cornered. */
-const OUTSIDE = 50;
+const OUTSIDE = 65;
 const ROAM_SPEED = 110;
 
 /** Moves the truck by `dt` seconds towards `target`, or away from `cursor` when that is near. */

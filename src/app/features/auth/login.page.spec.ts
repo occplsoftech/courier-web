@@ -77,6 +77,7 @@ describe('Login page', () => {
       .toEqual(PUBLIC_PAGE_LINKS.map((l) => '/' + l.key));
     expect(page.querySelector('.auth__track')?.getAttribute('href')).toBe('/track-shipment');
     expect(page.querySelector('.auth__logo')?.getAttribute('alt')).toContain('OCCPL Logistics');
+    expect(page.querySelector('.truck text')?.textContent).toBe('OCCPL');
     expect(page.querySelectorAll('.auth__parcel').length).toBe(9);
     expect(page.querySelectorAll('.auth__line').length).toBe(9); // every city but Mumbai, next to Pune
   });

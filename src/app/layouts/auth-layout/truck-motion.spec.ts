@@ -21,7 +21,7 @@ describe('driveTruck', () => {
         cursor.y = Math.min(AREA.height, Math.max(0, cursor.y + dy / d * step));
         truck = driveTruck(truck, { x: 100, y: 100 }, cursor, AREA, 1 / 60);
         nearest = Math.min(nearest, Math.hypot(truck.x - cursor.x, truck.y - cursor.y));
-        expect(truck.x).toBeGreaterThanOrEqual(-50); expect(truck.x).toBeLessThanOrEqual(AREA.width + 50);
+        expect(truck.x).toBeGreaterThanOrEqual(-65); expect(truck.x).toBeLessThanOrEqual(AREA.width + 65);
       }
       expect(nearest).toBeGreaterThanOrEqual(KEEP_AWAY - .01);
     });
