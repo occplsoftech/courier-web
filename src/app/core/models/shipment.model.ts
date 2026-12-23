@@ -1010,6 +1010,8 @@ export interface Vehicle {
   branchId?: string | null;
   remarks?: string | null;
   active: boolean;
+  /** False for a number typed at dispatch that no manager has checked yet. */
+  verified: boolean;
   createdBy?: string | null;
   createdAt?: string | null;
   updatedBy?: string | null;
