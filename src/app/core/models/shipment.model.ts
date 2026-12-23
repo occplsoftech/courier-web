@@ -147,6 +147,10 @@ export interface BulkTrackRow {
   number: string;
   found: boolean;
   shipment: Shipment | null;
+  /** Name of the user who booked it. */
+  bookedBy?: string | null;
+  /** Delivery boy, co-loader, vendor or courier partner; null until delivered. */
+  deliveredBy?: string | null;
 }
 
 /** Bulk Shipment Tracking report result — mirrors backend `BulkTrackResponse`. */
