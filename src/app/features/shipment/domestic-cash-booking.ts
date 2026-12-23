@@ -457,11 +457,27 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <label class="f f--narrow"><span class="f__l">U Code <small class="muted">(optional)</small></span>
                 <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
               <label class="fov">
-                <input type="checkbox" [checked]="fovApplied()" [disabled]="fovAuto() || !!lock('charges')" (change)="fovOn.set($any($event.target).checked)" />
+                <input type="checkbox" [checked]="fovApplied()" [disabled]="fovAuto() || !!lock('charges')" (change)="toggleFov($any($event.target).checked)" />
                 <span>Risk cover (FOV) @if (fovAuto()) { <small class="muted">· the client's own FOV, added on every booking for them</small> }
                   @else if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
                 @if (fovApplied() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
+              @if (!showRates() && !kept && !edit && chosen()) {
+                <div class="xc">
+                  @if (fovApplied()) {
+                  <div class="xc__row">
+                    <span class="xc__pick"><strong>FOV amount</strong></span>
+                    <span class="xc__how">{{ autoFovNote() }}. Type to change it; clear the box to go back.</span>
+                    <input class="xc__amt" data-typed="fov" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedFov() ?? autoFov()" (input)="setTyped(typedFov, $event)" aria-label="FOV amount" />
+                  </div>
+                  }
+                  <div class="xc__row">
+                    <span class="xc__pick"><strong>Fuel Surcharge</strong></span>
+                    <span class="xc__how">{{ modeSettings()?.fuelPercent ? modeSettings()!.fuelPercent + '% (client setting) · worked out when booked, or type the amount' : 'No fuel % set for this client · type an amount to add it' }}</span>
+                    <input class="xc__amt" data-typed="fuel" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedFuel() ?? ''" (input)="setTyped(typedFuel, $event)" aria-label="Fuel surcharge" />
+                  </div>
+                </div>
+              }
               <app-edit-lock field="charges" />
               @if (showRates() && !kept && chosen(); as m) {
                 <div class="xc" data-typed-charges>
@@ -500,11 +516,13 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                       <div class="xc__row">
                         <label class="xc__pick"><input type="checkbox" [checked]="chargeOn(l.code)" [disabled]="autoCharge(l.code) || !!lock('charges')" (change)="toggleCharge(l.code, $any($event.target).checked)" />
                           <strong>{{ l.name }}</strong>@if (autoCharge(l.code)) { <span class="xc__tag">client rate · auto</span> }</label>
-                        @if (showRates()) {
-                        <span class="xc__how">@if (l.active === false) { Not set in the Charges Master · type the amount } @else { {{ describeCharge(l) }} }@if (l.customerRate) { <span class="xc__tag">customer</span> }</span>
-                        @if (l.code === 'COD' && l.active !== false) { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> }
+                        @if (showRates() || chargeOn(l.code)) {
+                        <span class="xc__how">@if (l.active === false) { Not set in the Charges Master · type the amount } @else { {{ describeCharge(l) }} }@if (l.customerRate) { <span class="xc__tag">customer</span> }
+                          @if (hidesAmount(l)) { · worked out when booked, or type the amount }
+                          @if (needsAmount(l)) { <strong class="xc__need">Not added until an amount is typed</strong> }</span>
+                        @if (l.code === 'COD' && l.active !== false) { @if (showRates()) { <span class="xc__amt xc__amt--ro">₹{{ l.amount | number: '1.2-2' }}</span> } }
                         @else {
-                          <input class="xc__amt" inputmode="decimal" [disabled]="!chargeOn(l.code) || !!lock('charges')" [value]="chargeAmount(l)"
+                          <input class="xc__amt" inputmode="decimal" [attr.data-charge]="l.code" [disabled]="!chargeOn(l.code) || !!lock('charges')" [value]="needsAmount(l) || hidesAmount(l) ? '' : chargeAmount(l)"
                                  (input)="setChargeAmount(l.code, $event)" [attr.aria-label]="l.name + ' amount'" />
                         }
                         }
@@ -800,8 +818,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .xc__tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--brand-50); color: var(--brand-700); font: 600 12px var(--font-sans); }
     .xc__amt { width: 110px; text-align: right; border: var(--field-border, 1px solid var(--surface-border)); border-radius: 8px; padding: 7px 9px; font: 400 16px var(--font-sans); background: var(--surface); color: var(--content-fg); }
     .xc__amt:disabled { opacity: .5; }
+    .xc__need { color: var(--brand-700); font-weight: 600; }
     .xc__amt--ro { border-color: transparent; }
-    @media (max-width: 640px) { .xc__row { flex-wrap: wrap; } .xc__pick { width: auto; } }
+    @media (max-width: 640px) { .xc__row { flex-wrap: wrap; } .xc__pick { width: auto; } .xc__how { order: 1; flex-basis: 100%; } .xc__amt { margin-left: auto; } }
     .cod { margin-top: 12px; }
     .cod__hint { margin: 6px 0 0; color: var(--content-muted); font: 400 15px var(--font-sans); }
     .mode__note, .sum__note { color: var(--occpl-color-success, #15803d); font: 500 15px var(--font-sans); }
@@ -1006,6 +1025,11 @@ export class DomesticCashBooking implements OnInit {
     if (this.typedFov() != null) return Number(this.typedFov()) || 0;
     return this.fovApplied() ? this.autoFov() : 0;
   });
+  /** Unticking FOV also drops a typed amount, which would otherwise keep it on. */
+  protected toggleFov(on: boolean): void {
+    this.fovOn.set(on);
+    if (!on) this.typedFov.set(null);
+  }
   protected autoFovNote(): string {
     if (this.fovAuto()) return 'Client\'s own FOV rule: ₹' + this.autoFov().toFixed(2);
     return `${this.fovPercent}% of package value, minimum ₹${this.fovMin}: ₹${this.autoFov().toFixed(2)}${this.fovApplied() ? '' : ' (tick Risk cover, or type an amount)'}`;
@@ -1075,6 +1099,14 @@ export class DomesticCashBooking implements OnInit {
     const a = this.chargePicks()[l.code]?.amount;
     return a ?? l.amount;
   }
+  /** Ticked, not set in the Charges Master and no amount typed yet: it is not added to the booking. */
+  protected needsAmount(l: ChargeQuoteLine): boolean {
+    return l.active === false && this.chargeOn(l.code) && !(this.chargeAmount(l) > 0);
+  }
+  /** A % of freight would give away the credit client's freight to a user who does not see it; a typed amount is shown. */
+  protected hidesAmount(l: ChargeQuoteLine): boolean {
+    return !this.showRates() && l.calc === 'PERCENT_OF_FREIGHT' && l.active !== false && this.chargePicks()[l.code]?.amount == null;
+  }
   protected toggleCharge(code: BookingChargeCode, on: boolean): void {
     this.chargePicks.update((p) => ({ ...p, [code]: { ...p[code], on } }));
   }
@@ -1137,6 +1169,10 @@ export class DomesticCashBooking implements OnInit {
     const lines = this.chargeLines();
     if (lines === null) return undefined;
     const out: { code: BookingChargeCode; amount: number | null }[] = this.pickedCharges().map((x) => ({ code: x.code, amount: x.amount }));
+    // The client's own charge typed as 0 goes as 0: left out, the server would add it at the client's rate.
+    for (const l of lines) {
+      if (this.autoCharge(l.code) && this.chargePicks()[l.code]?.amount === 0) out.push({ code: l.code, amount: 0 });
+    }
     const cod = lines.find((l) => l.code === 'COD');
     // COD not set in the Charges Master goes with the typed amount, and only when one was typed.
     if (this.isCod() && cod && this.chargeOn('COD')) {

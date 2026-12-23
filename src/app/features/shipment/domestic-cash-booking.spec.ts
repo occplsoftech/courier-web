@@ -623,6 +623,81 @@ describe('DomesticCashBooking', () => {
       expect(c['fov']()).toBe(150);
     });
 
+    it('a branch user types FOV, pickup and delivery: the set charge is filled in, and only ticked ones show a box', () => {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      const el = f.nativeElement as HTMLElement;
+      const box = (sel: string) => el.querySelector<HTMLInputElement>(sel);
+      const type = (sel: string, v: string) => { const i = box(sel)!; i.value = v; i.dispatchEvent(new Event('input')); f.detectChanges(); };
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();
+      c['modes'].set([{ serviceTypeId: 'svc-srf', label: 'Surface', total: 450, freight: 400, oda: 0, extras: 0, gst: 0, estimate: 450,
+        days: 3, chargeable: 5 }]);
+      c['modeId'].set('svc-srf');
+      c['view'].set('single');
+      f.detectChanges();
+      const line = (code: string, amount: number, more = {}) =>
+        ({ code, name: code, calc: 'FIXED', value: amount, minAmount: null, amount, customerRate: false, active: true, ...more });
+      c['chargeLines'].set([line('PICKUP', 100), line('DELIVERY', 0, { active: false }), line('HANDLING', 60, { customerRate: true }),
+        line('AWB', 20, { calc: 'PERCENT_OF_FREIGHT', value: 5 })]);
+      f.detectChanges();
+      expect(c['showRates']()).toBe(false);
+      expect(box('[data-typed="fov"]')).toBeNull();
+      expect(box('[data-charge="PICKUP"]')).toBeNull();
+
+      c['toggleFov'](true);
+      for (const code of ['PICKUP', 'DELIVERY', 'AWB']) c['toggleCharge'](code, true);
+      f.detectChanges();
+      expect(box('[data-typed="fov"]')!.value).toBe('100');
+      expect(box('[data-charge="PICKUP"]')!.value).toBe('100');
+      expect(box('[data-charge="DELIVERY"]')!.value).toBe('');
+      expect(el.textContent).toContain('Not added until an amount is typed');
+      expect(box('[data-charge="AWB"]')!.value).toBe('');   // 5% of freight would tell the freight
+
+      type('[data-typed="fov"]', '250');
+      type('[data-charge="PICKUP"]', '175');
+      type('[data-charge="DELIVERY"]', '80');
+      type('[data-charge="HANDLING"]', '0');
+      expect(c['fov']()).toBe(250);
+      expect(el.textContent).not.toContain('Not added until an amount is typed');
+      expect(c['additionalCharges']()).toEqual([{ code: 'PICKUP', amount: 175 }, { code: 'DELIVERY', amount: 80 },
+        { code: 'AWB', amount: 20 }, { code: 'HANDLING', amount: 0 }]);
+
+      c['toggleFov'](false);
+      f.detectChanges();
+      expect(c['fovApplied']()).toBe(false);
+      expect(box('[data-typed="fov"]')).toBeNull();
+    });
+
+    it('a branch user types the fuel surcharge: the client\'s % is named, its amount (which would tell the freight) is not', () => {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      const el = f.nativeElement as HTMLElement;
+      const box = () => el.querySelector<HTMLInputElement>('[data-typed="fuel"]')!;
+      const type = (v: string) => { box().value = v; box().dispatchEvent(new Event('input')); f.detectChanges(); };
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();
+      c['modes'].set([{ serviceTypeId: 'svc-srf', label: 'Surface', total: 450, freight: 400, oda: 0, extras: 0, gst: 0, estimate: 450,
+        days: 3, chargeable: 5 }]);
+      c['modeId'].set('svc-srf');
+      c['view'].set('single');
+      f.detectChanges();
+      expect(el.textContent).toContain('No fuel % set for this client');
+      c['modeSettings'].set({ fuelPercent: 10, fuelOn: 'FREIGHT', fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+        cftSurface: null, cftAir: null, codSlabs: null });
+      f.detectChanges();
+      expect(el.textContent).toContain('10% (client setting)');
+      expect(box().value).toBe('');
+      expect(c['fuel']()).toBe(40);
+      type('55');
+      expect(c['fuel']()).toBe(55);
+      type('');
+      expect(c['typedFuel']()).toBeNull();
+      expect(c['fuel']()).toBe(40);
+    });
+
     it('the client\'s Appointment charge is added only when the clerk ticks it', () => {
       const c = makeCredit();
       c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
