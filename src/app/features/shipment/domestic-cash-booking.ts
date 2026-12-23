@@ -461,12 +461,19 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   @else if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
                 @if (fovApplied() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
-              @if (!showRates() && fovApplied() && !kept && !edit && chosen()) {
-                <div class="xc" data-fov-box>
+              @if (!showRates() && !kept && !edit && chosen()) {
+                <div class="xc">
+                  @if (fovApplied()) {
                   <div class="xc__row">
                     <span class="xc__pick"><strong>FOV amount</strong></span>
                     <span class="xc__how">{{ autoFovNote() }}. Type to change it; clear the box to go back.</span>
                     <input class="xc__amt" data-typed="fov" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedFov() ?? autoFov()" (input)="setTyped(typedFov, $event)" aria-label="FOV amount" />
+                  </div>
+                  }
+                  <div class="xc__row">
+                    <span class="xc__pick"><strong>Fuel Surcharge</strong></span>
+                    <span class="xc__how">{{ modeSettings()?.fuelPercent ? modeSettings()!.fuelPercent + '% (client setting) · worked out when booked, or type the amount' : 'No fuel % set for this client · type an amount to add it' }}</span>
+                    <input class="xc__amt" data-typed="fuel" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedFuel() ?? ''" (input)="setTyped(typedFuel, $event)" aria-label="Fuel surcharge" />
                   </div>
                 </div>
               }

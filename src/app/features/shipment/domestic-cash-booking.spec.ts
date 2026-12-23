@@ -670,6 +670,34 @@ describe('DomesticCashBooking', () => {
       expect(box('[data-typed="fov"]')).toBeNull();
     });
 
+    it('a branch user types the fuel surcharge: the client\'s % is named, its amount (which would tell the freight) is not', () => {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      const el = f.nativeElement as HTMLElement;
+      const box = () => el.querySelector<HTMLInputElement>('[data-typed="fuel"]')!;
+      const type = (v: string) => { box().value = v; box().dispatchEvent(new Event('input')); f.detectChanges(); };
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();
+      c['modes'].set([{ serviceTypeId: 'svc-srf', label: 'Surface', total: 450, freight: 400, oda: 0, extras: 0, gst: 0, estimate: 450,
+        days: 3, chargeable: 5 }]);
+      c['modeId'].set('svc-srf');
+      c['view'].set('single');
+      f.detectChanges();
+      expect(el.textContent).toContain('No fuel % set for this client');
+      c['modeSettings'].set({ fuelPercent: 10, fuelOn: 'FREIGHT', fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+        cftSurface: null, cftAir: null, codSlabs: null });
+      f.detectChanges();
+      expect(el.textContent).toContain('10% (client setting)');
+      expect(box().value).toBe('');
+      expect(c['fuel']()).toBe(40);
+      type('55');
+      expect(c['fuel']()).toBe(55);
+      type('');
+      expect(c['typedFuel']()).toBeNull();
+      expect(c['fuel']()).toBe(40);
+    });
+
     it('the client\'s Appointment charge is added only when the clerk ticks it', () => {
       const c = makeCredit();
       c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
