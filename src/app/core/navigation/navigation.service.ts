@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map, startWith } from 'rxjs';
-import { PermissionService } from '../auth/permission.service';
+import { AccessRequirement, PermissionService } from '../auth/permission.service';
 import { PartnerContextService } from '../auth/partner-context.service';
 import { storage } from '../utils/storage.util';
 import { NAVIGATION } from './navigation.config';
@@ -132,13 +132,18 @@ export class NavigationService {
     if (node.partnerOnly && !this.partner.isPartner()) return false;
     if (node.companyStaff) return this.perm.isCompanyStaff();
     if (!node.permission && !node.roles?.length) return true;
-    return this.perm.canAccess({
-      permissions: node.permission ? [node.permission] : [],
-      roles: node.roles ?? [],
-      orRoles: node.orRoles ?? [],
-      orPermissions: node.orPermission ? [node.orPermission] : []
-    });
+    return this.perm.canAccess(menuRequirement(node));
   }
+}
+
+/** What a sidebar menu asks of the user. */
+export function menuRequirement(node: NavNode): AccessRequirement {
+  return {
+    permissions: node.permission ? [node.permission] : [],
+    roles: node.roles ?? [],
+    orRoles: node.orRoles ?? [],
+    orPermissions: node.orPermission ? [node.orPermission] : []
+  };
 }
 
 function readJson(key: string): Record<string, boolean> {

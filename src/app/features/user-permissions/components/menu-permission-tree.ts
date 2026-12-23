@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ActionState, MenuPermissionNode, flattenLeaves } from '@core/models/menu-permission.model';
 import {
-  MenuPermissionNodeComponent, MenuVisibilityToggle, PermissionToggle, PermissionToggleMany
+  MenuBlock, MenuPermissionNodeComponent, MenuVisibilityToggle, PermissionToggle, PermissionToggleMany
 } from './menu-permission-node';
 
 /**
@@ -32,7 +32,7 @@ import {
       @if (nodes().length) {
         <ul class="tree__list">
           @for (node of nodes(); track node.id) {
-            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [hidden]="hidden()" [readonly]="readonly()"
+            <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [hidden]="hidden()" [readonly]="readonly()" [notShown]="notShown()"
                                        (visibility)="visibility.emit($event)"
                                        (toggle)="toggle.emit($event)" (toggleMany)="toggleMany.emit($event)"
                                        (expandToggle)="toggleOpen($event)" />
@@ -57,6 +57,9 @@ export class MenuPermissionTree {
   readonly pending = input.required<Map<string, ActionState>>();
   /** View-only: ticks and the select/deselect-all buttons are disabled. */
   readonly readonly = input(false);
+
+  /** Menus the user will not see whatever is ticked, by node id; null marks nothing. */
+  readonly notShown = input<ReadonlyMap<string, MenuBlock> | null>(null);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();
