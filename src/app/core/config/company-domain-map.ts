@@ -19,3 +19,11 @@ export function companyCodeForHostname(hostname: string): string | undefined {
   const suffix = Object.keys(COMPANY_DOMAIN_SUFFIXES).find((d) => host === d || host.endsWith('.' + d));
   return suffix ? COMPANY_DOMAIN_SUFFIXES[suffix] : undefined;
 }
+
+/** The company people sign in to on an address no company owns (e.g. localhost). */
+export const DEFAULT_COMPANY_CODE = 'OCCPL';
+
+/** The company code used at sign-in without showing it: the address's own company, else OCCPL. */
+export function signInCompanyCode(hostname: string): string {
+  return companyCodeForHostname(hostname) ?? DEFAULT_COMPANY_CODE;
+}

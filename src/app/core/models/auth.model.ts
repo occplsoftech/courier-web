@@ -53,7 +53,7 @@ export interface ImpersonationResponse {
 }
 
 /** POST /auth/forgot-password — always 200 to avoid account enumeration. */
-export interface ForgotPasswordRequest { companyId: string; email: string; }
+export interface ForgotPasswordRequest { companyCode: string; email: string; }
 
 /** POST /auth/reset-password — consumes the emailed token. */
 export interface ResetPasswordRequest { token: string; newPassword: string; }

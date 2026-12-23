@@ -8,10 +8,9 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { HttpErrorResponse } from '@angular/common/http';
 import { environment } from '@env/environment';
-import { companyCodeForHostname } from '@core/config/company-domain-map';
-import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
+import { signInCompanyCode } from '@core/config/company-domain-map';
 
-/** Sign-in. Company slug (company code) is optional — the backend resolves it. The
+/** Sign-in. The company code is filled in and hidden; "Super admin login" shows it. The
  *  identifier field accepts either an email or a registered mobile number. */
 @Component({
   selector: 'app-login',
@@ -19,22 +18,17 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, UiInput, UiButton],
   template: `
-    <div class="login-wrap">
     <div class="login app-card">
-      <div class="login__head">
-        <h1 class="text-h1">Welcome back</h1>
-        <p class="text-caption">Sign in to your Courier SaaS console.</p>
-      </div>
-      <a class="login__track" routerLink="/track-shipment">Track your shipment without signing in →</a>
+      <h1 class="text-h1 login__title">{{ superAdmin() ? 'Super admin sign in' : 'Sign in' }}</h1>
       <form class="login__form" [formGroup]="form" (ngSubmit)="submit()">
-        @if (devMode || companyLocked()) {
-          <app-input [control]="ctrl('companyCode')" label="Company code" placeholder="e.g. ACME_LOGISTICS"
-                     icon="apartment" autocomplete="organization" [maxLength]="50" />
-          @if (companyLocked()) {
-            <button type="button" class="login__unlock" (click)="clearCompanyLock()">Not your company? Sign in without one</button>
-          }
+        @if (superAdmin()) {
+          <div>
+            <app-input [control]="ctrl('companyCode')" label="Company code" placeholder="Optional"
+                       icon="apartment" autocomplete="organization" [maxLength]="50" />
+            <p class="login__hint">Leave empty for super admin. Enter a code to sign in to that company.</p>
+          </div>
         }
-        <app-input [control]="ctrl('email')" label="Email, Mobile Number or Username" type="text" placeholder="you@company.com, mobile number or username"
+        <app-input [control]="ctrl('email')" label="Email, mobile number or username" type="text" placeholder="Enter any one"
                    icon="mail" [required]="true" autocomplete="username" [maxLength]="255" />
         <app-input [control]="ctrl('password')" label="Password" type="password" placeholder="••••••••"
                    icon="lock" [required]="true" [togglePassword]="true" autocomplete="current-password" [maxLength]="72" />
@@ -51,30 +45,20 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
           </label>
           <a class="login__forgot" routerLink="/forgot-password">Forgot password?</a>
         </div>
-        <app-button type="submit" [loading]="loading()" [disabled]="form.invalid">{{ firstSignIn() ? 'Set password and sign in' : 'Sign in' }}</app-button>
+        <app-button type="submit" [block]="true" [loading]="loading()" [disabled]="form.invalid">{{ firstSignIn() ? 'Set password and sign in' : 'Sign in' }}</app-button>
         @if (error()) { <p class="login__error">{{ error() }}</p> }
       </form>
       @if (ssoAvailable()) {
         <a class="login__sso" routerLink="/sso">Sign in with OCCPL</a>
       }
-    </div>
-
-    <footer class="login-public">
-      <nav class="login-public__links">
-        @for (link of publicLinks; track link.key) {
-          <a [routerLink]="'/' + link.key">{{ link.label }}</a>
-        }
-      </nav>
-      <p class="text-caption">© {{ year }} All rights reserved.</p>
-    </footer>
+      <button type="button" class="login__switch" (click)="toggleSuperAdmin()">
+        {{ superAdmin() ? '← Back to staff sign in' : 'Super admin login' }}
+      </button>
     </div>
   `,
   styles: [`
-    .login-wrap { width:400px; max-width:100%; display:flex; flex-direction:column; gap:20px; }
-    .login { padding:36px; }
-    .login__head { margin-bottom:16px; }
-    .login__track { display:inline-block; margin-bottom:20px; font:600 16px var(--font-sans); color:var(--brand-600); text-decoration:none; }
-    .login__track:hover { text-decoration:underline; }
+    .login { padding:40px 44px 32px; border-radius:26px; }
+    .login__title { margin:0 0 20px; }
     .login__form { display:flex; flex-direction:column; gap:16px; }
     .login__row { display:flex; align-items:center; justify-content:space-between; }
     .login__remember { display:flex; align-items:center; gap:8px; font:500 16px var(--font-sans); color:var(--content-muted); cursor:pointer; }
@@ -83,12 +67,11 @@ import { PUBLIC_PAGE_LINKS } from '@features/public/public-page.content';
     .login__first { margin:4px 0 0; font:500 14px var(--font-sans); color:var(--brand-700, #9b1230); }
     .login__error { background:var(--danger-bg); color:var(--danger); padding:10px 12px; border-radius:10px; font:500 16px var(--font-sans); margin:0; }
     app-button { display:block; }
-    .login__unlock { align-self:flex-start; margin-top:-8px; padding:0; border:0; background:none; color:var(--brand-600);
-      font:500 15px var(--font-sans); cursor:pointer; text-decoration:underline; }
-    .login-public { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; padding:0 4px; }
-    .login-public__links { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; }
-    .login-public__links a { font:500 15px var(--font-sans); color:var(--content-muted); text-decoration:none; }
-    .login-public__links a:hover { color:var(--brand-600); text-decoration:underline; }
+    .login__hint { margin:6px 0 0; font:500 14px var(--font-sans); color:var(--content-muted); }
+    .login__switch { display:block; margin:18px auto 0; padding:4px 8px; border:0; background:none; color:var(--content-muted);
+      font:600 15px var(--font-sans); cursor:pointer; }
+    .login__switch:hover { color:var(--brand-600); text-decoration:underline; }
+    @media (max-width: 480px) { .login { padding:28px 22px; } }
   `]
 })
 export class Login {
@@ -103,19 +86,16 @@ export class Login {
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  /** Development builds always show the company code field. */
-  readonly devMode = !environment.production;
-  /** True while the company code is prefilled from this hostname's own domain map
-   *  (see {@link companyCodeForHostname}) — shows the field (even outside devMode)
-   *  with an escape hatch, since a platform-role account (SUPER_ADMIN/PLATFORM_ADMIN)
-   *  has no company and must be able to clear it rather than be silently locked into
-   *  whichever company this domain maps to. */
-  readonly companyLocked = signal(false);
-  protected readonly publicLinks = PUBLIC_PAGE_LINKS;
-  protected readonly year = new Date().getFullYear();
+  /** The company signed in to when no code is shown: this address's own company, else OCCPL. */
+  private readonly homeCompany = signInCompanyCode(window.location.hostname);
+  /**
+   * "Super admin login" was chosen: the company code is shown and starts empty, because the server signs a platform
+   * account (SUPER_ADMIN / PLATFORM_ADMIN) in only without one. A code typed there signs in to that company instead.
+   */
+  readonly superAdmin = signal(false);
 
   readonly form = this.fb.nonNullable.group({
-    companyCode: ['', Validators.maxLength(50)],
+    companyCode: [this.homeCompany, Validators.maxLength(50)],
     // No Validators.email — this field accepts a mobile number too (direct request:
     // "user able to login using there contact number as well"); the backend resolves
     // either shape to the account's own email, or fails with the usual invalid-
@@ -135,16 +115,14 @@ export class Login {
     if (this.sso.lastCompany) {
       this.sso.config().subscribe((config) => this.ssoAvailable.set(config !== null));
     }
-    const companyCode = companyCodeForHostname(window.location.hostname);
-    if (companyCode) {
-      this.form.controls.companyCode.setValue(companyCode);
-      this.companyLocked.set(true);
-    }
   }
 
-  clearCompanyLock(): void {
-    this.form.controls.companyCode.setValue('');
-    this.companyLocked.set(false);
+  toggleSuperAdmin(): void {
+    this.superAdmin.update((on) => !on);
+    this.form.controls.companyCode.setValue(this.superAdmin() ? '' : this.homeCompany);
+    this.form.patchValue({ newPassword: '', confirmPassword: '' });
+    this.firstSignIn.set(false);
+    this.error.set(null);
   }
 
   ctrl(name: 'companyCode' | 'email' | 'password' | 'newPassword' | 'confirmPassword') { return this.form.controls[name]; }
@@ -158,7 +136,7 @@ export class Login {
       if (newPassword === password) { this.error.set('Choose a new password, not the one you were given.'); return; }
     }
     this.loading.set(true); this.error.set(null);
-    this.auth.login({ companyCode: companyCode || undefined, email, password, rememberMe,
+    this.auth.login({ companyCode: companyCode.trim() || undefined, email, password, rememberMe,
       ...(this.firstSignIn() ? { newPassword } : {}) }).subscribe({
       next: () => {
         this.notify.success('Signed in.');
