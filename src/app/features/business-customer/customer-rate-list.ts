@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -18,6 +19,7 @@ import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { BusinessCustomerService } from './business-customer.service';
+import { CopyRatesDialog } from './copy-rates-dialog';
 import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 
 /**
@@ -40,6 +42,7 @@ import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
           <app-button variant="stroked" icon="download" [loading]="downloading() === 'export'" [disabled]="!rows().length" (pressed)="exportRates()">
             {{ customerId() ? 'Export rates' : 'Export all rates' }}</app-button>
           @if (canUpload()) {
+            <app-button variant="stroked" icon="content_copy" [disabled]="!customerOpts().length" (pressed)="copyRates(null, customerId())">Copy rates</app-button>
             <app-button icon="upload_file" [disabled]="!customerId()" (pressed)="upload(customerId())">Upload Rates</app-button>
           }
         </div>
@@ -66,6 +69,7 @@ import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
               <button mat-menu-item (click)="open(c)"><mat-icon>request_quote</mat-icon><span>Open</span></button>
               @if (canUpload()) {
                 <button mat-menu-item (click)="upload(c.customerId)"><mat-icon>upload_file</mat-icon><span>Upload new sheet</span></button>
+                <button mat-menu-item (click)="copyRates(c.customerId, null)"><mat-icon>content_copy</mat-icon><span>Copy rates to another customer</span></button>
               }
               @if (canUpdate()) {
                 @if (c.status === 'ACTIVE') {
@@ -98,6 +102,7 @@ export class CustomerRateList implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly customerOpts = signal<SelectOption[]>([]);
@@ -169,6 +174,17 @@ export class CustomerRateList implements OnInit {
   protected open(c: RateCard): void { this.router.navigate(['/zone-tariff/rate-cards', c.id]); }
   protected upload(customerId?: string | null): void {
     if (customerId) this.router.navigate(['/business-customer/customers', customerId, 'upload-rates']);
+  }
+
+  /** The header button copies to the chosen customer; a card's menu copies from its customer. */
+  protected copyRates(fromCustomerId?: string | null, toCustomerId?: string | null): void {
+    this.dialog.open(CopyRatesDialog, {
+      data: { customers: this.customerOpts(), fromCustomerId, toCustomerId }, autoFocus: false, panelClass: 'app-dialog'
+    }).afterClosed().subscribe((to?: string | null) => {
+      if (!to) return;
+      this.customerCtl.setValue(to);
+      this.load();
+    });
   }
 
   protected setStatus(c: RateCard, op: 'activate' | 'deactivate'): void {

@@ -67,6 +67,15 @@ function structureQuery(customerId: string, s: StructureServices): string {
   return q.toString();
 }
 
+/** What rates of their own a customer has; `extraCharges` counts their Charges Master values. */
+export interface CustomerRatesView {
+  customerId: string; customerName: string; cards: { code: string; fromZoneCode: string | null; lanes: number }[];
+  pricingZones: number; structureRates: number; extraCharges: number;
+}
+/** `problem`: why nothing can be copied. */
+export interface RateCopyPreview { from: CustomerRatesView; to: CustomerRatesView; problem?: string | null; }
+export interface RateCopyRequest { fromCustomerId: string; startDate: string; includeCharges: boolean; replace: boolean; }
+
 /** One business customer a branch may see. */
 export interface BranchCustomerAssignment { branchId: string; customerId: string; }
 
@@ -165,6 +174,12 @@ export class BusinessCustomerService {
   /** One customer's rates (or every customer's when none) in the upload layout, with Rate Cards and Charges sheets. */
   tariffExport(customerId?: string | null) {
     return this.api.getBlob(`${API.customerTariff}/export`, customerId ? { customerId } : undefined);
+  }
+  copyPreview(toCustomerId: string, fromCustomerId: string) {
+    return this.api.get<RateCopyPreview>(`${API.customerTariff}/${toCustomerId}/copy/preview`, { fromCustomerId });
+  }
+  copyRates(toCustomerId: string, body: RateCopyRequest) {
+    return this.api.post<CustomerRatesView>(`${API.customerTariff}/${toCustomerId}/copy`, body);
   }
   tariffCards(customerId: string) { return this.api.get<CustomerTariffCard[]>(`${API.customerTariff}/${customerId}/cards`); }
   tariffPreview(customerId: string, o: CustomerTariffOptions, file: File) {
