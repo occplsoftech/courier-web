@@ -127,6 +127,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
 @Component({
   selector: 'app-domestic-cash-booking',
   standalone: true,
+  host: { '[class.credit]': 'credit' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, NgTemplateOutlet, UpperCasePipe, MatIconModule, UiButton, CounterPayment, EditLockNote],
   template: `
@@ -735,10 +736,12 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
     .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .f--narrow { max-width: 280px; }
+    /* Credit Shipment: dark field borders, same as Quick Booking. The cash screen keeps the light ones. */
+    :host(.credit) { --field-border: 1px solid var(--content-muted); }
     .bbranch { margin: 0 0 16px; }
     .f__l { font: 500 15px var(--font-sans); color: var(--content-muted); }
     .f__wrap { position: relative; display: flex; }
-    .f__i { width: 100%; box-sizing: border-box; border: 1px solid var(--surface-border); border-radius: var(--r-field, 8px); padding: 10px 12px;
+    .f__i { width: 100%; box-sizing: border-box; border: var(--field-border, 1px solid var(--surface-border)); border-radius: var(--r-field, 8px); padding: 10px 12px;
       font: 400 17px var(--font-sans); color: var(--content-fg); background: var(--surface); outline: 0; }
     .f__i:focus { border-color: var(--brand-600); box-shadow: 0 0 0 3px var(--brand-50); }
     .f__i[readonly] { background: var(--surface-muted, var(--brand-50)); color: var(--content-muted); }
@@ -795,7 +798,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .xc__pick { display: flex; align-items: center; gap: 8px; width: 210px; cursor: pointer; font: 400 16px var(--font-sans); }
     .xc__how { flex: 1; color: var(--content-muted); font: 400 14px var(--font-sans); }
     .xc__tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--brand-50); color: var(--brand-700); font: 600 12px var(--font-sans); }
-    .xc__amt { width: 110px; text-align: right; border: 1px solid var(--surface-border); border-radius: 8px; padding: 7px 9px; font: 400 16px var(--font-sans); background: var(--surface); color: var(--content-fg); }
+    .xc__amt { width: 110px; text-align: right; border: var(--field-border, 1px solid var(--surface-border)); border-radius: 8px; padding: 7px 9px; font: 400 16px var(--font-sans); background: var(--surface); color: var(--content-fg); }
     .xc__amt:disabled { opacity: .5; }
     .xc__amt--ro { border-color: transparent; }
     @media (max-width: 640px) { .xc__row { flex-wrap: wrap; } .xc__pick { width: auto; } }
