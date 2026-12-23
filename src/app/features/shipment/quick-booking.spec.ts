@@ -77,6 +77,9 @@ describe('QuickBooking', () => {
     c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '2', weightGrams: '1500',
       awbNumber: ' AWB77 ', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345' });
     const body = c['buildRequest']('svc-1');
+    expect(body.codAmount).toBeNull();
+    c['set']('collectAmount', '3500');
+    expect(c['buildRequest']('svc-1')).toMatchObject({ codAmount: 3500, paymentModeId: body.paymentModeId });
     expect(body).toMatchObject({ manualShipmentNumber: 'AWB77', businessCustomerId: 'cust-1', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-1',
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);

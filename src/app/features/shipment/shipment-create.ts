@@ -618,6 +618,11 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   <input class="fld__i" type="number" min="1" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="What the rider collects" /></label>
                 <p class="hint">The rider collects this from the consignee for the shipper. COD charge {{ codPercent }}%, minimum ₹{{ codMin }}.</p>
               }
+              @if (creditCollect()) {
+                <label class="fld"><span class="fld__l">Amount to collect from the receiver (₹)</span>
+                  <input class="fld__i" data-collect type="number" min="0" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="Leave empty if nothing" /></label>
+                <p class="hint">To Pay / COD for the client: the rider collects it. The booking stays credit, freight is billed to the client.</p>
+              }
               @if (isPaidMode() && lock('paymentMethod')) {
                 <p class="hint">Customer paid by {{ ({ RAZORPAY: 'Razorpay', CASH: 'Cash', UPI_QR: 'UPI QR' })[payMethod()] }}. <app-edit-lock field="paymentMethod" /></p>
               } @else if (isPaidMode()) {
@@ -1770,7 +1775,20 @@ export class ShipmentCreate implements OnInit {
     const id = this.c('paymentModeId').value;
     return isCodOption(this.paymentModeOptions().find((o) => o.value === id)?.label);
   }
+  /** A client's credit booking may also carry an amount the rider collects for the client. */
+  protected creditCollect(): boolean {
+    return !!this.selectedBusinessCustomer() && this.creditModeIds().has(this.c('paymentModeId').value);
+  }
+  /** What the rider collects for the shipper; null for nothing. */
+  private collectAmount(): number | null {
+    return this.isCod() || this.creditCollect() ? this.codAmount() || null : null;
+  }
   protected codFee(): number {
+    // On credit the server adds the client's own COD charge, when the Charges Master has one.
+    if (this.creditCollect()) {
+      const line = this.collectAmount() ? this.clientLines().find((l) => l.code === 'COD' && l.active !== false) : null;
+      return line?.amount ?? 0;
+    }
     return this.isCod() ? codCharge(this.codAmount()) : 0;
   }
   protected gstOnCodCharge(): number {
@@ -1912,7 +1930,7 @@ export class ShipmentCreate implements OnInit {
     const freight = this.clientFreight();
     const chargeable = this.weight().chargeable;
     const pieces = Number(this.c('numberOfPackages').value) || 1;
-    const cod = this.isCod() ? this.codAmount() || null : null;
+    const cod = this.collectAmount();
     const key = [customerId, serviceTypeId, freight, chargeable, pieces, cod].join('|');
     if (key === this.clientKey) return;
     this.clientKey = key;
@@ -2385,7 +2403,7 @@ export class ShipmentCreate implements OnInit {
       appointmentTimeSlot: v.appointmentDelivery ? (v.appointmentTimeSlot?.trim() || null) : null,
       appointmentDeliveryCharge: v.appointmentDelivery ? (this.appointmentDeliveryCharge() || null) : null,
       insuranceApplicable: v.insuranceApplicable || null,
-      codAmount: this.isCod() ? this.codAmount() || null : null,
+      codAmount: this.collectAmount(),
       deliveryType: v.deliveryType,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (this.doorDeliveryCharge() || null) : null,
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
@@ -2491,6 +2509,7 @@ export class ShipmentCreate implements OnInit {
             doorDeliveryCharge: v.deliveryType === 'DOOR' ? this.doorDeliveryCharge() : undefined,
             toPayCharge: this.toPayCharge(),
             codCharge: this.codFee(),
+            collectAmount: this.collectAmount(),
             remarks: v.remarks || null,
             createdByName: s.createdByName ?? null,
             invoiceValue: v.invoiceValue || null,

@@ -75,6 +75,8 @@ export interface ConsignmentPrintData {
   toPayCharge?: number;
   /** Cash on Delivery: the COD charge (2% of the collection amount, at least ₹100). */
   codCharge?: number;
+  /** What the rider collects from the receiver for the shipper (COD, or a credit booking with an amount to collect). */
+  collectAmount?: number | null;
   /** Booking form's remarks field — printed as the LR's "Special Instruction" line. */
   remarks: string | null;
   /** Booked-by user's name — `ShipmentResponse.createdByName`, absent if the booking user
