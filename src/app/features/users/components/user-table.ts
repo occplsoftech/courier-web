@@ -6,11 +6,11 @@ import { UserStatusBadge } from './user-status-badge';
 import { AppUser } from '@core/models/user.model';
 
 /** Which row actions the current user may see. Drives the actions menu; the list computes it. */
-export interface UserPerms { update: boolean; delete: boolean; assignRole: boolean; resetPassword: boolean; }
+export interface UserPerms { update: boolean; delete: boolean; assignRole: boolean; resetPassword: boolean; changePartner?: boolean; }
 
 export type UserAction =
   | 'view' | 'edit' | 'activate' | 'deactivate' | 'lock' | 'unlock'
-  | 'reset-password' | 'assign-role' | 'assign-branch' | 'assign-hub' | 'delete';
+  | 'reset-password' | 'assign-role' | 'assign-branch' | 'assign-hub' | 'change-partner' | 'delete';
 
 /**
  * User directory table. Columns per the spec; a per-row kebab menu exposes the lifecycle
@@ -31,7 +31,8 @@ export type UserAction =
         <td>
           <div class="ux">
             <span class="ux__av">{{ initials(u) }}</span>
-            <div><div class="cs">{{ u.displayName }}</div><div class="text-caption">{{ u.email }}</div></div>
+            <div><div class="cs">{{ u.displayName }}</div><div class="text-caption">{{ u.email }}</div>
+              @if (partnerNames().get(u.id); as p) { <span class="pt">{{ p }}</span> }</div>
           </div>
         </td>
         <td>{{ u.username || '—' }}</td>
@@ -61,6 +62,9 @@ export type UserAction =
             @if (perms().assignRole) {
               <button mat-menu-item (click)="act('assign-role', u)"><mat-icon>badge</mat-icon><span>Assign roles</span></button>
             }
+            @if (perms().changePartner) {
+              <button mat-menu-item (click)="act('change-partner', u)"><mat-icon>handshake</mat-icon><span>Change to vendor / co-loader</span></button>
+            }
             @if (perms().resetPassword) {
               <button mat-menu-item (click)="act('reset-password', u)"><mat-icon>lock_reset</mat-icon><span>Reset password</span></button>
             }
@@ -80,6 +84,7 @@ export type UserAction =
     .col-actions { text-align:right; width:56px; }
     .kebab { border:0; background:transparent; cursor:pointer; color:var(--content-muted); display:inline-flex; padding:4px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }
+    .pt { display:inline-block; margin-top:2px; padding:1px 8px; border-radius:999px; background:var(--brand-50); color:var(--brand-700); font:600 14px var(--font-sans); }
     .danger { color:var(--danger); }
   `]
 })
@@ -91,6 +96,9 @@ export class UserTable {
   readonly perms = input.required<UserPerms>();
   readonly branchNames = input<Map<string, string>>(new Map());
   readonly hubNames = input<Map<string, string>>(new Map());
+
+  /** User id → "Co-loader: On Time Express", for users who work for a partner. */
+  readonly partnerNames = input<Map<string, string>>(new Map());
 
   readonly sortChange = output<SortState>();
   readonly action = output<{ type: UserAction; user: AppUser }>();
