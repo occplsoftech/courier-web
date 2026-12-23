@@ -26,6 +26,30 @@ export interface AccessRequirement {
   orPermissions?: string[];
 }
 
+/** At least one role and none of them built-in (a `ROLE_` prefix is ignored, as on the server). */
+export function onlyCreatedRoles(roles: ReadonlySet<string>): boolean {
+  return roles.size > 0 && [...roles].every((r) => !BUILT_IN_ROLE_CODES.has(r.startsWith('ROLE_') ? r.slice(5) : r));
+}
+
+/** A company's own staff: any role but the platform's admins and customers, custom roles included. */
+export function isCompanyStaff(roles: ReadonlySet<string>): boolean {
+  return roles.size > 0 && ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
+}
+
+/**
+ * Whether someone holding `roles` and the permissions `holds` answers for meets `req`. See
+ * {@link PermissionService.canAccess} for the rule; also used to tell an admin what another user's roles allow.
+ */
+export function meetsAccess(req: AccessRequirement, roles: ReadonlySet<string>, holds: (code: string) => boolean): boolean {
+  if (req.orRoles?.some((r) => roles.has(r))) return true;
+  if (onlyCreatedRoles(roles) && req.orPermissions?.some(holds)) return true;
+  const needRoles = req.roles ?? [];
+  const needPerms = req.permissions ?? [];
+  const roleOk = needRoles.length === 0 || needRoles.some((r) => roles.has(r));
+  const permOk = needPerms.length === 0 || needPerms.some(holds);
+  return roleOk && permOk;
+}
+
 /**
  * Authorisation queries for the UI. This gates *what the user sees*; the backend
  * remains the real enforcement point. Roles come from the JWT today; permission codes
@@ -46,14 +70,12 @@ export class PermissionService {
 
   /** Signed in as a company's own staff — any role but the platform's admins and customers, custom roles included. */
   isCompanyStaff(): boolean {
-    const roles = this.roleSet();
-    return roles.size > 0 && ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
+    return isCompanyStaff(this.roleSet());
   }
 
   /** At least one role and none of them built-in (a `ROLE_` prefix is ignored, as on the server). */
   onlyCreatedRoles(): boolean {
-    const roles = [...this.roleSet()];
-    return roles.length > 0 && roles.every((r) => !BUILT_IN_ROLE_CODES.has(r.startsWith('ROLE_') ? r.slice(5) : r));
+    return onlyCreatedRoles(this.roleSet());
   }
 
   hasPermission(code: string): boolean { return this.permissionSet().has(code); }
@@ -73,13 +95,6 @@ export class PermissionService {
    * match alone must not resurrect a menu/action a user's permission was revoked from.
    */
   canAccess(req: AccessRequirement): boolean {
-    if (req.orRoles?.some((r) => this.roleSet().has(r))) return true;
-    if (this.onlyCreatedRoles() && req.orPermissions?.some((c) => this.permissionSet().has(c))) return true;
-    const roles = req.roles ?? [];
-    const perms = req.permissions ?? [];
-    if (roles.length === 0 && perms.length === 0) return true;
-    const roleOk = roles.length === 0 || this.hasAnyRole(roles);
-    const permOk = perms.length === 0 || this.hasAnyPermission(perms);
-    return roleOk && permOk;
+    return meetsAccess(req, this.roleSet(), (code) => this.permissionSet().has(code));
   }
 }

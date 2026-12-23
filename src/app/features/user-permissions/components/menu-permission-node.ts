@@ -5,6 +5,8 @@ import {
   ActionState, CRUD_ACTIONS, MenuPermissionNode, PermAction, extraActions, flattenLeaves, hasAction
 } from '@core/models/menu-permission.model';
 
+/** Why a menu stays out of the user's sidebar: a short mark and the explanation behind it. */
+export interface MenuBlock { label: string; detail: string; }
 /** Bubbled up when a single leaf's single checkbox changes. */
 export interface PermissionToggle { menuItemId: string; action: PermAction; checked: boolean; }
 /** Bubbled up by a "select all" checkbox — every available action of every leaf under it. */
@@ -53,6 +55,10 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
           <span class="node__byrole" title="This page has no permission of its own: who sees it is set by the role.">Shown by role</span>
         }
 
+        @if (notShown()?.get(node().id); as why) {
+          <span class="node__blocked" data-not-shown [title]="why.detail">{{ why.label }}</span>
+        }
+
         @if (!isGroup()) {
           <div class="node__actions">
             @for (action of actions; track action) {
@@ -83,7 +89,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
       @if (hasChildren() && isExpanded()) {
         <ul class="node__children">
           @for (child of node().children; track child.id) {
-            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()" [readonly]="readonly()"
+            <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [hidden]="hidden()" [readonly]="readonly()" [notShown]="notShown()"
                                        (visibility)="onChildVisibility($event)"
                                        [depth]="depth() + 1" (toggle)="toggle.emit($event)"
                                        (toggleMany)="toggleMany.emit($event)" (expandToggle)="expandToggle.emit($event)" />
@@ -115,6 +121,7 @@ export interface MenuVisibilityToggle { codes: string[]; visible: boolean; }
     .node__custom-dot { width:6px; height:6px; border-radius:50%; background:var(--brand-500); margin-left:2px; }
     .node__children { list-style:none; margin:0; padding:0; }
     .node__title--off { color:var(--content-muted); text-decoration:line-through; }
+    .node__blocked { flex:0 0 auto; font:600 13px var(--font-sans); color:var(--warning); }
     .node__byrole { flex:0 0 auto; font:500 13px var(--font-sans); color:var(--content-muted); }
   `]
 })
@@ -125,6 +132,9 @@ export class MenuPermissionNodeComponent {
   readonly depth = input(0);
   /** View-only: every permission tick is disabled (a user who may read but not change them). */
   readonly readonly = input(false);
+
+  /** Menus the user will not see whatever is ticked, by node id (User Permissions); null marks nothing. */
+  readonly notShown = input<ReadonlyMap<string, MenuBlock> | null>(null);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();

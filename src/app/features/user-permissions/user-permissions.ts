@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
-import { catchError, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Observable, forkJoin, of } from 'rxjs';
+import { catchError, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
@@ -21,6 +21,8 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MenuPermissionTree } from './components/menu-permission-tree';
 import { PermissionToggle, PermissionToggleMany } from './components/menu-permission-node';
+import { PermissionService as RolePermissionService } from '@features/permissions/permission.service';
+import { blockedMenus } from './blocked-menus.util';
 import { UserPermissionService } from './user-permission.service';
 
 const EMPTY_ROOT: MenuPermissionNode = {
@@ -43,7 +45,7 @@ const EMPTY_ROOT: MenuPermissionNode = {
   selector: 'app-user-permissions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, UiCard, UiLoader, UiButton, UiAutocomplete, MenuPermissionTree],
+  imports: [ReactiveFormsModule, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, UiAutocomplete, MenuPermissionTree],
   template: `
     <div class="page">
       <header class="page__head">
@@ -75,7 +77,20 @@ const EMPTY_ROOT: MenuPermissionNode = {
       } @else {
         <app-card [title]="'Menu Permissions for ' + currentUser()!.displayName"
                   [subtitle]="customCount() + ' overridden from the role default' + (dirty() ? ' · unsaved changes' : '')">
-          <app-menu-permission-tree [nodes]="root().children" [pending]="pending()" [readonly]="!canEdit"
+          @if (noRole()) {
+            <div class="up__warn" role="alert" data-no-role>
+              <mat-icon>warning</mat-icon>
+              <span><b>This user has no role.</b> Menus ticked here will not show until a role is given.
+                <a [routerLink]="['/users', currentUser()!.id]">Open the user to assign a role</a></span>
+            </div>
+          } @else if (tickedButBlocked().length) {
+            <div class="up__warn" role="status" data-ticked-blocked>
+              <mat-icon>warning</mat-icon>
+              <span><b>Some ticked menus will not show for this user:</b> {{ blockedNames() }}.
+                The role ({{ roles()!.join(', ') }}) does not open them. They are marked in the list.</span>
+            </div>
+          }
+          <app-menu-permission-tree [nodes]="root().children" [pending]="pending()" [readonly]="!canEdit" [notShown]="notShown()"
                                      (toggle)="onToggle($event)" (toggleMany)="onToggleMany($event)" />
         </app-card>
 
@@ -100,6 +115,10 @@ const EMPTY_ROOT: MenuPermissionNode = {
     .up__pick { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
     .up__pick-f { flex:1; min-width:280px; max-width:460px; }
     .up__pick-meta { display:flex; gap:6px; padding-bottom:8px; }
+    .up__warn { display:flex; align-items:flex-start; gap:10px; margin-bottom:14px; padding:12px 14px; border-radius:10px;
+      border:1px solid var(--warning); background:var(--surface-muted); font:400 16px var(--font-sans); color:var(--content-fg); }
+    .up__warn mat-icon { flex:0 0 auto; color:var(--warning); }
+    .up__warn a { color:var(--brand-600); font-weight:600; }
     .up__foot { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; gap:16px;
       margin-top:16px; padding:14px 20px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-lg, 12px); box-shadow:var(--shadow-md, 0 -2px 12px rgba(0,0,0,.06)); flex-wrap:wrap; }
@@ -118,6 +137,7 @@ const EMPTY_ROOT: MenuPermissionNode = {
 export class UserPermissions implements OnInit {
   private readonly service = inject(UserPermissionService);
   private readonly userService = inject(UserService);
+  private readonly rolePermissions = inject(RolePermissionService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
@@ -164,6 +184,32 @@ export class UserPermissions implements OnInit {
     return n;
   });
 
+  /** The user's role codes; null when they could not be read, and then nothing is warned about. */
+  readonly roles = signal<string[] | null>(null);
+  /** Menu codes hidden from every one of the user's roles (Assign Permissions). */
+  private readonly hiddenMenus = signal<ReadonlySet<string>>(new Set());
+  readonly noRole = computed(() => this.roles()?.length === 0);
+
+  /** Menus this user will not see whatever is ticked. Without a role that is nearly all, so the banner says it once. */
+  readonly notShown = computed(() => {
+    const roles = this.roles();
+    return roles?.length ? blockedMenus(this.leaves(), roles, this.hiddenMenus()) : null;
+  });
+
+  /** Blocked menus the admin ticked beyond the role's own rights: the ticks that look saved but do nothing. */
+  readonly tickedButBlocked = computed(() => {
+    const blocked = this.notShown();
+    if (!blocked) return [];
+    return this.leaves().filter((leaf) => {
+      const state = blocked.has(leaf.id) && leaf.module ? this.pending().get(leaf.module) : undefined;
+      return !!state && CRUD_ACTIONS.some((a) => state[a] && hasAction(leaf.roleDefault, a) && leaf.roleDefault[a] !== true);
+    });
+  });
+  protected readonly blockedNames = computed(() => {
+    const names = [...new Set(this.tickedButBlocked().map((l) => l.title))];
+    return names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+  });
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Access Control' }, { label: 'User Permissions' }]);
 
@@ -190,14 +236,31 @@ export class UserPermissions implements OnInit {
       switchMap((id) => {
         const known = !!id && this.users().some((u) => u.id === id);
         if (!known) return of(null);
-        return this.service.menuPermissions(id!).pipe(
-          catchError(() => { this.notify.error('Could not load this user’s menu permissions.'); return of(null); })
-        );
+        return forkJoin({
+          root: this.service.menuPermissions(id!).pipe(
+            catchError(() => { this.notify.error('Could not load this user’s menu permissions.'); return of(null); })),
+          reach: this.loadReach(id!)
+        });
       })
-    ).subscribe((root) => {
+    ).subscribe((loaded) => {
       this.loadingTree.set(false);
-      if (root) this.applyRoot(root); else this.clear();
+      this.roles.set(loaded?.reach.roles ?? null);
+      this.hiddenMenus.set(loaded?.reach.hidden ?? new Set());
+      if (loaded?.root) this.applyRoot(loaded.root); else this.clear();
     });
+  }
+
+  /** The user's roles and the menus hidden from all of them. Only an admin may read hidden menus; others get none. */
+  private loadReach(userId: string): Observable<{ roles: string[] | null; hidden: ReadonlySet<string> }> {
+    return this.userService.get(userId, { silent: true }).pipe(
+      switchMap(({ roles }) => {
+        // As on the server: a company admin sees every menu, whatever is hidden from their other roles.
+        if (!this.canEdit || !roles.length || roles.includes(AppRole.COMPANY_ADMIN)) return of({ roles, hidden: new Set<string>() });
+        return forkJoin(roles.map((r) => this.rolePermissions.hiddenMenus(r).pipe(catchError(() => of([] as string[]))))).pipe(
+          map((lists) => ({ roles, hidden: new Set(lists[0].filter((code) => lists.every((l) => l.includes(code)))) })));
+      }),
+      catchError(() => of({ roles: null, hidden: new Set<string>() }))
+    );
   }
 
   private applyRoot(root: MenuPermissionNode): void {
