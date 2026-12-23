@@ -22,7 +22,9 @@ import { UserFilter } from './components/user-filter';
 import { AssignRoleDialog } from './components/assign-role-dialog';
 import { AssignBranchDialog } from './components/assign-branch-dialog';
 import { AssignHubDialog } from './components/assign-hub-dialog';
+import { ChangePartnerDialog } from './components/change-partner-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
+import { PartnerLink, PartnerUserService, partnerText } from './partner-user.service';
 import { Lookup, UserService } from './user.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
@@ -79,7 +81,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 
       <app-user-table [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
         [startIndex]="page().page * page().size"
-                      [branchNames]="branchNames()" [hubNames]="hubNames()"
+                      [branchNames]="branchNames()" [hubNames]="hubNames()" [partnerNames]="partnerNames()"
                       (sortChange)="onSort($event)" (action)="onAction($event)" />
 
       <app-pagination [page]="page()" (pageChange)="onPage($event)" />
@@ -100,6 +102,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 })
 export class UserList implements OnInit {
   private readonly service = inject(UserService);
+  private readonly partnerUsers = inject(PartnerUserService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
@@ -121,6 +124,9 @@ export class UserList implements OnInit {
   readonly branchNames = computed(() => new Map(this.branches().map((b) => [b.id, b.label])));
   readonly hubNames = computed(() => new Map(this.hubs().map((h) => [h.id, h.label])));
 
+  private readonly partnerLinks = signal<PartnerLink[]>([]);
+  readonly partnerNames = computed(() => new Map(this.partnerLinks().map((l) => [l.userId, partnerText(l)])));
+
   private query: PageQuery = { page: 0, size: 20, sort: 'displayName,asc' };
   private filters = signal<UserSearchRequest>({});
   readonly activeFilters = computed(() => Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
@@ -133,12 +139,14 @@ export class UserList implements OnInit {
     delete: this.perms.canAccess({ roles: ADMIN, permissions: ['USER_DELETE'] }),
     assignRole: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_ASSIGN'] }),
     resetPassword: this.perms.canAccess({ roles: ADMIN }),
+    changePartner: this.perms.canAccess({ roles: ADMIN }),
     importUsers: this.perms.canAccess({ roles: ADMIN }),
     unlockAll: this.perms.canAccess({ roles: ADMIN })
   }));
   readonly tablePerms = computed<UserPerms>(() => ({
     update: this.can().update, delete: this.can().delete,
-    assignRole: this.can().assignRole, resetPassword: this.can().resetPassword
+    assignRole: this.can().assignRole, resetPassword: this.can().resetPassword,
+    changePartner: this.can().changePartner
   }));
 
   ngOnInit(): void {
@@ -146,7 +154,13 @@ export class UserList implements OnInit {
     // Lookups feed the filter, table name maps and dialogs. Failures degrade to empty, not error.
     forkJoin({ roles: this.service.roles(), branches: this.service.branches(), hubs: this.service.hubs() })
       .subscribe({ next: (l) => { this.roles.set(l.roles); this.branches.set(l.branches); this.hubs.set(l.hubs); }, error: () => {} });
+    this.loadPartners();
     this.load();
+  }
+
+  private loadPartners(): void {
+    if (!this.can().changePartner) return;
+    this.partnerUsers.list().subscribe({ next: (l) => this.partnerLinks.set(l ?? []), error: () => {} });
   }
 
   private buildQuery(size?: number): PageQuery {
@@ -200,6 +214,7 @@ export class UserList implements OnInit {
       case 'assign-role': return this.openRoles(user);
       case 'assign-branch': return this.openBranch(user);
       case 'assign-hub': return this.openHub(user);
+      case 'change-partner': return this.openPartner(user);
       case 'reset-password': return this.openReset(user);
     }
   }
@@ -281,6 +296,13 @@ export class UserList implements OnInit {
       data: { userId: user.id, displayName: user.displayName, currentId: user.hubId ?? null, options: this.hubs() },
       autoFocus: false, panelClass: 'app-dialog'
     }).afterClosed().subscribe((r) => { if (r) this.load(); });
+  }
+
+  private openPartner(user: AppUser): void {
+    this.dialog.open(ChangePartnerDialog, {
+      data: { userId: user.id, displayName: user.displayName, current: this.partnerLinks().find((l) => l.userId === user.id) ?? null },
+      autoFocus: false, panelClass: 'app-dialog'
+    }).afterClosed().subscribe((r) => { if (r) this.loadPartners(); });
   }
 
   private openReset(user: AppUser): void {

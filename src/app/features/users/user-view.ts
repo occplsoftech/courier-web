@@ -20,7 +20,9 @@ import { UserStatusBadge } from './components/user-status-badge';
 import { AssignRoleDialog } from './components/assign-role-dialog';
 import { AssignBranchDialog } from './components/assign-branch-dialog';
 import { AssignHubDialog } from './components/assign-hub-dialog';
+import { ChangePartnerDialog } from './components/change-partner-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
+import { PartnerLink, PartnerUserService, partnerText } from './partner-user.service';
 import { Lookup, UserService } from './user.service';
 
 const ADMIN = [AppRole.COMPANY_ADMIN];
@@ -73,6 +75,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
                   <button mat-menu-item (click)="openHub()"><mat-icon>hub</mat-icon><span>Assign hub</span></button>
                 }
                 @if (can().assignRole) { <button mat-menu-item (click)="openRoles()"><mat-icon>badge</mat-icon><span>Assign roles</span></button> }
+                @if (can().changePartner) { <button mat-menu-item (click)="openPartner()"><mat-icon>handshake</mat-icon><span>Change to vendor / co-loader</span></button> }
                 @if (can().resetPassword) { <button mat-menu-item (click)="openReset()"><mat-icon>lock_reset</mat-icon><span>Reset password</span></button> }
                 @if (can().delete) { <button mat-menu-item class="danger" (click)="remove()"><mat-icon>delete</mat-icon><span>Delete</span></button> }
               </mat-menu>
@@ -125,6 +128,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             <dl class="kv">
               <dt>Branch</dt><dd>{{ nameOf(branchNames(), user()!.branchId) }}</dd>
               <dt>Hub</dt><dd>{{ nameOf(hubNames(), user()!.hubId) }}</dd>
+              @if (partner(); as p) { <dt>Works for</dt><dd>{{ partnerText(p) }}, from {{ p.from | date: 'd MMM y' }}</dd> }
               <dt>Roles</dt><dd>
                 @if (user()!.roles.length) {
                   <span class="chips">@for (r of user()!.roles; track r) { <span class="chip">{{ r }}</span> }</span>
@@ -164,6 +168,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 })
 export class UserView implements OnInit {
   private readonly service = inject(UserService);
+  private readonly partnerUsers = inject(PartnerUserService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
@@ -181,6 +186,8 @@ export class UserView implements OnInit {
   readonly managers = signal<Lookup[]>([]);
   readonly branchNames = computed(() => new Map(this.branches().map((b) => [b.id, b.label])));
   readonly hubNames = computed(() => new Map(this.hubs().map((h) => [h.id, h.label])));
+  readonly partner = signal<PartnerLink | null>(null);
+  protected readonly partnerText = partnerText;
   private id = '';
 
   // No `permission` for resetPassword: the catalogue has no password-reset action for
@@ -191,6 +198,7 @@ export class UserView implements OnInit {
     update: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_UPDATE'] }),
     delete: this.perms.canAccess({ roles: ADMIN, permissions: ['USER_DELETE'] }),
     assignRole: this.perms.canAccess({ roles: BRANCH_STAFFING, permissions: ['USER_ASSIGN'] }),
+    changePartner: this.perms.canAccess({ roles: ADMIN }),
     resetPassword: this.perms.canAccess({ roles: ADMIN })
   }));
   readonly hasMenu = computed(() => { const c = this.can(); return c.update || c.delete || c.assignRole || c.resetPassword; });
@@ -199,7 +207,13 @@ export class UserView implements OnInit {
 
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
+    this.loadPartner();
     this.load();
+  }
+
+  private loadPartner(): void {
+    if (!this.can().changePartner) return;
+    this.partnerUsers.list().subscribe({ next: (l) => this.partner.set((l ?? []).find((x) => x.userId === this.id) ?? null), error: () => {} });
   }
 
   private load(): void {
@@ -263,6 +277,10 @@ export class UserView implements OnInit {
   openHub(): void {
     this.dialog.open(AssignHubDialog, { data: { userId: this.id, displayName: this.user()!.displayName, currentId: this.user()!.hubId ?? null, options: this.hubs() }, autoFocus: false, panelClass: 'app-dialog' })
       .afterClosed().subscribe((r) => { if (r) this.user.set(r); });
+  }
+  openPartner(): void {
+    this.dialog.open(ChangePartnerDialog, { data: { userId: this.id, displayName: this.user()!.displayName, current: this.partner() }, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((r) => { if (r) this.loadPartner(); });
   }
   openReset(): void {
     this.dialog.open(ResetPasswordDialog, { data: { userId: this.id, displayName: this.user()!.displayName }, autoFocus: false, panelClass: 'app-dialog' })
