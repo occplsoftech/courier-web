@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { RIGHT } from '@core/auth/right-access';
 import { AuthService } from '@core/auth/auth.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
@@ -73,7 +74,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
       }
 
       <app-shipment-table [selectable]="can().changeDate" [selectedIds]="selectedIds()" (selectRows)="onSelect($event)"
-        [showCompanyCommission]="!myBranchId" [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
+        [showCompanyCommission]="showsCompanyCommission" [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
         [startIndex]="page().page * page().size"
                           [branchOptions]="branchOptions()" [paymentModeOptions]="paymentModeOptions()"
                           (sortChange)="onSort($event)" (action)="onAction($event)" />
@@ -114,6 +115,8 @@ export class ShipmentList implements OnInit {
    *  fixed to it in every query and the filter's own picker is hidden. Company-level
    *  roles carry no branchId and keep the unscoped company-wide view. */
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  /** Company-level viewers only; Customer Service at head office has no branch either, but commission is not its business. */
+  protected readonly showsCompanyCommission = !this.myBranchId && !this.auth.hasAnyRole([AppRole.CUSTOMER_SERVICE]);
 
   readonly branchOptions = signal<SelectOption[]>([]);
   readonly paymentModeOptions = signal<SelectOption[]>([]);
@@ -133,12 +136,12 @@ export class ShipmentList implements OnInit {
     // target page admit them: New Shipment opens a page that needs the Booking READ tick, so it takes CREATE and READ together.
     create: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_CREATE'] })
       || (this.perms.onlyCreatedRoles() && this.perms.hasAllPermissions(['OPS_BOOKING_CREATE', 'OPS_BOOKING_READ'])),
-    // Edit (the full shipment edit and its page) stays with the built-in roles: not widened on the server.
-    update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
+    update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], ...RIGHT.editShipment }),
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'], orPermissions: ['OPS_SHIPMENT_SEARCH_CANCEL'] }),
     // Change booking date is widened on the server (OPS_SHIPMENT_SEARCH_UPDATE), so a ticked created role can select rows for it.
     // (Cancel above is the same: canAccess honours orPermissions for created-role-only callers.)
-    changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE'] }),
+    changeDate: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], orRight: RIGHT.editShipment.orRight,
+      orPermissions: ['OPS_SHIPMENT_SEARCH_UPDATE', ...RIGHT.editShipment.orPermissions] }),
     // Export: unchanged (always shown) for built-in roles; a created-role-only caller needs the Shipment Search EXPORT tick.
     export: !this.perms.onlyCreatedRoles() || this.perms.hasPermission('OPS_SHIPMENT_SEARCH_EXPORT')
   }));
@@ -242,7 +245,7 @@ export class ShipmentList implements OnInit {
   private branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
 
   private download(rows: Shipment[]): void {
-    const withCompany = !this.myBranchId;
+    const withCompany = this.showsCompanyCommission;
     const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',

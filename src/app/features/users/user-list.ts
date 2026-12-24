@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -106,6 +106,8 @@ export class UserList implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
+  /** Who the server gives the assignable-role list to; a role that only reads users has no use for it. */
+  private readonly staffsUsers = this.perms.hasAnyRole([AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER]);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -152,7 +154,7 @@ export class UserList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Management' }, { label: 'Users' }]);
     // Lookups feed the filter, table name maps and dialogs. Failures degrade to empty, not error.
-    forkJoin({ roles: this.service.roles(), branches: this.service.branches(), hubs: this.service.hubs() })
+    forkJoin({ roles: this.staffsUsers ? this.service.roles() : of([] as CompanyRole[]), branches: this.service.branches(), hubs: this.service.hubs() })
       .subscribe({ next: (l) => { this.roles.set(l.roles); this.branches.set(l.branches); this.hubs.set(l.hubs); }, error: () => {} });
     this.loadPartners();
     this.load();

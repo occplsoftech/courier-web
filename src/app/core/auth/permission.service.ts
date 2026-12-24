@@ -24,6 +24,8 @@ export interface AccessRequirement {
   orRoles?: string[];
   /** A created role's per-menu ticks (e.g. `OPS_TRACK_READ`). Let in whatever `roles`/`permissions` say, but only for a caller whose roles are all company-created. */
   orPermissions?: string[];
+  /** Built-in roles let in only while they hold the right, beside whoever `roles`/`permissions` already admits. */
+  orRight?: { roles: string[]; permission: string };
 }
 
 /** At least one role and none of them built-in (a `ROLE_` prefix is ignored, as on the server). */
@@ -43,6 +45,7 @@ export function isCompanyStaff(roles: ReadonlySet<string>): boolean {
 export function meetsAccess(req: AccessRequirement, roles: ReadonlySet<string>, holds: (code: string) => boolean): boolean {
   if (req.orRoles?.some((r) => roles.has(r))) return true;
   if (onlyCreatedRoles(roles) && req.orPermissions?.some(holds)) return true;
+  if (req.orRight && holds(req.orRight.permission) && req.orRight.roles.some((r) => roles.has(r))) return true;
   const needRoles = req.roles ?? [];
   const needPerms = req.permissions ?? [];
   const roleOk = needRoles.length === 0 || needRoles.some((r) => roles.has(r));

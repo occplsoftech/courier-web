@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '@core/auth/auth.service';
+import { NavigationService } from '@core/navigation/navigation.service';
 import { RiderService } from '@core/services/rider.service';
 
 /** Header avatar + dropdown: identity, quick links, sign out. */
@@ -27,8 +28,12 @@ import { RiderService } from '@core/services/rider.service';
           <span class="um__id-role">{{ roleLabel() }}</span>
         </div>
       </div>
-      <button mat-menu-item (click)="go('/settings')"><mat-icon>person</mat-icon> Profile</button>
-      <button mat-menu-item (click)="go('/settings')"><mat-icon>settings</mat-icon> Settings</button>
+      @if (canKyc()) {
+        <button mat-menu-item (click)="go('/kyc')"><mat-icon>verified_user</mat-icon> My KYC</button>
+      }
+      @if (canSettings()) {
+        <button mat-menu-item (click)="go('/settings')"><mat-icon>settings</mat-icon> Settings</button>
+      }
       @if (rider.possible()) {
         <button mat-menu-item (click)="rider.toggle()"><mat-icon>two_wheeler</mat-icon> {{ rider.shown() ? 'Hide delivery rider' : 'Show delivery rider' }}</button>
       }
@@ -61,6 +66,11 @@ export class UserMenu {
   protected readonly auth = inject(AuthService);
   protected readonly rider = inject(RiderService);
   private readonly router = inject(Router);
+  private readonly nav = inject(NavigationService);
+
+  /** Settings is the company's own (Company Admin only); everyone else would only get "Access denied" (ISO46). */
+  protected readonly canSettings = computed(() => this.nav.canOpen('/settings'));
+  protected readonly canKyc = computed(() => this.nav.canOpen('/kyc'));
 
   readonly initials = computed(() => {
     const n = this.auth.displayName() || this.auth.user()?.email || '?';

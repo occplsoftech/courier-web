@@ -13,6 +13,7 @@ import { ShipmentExpensesCard } from './components/shipment-expenses-card';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { RIGHT } from '@core/auth/right-access';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -718,7 +719,7 @@ export class ShipmentView implements OnInit {
   readonly canEdit = computed(() => {
     const st = this.shipment()?.status;
     // An international booking has no domestic booking screen to edit it on.
-    if (!st || !this.can().update || this.shipment()?.international) return false;
+    if (!st || !this.can().edit || this.shipment()?.international) return false;
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
   /** The package description: every item's name, as the booking screens save it. */
@@ -726,7 +727,7 @@ export class ShipmentView implements OnInit {
   /** Edit Description: anyone with edit rights, at any status but cancelled (only the description changes). */
   readonly canEditDescription = computed(() => {
     const s = this.shipment();
-    return !!s && s.status !== 'CANCELLED' && s.items.length > 0 && this.can().update;
+    return !!s && s.status !== 'CANCELLED' && s.items.length > 0 && this.can().edit;
   });
   readonly descriptionSaving = signal(false);
 
@@ -864,6 +865,8 @@ export class ShipmentView implements OnInit {
   }
 
   readonly can = computed(() => ({
+    /** Edit and Edit Description. `update` below also covers forwarding, crossings and e-way bill, which only WRITERS may change. */
+    edit: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], ...RIGHT.editShipment }),
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
   }));

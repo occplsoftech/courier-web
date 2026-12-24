@@ -168,3 +168,9 @@ describe('NAVIGATION — International booking (V248)', () => {
     expect(master.roles).toEqual([AppRole.COMPANY_ADMIN]);
   });
 });
+
+describe('Hubs menu (ISO38)', () => {
+  it('asks for HUB_READ, the code the server really grants', () => {
+    expect(leaf('hubs').permission).toBe('HUB_READ');
+  });
+});

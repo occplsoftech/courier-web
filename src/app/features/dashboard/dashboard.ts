@@ -9,6 +9,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { NavigationService } from '@core/navigation/navigation.service';
 import { DashboardService } from './dashboard.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DASHBOARD_LAYOUTS, QuickActionDef, StatTileDef, resolveProfile } from './dashboard.roles';
@@ -80,7 +81,7 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
           <app-package-illustration class="dash__welcome-ill" [size]="88" />
         </header>
 
-        @if (profile() !== 'PLATFORM') {
+        @if (profile() !== 'PLATFORM' && nav.canOpen('/track')) {
           <app-card class="dash__track" title="Track Shipment" subtitle="Enter a Shipment No. or Forwarder No.">
             <app-track-box />
           </app-card>
@@ -108,8 +109,8 @@ const WEIGHT_KEYS: ReadonlySet<keyof DashboardStatistics> = new Set(['totalActua
           }
         </section>
 
-        @if (layout().quickActions.length > 0) {
-          <app-quick-actions data-tour="dash-quick-actions" [actions]="layout().quickActions" (pick)="onAction($event)" />
+        @if (quickActions().length > 0) {
+          <app-quick-actions data-tour="dash-quick-actions" [actions]="quickActions()" (pick)="onAction($event)" />
         }
 
         <!-- charts, POD review first so approvals surface before the trend reading —
@@ -253,6 +254,8 @@ export class Dashboard implements OnInit {
   private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
 
+  protected readonly nav = inject(NavigationService);
+
   readonly now = new Date();
   readonly companyName = environment.appName;
 
@@ -272,6 +275,8 @@ export class Dashboard implements OnInit {
   protected readonly profile = computed(() =>
     this.ownProfile() === 'COMPANY' && this.viewBranchId() ? 'BRANCH_MANAGER' : this.ownProfile());
   readonly layout = computed(() => DASHBOARD_LAYOUTS[this.profile()]);
+  /** The profile's quick actions, less the pages this user may not open: several roles share one profile. */
+  readonly quickActions = computed(() => this.layout().quickActions.filter((a) => !a.route || this.nav.canOpen(a.route)));
   readonly hasCharts = computed(() => {
     const s = this.layout().sections;
     return s.shipmentTrend || s.deliveryPerformance || s.revenueTrend;
