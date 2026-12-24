@@ -264,6 +264,7 @@ export const NAVIGATION: NavNode[] = [
       // permission code exists for it yet, same as Freight Factor/Address Distance).
       { id: 'vehicles', title: 'Vehicles', icon: 'local_shipping', route: '/masters/vehicles', roles: COMPANY_AND_BRANCH },
       { id: 'co-loaders', title: 'Co-Loaders', icon: 'local_shipping', route: '/masters/co-loaders', roles: COMPANY_AND_BRANCH },
+      { id: 'co-loader-lanes', title: 'Co-Loader Lanes', icon: 'alt_route', route: '/masters/co-loader-lanes', roles: [...COMPANY_AND_BRANCH, AppRole.HUB_MANAGER] },
       { id: 'package-types', title: 'Package Type', icon: 'inventory_2', route: '/masters/package-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       { id: 'service-types', title: 'Service Type', icon: 'bolt', route: '/masters/service-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       { id: 'payment-modes', title: 'Payment Mode', icon: 'payments', route: '/masters/payment-modes', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },

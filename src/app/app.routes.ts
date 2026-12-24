@@ -550,6 +550,10 @@ export const routes: Routes = [
         path: 'masters/co-loaders', title: 'Co-Loaders', canActivate: [roleGuard], data: { roles: UPDATERS },
         loadComponent: () => import('@features/manifest/co-loaders').then((m) => m.CoLoaders)
       },
+      {
+        path: 'masters/co-loader-lanes', title: 'Co-Loader Lanes', canActivate: [roleGuard], data: { roles: HUB_READERS },
+        loadComponent: () => import('@features/co-loader-lanes/co-loader-lanes').then((m) => m.CoLoaderLanes)
+      },
       // Vendor Billing: overview of partners, rate cards, unpriced work and what is due — company admins.
       {
         path: 'vendor-billing', title: 'Dashboard', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },

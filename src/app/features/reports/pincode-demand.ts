@@ -22,7 +22,7 @@ export interface DemandRow {
   rank: number; pincode: string; area?: string | null; taluka?: string | null; district?: string | null; state?: string | null;
   requests: number; lastMonth: number; customers: number; staff: number; portal: number; website: number; api: number; lastAsked: string;
   now: 'NOT_ON_FILE' | 'OFF' | 'PART_OFF' | 'SERVED'; missing: string[];
-  nearby?: { branchId: string; branchName: string; pincode: string; sameTaluka: boolean; franchise: boolean } | null;
+  nearby?: { branchId: string; branchName: string; pincode: string; sameTaluka: boolean; franchise: boolean; hub?: string | null; laneLive: boolean } | null;
   plan?: DemandPlan | null;
 }
 export interface DemandReport {
@@ -113,6 +113,7 @@ export function lastMonths(now = new Date()): string[] {
                 @if (r.nearby; as n) {
                   {{ n.branchName }}@if (n.franchise) { (franchise) }
                   <div class="text-caption">delivers {{ n.pincode }}, same {{ n.sameTaluka ? 'taluka' : 'district' }}</div>
+                  <div class="text-caption" data-lane>{{ n.hub ? (n.laneLive ? 'Co-loader lane into ' + n.hub + ' is live' : 'No live co-loader lane into ' + n.hub) : 'No hub set for this branch' }}</div>
                 } @else if (r.now === 'OFF') { <span class="text-caption">No branch delivers in this district</span> }
               </td>
               <td class="act">

@@ -8,7 +8,7 @@ import { DemandRow, PincodeDemand, lastMonths } from './pincode-demand';
 
 const row = (over: Partial<DemandRow> = {}): DemandRow => ({ rank: 1, pincode: '411045', area: 'Baner', taluka: 'Haveli', district: 'Pune', state: 'Maharashtra',
   requests: 9, lastMonth: 4, customers: 3, staff: 5, portal: 2, website: 2, api: 0, lastAsked: '2026-12-20', now: 'OFF', missing: [],
-  nearby: { branchId: 'b1', branchName: 'Aundh', pincode: '411007', sameTaluka: true, franchise: true }, plan: null, ...over });
+  nearby: { branchId: 'b1', branchName: 'Aundh', pincode: '411007', sameTaluka: true, franchise: true, hub: 'Pune Hub', laneLive: false }, plan: null, ...over });
 
 describe('PincodeDemand', () => {
   let admin = true;

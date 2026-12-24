@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
+import { CoLoaderLaneService, LaneRoute } from '@features/co-loader-lanes/co-loader-lane.service';
 import { PartnerApplicationService } from './partner-application.service';
 import { Onboarding, OnboardingStep, OnboardingStepView, SaveOnboardingStep } from './partner-application.models';
 
@@ -80,6 +81,18 @@ export function stepBody(f: StepForm, complete: boolean): SaveOnboardingStep {
                     <p class="line" data-kyc>Branch KYC: <strong>{{ kycText() }}</strong>
                       @if (companyAdmin()) { · <a [routerLink]="['/kyc/review', 'BRANCH', branchId()]">Open KYC</a> }</p>
                   }
+                  @if (s.step === 'GO_LIVE' && branchId() && route(); as r) {
+                    <div class="line" data-route>
+                      @if (!r.hub) { Co-loader lane: no hub is set for this branch. Set it under Masters → Assign Hub to Branch. }
+                      @else if (!r.lanes.length) { Co-loader lane: none into {{ r.hub }} yet. }
+                      @else {
+                        Co-loader lanes into {{ r.hub }}:
+                        <ul>@for (l of r.lanes; track l.fromHub) {
+                          <li>From {{ l.fromHub }}: <strong>{{ l.status === 'LIVE' ? 'live' : l.status === 'PAUSED' ? 'paused' : 'on trial, ' + l.trialTrips + ' of ' + l.trialTripsNeeded + ' trips' }}</strong>@if (l.coLoader) {, {{ l.coLoader }}, {{ l.transitDays === 0 ? 'same day' : l.transitDays === 1 ? '1 day' : l.transitDays + ' days' }}, departs {{ l.departsAt }}}</li>
+                        }</ul>
+                      }
+                    </div>
+                  }
                   @if (s.state === 'READY' && canUpdate() && form(); as f) {
                     @for (i of s.items; track i.code) {
                       <label class="check"><input type="checkbox" [attr.data-item]="i.code" [(ngModel)]="f.checked[i.code]" /> <span>{{ i.label }}</span></label>
@@ -142,6 +155,7 @@ export function stepBody(f: StepForm, complete: boolean): SaveOnboardingStep {
     .pill { padding:3px 10px; border-radius:999px; font:700 13px var(--font-sans); background:var(--surface-muted); color:var(--content-muted); white-space:nowrap; }
     .pill[data-tone=ok] { background:var(--success-bg); color:var(--success); }
     .pill[data-tone=open] { background:var(--info-bg); color:var(--info); }
+    .line ul { margin:4px 0 0; padding-left:20px; }
     .check { display:flex; gap:10px; align-items:flex-start; padding:6px 0; font:400 16px var(--font-sans); cursor:pointer; }
     .check input { width:18px; height:18px; margin:2px 0 0; flex:none; }
     .two { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
@@ -173,6 +187,7 @@ export class FranchiseOnboarding {
   private readonly notify = inject(NotificationService);
   private readonly dialogs = inject(DialogService);
   private readonly permissions = inject(PermissionService);
+  private readonly lanes = inject(CoLoaderLaneService);
   protected readonly planned = PLANNED;
   protected readonly companyAdmin = computed(() => this.permissions.hasRole('COMPANY_ADMIN'));
 
@@ -180,6 +195,8 @@ export class FranchiseOnboarding {
   readonly open = signal<OnboardingStep | null>(null);
   readonly form = signal<StepForm | null>(null);
   readonly error = signal<string | null>(null);
+  /** Co-loader lanes into the hub that serves the branch; null until the go-live step is opened. */
+  readonly route = signal<LaneRoute | null>(null);
   readonly busy = signal(false);
   readonly doneCount = computed(() => this.data()?.steps.filter((s) => s.state === 'DONE').length ?? 0);
   readonly kycText = computed(() => {
@@ -255,5 +272,10 @@ export class FranchiseOnboarding {
     const s = o?.steps.find((x) => x.step === step);
     this.open.set(s?.step ?? null);
     this.form.set(o && s ? stepForm(s, o) : null);
+    const branch = this.branchId();
+    if (s?.step === 'GO_LIVE' && branch) {
+      // Only extra information: without it the step works as before.
+      this.lanes.route(branch).subscribe({ next: (r) => this.route.set(r), error: () => this.route.set(null) });
+    }
   }
 }
