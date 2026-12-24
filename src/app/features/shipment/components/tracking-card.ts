@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { ShipmentStatusBadge } from './shipment-status-badge';
 import { ShipmentStatus } from '@core/models/shipment.model';
 
@@ -10,7 +10,7 @@ import { ShipmentStatus } from '@core/models/shipment.model';
   selector: 'app-tracking-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, ShipmentStatusBadge],
   template: `
     <div class="tc">
       <div class="tc__ids">
@@ -18,6 +18,15 @@ import { ShipmentStatus } from '@core/models/shipment.model';
           <span class="tc__label">Shipment No.</span>
           <span class="tc__value mono">{{ shipmentNumber() }}</span>
         </div>
+        @if (weight()) {
+          <div class="tc__id" data-tc-weight>
+            <span class="tc__label">Weight</span>
+            <span class="tc__value">{{ weight() | number: '1.0-3' }} kg</span>
+            @if (chargeableWeight() && chargeableWeight() !== weight()) {
+              <span class="tc__label">Charged on {{ chargeableWeight() | number: '1.0-3' }} kg</span>
+            }
+          </div>
+        }
       </div>
       <div class="tc__meta">
         <app-shipment-status-badge [status]="status()" />
@@ -52,4 +61,7 @@ export class TrackingCard {
   readonly bookingDate = input.required<string>();
   readonly expectedDeliveryDate = input<string | null>(null);
   readonly deliveredAt = input<string | null>(null);
+  /** Actual weight in kg; the chargeable weight shows under it only when it differs. */
+  readonly weight = input<number | null>(null);
+  readonly chargeableWeight = input<number | null>(null);
 }
