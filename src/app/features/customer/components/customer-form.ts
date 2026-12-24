@@ -3,6 +3,7 @@ import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
   Validators
 } from '@angular/forms';
+import { PermissionService } from '@core/auth/permission.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
@@ -117,6 +118,14 @@ function upperPattern(pattern: RegExp) {
           <div></div>
           <app-select [control]="c('defaultPaymentMode')" label="Payment Mode" [options]="paymentModes" />
           <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" />
+          @if (isBusiness()) {
+            <div class="code-edit">
+              <app-input [control]="c('gstPercentage')" label="GST % on invoices" type="number" [min]="0" [max]="100" [step]="0.01"
+                         placeholder="Company rate" errorMessage="Enter 0 to 100, with at most 2 decimals" />
+              <span class="cform__hint">{{ canSetGst ? 'Leave blank to use the company rate (Company Settings → Credit customer GST %).'
+                : 'Only a company admin can change this. Blank means the company rate.' }}</span>
+            </div>
+          }
         </div>
       </app-card>
 
@@ -173,6 +182,7 @@ function upperPattern(pattern: RegExp) {
     .cform__prefs { display:flex; gap:24px; flex-wrap:wrap; }
     .code-edit { display:flex; flex-direction:column; gap:4px; }
     .code-edit__hint { font:400 15px var(--font-sans); color:var(--warning-700, #8a5a00); }
+    .cform__hint { font:400 15px var(--font-sans); color:var(--content-muted); }
     .mono { font-family:var(--font-mono, ui-monospace); }
     .cform__bar { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between;
       gap:16px; padding:14px 16px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -190,6 +200,8 @@ function upperPattern(pattern: RegExp) {
 })
 export class CustomerForm {
   private readonly fb = inject(FormBuilder);
+  /** The rate changes the tax on invoices: a company admin's to set (the server checks it too). */
+  protected readonly canSetGst = inject(PermissionService).hasRole('COMPANY_ADMIN');
 
   readonly mode = input<'create' | 'edit'>('create');
   readonly customer = input<CustomerResponse | null>(null);
@@ -254,6 +266,7 @@ export class CustomerForm {
       whatsappEnabled: cust.whatsappEnabled, smsEnabled: cust.smsEnabled, emailEnabled: cust.emailEnabled,
       contactPerson: cust.contactPerson ?? '',
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
+      gstPercentage: cust.gstPercentage ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
     }, { emitEvent: true });
@@ -282,6 +295,8 @@ export class CustomerForm {
       contactPerson: ['', Validators.maxLength(150)],
       defaultPaymentMode: ['PAID' as CustomerPaymentMode, Validators.required],
       billingFrequency: ['MONTHLY' as BillingFrequency, Validators.required],
+      gstPercentage: [{ value: null as number | null, disabled: !this.canSetGst },
+        [Validators.min(0), Validators.max(100), Validators.pattern(/^\d{1,3}(\.\d{1,2})?$/)]],
       billingAddressLine1: ['', Validators.maxLength(255)],
       billingAddressLine2: ['', Validators.maxLength(255)],
       billingCity: ['', Validators.maxLength(100)],
@@ -310,6 +325,7 @@ export class CustomerForm {
       contactPerson: trim(v.contactPerson),
       defaultPaymentMode: v.defaultPaymentMode as CustomerPaymentMode,
       billingFrequency: v.billingFrequency as BillingFrequency,
+      gstPercentage: v.gstPercentage == null || v.gstPercentage === '' ? null : Number(v.gstPercentage),
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
       billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode)
     };

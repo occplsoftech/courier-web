@@ -94,6 +94,9 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
           <app-card title="Tax Details">
             <dl class="kv">
               <dt>GST Number</dt><dd class="mono">{{ customer()!.gstNumber || '—' }}</dd>
+              @if (customer()!.customerType === 'BUSINESS') {
+                <dt>GST % on invoices</dt><dd>{{ customer()!.gstPercentage != null ? customer()!.gstPercentage + '%' : 'Company rate' }}</dd>
+              }
               <dt>PAN Number</dt><dd class="mono">{{ customer()!.panNumber || '—' }}</dd>
             </dl>
           </app-card>
