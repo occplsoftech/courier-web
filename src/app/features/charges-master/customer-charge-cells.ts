@@ -1,0 +1,112 @@
+import {
+  BookingChargeCalc, BookingChargeCode, BookingChargeRate, ChargeRateInput, CodSlab, CustomerChargeRow, CustomerChargeRowInput,
+  CustomerChargeSettings
+} from './booking-charge.service';
+
+export type SettingKey = keyof CustomerChargeSettings;
+export type CellKey = SettingKey | BookingChargeCode;
+export type Cells = Record<CellKey, string>;
+
+export interface ChargeColumn { key: CellKey; label: string; kind: 'number' | 'fuelOn' | 'slabs' | 'charge'; width: number; }
+
+export const SETTING_COLUMNS: ChargeColumn[] = [
+  { key: 'fuelPercent', label: 'Fuel %', kind: 'number', width: 80 },
+  { key: 'fuelOn', label: 'Fuel on', kind: 'fuelOn', width: 200 },
+  { key: 'fovPercent', label: 'FOV %', kind: 'number', width: 80 },
+  { key: 'fovValueLimit', label: 'FOV limit', kind: 'number', width: 100 },
+  { key: 'fovPercentAbove', label: 'FOV % above', kind: 'number', width: 80 },
+  { key: 'fovMin', label: 'FOV min', kind: 'number', width: 90 },
+  { key: 'cftSurface', label: 'CFT surface', kind: 'number', width: 90 },
+  { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 }
+];
+export const CHARGE_COLUMNS: ChargeColumn[] = [
+  { key: 'AWB', label: 'AWB', kind: 'charge', width: 110 },
+  { key: 'PICKUP', label: 'Pick up', kind: 'charge', width: 110 },
+  { key: 'DELIVERY', label: 'Delivery', kind: 'charge', width: 110 },
+  { key: 'HANDLING', label: 'Handling', kind: 'charge', width: 110 },
+  { key: 'INSURANCE', label: 'Insurance', kind: 'charge', width: 110 },
+  { key: 'REVERSE_PICKUP', label: 'Reverse pick up', kind: 'charge', width: 110 },
+  { key: 'TO_PAY', label: 'To-Pay', kind: 'charge', width: 110 },
+  { key: 'APPOINTMENT', label: 'Appointment', kind: 'charge', width: 150 },
+  { key: 'COD', label: 'COD', kind: 'charge', width: 150 },
+  { key: 'codSlabs', label: 'COD slabs', kind: 'slabs', width: 260 },
+  { key: 'GREEN_TAX', label: 'Green Tax', kind: 'charge', width: 110 },
+  { key: 'INSTALLATION', label: 'Installation', kind: 'charge', width: 110 },
+  { key: 'OTHER', label: 'Other', kind: 'charge', width: 110 }
+];
+export const COLUMNS: ChargeColumn[] = [...SETTING_COLUMNS, ...CHARGE_COLUMNS];
+const SETTING_KEYS = new Set<CellKey>([...SETTING_COLUMNS.map((c) => c.key), 'codSlabs']);
+
+const UNIT: Record<BookingChargeCalc, string> = { FIXED: '', PER_KG: '/kg', PER_PIECE: '/pc', PERCENT_OF_FREIGHT: '%', PERCENT_OF_COD: '%' };
+
+/** A charge as typed in its cell: "1500", "30/kg min 300", "2% min 100"; "off" at the end = not offered. */
+export function chargeText(r: BookingChargeRate): string {
+  return `${Number(r.value) || 0}${UNIT[r.calc]}${r.minAmount ? ` min ${r.minAmount}` : ''}${r.active ? '' : ' off'}`;
+}
+
+/** The cell as a charge; null = empty (no charge of their own); an Error says what to type. */
+export function parseCharge(code: BookingChargeCode, text: string): ChargeRateInput | null | Error {
+  const t = text.trim().toLowerCase().replace(/₹|,/g, '');
+  if (!t) return null;
+  const m = /^(?:(\d+(?:\.\d+)?)\s*(\/\s*kg|\/\s*pc|%)?)?\s*(?:min\s*(\d+(?:\.\d+)?))?\s*(off)?$/.exec(t);
+  const cod = code === 'COD';
+  if (!m || (m[1] == null && !(cod && m[3] != null)) || (cod && m[2] && m[2] !== '%')) {
+    return new Error(cod ? 'type it as 2% or 2% min 100' : 'type it as 150, 30/kg, 10/pc or 5%, with "min 100" after it if needed');
+  }
+  const unit = (m[2] ?? '').replace(/\s/g, '');
+  const calc: BookingChargeCalc = cod ? 'PERCENT_OF_COD' : unit === '/kg' ? 'PER_KG' : unit === '/pc' ? 'PER_PIECE'
+    : unit === '%' ? 'PERCENT_OF_FREIGHT' : 'FIXED';
+  return { calc, value: Number(m[1] ?? 0), minAmount: m[3] == null ? null : Number(m[3]), active: !m[4] };
+}
+
+/** "1-10000 2%; 10000-50000 1.5%". */
+export function slabsText(slabs: CodSlab[] | null): string {
+  return (slabs ?? []).map((s) => `${s.from}-${s.to} ${s.percent}%`).join('; ');
+}
+
+export function parseSlabs(text: string): CodSlab[] | null | Error {
+  const parts = text.replace(/₹|,/g, '').split(';').map((p) => p.trim()).filter(Boolean);
+  const out: CodSlab[] = [];
+  for (const p of parts) {
+    const m = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*%?$/.exec(p);
+    if (!m) return new Error('type them as 1-10000 2%; 10000-50000 1.5%');
+    out.push({ from: Number(m[1]), to: Number(m[2]), percent: Number(m[3]) });
+  }
+  return out.length ? out : null;
+}
+
+export function cellsOf(row: Pick<CustomerChargeRow, 'settings' | 'charges'>): Cells {
+  const out = Object.fromEntries(COLUMNS.map((c) => [c.key, ''])) as Cells;
+  for (const c of SETTING_COLUMNS) out[c.key] = row.settings[c.key as SettingKey] == null ? '' : String(row.settings[c.key as SettingKey]);
+  out.codSlabs = slabsText(row.settings.codSlabs);
+  for (const r of row.charges) out[r.code] = chargeText(r);
+  return out;
+}
+
+/** What to send for the changed cells; a string says which cell is wrong and how to type it. */
+export function rowInput(original: Cells, value: Cells): CustomerChargeRowInput | string {
+  const changed = COLUMNS.filter((c) => original[c.key].trim() !== value[c.key].trim());
+  const body: CustomerChargeRowInput = {};
+  if (changed.some((c) => SETTING_KEYS.has(c.key))) {
+    const nums: Partial<Record<CellKey, number | null>> = {};
+    for (const c of SETTING_COLUMNS.filter((x) => x.kind === 'number')) {
+      const t = value[c.key].trim().replace(/,/g, '');
+      if (t && !/^\d+(\.\d+)?$/.test(t)) return `${c.label}: enter a number.`;
+      if (t.includes('.') && (c.key === 'cftSurface' || c.key === 'cftAir')) return `${c.label}: enter a whole number.`;
+      nums[c.key] = t ? Number(t) : null;
+    }
+    const slabs = parseSlabs(value.codSlabs);
+    if (slabs instanceof Error) return `COD slabs: ${slabs.message}.`;
+    body.settings = {
+      ...(nums as unknown as CustomerChargeSettings), codSlabs: slabs,
+      fuelOn: nums.fuelPercent == null ? null : value.fuelOn === 'FREIGHT' ? 'FREIGHT' : 'TOTAL'
+    };
+  }
+  for (const c of changed.filter((x) => x.kind === 'charge')) {
+    const code = c.key as BookingChargeCode;
+    const charge = parseCharge(code, value[code]);
+    if (charge instanceof Error) return `${c.label}: ${charge.message}.`;
+    body.charges = { ...body.charges, [code]: charge };
+  }
+  return body;
+}
