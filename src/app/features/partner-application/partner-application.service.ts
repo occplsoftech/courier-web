@@ -2,9 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
+import { Branch } from '@core/models/branch.model';
 import { Page } from '@core/models/page.model';
 import {
-  ApprovalDecision, ApprovalStep, ApprovalStepView, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
+  ApprovalDecision, ApprovalStep, ApprovalStepView, BranchSetup, CreateFranchiseBranch, FranchiseBranch, FranchiseOwnership,
+  FranchiseType, LocationTier, Place, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
 } from './partner-application.models';
 
 /** Join with us — the admin side: review applications from the website. */
@@ -15,13 +17,15 @@ export class PartnerApplicationService {
   list(f: PartnerApplicationFilter, size = 20): Observable<Page<PartnerApplication>> {
     return this.api.page<PartnerApplication>(API.partnerApplications, {
       page: f.page ?? 0, size, sort: 'createdAt,desc',
-      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined, q: f.q?.trim() || undefined
+      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
+      ownership: f.ownership ?? undefined, locationTier: f.locationTier ?? undefined, q: f.q?.trim() || undefined
     });
   }
   /** The filtered list as an Excel file: the same filters the list sends, without paging. */
   export(f: PartnerApplicationFilter): Observable<Blob> {
     return this.api.getBlob(`${API.partnerApplications}/export`, {
-      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined, q: f.q?.trim() || undefined
+      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
+      ownership: f.ownership ?? undefined, locationTier: f.locationTier ?? undefined, q: f.q?.trim() || undefined
     });
   }
   summary(): Observable<Record<PartnerApplicationStatus, number>> {
@@ -43,6 +47,24 @@ export class PartnerApplicationService {
   decide(id: string, step: ApprovalStep, decision: ApprovalDecision, remarks: string | null): Observable<ApprovalStepView[]> {
     return this.api.post<ApprovalStepView[]>(`${API.partnerApplications}/${encodeURIComponent(id)}/approvals`,
       { step, decision, remarks });
+  }
+  changeDetails(id: string, ownership: FranchiseOwnership, locationTier: LocationTier | null, franchiseType: FranchiseType): Observable<PartnerApplication> {
+    return this.api.patch<PartnerApplication>(`${API.partnerApplications}/${encodeURIComponent(id)}/details`,
+      { ownership, locationTier, franchiseType });
+  }
+  /** What the Create branch page starts with. */
+  branchSetup(id: string): Observable<BranchSetup> {
+    return this.api.get<BranchSetup>(`${API.partnerApplications}/${encodeURIComponent(id)}/branch-setup`);
+  }
+  /** PIN codes by number, area, taluka or district. */
+  places(id: string, q: string): Observable<{ places: Place[]; more: boolean }> {
+    return this.api.get<{ places: Place[]; more: boolean }>(`${API.partnerApplications}/${encodeURIComponent(id)}/branch-setup/places`, { q });
+  }
+  createBranch(id: string, body: CreateFranchiseBranch): Observable<FranchiseBranch> {
+    return this.api.post<FranchiseBranch>(`${API.partnerApplications}/${encodeURIComponent(id)}/branch`, body);
+  }
+  hubs(): Observable<Page<Branch>> {
+    return this.api.page<Branch>(API.branches, { branchType: 'HUB', status: 'ACTIVE', page: 0, size: 200, sort: 'branchName,asc' });
   }
   addNote(id: string, note: string): Observable<PartnerApplicationHistory> {
     return this.api.post<PartnerApplicationHistory>(`${API.partnerApplications}/${encodeURIComponent(id)}/notes`, { note });

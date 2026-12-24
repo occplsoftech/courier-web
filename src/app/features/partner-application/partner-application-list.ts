@@ -11,7 +11,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { apiMessage } from '@features/communication/api-error';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  FRANCHISE_LABELS, FRANCHISE_TYPES, FranchiseType, PartnerApplication, PartnerApplicationStatus, STATUSES, STATUS_LABELS, statusTone
+  FRANCHISE_LABELS, FRANCHISE_TYPES, FranchiseOwnership, FranchiseType, LocationTier, OWNERSHIP_LABELS, TIERS, TIER_LABELS, PartnerApplication, PartnerApplicationStatus, STATUSES, STATUS_LABELS, statusTone
 } from './partner-application.models';
 
 /** Join with us: franchise applications from the website, newest first, with a count per status. */
@@ -48,6 +48,15 @@ import {
             <option [ngValue]="null">All franchise types</option>
             @for (t of types; track t) { <option [ngValue]="t">{{ typeLabels[t] }}</option> }
           </select>
+          <select name="ownership" [(ngModel)]="ownership" (ngModelChange)="search()" aria-label="Owned by">
+            <option [ngValue]="null">Owned by anyone</option>
+            <option ngValue="SELF">Owned by Self</option>
+            <option ngValue="OTHER">Owned by Other</option>
+          </select>
+          <select name="tier" [(ngModel)]="tier" (ngModelChange)="search()" aria-label="Location tier">
+            <option [ngValue]="null">All location tiers</option>
+            @for (t of tiers; track t) { <option [ngValue]="t">{{ tierLabels[t] }}</option> }
+          </select>
           <button type="submit" class="btn">Search</button>
         </form>
 
@@ -56,20 +65,22 @@ import {
         } @else if (page() === null) {
           <p class="muted">Loading…</p>
         } @else if (page()!.content.length === 0) {
-          <p class="muted">No applications{{ status() || type || q ? ' match these filters' : ' yet' }}.</p>
+          <p class="muted">No applications{{ status() || type || ownership || tier || q ? ' match these filters' : ' yet' }}.</p>
         } @else {
           <div class="wrap">
             <table>
-              <thead><tr><th>Reference</th><th>Applicant</th><th>Type</th><th>Office</th><th>Mobile</th><th>Status</th><th>Received</th><th></th></tr></thead>
+              <thead><tr><th>Reference</th><th>Applicant</th><th>Type</th><th>Owned by</th><th>Location tier</th><th>Office</th><th>Mobile</th><th>Status</th><th>Received</th><th></th></tr></thead>
               <tbody>
                 @for (a of page()!.content; track a.id) {
                   <tr>
                     <td><a [routerLink]="['/partner-applications', a.id]">{{ a.referenceNo }}</a></td>
                     <td><strong>{{ a.ownerName }}</strong>@if (a.firmName) { <br /><span class="muted">{{ a.firmName }}</span> }</td>
                     <td>{{ a.franchiseType ? typeLabels[a.franchiseType] : '—' }}</td>
+                    <td>{{ ownershipLabels[a.ownership] }}</td>
+                    <td>{{ a.locationTier ? tierLabels[a.locationTier] : '—' }}</td>
                     <td>{{ a.officePincode }}@if (a.officeDistrict) { · {{ a.officeDistrict }} }</td>
                     <td>{{ a.mobile }}</td>
-                    <td><span class="badge" [attr.data-tone]="tone(a.status)">{{ statusLabels[a.status] }}</span></td>
+                    <td><span class="badge" [attr.data-tone]="tone(a.status)">{{ statusLabels[a.status] }}</span>@if (a.branchId) { <br /><span class="muted">Branch created</span> }</td>
                     <td>{{ a.createdAt | date: 'd MMM y, h:mm a' }}</td>
                     <td class="end"><a [routerLink]="['/partner-applications', a.id]">Open →</a></td>
                   </tr>
@@ -113,6 +124,9 @@ export class PartnerApplicationList implements OnInit {
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly types: FranchiseType[] = FRANCHISE_TYPES;
   protected readonly typeLabels = FRANCHISE_LABELS;
+  protected readonly ownershipLabels = OWNERSHIP_LABELS;
+  protected readonly tiers = TIERS;
+  protected readonly tierLabels = TIER_LABELS;
   protected readonly tone = statusTone;
 
   readonly status = signal<PartnerApplicationStatus | null>(null);
@@ -123,6 +137,8 @@ export class PartnerApplicationList implements OnInit {
   readonly exporting = signal(false);
   q = '';
   type: FranchiseType | null = null;
+  ownership: FranchiseOwnership | null = null;
+  tier: LocationTier | null = null;
   private pageNo = 0;
 
   ngOnInit(): void {
@@ -152,7 +168,7 @@ export class PartnerApplicationList implements OnInit {
   download(): void {
     if (this.exporting()) return;
     this.exporting.set(true);
-    this.service.export({ status: this.status(), franchiseType: this.type, q: this.q }).subscribe({
+    this.service.export({ status: this.status(), franchiseType: this.type, ownership: this.ownership, locationTier: this.tier, q: this.q }).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -172,7 +188,7 @@ export class PartnerApplicationList implements OnInit {
   private load(): void {
     this.page.set(null);
     this.error.set(null);
-    this.service.list({ status: this.status(), franchiseType: this.type, q: this.q, page: this.pageNo }).subscribe({
+    this.service.list({ status: this.status(), franchiseType: this.type, ownership: this.ownership, locationTier: this.tier, q: this.q, page: this.pageNo }).subscribe({
       next: (p) => this.page.set(p),
       error: (e) => this.error.set(apiMessage(e, 'Could not load applications.'))
     });

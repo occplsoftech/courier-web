@@ -1265,6 +1265,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/partner-application/partner-application-detail').then((m) => m.PartnerApplicationDetail)
       },
       {
+        path: 'partner-applications/:id/create-branch', title: 'Create Franchise Branch', canActivate: [permissionGuard],
+        data: { roles: ['COMPANY_ADMIN'], permissions: ['PARTNER_APPLICATION_UPDATE'] },
+        loadComponent: () => import('@features/partner-application/franchise-branch-setup').then((m) => m.FranchiseBranchSetup)
+      },
+      {
         path: 'kyc/review', title: 'KYC Review', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/kyc/kyc-review').then((m) => m.KycReview)
       },
