@@ -9,21 +9,22 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
+import { FranchiseOnboarding } from './franchise-onboarding';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  ApprovalStepView, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, OWNERSHIP_LABELS,
+  AREA_TYPE_LABELS, ApprovalStepView, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, Onboarding, OWNERSHIP_LABELS,
   PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService, SERVICE_LABELS, STATUS_LABELS, TIERS, TIER_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
 /**
  * One franchise application: the applicant's answers, PIN codes, the three department approvals in order (Accounts,
- * IT & Tech, Operation), ownership, tier and type, the branch made from it, status change, notes and timeline.
+ * IT & Tech, Operation), the onboarding steps, ownership, tier and type, the branch made from it, status change, notes and timeline.
  */
 @Component({
   selector: 'app-partner-application-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, UiCard, UiLoader],
+  imports: [DatePipe, FormsModule, FranchiseOnboarding, RouterLink, UiCard, UiLoader],
   template: `
     <div class="page">
       <a class="back" routerLink="/partner-applications">← Partner Applications</a>
@@ -61,6 +62,7 @@ import {
                 <dt>District</dt><dd>{{ a.officeDistrict || '—' }}</dd>
                 <dt>State</dt><dd>{{ a.officeState || '—' }}</dd>
                 <dt>Zone</dt><dd>{{ a.officeZone || '—' }}</dd>
+                <dt>Map</dt><dd>@if (a.mapLink) { <a [href]="a.mapLink" target="_blank" rel="noopener noreferrer">Open in Google Maps</a> } @else { — }</dd>
               </dl>
             </app-card>
 
@@ -85,6 +87,19 @@ import {
               </dl>
             </app-card>
 
+            <app-card>
+              <h2 class="h2">Area &amp; business potential</h2>
+              <dl>
+                <dt>Area type</dt><dd>{{ a.areaType ? areaLabels[a.areaType] : '—' }}</dd>
+                <dt>Industry served</dt><dd>{{ a.industryServed || '—' }}</dd>
+                <dt>Nearest airport</dt><dd>{{ a.nearestAirport || '—' }}@if (a.airportDistanceKm != null) { · {{ a.airportDistanceKm }} km away }</dd>
+                <dt>Shipments per day</dt><dd>{{ a.shipmentsPerDay ?? '—' }}</dd>
+                <dt>Key shippers</dt><dd>{{ a.keyShippers || '—' }}</dd>
+                <dt>Existing tie-ups</dt><dd>{{ a.existingTieUps || '—' }}</dd>
+                <dt>Heard of us from</dt><dd>{{ a.leadSource || '—' }}</dd>
+              </dl>
+            </app-card>
+
             @if (a.reason) {
               <app-card>
                 <h2 class="h2">Why OCCPL and this franchise type</h2>
@@ -96,7 +111,7 @@ import {
               <h2 class="h2">PIN codes they can serve ({{ a.pincodes?.length ?? 0 }})</h2>
               <div class="wrap">
                 <table>
-                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Premium cut-offs</th></tr></thead>
+                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Cut-offs</th></tr></thead>
                   <tbody>
                     @for (p of a.pincodes ?? []; track p.pincode) {
                       <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.taluka || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td><td>{{ p.zone || '—' }}</td>
@@ -110,6 +125,9 @@ import {
           </div>
 
           <div class="col">
+            <app-franchise-onboarding [applicationId]="a.id" [branchId]="a.branchId ?? null" [canUpdate]="canUpdate()" [version]="onboardingVersion()"
+              (loaded)="onboarding.set($event)" (changed)="onOnboardingChanged()" />
+
             @if (a.status === 'APPROVED') {
               <app-card>
                 <h2 class="h2">Branch</h2>
@@ -139,6 +157,9 @@ import {
                   <option [ngValue]="null">Not chosen</option>
                   @for (t of tiers; track t) { <option [ngValue]="t">{{ tierLabels[t] }}</option> }
                 </select>
+                @if (a.suggestedTier && a.suggestedTier !== tier) {
+                  <p class="muted suggest" data-suggested-tier>The applicant's area type points to {{ tierLabels[a.suggestedTier] }}.</p>
+                }
                 <label class="lbl" for="pa-type">Franchise type</label>
                 <select id="pa-type" [(ngModel)]="type">
                   @for (t of typeOptions(); track t) { <option [ngValue]="t">{{ typeLabels[t] }}</option> }
@@ -156,6 +177,9 @@ import {
             <app-card>
               <h2 class="h2">Approvals</h2>
               <p class="text-caption hint">In order: Accounts, then IT &amp; Tech, then Operation. Any one rejecting rejects it.</p>
+              @if (onboarding()?.termsPending) {
+                <p class="muted" data-terms-pending>Approvals open once the Commercial terms step is finished.</p>
+              }
               @if (approvals() === null) {
                 <p class="muted">Loading…</p>
               } @else {
@@ -255,6 +279,7 @@ import {
     .btn.ghost { background:var(--surface-muted); color:var(--brand-700); }
     .btn.sm { margin-top:0; padding:7px 14px; font-size:15px; }
     .btn.danger { background:var(--danger); }
+    .suggest { margin:6px 0 0; font:400 15px var(--font-sans); }
     .hint { margin:-6px 0 12px; }
     .steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
     .step { border:1px solid var(--surface-border); border-radius:12px; padding:10px 12px; }
@@ -292,6 +317,7 @@ export class PartnerApplicationDetail implements OnInit {
   protected readonly ownershipLabels = OWNERSHIP_LABELS;
   protected readonly tiers = TIERS;
   protected readonly tierLabels = TIER_LABELS;
+  protected readonly areaLabels = AREA_TYPE_LABELS;
   protected readonly tone = statusTone;
   protected readonly reasonNeeded = needsReason;
   protected readonly cutoff = cutoff;
@@ -299,6 +325,9 @@ export class PartnerApplicationDetail implements OnInit {
   readonly app = signal<PartnerApplication | null>(null);
   readonly history = signal<PartnerApplicationHistory[] | null>(null);
   readonly approvals = signal<ApprovalStepView[] | null>(null);
+  readonly onboarding = signal<Onboarding | null>(null);
+  /** Raised to make the onboarding card read its steps again. */
+  readonly onboardingVersion = signal(0);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
@@ -350,6 +379,7 @@ export class PartnerApplicationDetail implements OnInit {
       case 'NOTE': return 'Note';
       case 'APPROVAL': return 'Approval';
       case 'DETAILS_CHANGED': return 'Franchise details changed';
+      case 'ONBOARDING': return 'Onboarding';
       case 'BRANCH_CREATED': return 'Branch created';
       default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
     }
@@ -373,7 +403,7 @@ export class PartnerApplicationDetail implements OnInit {
     if (!this.type) return;
     this.busy.set(true);
     this.service.changeDetails(this.id(), this.ownership, this.tier, this.type).subscribe({
-      next: (a) => { this.busy.set(false); this.show(a); this.notify.success('Details saved.'); this.loadHistory(); },
+      next: (a) => { this.busy.set(false); this.show(a); this.notify.success('Details saved.'); this.loadHistory(); this.loadApprovals(); this.refreshOnboarding(); },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the details.')); }
     });
   }
@@ -396,6 +426,7 @@ export class PartnerApplicationDetail implements OnInit {
         this.notify.success(`Moved to ${STATUS_LABELS[a.status]}.`);
         this.loadHistory();
         this.loadApprovals();
+        this.refreshOnboarding();
       },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not change the status.')); }
     });
@@ -424,6 +455,7 @@ export class PartnerApplicationDetail implements OnInit {
         this.notify.success(decision === 'APPROVED' ? `Approved for ${s.label}.` : `Rejected for ${s.label}.`);
         this.reloadApp();
         this.loadHistory();
+        this.refreshOnboarding();
       },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the decision.')); }
     });
@@ -437,6 +469,17 @@ export class PartnerApplicationDetail implements OnInit {
       next: () => { this.busy.set(false); this.note = ''; this.notify.success('Note added.'); this.loadHistory(); },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not add the note.')); }
     });
+  }
+
+  /** A step was finished or reopened: the status, approvals and timeline may have moved with it. */
+  onOnboardingChanged(): void {
+    this.reloadApp();
+    this.loadApprovals();
+    this.loadHistory();
+  }
+
+  private refreshOnboarding(): void {
+    this.onboardingVersion.update((v) => v + 1);
   }
 
   private reloadApp(): void {
