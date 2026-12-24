@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map, mergeMap, of, range, switchMap, toArray } from 'rxjs';
-import { ApiService } from '@core/services/api.service';
+import { HttpContext } from '@angular/common/http';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import { PodFile } from '@core/models/pod.model';
@@ -42,6 +43,8 @@ export class ShipmentService {
 
   // ---- reads ------------------------------------------------------------------
   list(query: PageQuery) { return this.api.page<Shipment>(API.shipments, query); }
+  /** As `list`, with no error toast: for a lookup by someone who may not read the list. */
+  listQuiet(query: PageQuery) { return this.api.page<Shipment>(API.shipments, query, new HttpContext().set(SILENT_ERRORS, true)); }
   /**
    * Every match, page by page: the server sends at most 100 shipments a page, so a screen that needs the whole list
    * (Scan's pending lists) must not ask for one big page. At most `maxPages` pages (100 each).

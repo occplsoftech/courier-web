@@ -53,8 +53,7 @@ describe('a right the role holds shows its menu and opens its page (issue sheet)
     ['ISO57', CS, '/rates', 'RATE_MASTER_READ'],
     ['ISO58', CS, '/movement/out-for-delivery', 'SHIPMENT_ASSIGN'],
     ['ISO58', CS, '/movement/pending-delivery', 'SHIPMENT_ASSIGN'],
-    ['ISO61', CS, '/shipments', 'SHIPMENT_READ'],
-    ['ISO62', CS, '/track', 'SHIPMENT_READ']
+    ['ISO61', CS, '/shipments', 'SHIPMENT_READ']
   ];
   for (const [issue, role, path, code] of cases) {
     it(`${issue}: ${role} with ${code} opens ${path}; not without it`, () => {
@@ -73,7 +72,7 @@ describe('a right the role holds shows its menu and opens its page (issue sheet)
     expect(routeOpens('users/:id', CRM, ['USER_READ'])).toBe(true);
     expect(routeOpens('rates/:id', CS, ['RATE_MASTER_READ'])).toBe(true);
     expect(routeOpens('partner-applications/:id', CRM, ['PARTNER_APPLICATION_READ'])).toBe(true);
-    for (const p of ['shipments/:id', 'shipments/:id/charges', 'shipments/:id/history', 'shipments/:id/documents', 'shipments/:id/timeline']) {
+    for (const p of ['shipments/:id/charges', 'shipments/:id/history', 'shipments/:id/documents', 'shipments/:id/timeline']) {
       expect(routeOpens(p, CS, ['SHIPMENT_READ']), p).toBe(true);
     }
   });

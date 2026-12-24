@@ -84,7 +84,7 @@ export class TrackBox {
   }
 
   private searchList(raw: string): void {
-    this.shipmentService.list({ page: 0, size: 5, search: raw }).subscribe({
+    this.shipmentService.listQuiet({ page: 0, size: 5, search: raw }).subscribe({
       next: (p) => {
         const shipment = p.content.find((s) => matchesScan(s, raw));
         if (shipment) { this.open(shipment.id); return; }
@@ -94,7 +94,8 @@ export class TrackBox {
       error: (e: HttpErrorResponse) => {
         this.searching.set(false);
         this.notFound.set(true);
-        if (e.status !== 404) this.notify.error(e.error?.message ?? 'Track failed.');
+        // Tracking is open to all staff but the list is not: refused there simply means nothing was found.
+        if (e.status !== 404 && e.status !== 403) this.notify.error(e.error?.message ?? 'Track failed.');
       }
     });
   }
