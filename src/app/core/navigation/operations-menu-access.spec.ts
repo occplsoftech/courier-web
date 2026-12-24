@@ -1,11 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Route, Router, provideRouter } from '@angular/router';
+import { CanActivateFn, Route, Router, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
-import { permissionGuard } from '@core/guards/permission.guard';
 import { routes } from '../../app.routes';
 import { NavigationService } from './navigation.service';
 import { NavNode } from './navigation.model';
@@ -36,20 +35,20 @@ describe('Operations menus follow their per-menu ticks', () => {
   const canOpen = (path: string): boolean => {
     const route = find(routes, path)!;
     const result = TestBed.runInInjectionContext(() =>
-      permissionGuard({ data: route.data } as never, { url: '/' + path } as never));
-    return result === true;
+      (route.canActivate as CanActivateFn[]).map((guard) => guard({ data: route.data } as never, { url: '/' + path } as never)));
+    return result.every((r) => r === true);
   };
 
   it('shows a created role only the menu it is ticked for', () => {
     expect(operationsFor(['JYOTI_ROLE'], ['OPS_TRACK_READ'])).toEqual(['track']);
   });
 
-  it('shows a created role with no ticks no Operations group', () => {
-    expect(operationsFor(['JYOTI_ROLE'])).toEqual([]);
+  it('shows a created role with no ticks only Track, which every staff user has', () => {
+    expect(operationsFor(['JYOTI_ROLE'])).toEqual(['track']);
   });
 
   it('keeps a built-in role on its own rules (a booking operator without any OPS tick)', () => {
-    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE'])).toEqual(['booking', 'business-booking']);
+    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE'])).toEqual(['booking', 'business-booking', 'track']);
   });
 
   it('admits the ticked page and rejects the others', () => {
@@ -59,20 +58,19 @@ describe('Operations menus follow their per-menu ticks', () => {
     expect(canOpen('movement/pod-review')).toBe(false);
   });
 
-  it('opens the shipment detail page from any of the menus that link to it', () => {
-    for (const code of ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ',
-      'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ',
-      // Booking and Business Booking navigate there once the booking is saved.
-      'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE']) {
-      setup(['JYOTI_ROLE'], [code]);
-      expect(canOpen('shipments/:id'), code).toBe(true);
+  it('opens Track and the shipment it leads to for every staff user, with no tick or right; editing still needs one', () => {
+    for (const role of ['JYOTI_ROLE', 'VIEWER', 'CUSTOMER_SERVICE', 'BRANCH_MANAGER', 'DELIVERY_PERSON']) {
+      setup([role]);
+      expect(canOpen('track'), role).toBe(true);
+      expect(canOpen('shipments/:id'), role).toBe(true);
     }
-    setup(['JYOTI_ROLE'], ['OPS_BOOKING_READ']);
-    expect(canOpen('shipments/:id')).toBe(false);
+    setup(['JYOTI_ROLE']);
     expect(canOpen('shipments/:id/edit')).toBe(false);
-    // A built-in role outside SHIPMENT_READERS gains nothing from the booking ticks.
-    setup(['VIEWER'], ['OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE']);
-    expect(canOpen('shipments/:id')).toBe(false);
+    for (const role of ['CUSTOMER', 'SUPER_ADMIN', 'PLATFORM_ADMIN']) {
+      setup([role], ['SHIPMENT_READ']);
+      expect(canOpen('track'), role).toBe(false);
+      expect(canOpen('shipments/:id'), role).toBe(false);
+    }
   });
 
   it('still admits built-in roles by role on a ticked page', () => {
@@ -96,7 +94,7 @@ describe('Operations menus follow their per-menu ticks', () => {
   });
 
   it('ignores the ticks of a built-in role: a booking operator with OPS_POD_REVIEW_READ gets no POD Review menu or page', () => {
-    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE', 'OPS_POD_REVIEW_READ'])).toEqual(['booking', 'business-booking']);
+    expect(operationsFor(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE', 'OPS_POD_REVIEW_READ'])).toEqual(['booking', 'business-booking', 'track']);
     setup(['BOOKING_OPERATOR'], ['OPS_POD_REVIEW_READ']);
     expect(canOpen('movement/pod-review')).toBe(false);
   });
@@ -112,10 +110,10 @@ describe('Operations menus follow their per-menu ticks', () => {
   });
 
   it('refuses a user with no roles even when it holds an OPS tick, and ignores a ROLE_ prefix on built-in roles', () => {
-    expect(operationsFor([], ['OPS_TRACK_READ'])).toEqual([]);
+    expect(operationsFor([], ['OPS_TRACK_READ', 'OPS_POD_REVIEW_READ'])).toEqual([]);
     setup([], ['OPS_TRACK_READ']);
     expect(canOpen('track')).toBe(false);
-    setup(['ROLE_BOOKING_OPERATOR'], ['OPS_TRACK_READ']);
-    expect(canOpen('track')).toBe(false);
+    setup(['ROLE_BOOKING_OPERATOR'], ['OPS_POD_REVIEW_READ']);
+    expect(canOpen('movement/pod-review')).toBe(false);
   });
 });

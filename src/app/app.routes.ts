@@ -664,7 +664,7 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ'], orRight: RIGHT.shipments.orRight },
+        path: 'track', title: 'Track', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
@@ -901,10 +901,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/old-status-check/old-status-check').then((m) => m.OldStatusCheck)
       },
       {
-        path: 'shipments/:id', title: 'Shipment', canActivate: [permissionGuard],
-        // Reached from Shipment Search, Track, Weigh Boxes, POD upload, Delivery and POD Review, and from Booking / Business
-        // Booking right after a booking is saved: a created role with any of those menus opens it.
-        data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ', 'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ', 'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE'], orRight: RIGHT.shipments.orRight },
+        path: 'shipments/:id', title: 'Shipment', canActivate: [companyStaffGuard], // where Track leads: every staff user may look one up
         loadComponent: () => import('@features/shipment/shipment-page').then((m) => m.ShipmentPage)
       },
       {
