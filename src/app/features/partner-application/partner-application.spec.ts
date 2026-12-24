@@ -3,7 +3,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '@env/environment';
 import { PartnerApplicationService } from './partner-application.service';
-import { FRANCHISE_LABELS, FRANCHISE_TYPES, cutoff, needsReason, nextStatuses, statusTone } from './partner-application.models';
+import {
+  FRANCHISE_LABELS, FRANCHISE_TYPES, OFFERED_TYPES, Place, cutoff, needsReason, nextStatuses, pincodeOutcome, rowProblem, setupRow,
+  statusTone
+} from './partner-application.models';
 
 const base = `${environment.apiBaseUrl}/partner-applications`;
 const page = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true, hasNext: false };
@@ -63,6 +66,23 @@ describe('PartnerApplicationService', () => {
     r.flush({ success: true, data: [] });
   });
 
+  it('filters by ownership and tier, saves details, and creates the branch', () => {
+    service.list({ ownership: 'SELF', locationTier: 'TIER_1' }).subscribe();
+    const l = http.expectOne((x) => x.url === base);
+    expect(l.request.params.get('ownership')).toBe('SELF');
+    expect(l.request.params.get('locationTier')).toBe('TIER_1');
+    l.flush({ success: true, data: page });
+    service.changeDetails('a1', 'SELF', 'TIER_2', 'DELIVERY').subscribe();
+    const d = http.expectOne(`${base}/a1/details`);
+    expect(d.request.method).toBe('PATCH');
+    expect(d.request.body).toEqual({ ownership: 'SELF', locationTier: 'TIER_2', franchiseType: 'DELIVERY' });
+    d.flush({ success: true, data: {} });
+    service.places('a1', 'Baner').subscribe();
+    const p = http.expectOne((x) => x.url === `${base}/a1/branch-setup/places`);
+    expect(p.request.params.get('q')).toBe('Baner');
+    p.flush({ success: true, data: { places: [], more: false } });
+  });
+
   it('reads the summary, one application and its timeline', () => {
     service.summary().subscribe();
     http.expectOne(`${base}/summary`).flush({ success: true, data: { NEW: 1 } });
@@ -101,5 +121,31 @@ describe('partner application display helpers', () => {
   it('labels all five franchise types', () => {
     expect(FRANCHISE_TYPES.length).toBe(5);
     expect(FRANCHISE_TYPES.every((t) => !!FRANCHISE_LABELS[t])).toBe(true);
+  });
+});
+
+describe('approved application to branch', () => {
+  const place = (holderBranchId: string | null): Place => ({
+    pincode: '411001', area: 'Camp', taluka: 'Pune', district: 'Pune', state: 'Maharashtra', serviceable: true,
+    holderBranchId, holderBranchName: holderBranchId ? 'Baner Branch' : null
+  });
+
+  it('offers three types', () => expect(OFFERED_TYPES).toEqual(['SUPER', 'BOOKING', 'DELIVERY']));
+
+  it('a held PIN code stops only a delivery franchise, unless its own hub holds it', () => {
+    expect(pincodeOutcome('DELIVERY', place(null), null).tone).toBe('ok');
+    expect(pincodeOutcome('DELIVERY', place('b1'), null)).toEqual({ text: 'Already with Baner Branch', tone: 'bad' });
+    expect(pincodeOutcome('DELIVERY', place('b1'), 'b1').tone).toBe('info');
+    expect(pincodeOutcome('SUPER', place('b1'), null).tone).toBe('info');
+    expect(pincodeOutcome('BOOKING', place('b1'), null).tone).toBe('info');
+    expect(pincodeOutcome('BOOKING', null, null).tone).toBe('bad');
+  });
+
+  it('every chosen service needs two cut-offs in order', () => {
+    expect(rowProblem(setupRow('411001', place(null)))).toContain('at least one service');
+    const row = (firstCutoff: string, secondCutoff: string | null) => setupRow('411001', place(null), [{ service: 'PARCEL', firstCutoff, secondCutoff }]);
+    expect(rowProblem(row('11:00:00', null))).toContain('both cut-off times');
+    expect(rowProblem(row('17:00:00', '11:00:00'))).toContain('later than the 1st');
+    expect(rowProblem(row('11:00:00', '17:00:00'))).toBeNull();
   });
 });

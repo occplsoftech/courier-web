@@ -11,13 +11,13 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  ApprovalStepView, FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
-  SERVICE_LABELS, STATUS_LABELS, cutoff, needsReason, nextStatuses, statusTone
+  ApprovalStepView, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, OWNERSHIP_LABELS,
+  PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService, SERVICE_LABELS, STATUS_LABELS, TIERS, TIER_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
 /**
- * One franchise application: the applicant's answers, PIN codes, the three department approvals (Operation, Tech / IT,
- * Admin, Accounts & Legal), status change, notes and timeline.
+ * One franchise application: the applicant's answers, PIN codes, the three department approvals in order (Accounts,
+ * IT & Tech, Operation), ownership, tier and type, the branch made from it, status change, notes and timeline.
  */
 @Component({
   selector: 'app-partner-application-detail',
@@ -110,9 +110,52 @@ import {
           </div>
 
           <div class="col">
+            @if (a.status === 'APPROVED') {
+              <app-card>
+                <h2 class="h2">Branch</h2>
+                @if (a.branchId) {
+                  <p class="done" data-branch>Created: <a [routerLink]="['/branches', a.branchId]">{{ a.branchName || 'Open branch' }}{{ a.branchCode ? ' (' + a.branchCode + ')' : '' }}</a></p>
+                } @else {
+                  @if (setupBlocker(); as why) {
+                    <p class="muted" data-blocker>{{ why }}</p>
+                  } @else {
+                    <p class="muted">Approved by all three departments. Assign PIN codes or areas and create its branch and login.</p>
+                    <a class="btn link" data-create-branch [routerLink]="['/partner-applications', a.id, 'create-branch']">Assign PIN codes and create branch</a>
+                  }
+                }
+              </app-card>
+            }
+
+            <app-card>
+              <h2 class="h2">Franchise details</h2>
+              @if (canUpdate() && !a.branchId) {
+                <label class="lbl" for="pa-own">Owned by</label>
+                <select id="pa-own" [(ngModel)]="ownership">
+                  <option ngValue="SELF">Self (our own company)</option>
+                  <option ngValue="OTHER">Other (outside owner)</option>
+                </select>
+                <label class="lbl" for="pa-tier">Location tier</label>
+                <select id="pa-tier" [(ngModel)]="tier">
+                  <option [ngValue]="null">Not chosen</option>
+                  @for (t of tiers; track t) { <option [ngValue]="t">{{ tierLabels[t] }}</option> }
+                </select>
+                <label class="lbl" for="pa-type">Franchise type</label>
+                <select id="pa-type" [(ngModel)]="type">
+                  @for (t of typeOptions(); track t) { <option [ngValue]="t">{{ typeLabels[t] }}</option> }
+                </select>
+                <button type="button" class="btn" data-save-details [disabled]="busy() || !type || !detailsChanged()" (click)="saveDetails()">Save details</button>
+              } @else {
+                <dl>
+                  <dt>Owned by</dt><dd>{{ ownershipLabels[a.ownership] }}</dd>
+                  <dt>Location tier</dt><dd>{{ a.locationTier ? tierLabels[a.locationTier] : '—' }}</dd>
+                  <dt>Franchise type</dt><dd>{{ a.franchiseType ? typeLabels[a.franchiseType] : '—' }}</dd>
+                </dl>
+              }
+            </app-card>
+
             <app-card>
               <h2 class="h2">Approvals</h2>
-              <p class="text-caption hint">Approved once Operation, Tech / IT and Admin, Accounts &amp; Legal have each approved. Any one rejecting rejects it.</p>
+              <p class="text-caption hint">In order: Accounts, then IT &amp; Tech, then Operation. Any one rejecting rejects it.</p>
               @if (approvals() === null) {
                 <p class="muted">Loading…</p>
               } @else {
@@ -207,6 +250,8 @@ import {
     .lbl { display:block; font:600 15px var(--font-sans); margin:10px 0 6px; }
     select, textarea { width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--surface-border); border-radius:10px; font:400 16px var(--font-sans); background:var(--surface); color:var(--content); }
     .btn { margin-top:12px; padding:9px 18px; border:0; border-radius:10px; background:var(--brand-700); color:#fff; font:700 16px var(--font-sans); cursor:pointer; }
+    .btn.link { display:inline-block; color:#fff; text-decoration:none; }
+    .done { margin:0; font:400 16px var(--font-sans); }
     .btn.ghost { background:var(--surface-muted); color:var(--brand-700); }
     .btn.sm { margin-top:0; padding:7px 14px; font-size:15px; }
     .btn.danger { background:var(--danger); }
@@ -244,6 +289,9 @@ export class PartnerApplicationDetail implements OnInit {
   private readonly dialogs = inject(DialogService);
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly typeLabels = FRANCHISE_LABELS;
+  protected readonly ownershipLabels = OWNERSHIP_LABELS;
+  protected readonly tiers = TIERS;
+  protected readonly tierLabels = TIER_LABELS;
   protected readonly tone = statusTone;
   protected readonly reasonNeeded = needsReason;
   protected readonly cutoff = cutoff;
@@ -255,6 +303,22 @@ export class PartnerApplicationDetail implements OnInit {
   readonly busy = signal(false);
   readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
   readonly canUpdate = computed(() => this.permissions.hasPermission('PARTNER_APPLICATION_UPDATE'));
+  /** An older application's own type stays listed until one of the three is chosen. */
+  readonly typeOptions = computed<FranchiseType[]>(() => {
+    const t = this.app()?.franchiseType;
+    return t && !OFFERED_TYPES.includes(t) ? [t, ...OFFERED_TYPES] : OFFERED_TYPES;
+  });
+  /** Why the branch cannot be created yet, or null when it can. */
+  readonly setupBlocker = computed(() => {
+    const a = this.app();
+    if (!a?.franchiseType || !OFFERED_TYPES.includes(a.franchiseType)) return 'To create the branch, first choose Super, Booking or Delivery as the franchise type below.';
+    if (!a.locationTier) return 'To create the branch, first choose the location tier below.';
+    if (!this.permissions.hasRole('COMPANY_ADMIN')) return 'A company admin can now assign PIN codes and create the branch.';
+    return null;
+  });
+  ownership: FranchiseOwnership = 'OTHER';
+  tier: LocationTier | null = null;
+  type: FranchiseType | null = null;
   nextStatus: PartnerApplicationStatus | null = null;
   statusNote = '';
   note = '';
@@ -262,7 +326,7 @@ export class PartnerApplicationDetail implements OnInit {
   ngOnInit(): void {
     this.service.get(this.id()).subscribe({
       next: (a) => {
-        this.app.set(a);
+        this.show(a);
         this.breadcrumb.set([{ label: 'Administration' }, { label: 'Partner Applications', route: '/partner-applications' },
           { label: a.referenceNo }]);
       },
@@ -285,8 +349,33 @@ export class PartnerApplicationDetail implements OnInit {
       case 'SUBMITTED': return 'Application submitted';
       case 'NOTE': return 'Note';
       case 'APPROVAL': return 'Approval';
+      case 'DETAILS_CHANGED': return 'Franchise details changed';
+      case 'BRANCH_CREATED': return 'Branch created';
       default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
     }
+  }
+
+  /** Shows the application and starts the details form from it. */
+  private show(a: PartnerApplication): void {
+    this.app.set(a);
+    this.ownership = a.ownership;
+    // The server leaves unset fields out of its answer.
+    this.tier = a.locationTier ?? null;
+    this.type = a.franchiseType ?? null;
+  }
+
+  detailsChanged(): boolean {
+    const a = this.app();
+    return !!a && (this.ownership !== a.ownership || this.tier !== (a.locationTier ?? null) || this.type !== (a.franchiseType ?? null));
+  }
+
+  saveDetails(): void {
+    if (!this.type) return;
+    this.busy.set(true);
+    this.service.changeDetails(this.id(), this.ownership, this.tier, this.type).subscribe({
+      next: (a) => { this.busy.set(false); this.show(a); this.notify.success('Details saved.'); this.loadHistory(); },
+      error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the details.')); }
+    });
   }
 
   saveStatus(): void {
