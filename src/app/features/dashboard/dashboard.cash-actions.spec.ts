@@ -25,7 +25,7 @@ function render(roles: string[], branchId: string | null) {
       { provide: MasterDataService, useValue: { branchDirectory: () => of([]) } },
       { provide: MatDialog, useValue: { open } },
       { provide: AuthService, useValue: {
-        roles: signal(roles), user: signal({ userId: 'me', branchId, hubId: null }), displayName: signal('Sandhya'),
+        roles: signal(roles), permissions: signal([]), user: signal({ userId: 'me', branchId, hubId: null }), displayName: signal('Sandhya'),
         hasAnyRole: () => false, hasRole: () => false } }
     ]
   });

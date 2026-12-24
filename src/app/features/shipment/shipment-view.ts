@@ -13,6 +13,7 @@ import { ShipmentExpensesCard } from './components/shipment-expenses-card';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { RIGHT } from '@core/auth/right-access';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -80,10 +81,20 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
       <app-card><p class="empty">Shipment not found or outside your scope.</p></app-card>
     } @else {
       <div class="sv">
+        @if (whereNow(); as w) {
+          <div class="sv__where" role="status" data-where-now>
+            <mat-icon>{{ w.icon }}</mat-icon>
+            <div>
+              <strong>{{ w.title }}</strong>
+              @if (w.sub) { <span>{{ w.sub }}</span> }
+            </div>
+          </div>
+        }
         <app-tracking-card [shipmentNumber]="shipment()!.shipmentNumber" [trackingNumber]="shipment()!.trackingNumber"
                            [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
-                           [deliveredAt]="shipment()!.deliveredAt ?? null" />
+                           [deliveredAt]="shipment()!.deliveredAt ?? null"
+                           [weight]="shipment()!.actualWeight" [chargeableWeight]="shipment()!.chargeableWeight" />
 
         @if (paymentMode(); as pm) {
           @if (pm.changed) {
@@ -354,7 +365,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                     <td><span class="tag">{{ words(r.status) }}</span></td>
                     <td>{{ r.assignedAt | date: 'dd MMM yyyy, h:mm a' }}</td>
                     <td>{{ r.deliveredAt ? (r.deliveredAt | date: 'dd MMM yyyy, h:mm a') : 'Pending' }}</td>
-                    <td>{{ drsUser() ? drsUser()!.name + (drsUser()!.mobile !== '—' ? ' · ' + drsUser()!.mobile : '') : '—' }}</td>
+                    <td>{{ deliveryPerson() || '—' }}</td>
                     <td>{{ drsVehicle() || '—' }}</td>
                     <td>{{ r.receiverName || '—' }}</td>
                   </tr>
@@ -585,6 +596,11 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .sv__link:hover { color:var(--brand-600); }
     .sv__link mat-icon { font-size:18px; width:18px; height:18px; }
     .sv__spacer { flex:1; }
+    .sv__where { display:flex; align-items:center; gap:14px; padding:16px 22px; border-radius:var(--r-card-lg); background:var(--brand-50); border:1px solid var(--brand-100); color:var(--brand-700); }
+    .sv__where mat-icon { flex:none; font-size:30px; width:30px; height:30px; }
+    .sv__where div { display:flex; flex-direction:column; gap:2px; min-width:0; overflow-wrap:anywhere; }
+    .sv__where strong { font:700 20px var(--font-sans); }
+    .sv__where span { font:400 16px var(--font-sans); color:var(--content-fg); }
     .sv__intl { display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:var(--color-surface-2, #f3f4f8); font-size:13px; }
     .sv__partner--flag { background:var(--danger-bg, #FEE2E2); color:var(--danger, #B91C1C); }
     .sv__partner-note { font-weight:600; }
@@ -718,7 +734,7 @@ export class ShipmentView implements OnInit {
   readonly canEdit = computed(() => {
     const st = this.shipment()?.status;
     // An international booking has no domestic booking screen to edit it on.
-    if (!st || !this.can().update || this.shipment()?.international) return false;
+    if (!st || !this.can().edit || this.shipment()?.international) return false;
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
   /** The package description: every item's name, as the booking screens save it. */
@@ -726,7 +742,7 @@ export class ShipmentView implements OnInit {
   /** Edit Description: anyone with edit rights, at any status but cancelled (only the description changes). */
   readonly canEditDescription = computed(() => {
     const s = this.shipment();
-    return !!s && s.status !== 'CANCELLED' && s.items.length > 0 && this.can().update;
+    return !!s && s.status !== 'CANCELLED' && s.items.length > 0 && this.can().edit;
   });
   readonly descriptionSaving = signal(false);
 
@@ -864,6 +880,8 @@ export class ShipmentView implements OnInit {
   }
 
   readonly can = computed(() => ({
+    /** Edit and Edit Description. `update` below also covers forwarding, crossings and e-way bill, which only WRITERS may change. */
+    edit: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'], ...RIGHT.editShipment }),
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
   }));
@@ -1183,6 +1201,37 @@ export class ShipmentView implements OnInit {
   }
 
   branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
+  /** The delivery user (with mobile, when this role may read users), co-loader or vendor on the DRS. */
+  readonly deliveryPerson = computed(() => {
+    const u = this.drsUser();
+    const name = this.drs()?.deliveryPerson || u?.name;
+    return name ? name + (u && u.mobile !== '—' ? ' · ' + u.mobile : '') : null;
+  });
+  /** Where the parcel is now, for the top of the page; null once it is delivered, returned or cancelled. */
+  readonly whereNow = computed((): { icon: string; title: string; sub: string | null } | null => {
+    const s = this.shipment();
+    if (!s) return null;
+    // Null until the branch list is in, so no raw id flashes.
+    const branch = (id: string | null | undefined) => (id && this.branchOptions().find((o) => o.value === id)?.label) || null;
+    const here = branch(s.currentLocationId ?? (s.status === 'BOOKED' ? s.bookingBranchId : null));
+    switch (s.status) {
+      case 'OUT_FOR_DELIVERY': {
+        const who = this.deliveryPerson();
+        const from = here ?? branch(this.drs()?.deliveryBranchId);
+        const drsNo = this.drs()?.drsNumber;
+        return { icon: 'delivery_dining', title: who ? `Out for delivery with ${who}` : 'Out for delivery',
+          sub: [from && `Current branch: ${from}`, drsNo].filter(Boolean).join(' · ') || null };
+      }
+      case 'DISPATCHED': {
+        const to = branch(s.nextLocationId);
+        return to ? { icon: 'local_shipping', title: `In transit to ${to}`, sub: here && `Left ${here}` }
+          : here ? { icon: 'local_shipping', title: `In transit from ${here}`, sub: null } : null;
+      }
+      case 'BOOKED': case 'READY_FOR_MANIFEST': case 'MANIFEST_CREATED': case 'IN_SCAN':
+        return here ? { icon: 'location_on', title: `Currently at ${here}`, sub: null } : null;
+      default: return null;
+    }
+  });
   serviceTypeLabel(id: string): string { return this.serviceTypeOptions().find((o) => o.value === id)?.label ?? id; }
   packageTypeLabel(id: string | null | undefined): string { return this.packageTypeOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? id; }

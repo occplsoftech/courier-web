@@ -5,6 +5,7 @@ import { permissionGuard } from '@core/guards/permission.guard';
 import { companyStaffGuard, roleGuard } from '@core/guards/role.guard';
 import { hubLandingGuard } from '@core/guards/hub-landing.guard';
 import { AppRole } from '@core/models/role.model';
+import { RIGHT } from '@core/auth/right-access';
 
 const ADMINS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN];
 const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -228,7 +229,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/branch/legacy-branch-import/legacy-branch-import').then((m) => m.LegacyBranchImport)
       },
       {
-        path: 'branches', title: 'Branches', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        path: 'branches', title: 'Branches', canActivate: [permissionGuard], data: { roles: COMPANY_ONLY, ...RIGHT.branches },
         loadComponent: () => import('@features/branch/branch-list').then((m) => m.BranchList)
       },
       {
@@ -236,7 +237,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/branch/branch-create').then((m) => m.BranchCreate)
       },
       {
-        path: 'branches/:id', title: 'Branch', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        path: 'branches/:id', title: 'Branch', canActivate: [permissionGuard], data: { roles: COMPANY_ONLY, ...RIGHT.branches },
         loadComponent: () => import('@features/branch/branch-view').then((m) => m.BranchView)
       },
       {
@@ -287,6 +288,10 @@ export const routes: Routes = [
       {
         path: 'business-customer/billing', title: 'Business Customer Billing', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-billing/billing-list').then((m) => m.BillingList)
+      },
+      {
+        path: 'business-customer/charges', title: 'Customer Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/charges-master/customer-charges').then((m) => m.CustomerCharges)
       },
       {
         path: 'business-customer/recalculate-charges', title: 'Recalculate Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
@@ -450,7 +455,7 @@ export const routes: Routes = [
       // hosts both the Rate and Freight Factor calculators as tabs (the rate list's own
       // quick-lookup dialog, RateCalculatorDialog, is a separate, untouched entry point).
       {
-        path: 'rates', title: 'Rate Master', canActivate: [roleGuard], data: { roles: RATE_READERS },
+        path: 'rates', title: 'Rate Master', canActivate: [permissionGuard], data: { roles: RATE_READERS, ...RIGHT.rates },
         loadComponent: () => import('@features/rate-master/rate-list').then((m) => m.RateList)
       },
       {
@@ -462,7 +467,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/rate-master/rate-calculator').then((m) => m.RateCalculator)
       },
       {
-        path: 'rates/:id', title: 'Rate', canActivate: [roleGuard], data: { roles: RATE_READERS },
+        path: 'rates/:id', title: 'Rate', canActivate: [permissionGuard], data: { roles: RATE_READERS, ...RIGHT.rates },
         loadComponent: () => import('@features/rate-master/rate-view').then((m) => m.RateView)
       },
       {
@@ -659,11 +664,11 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ'] },
+        path: 'track', title: 'Track', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ'], orRight: RIGHT.shipments.orRight },
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
-        path: 'shipments', title: 'Shipments', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_SHIPMENT_SEARCH_READ'] },
+        path: 'shipments', title: 'Shipments', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_SHIPMENT_SEARCH_READ'], orRight: RIGHT.shipments.orRight },
         loadComponent: () => import('@features/shipment/shipment-list').then((m) => m.ShipmentList)
       },
       {
@@ -871,7 +876,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-customer/legacy-customer-import/legacy-customer-import').then((m) => m.LegacyCustomerImport)
       },
       {
-        path: 'shipments/edit-table', title: 'Edit shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/edit-table', title: 'Edit shipments', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, ...RIGHT.editShipment },
         loadComponent: () => import('@features/shipment/shipment-edit-table').then((m) => m.ShipmentEditTable)
       },
       {
@@ -899,27 +904,27 @@ export const routes: Routes = [
         path: 'shipments/:id', title: 'Shipment', canActivate: [permissionGuard],
         // Reached from Shipment Search, Track, Weigh Boxes, POD upload, Delivery and POD Review, and from Booking / Business
         // Booking right after a booking is saved: a created role with any of those menus opens it.
-        data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ', 'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ', 'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE'] },
+        data: { roles: SHIPMENT_READERS, orPermissions: ['OPS_TRACK_READ', 'OPS_SHIPMENT_SEARCH_READ', 'OPS_WEIGH_BOXES_READ', 'OPS_POD_COMPANY_UPLOAD_READ', 'OPS_DELIVERY_READ', 'OPS_POD_REVIEW_READ', 'OPS_BOOKING_CREATE', 'OPS_BUSINESS_BOOKING_CREATE'], orRight: RIGHT.shipments.orRight },
         loadComponent: () => import('@features/shipment/shipment-page').then((m) => m.ShipmentPage)
       },
       {
-        path: 'shipments/:id/edit', title: 'Edit Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/:id/edit', title: 'Edit Shipment', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, ...RIGHT.editShipment },
         loadComponent: () => import('@features/shipment/shipment-edit').then((m) => m.ShipmentEdit)
       },
       {
-        path: 'shipments/:id/charges', title: 'Shipment Charges', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/charges', title: 'Shipment Charges', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, ...RIGHT.shipments },
         loadComponent: () => import('@features/shipment/shipment-charges').then((m) => m.ShipmentCharges)
       },
       {
-        path: 'shipments/:id/history', title: 'Shipment History', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/history', title: 'Shipment History', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, ...RIGHT.shipments },
         loadComponent: () => import('@features/shipment/shipment-history').then((m) => m.ShipmentHistory)
       },
       {
-        path: 'shipments/:id/documents', title: 'Shipment Documents', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/documents', title: 'Shipment Documents', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, ...RIGHT.shipments },
         loadComponent: () => import('@features/shipment/shipment-documents').then((m) => m.ShipmentDocuments)
       },
       {
-        path: 'shipments/:id/timeline', title: 'Shipment Timeline', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/timeline', title: 'Shipment Timeline', canActivate: [permissionGuard], data: { roles: SHIPMENT_READERS, ...RIGHT.shipments },
         loadComponent: () => import('@features/shipment-movement/timeline').then((m) => m.ShipmentTimeline)
       },
       // Shipment Movement — the minimal Manifest module (see MEMORY/modules/shipment-movement.md)
@@ -945,11 +950,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/in-scan').then((m) => m.InScan)
       },
       {
-        path: 'movement/pending-delivery', title: 'Pending Delivery', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_PENDING_DELIVERY_READ'] },
+        path: 'movement/pending-delivery', title: 'Pending Delivery', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_PENDING_DELIVERY_READ'], orRight: RIGHT.assignDelivery.orRight },
         loadComponent: () => import('@features/shipment-movement/pending-delivery').then((m) => m.PendingDelivery)
       },
       {
-        path: 'movement/out-for-delivery', title: 'DRS', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_DRS_READ'] },
+        path: 'movement/out-for-delivery', title: 'DRS', canActivate: [permissionGuard], data: { roles: MOVEMENT_WRITERS, orPermissions: ['OPS_DRS_READ'], orRight: RIGHT.assignDelivery.orRight },
         loadComponent: () => import('@features/shipment-movement/out-for-delivery').then((m) => m.OutForDelivery)
       },
       {
@@ -1004,7 +1009,7 @@ export const routes: Routes = [
         path: 'masters', pathMatch: 'full', redirectTo: 'masters/countries'
       },
       {
-        path: 'masters/:master', title: 'Master Data', canActivate: [roleGuard], data: { roles: MASTERS_READERS },
+        path: 'masters/:master', title: 'Master Data', canActivate: [permissionGuard], data: { roles: MASTERS_READERS, ...RIGHT.masters },
         loadComponent: () => import('@features/masters/master-list').then((m) => m.MasterList)
       },
       {
@@ -1018,7 +1023,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/masters/master-form-page').then((m) => m.MasterFormPage)
       },
       {
-        path: 'masters/:master/:id', title: 'Master Record', canActivate: [roleGuard], data: { roles: MASTERS_READERS },
+        path: 'masters/:master/:id', title: 'Master Record', canActivate: [permissionGuard], data: { roles: MASTERS_READERS, ...RIGHT.masters },
         loadComponent: () => import('@features/masters/master-view').then((m) => m.MasterView)
       },
       {
@@ -1029,7 +1034,7 @@ export const routes: Routes = [
       // Hubs — a filtered Branch list (branchType: 'HUB'), not a separate module. See
       // MEMORY/modules/hub-operations.md decision 1.
       {
-        path: 'hubs', title: 'Hubs', canActivate: [roleGuard], data: { roles: HUB_READERS },
+        path: 'hubs', title: 'Hubs', canActivate: [permissionGuard], data: { roles: HUB_READERS, ...RIGHT.hubs },
         loadComponent: () => import('@features/hub/hub-list').then((m) => m.HubList)
       },
       // Hub Operations — In Scan/Load Sheet/Sorting/Dispatch reuse the existing Shipment
@@ -1189,8 +1194,16 @@ export const routes: Routes = [
         loadComponent: () => import('@features/communication/sent-messages').then((m) => m.SentMessages)
       },
       {
-        path: 'users', title: 'Users', canActivate: [roleGuard], data: { roles: USER_READERS },
+        path: 'users', title: 'Users', canActivate: [permissionGuard], data: { roles: USER_READERS, ...RIGHT.users },
         loadComponent: () => import('@features/users/user-list').then((m) => m.UserList)
+      },
+      {
+        path: 'drivers', title: 'Drivers', canActivate: [permissionGuard], data: { roles: COMPANY_ONLY, ...RIGHT.drivers },
+        loadComponent: () => import('@features/drivers/driver-list').then((m) => m.DriverList)
+      },
+      {
+        path: 'company-profile', title: 'Company Details', canActivate: [permissionGuard], data: { roles: COMPANY_ONLY, ...RIGHT.company },
+        loadComponent: () => import('@features/company/company-details').then((m) => m.CompanyDetails)
       },
       {
         path: 'users/import', title: 'Import Users', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
@@ -1201,7 +1214,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/users/user-create').then((m) => m.UserCreate)
       },
       {
-        path: 'users/:id', title: 'User', canActivate: [roleGuard], data: { roles: USER_READERS },
+        path: 'users/:id', title: 'User', canActivate: [permissionGuard], data: { roles: USER_READERS, ...RIGHT.users },
         loadComponent: () => import('@features/users/user-view').then((m) => m.UserView)
       },
       {
@@ -1213,7 +1226,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/departments/department-list').then((m) => m.DepartmentList)
       },
       {
-        path: 'roles', title: 'Roles', canActivate: [roleGuard], data: { roles: ADMINS },
+        path: 'roles', title: 'Roles', canActivate: [permissionGuard], data: { roles: ADMINS, ...RIGHT.roles },
         loadComponent: () => import('@features/roles/role-list').then((m) => m.RoleList)
       },
       {
@@ -1221,7 +1234,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/roles/role-create').then((m) => m.RoleCreate)
       },
       {
-        path: 'roles/:id', title: 'Role', canActivate: [roleGuard], data: { roles: ADMINS },
+        path: 'roles/:id', title: 'Role', canActivate: [permissionGuard], data: { roles: ADMINS, ...RIGHT.roles },
         loadComponent: () => import('@features/roles/role-view').then((m) => m.RoleView)
       },
       {
@@ -1256,13 +1269,18 @@ export const routes: Routes = [
       // Join with us: franchise applications from the website (courier-service MEMORY/modules/partner-applications.md).
       {
         path: 'partner-applications', title: 'Partner Applications', canActivate: [permissionGuard],
-        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'] },
+        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'], ...RIGHT.partnerApplications },
         loadComponent: () => import('@features/partner-application/partner-application-list').then((m) => m.PartnerApplicationList)
       },
       {
         path: 'partner-applications/:id', title: 'Partner Application', canActivate: [permissionGuard],
-        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'] },
+        data: { roles: COMPANY_ONLY, permissions: ['PARTNER_APPLICATION_READ'], ...RIGHT.partnerApplications },
         loadComponent: () => import('@features/partner-application/partner-application-detail').then((m) => m.PartnerApplicationDetail)
+      },
+      {
+        path: 'partner-applications/:id/create-branch', title: 'Create Franchise Branch', canActivate: [permissionGuard],
+        data: { roles: ['COMPANY_ADMIN'], permissions: ['PARTNER_APPLICATION_UPDATE'] },
+        loadComponent: () => import('@features/partner-application/franchise-branch-setup').then((m) => m.FranchiseBranchSetup)
       },
       {
         path: 'kyc/review', title: 'KYC Review', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },

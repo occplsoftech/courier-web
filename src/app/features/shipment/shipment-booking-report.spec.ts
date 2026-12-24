@@ -6,6 +6,8 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ShipmentBookingReport, boxSizes, forwarderNumbers } from './shipment-booking-report';
 import { ShipmentPrintService } from './shipment-print.service';
+import { AuthService } from '@core/auth/auth.service';
+import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 
 describe('Shipment Booking report', () => {
@@ -31,7 +33,7 @@ describe('Shipment Booking report', () => {
     const http = TestBed.inject(HttpTestingController);
     const row = { id: 's1', shipmentNumber: 'BC0001-000009', trackingNumber: 'BC0001-000009', bookingDate: '2026-11-30',
       bookingBranchId: 'b1', senderName: 'Asha', senderContact: '9800000001', fromCity: 'PUNE', pickupPincode: '411030',
-      receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryPincode: '400001',
+      receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryState: 'MAHARASHTRA', deliveryPincode: '400001',
       forwardAwb: '1490811', forwardProvider: 'DELHIVERY', forwarderNumber: null, status: 'BOOKED', paymentModeId: 'pm',
       deliveryType: 'DOOR', chargeableWeight: 2, numberOfPackages: 2, actualWeight: 1.5, boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }], netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
       branchCommissionOnOtherAmount: null, companyCommissionOnBasicFreight: null, version: 0 };
@@ -57,6 +59,9 @@ describe('Shipment Booking report', () => {
     expect(el.textContent).toContain('411030');
     expect(el.textContent).toContain('HO PUNE');
     expect(el.textContent).toContain('MUMBAI');
+    const heads = Array.from(el.querySelectorAll('thead th')).map((h) => h.textContent!.trim());
+    const at = heads.findIndex((h) => h.startsWith('Destination State'));
+    expect(el.querySelectorAll('tbody tr:first-child td')[at]?.textContent?.trim()).toBe('MAHARASHTRA');
     expect(el.textContent).toContain('400001');
     (el.querySelector('[data-delivery-challan] button') as HTMLButtonElement).click();
     expect(printer.printChallan).toHaveBeenCalledWith('s1');
@@ -66,5 +71,42 @@ describe('Shipment Booking report', () => {
     (el.querySelector('[data-print-label] button') as HTMLButtonElement).click();
     expect(printer.printCopy).toHaveBeenCalledWith('s1');
     expect(printer.printLabels).toHaveBeenCalledWith('s1');
+  });
+
+  it('ticks cash bookings only, keeps them while paging, and opens one bill for them; the payment mode filter is sent', () => {
+    const printer = { openCashBill: vi.fn() };
+    const notify = { error: vi.fn(), info: vi.fn() };
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: ShipmentPrintService, useValue: printer },
+      { provide: NotificationService, useValue: notify },
+      { provide: AuthService, useValue: { user: () => ({ branchId: null }), hasAnyRole: () => true } },
+      { provide: MasterDataService, useValue: { options: (k: string) => of(k === 'payment-modes'
+        ? [{ value: 'cash', label: 'Paid' }, { value: 'credit', label: 'Credit' }] : []) } }] });
+    const f = TestBed.createComponent(ShipmentBookingReport);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const row = (id: string, paymentModeId: string, status = 'BOOKED') => ({ id, shipmentNumber: id.toUpperCase(), bookingDate: '2026-12-20', paymentModeId, status, netAmount: 84 });
+    const answer = (rows: object[]) => { http.expectOne((r) => r.url.includes('/shipments')).flush({ data: { content: rows, page: 0, size: 20, totalElements: rows.length, totalPages: 1 } }); f.detectChanges(); };
+    answer([row('s1', 'cash'), row('s2', 'credit'), row('s3', 'cash', 'CANCELLED'), row('s4', 'cash')]);
+    const el = f.nativeElement as HTMLElement;
+    const ticks = () => Array.from(el.querySelectorAll<HTMLInputElement>('tbody input[type=checkbox]'));
+    expect(ticks()).toHaveLength(2);
+    ticks()[1].click();
+    f.detectChanges();
+    f.componentInstance.onPage(1);
+    answer([row('s5', 'cash')]);
+    el.querySelector<HTMLInputElement>('thead input[type=checkbox]')!.click();
+    f.detectChanges();
+    expect(el.querySelector('[data-picked]')?.textContent).toContain('168.00');
+    f.componentInstance.combinedBill();
+    expect(printer.openCashBill).toHaveBeenCalledWith(expect.objectContaining({ shipmentIds: ['s4', 's5'] }));
+    f.componentInstance.onChoose({ rows: Array.from({ length: 49 }, (_, i) => row('x' + i, 'cash')) as never, selected: true });
+    expect(notify.error).toHaveBeenCalled();
+    printer.openCashBill.mock.calls[0][0].created();
+    f.detectChanges();
+    expect(el.querySelector('[data-picked]')).toBeNull();
+
+    f.componentInstance.onFilter({ paymentModeId: 'cash' });
+    http.expectOne((r) => r.params.get('paymentModeId') === 'cash');
   });
 });

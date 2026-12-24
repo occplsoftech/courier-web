@@ -31,6 +31,15 @@ export const NO_SETTINGS: CustomerChargeSettings = {
   fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
   cftSurface: null, cftAir: null, codSlabs: null
 };
+/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type. */
+export interface CustomerChargeRow {
+  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null;
+  settings: CustomerChargeSettings; charges: BookingChargeRate[];
+}
+/** `settings` left out = unchanged; `charges` holds only the changed ones, null removes the customer's own charge. */
+export interface CustomerChargeRowInput {
+  settings?: CustomerChargeSettings; charges?: Partial<Record<BookingChargeCode, ChargeRateInput | null>>;
+}
 export interface ChargeQuote { lines: ChargeQuoteLine[]; settings: CustomerChargeSettings | null; }
 
 /** Tiered FOV, as the server: % up to the limit, the other % above it, at least the minimum; null without a rule. */
@@ -41,6 +50,12 @@ export function customerFov(s: CustomerChargeSettings | null | undefined, value:
   const raw = !limit || v <= limit ? v * s.fovPercent / 100
     : limit * s.fovPercent / 100 + (v - limit) * (s.fovPercentAbove ?? s.fovPercent) / 100;
   return Math.round(Math.max(raw, Number(s.fovMin) || 0) * 100) / 100;
+}
+
+/** The customer's CFT (kg = L x W x H / CFT) for a mode's effective settings, as the server: air for Air / Air Cargo
+ *  service types, else surface; null = the service type's own divisor. */
+export function customerCft(s: CustomerChargeSettings | null | undefined, air: boolean): number | null {
+  return (air ? s?.cftAir : s?.cftSurface) || null;
 }
 
 /** The customer's fuel surcharge: % of freight, or of the total (before GST); 0 without one. */
@@ -70,6 +85,12 @@ export class BookingChargeService {
 
   company() { return this.api.get<BookingChargeRate[]>(API.bookingCharges); }
   saveCompany(code: BookingChargeCode, body: ChargeRateInput) { return this.api.put<BookingChargeRate>(`${API.bookingCharges}/${code}`, body); }
+  /** Every active business customer's own charges (company admin). */
+  customerRows() { return this.api.get<CustomerChargeRow[]>(`${API.bookingCharges}/customers`); }
+  /** Saves one line, all or nothing. */
+  saveCustomerRow(customerId: string, serviceTypeId: string | null, body: CustomerChargeRowInput) {
+    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId)}`, body);
+  }
   /** `serviceTypeId` null = All Modes. */
   customer(customerId: string, serviceTypeId: string | null = null) {
     return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId)}`);
@@ -81,9 +102,10 @@ export class BookingChargeService {
     return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`);
   }
   /** This scope's own settings and the effective ones a booking uses. */
-  settings(customerId: string, serviceTypeId: string | null = null) {
+  settings(customerId: string, serviceTypeId: string | null = null, opts: { silent?: boolean } = {}) {
     return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
-      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
+      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, undefined,
+      opts.silent ? new HttpContext().set(SILENT_ERRORS, true) : undefined);
   }
   saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null) {
     return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, body);

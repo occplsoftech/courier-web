@@ -20,6 +20,9 @@ import { ShipmentService } from './shipment.service';
 import { ShipmentPrintService } from './shipment-print.service';
 import { paymentLabel } from './consignment-note-print.util';
 
+/** As the server allows. */
+const MAX_ON_BILL = 50;
+
 /** The forwarder numbers a row has: the courier partner's AWB (hub forward) and the co-loader's number (outscan). */
 export function forwarderNumbers(s: Pick<Shipment, 'forwardProvider' | 'forwardAwb' | 'forwarderNumber'>): string[] {
   const out: string[] = [];
@@ -60,7 +63,16 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
         </div>
       </header>
 
+      @if (chosen().size) {
+        <div class="picked" data-picked role="status">
+          <span><b>{{ chosen().size }}</b> cash booking(s) selected, ₹{{ chosenTotal() | number: '1.2-2' }}</span>
+          <app-button icon="receipt_long" data-combined-bill (pressed)="combinedBill()">{{ chosen().size > 1 ? 'Create One Bill' : 'Create Bill' }}</app-button>
+          <app-button variant="stroked" (pressed)="clearChosen()">Clear</app-button>
+        </div>
+      }
+
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
+                 [selectable]="cashModes().size > 0" [selectedIds]="chosenIds()" [canSelect]="canChoose" (selectRows)="onChoose($event)"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)">
@@ -82,6 +94,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td class="addr">{{ fullAddress(s) || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
           <td>{{ s.deliveryDistrict || '—' }}</td>
+          <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.deliveryPincode || '—' }}</td>
           <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
@@ -121,6 +134,8 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
       background:var(--surface); color:var(--content-fg); font:400 15px var(--font-sans); }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
+    .picked { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; border:1px solid var(--surface-border);
+      border-radius:var(--r-card); background:var(--surface-muted); }
     .mono { font:600 15px var(--font-mono, ui-monospace); }
     .awb { color:var(--brand-600); }
     .awb:hover { text-decoration:underline; }
@@ -137,7 +152,7 @@ export class ShipmentBookingReport implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
 
-  private readonly cashModes = signal<ReadonlySet<string>>(new Set());
+  protected readonly cashModes = signal<ReadonlySet<string>>(new Set());
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
   protected readonly branchOptions = signal<SelectOption[]>([]);
@@ -148,6 +163,12 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly searchText = signal('');
   protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
   protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
+
+  /** The cash bookings ticked for one bill, kept while paging and filtering. */
+  protected readonly chosen = signal<ReadonlyMap<string, Shipment>>(new Map());
+  protected readonly chosenIds = computed(() => new Set(this.chosen().keys()));
+  protected readonly chosenTotal = computed(() => [...this.chosen().values()].reduce((t, s) => t + (s.netAmount ?? 0), 0));
+  protected readonly canChoose = (s: Shipment): boolean => this.isCash(s) && (s.status as string) !== 'CANCELLED';
 
   protected readonly fullAddress = fullAddress;
   protected readonly columns: TableColumn<Shipment>[] = [
@@ -168,6 +189,7 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'receiverAddress', header: 'Full Address' },
     { key: 'toCity', header: 'Destination' },
     { key: 'deliveryDistrict', header: 'District' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'deliveryPincode', header: 'Dest. Pincode' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'status', header: 'Status' },
@@ -197,7 +219,7 @@ export class ShipmentBookingReport implements OnInit {
       ...this.query,
       status: f.status as unknown as string | undefined,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
       ...(search ? { search } : {})
     };
   }
@@ -232,6 +254,26 @@ export class ShipmentBookingReport implements OnInit {
 
   cashBill(s: Shipment): void {
     this.printer.openCashBill({ shipmentId: s.id, shipmentNumber: s.shipmentNumber });
+  }
+
+  onChoose(e: { rows: Shipment[]; selected: boolean }): void {
+    const next = new Map(this.chosen());
+    for (const s of e.rows) if (e.selected) next.set(s.id, s); else next.delete(s.id);
+    if (e.selected && next.size > MAX_ON_BILL) {
+      this.notify.error(`One bill can have at most ${MAX_ON_BILL} shipments.`);
+      this.chosen.update((c) => new Map(c));
+      return;
+    }
+    this.chosen.set(next);
+  }
+  clearChosen(): void { this.chosen.set(new Map()); }
+
+  /** One GST bill for the ticked bookings, in the order they were ticked. */
+  combinedBill(): void {
+    const all = [...this.chosen().values()];
+    if (all.length === 1) this.printer.openCashBill({ shipmentId: all[0].id, shipmentNumber: all[0].shipmentNumber, created: () => this.clearChosen() });
+    else if (all.length) this.printer.openCashBill({ shipmentId: all[0].id, shipmentNumber: all[0].shipmentNumber,
+      shipmentIds: all.map((s) => s.id), created: () => this.clearChosen() });
   }
 
   printChallan(s: Shipment): void {
@@ -278,12 +320,12 @@ export class ShipmentBookingReport implements OnInit {
   private download(rows: Shipment[]): void {
     const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
       'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
-      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
+      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Destination State', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
       this.branchLabel(r.bookingBranchId), r.numberOfPackages,
       // Plain characters: Excel garbles × and – in a CSV.
       boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
-      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryPincode ?? '',
+      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);

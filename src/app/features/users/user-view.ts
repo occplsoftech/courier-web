@@ -4,10 +4,11 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { NavigationService } from '@core/navigation/navigation.service';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { CompanyRole } from '@core/models/role.model';
@@ -55,7 +56,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             </div>
           </div>
           <div class="uv__actions">
-            <app-button variant="stroked" icon="support_agent" (pressed)="raiseTicket()">Raise Ticket</app-button>
+            @if (canRaiseTicket()) { <app-button variant="stroked" icon="support_agent" (pressed)="raiseTicket()">Raise Ticket</app-button> }
             @if (can().update) { <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button> }
             @if (hasMenu()) {
               <button class="kebab" [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
@@ -172,9 +173,13 @@ export class UserView implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
+  /** Who the server gives the assignable-role list to; a role that only reads users has no use for it. */
+  private readonly staffsUsers = this.perms.hasAnyRole([AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER]);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly nav = inject(NavigationService);
+  protected canRaiseTicket(): boolean { return this.nav.canOpen('/support/tickets/new'); }
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(DialogService);
 
@@ -218,7 +223,7 @@ export class UserView implements OnInit {
 
   private load(): void {
     this.loading.set(true);
-    forkJoin({ user: this.service.get(this.id), roles: this.service.roles(), branches: this.service.branches(), hubs: this.service.hubs(), managers: this.service.managers() })
+    forkJoin({ user: this.service.get(this.id), roles: this.staffsUsers ? this.service.roles() : of([] as CompanyRole[]), branches: this.service.branches(), hubs: this.service.hubs(), managers: this.service.managers() })
       .subscribe({
         next: (l) => {
           this.user.set(l.user); this.roles.set(l.roles); this.branches.set(l.branches); this.hubs.set(l.hubs); this.managers.set(l.managers);

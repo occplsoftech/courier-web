@@ -137,7 +137,7 @@ export class MasterList {
       // The route guard admits both tiers (geography + a company's own catalogues share
       // one route); this is the per-list narrowing writeAccessFor's buttons already rely on.
       const access = readAccessFor(def);
-      if (!this.perms.canAccess({ roles: access.roles, permissions: access.permissions.view })) {
+      if (!this.perms.canAccess({ roles: access.roles, permissions: access.permissions.view, orRight: access.orRight })) {
         this.router.navigate(['/unauthorized']);
         return;
       }

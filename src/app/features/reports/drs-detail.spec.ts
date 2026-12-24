@@ -52,6 +52,15 @@ describe('DRS Detail: partner status from Shipway', () => {
     expect(cell.classList.contains('partner--flag')).toBe(true);
   });
 
+  it('shows the booking date, and the total stays under Amount', () => {
+    const { el } = render([{ ...row(null), bookingDate: '2026-12-10' }]);
+    const heads = Array.from(el.querySelectorAll('thead th')).map((h) => h.textContent!.trim());
+    const cells = Array.from(el.querySelectorAll('tbody tr:first-child td')).map((c) => c.textContent!.trim());
+    expect(cells[heads.indexOf('Booking Date')]).toBe('10-12-2026');
+    expect(cells.length).toBe(heads.length);
+    expect(el.querySelector<HTMLTableCellElement>('tfoot td')!.colSpan).toBe(heads.indexOf('Amount'));
+  });
+
   it('Check now asks Shipway about this DRS', () => {
     const { el, http } = render([row(null)]);
     const host = el.querySelector('[data-check-now]') as HTMLElement;

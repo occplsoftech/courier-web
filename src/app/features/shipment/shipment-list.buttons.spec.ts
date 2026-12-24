@@ -56,4 +56,21 @@ describe('Shipment list buttons', () => {
     expect(buttons(['BOOKING_OPERATOR'], ['SHIPMENT_READ'])['export']).toBe(true);
     expect(buttons(['JYOTI_ROLE', 'BRANCH_MANAGER'], ['OPS_SHIPMENT_SEARCH_READ'])['export']).toBe(true);
   });
+
+  it('Edit follows SHIPMENT_UPDATE for Customer Service and a created role such as CRM (ISO49, ISO63), never Cancel', () => {
+    for (const role of ['CUSTOMER_SERVICE', 'CRM']) {
+      expect(buttons([role], ['SHIPMENT_READ', 'SHIPMENT_UPDATE']), role).toMatchObject({ update: true, changeDate: true, cancel: false, create: false });
+    }
+    expect(buttons(['CUSTOMER_SERVICE'], ['SHIPMENT_READ'])).toMatchObject({ update: false, changeDate: false, export: true });
+    expect(buttons(['DELIVERY_OPERATOR'], ['SHIPMENT_READ', 'SHIPMENT_UPDATE'])['update']).toBe(false);
+  });
+
+  it('keeps the company commission from head-office Customer Service; the company admin still sees it', () => {
+    const shows = (role: string) => {
+      buttons([role], ['SHIPMENT_READ']);
+      return (TestBed.createComponent(ShipmentList).componentInstance as unknown as { showsCompanyCommission: boolean }).showsCompanyCommission;
+    };
+    expect(shows('CUSTOMER_SERVICE')).toBe(false);
+    expect(shows('COMPANY_ADMIN')).toBe(true);
+  });
 });

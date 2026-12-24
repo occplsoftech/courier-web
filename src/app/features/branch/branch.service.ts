@@ -1,6 +1,7 @@
+import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs/operators';
-import { ApiService } from '@core/services/api.service';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
   AddBranchPincodesResult, Branch, BranchPincode, BranchResponse, CreateBranchRequest,
@@ -57,8 +58,9 @@ export class BranchService {
   // ---- lookups (for dropdowns / id→name resolution) -------------------------
   /** Active company users, as options for the manager picker and the table's name map. */
   managers() {
+    // Only names beside a branch: whoever reads branches without the Users right simply sees none, not a refusal.
     return this.api
-      .page<AppUser>(API.users, { page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' })
+      .page<AppUser>(API.users, { page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' }, new HttpContext().set(SILENT_ERRORS, true))
       .pipe(map((p): Lookup[] => p.content.map((u) => ({
         id: u.id, label: u.displayName, hint: u.designation || u.email
       }))));

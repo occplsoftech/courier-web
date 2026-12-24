@@ -65,6 +65,12 @@ export class NavigationService {
   /** The visible, permission-filtered, order-sorted menu tree. */
   readonly menu = computed<NavNode[]>(() => this.filter(this.override() ?? NAVIGATION));
 
+  /** Whether the signed-in user's own menu leads to `route`: shortcuts elsewhere offer only what the sidebar would. */
+  canOpen(route: string): boolean {
+    const leads = (nodes: NavNode[]): boolean => nodes.some((n) => n.route === route || leads(n.children ?? []));
+    return leads(this.menu());
+  }
+
   // ── collapse ──────────────────────────────────────────────────────────────
   toggleCollapsed(): void { this.setCollapsed(!this.collapsed()); }
   setCollapsed(v: boolean): void { this.collapsed.set(v); storage.set(COLLAPSE_KEY, v ? '1' : '0'); }
@@ -142,7 +148,8 @@ export function menuRequirement(node: NavNode): AccessRequirement {
     permissions: node.permission ? [node.permission] : [],
     roles: node.roles ?? [],
     orRoles: node.orRoles ?? [],
-    orPermissions: node.orPermission ? [node.orPermission] : []
+    orPermissions: node.orPermission ? [node.orPermission] : [],
+    orRight: node.orRight
   };
 }
 

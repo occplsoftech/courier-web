@@ -443,6 +443,8 @@ export interface ShipmentDrs {
   deliveredAt?: string | null;
   receiverName?: string | null;
   deliveryRemarks?: string | null;
+  /** Name of the delivery user, co-loader or vendor on the run; missing on an older server. */
+  deliveryPerson?: string | null;
 }
 
 /** One uploaded document reference — GET/POST /shipments/{id}/documents. */
@@ -1271,6 +1273,7 @@ export interface DrsSummary {
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
 export interface DrsShipmentRow {
+  bookingDate?: string | null;
   numberOfPackages?: number | null;
   actualWeight?: number | null;
   /** COD to collect from the receiver; null when none. */

@@ -9,21 +9,22 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
+import { FranchiseOnboarding } from './franchise-onboarding';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  ApprovalStepView, FRANCHISE_LABELS, PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService,
-  SERVICE_LABELS, STATUS_LABELS, cutoff, needsReason, nextStatuses, statusTone
+  AREA_TYPE_LABELS, ApprovalStepView, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, Onboarding, OWNERSHIP_LABELS,
+  PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService, SERVICE_LABELS, STATUS_LABELS, TIERS, TIER_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
 /**
- * One franchise application: the applicant's answers, PIN codes, the three department approvals (Operation, Tech / IT,
- * Admin, Accounts & Legal), status change, notes and timeline.
+ * One franchise application: the applicant's answers, PIN codes, the three department approvals in order (Accounts,
+ * IT & Tech, Operation), the onboarding steps, ownership, tier and type, the branch made from it, status change, notes and timeline.
  */
 @Component({
   selector: 'app-partner-application-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, UiCard, UiLoader],
+  imports: [DatePipe, FormsModule, FranchiseOnboarding, RouterLink, UiCard, UiLoader],
   template: `
     <div class="page">
       <a class="back" routerLink="/partner-applications">← Partner Applications</a>
@@ -61,6 +62,7 @@ import {
                 <dt>District</dt><dd>{{ a.officeDistrict || '—' }}</dd>
                 <dt>State</dt><dd>{{ a.officeState || '—' }}</dd>
                 <dt>Zone</dt><dd>{{ a.officeZone || '—' }}</dd>
+                <dt>Map</dt><dd>@if (a.mapLink) { <a [href]="a.mapLink" target="_blank" rel="noopener noreferrer">Open in Google Maps</a> } @else { — }</dd>
               </dl>
             </app-card>
 
@@ -85,6 +87,19 @@ import {
               </dl>
             </app-card>
 
+            <app-card>
+              <h2 class="h2">Area &amp; business potential</h2>
+              <dl>
+                <dt>Area type</dt><dd>{{ a.areaType ? areaLabels[a.areaType] : '—' }}</dd>
+                <dt>Industry served</dt><dd>{{ a.industryServed || '—' }}</dd>
+                <dt>Nearest airport</dt><dd>{{ a.nearestAirport || '—' }}@if (a.airportDistanceKm != null) { · {{ a.airportDistanceKm }} km away }</dd>
+                <dt>Shipments per day</dt><dd>{{ a.shipmentsPerDay ?? '—' }}</dd>
+                <dt>Key shippers</dt><dd>{{ a.keyShippers || '—' }}</dd>
+                <dt>Existing tie-ups</dt><dd>{{ a.existingTieUps || '—' }}</dd>
+                <dt>Heard of us from</dt><dd>{{ a.leadSource || '—' }}</dd>
+              </dl>
+            </app-card>
+
             @if (a.reason) {
               <app-card>
                 <h2 class="h2">Why OCCPL and this franchise type</h2>
@@ -96,7 +111,7 @@ import {
               <h2 class="h2">PIN codes they can serve ({{ a.pincodes?.length ?? 0 }})</h2>
               <div class="wrap">
                 <table>
-                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Premium cut-offs</th></tr></thead>
+                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Cut-offs</th></tr></thead>
                   <tbody>
                     @for (p of a.pincodes ?? []; track p.pincode) {
                       <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.taluka || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td><td>{{ p.zone || '—' }}</td>
@@ -110,9 +125,61 @@ import {
           </div>
 
           <div class="col">
+            <app-franchise-onboarding [applicationId]="a.id" [branchId]="a.branchId ?? null" [canUpdate]="canUpdate()" [version]="onboardingVersion()"
+              (loaded)="onboarding.set($event)" (changed)="onOnboardingChanged()" />
+
+            @if (a.status === 'APPROVED') {
+              <app-card>
+                <h2 class="h2">Branch</h2>
+                @if (a.branchId) {
+                  <p class="done" data-branch>Created: <a [routerLink]="['/branches', a.branchId]">{{ a.branchName || 'Open branch' }}{{ a.branchCode ? ' (' + a.branchCode + ')' : '' }}</a></p>
+                } @else {
+                  @if (setupBlocker(); as why) {
+                    <p class="muted" data-blocker>{{ why }}</p>
+                  } @else {
+                    <p class="muted">Approved by all three departments. Assign PIN codes or areas and create its branch and login.</p>
+                    <a class="btn link" data-create-branch [routerLink]="['/partner-applications', a.id, 'create-branch']">Assign PIN codes and create branch</a>
+                  }
+                }
+              </app-card>
+            }
+
+            <app-card>
+              <h2 class="h2">Franchise details</h2>
+              @if (canUpdate() && !a.branchId) {
+                <label class="lbl" for="pa-own">Owned by</label>
+                <select id="pa-own" [(ngModel)]="ownership">
+                  <option ngValue="SELF">Self (our own company)</option>
+                  <option ngValue="OTHER">Other (outside owner)</option>
+                </select>
+                <label class="lbl" for="pa-tier">Location tier</label>
+                <select id="pa-tier" [(ngModel)]="tier">
+                  <option [ngValue]="null">Not chosen</option>
+                  @for (t of tiers; track t) { <option [ngValue]="t">{{ tierLabels[t] }}</option> }
+                </select>
+                @if (a.suggestedTier && a.suggestedTier !== tier) {
+                  <p class="muted suggest" data-suggested-tier>The applicant's area type points to {{ tierLabels[a.suggestedTier] }}.</p>
+                }
+                <label class="lbl" for="pa-type">Franchise type</label>
+                <select id="pa-type" [(ngModel)]="type">
+                  @for (t of typeOptions(); track t) { <option [ngValue]="t">{{ typeLabels[t] }}</option> }
+                </select>
+                <button type="button" class="btn" data-save-details [disabled]="busy() || !type || !detailsChanged()" (click)="saveDetails()">Save details</button>
+              } @else {
+                <dl>
+                  <dt>Owned by</dt><dd>{{ ownershipLabels[a.ownership] }}</dd>
+                  <dt>Location tier</dt><dd>{{ a.locationTier ? tierLabels[a.locationTier] : '—' }}</dd>
+                  <dt>Franchise type</dt><dd>{{ a.franchiseType ? typeLabels[a.franchiseType] : '—' }}</dd>
+                </dl>
+              }
+            </app-card>
+
             <app-card>
               <h2 class="h2">Approvals</h2>
-              <p class="text-caption hint">Approved once Operation, Tech / IT and Admin, Accounts &amp; Legal have each approved. Any one rejecting rejects it.</p>
+              <p class="text-caption hint">In order: Accounts, then IT &amp; Tech, then Operation. Any one rejecting rejects it.</p>
+              @if (onboarding()?.termsPending) {
+                <p class="muted" data-terms-pending>Approvals open once the Commercial terms step is finished.</p>
+              }
               @if (approvals() === null) {
                 <p class="muted">Loading…</p>
               } @else {
@@ -207,9 +274,12 @@ import {
     .lbl { display:block; font:600 15px var(--font-sans); margin:10px 0 6px; }
     select, textarea { width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--surface-border); border-radius:10px; font:400 16px var(--font-sans); background:var(--surface); color:var(--content); }
     .btn { margin-top:12px; padding:9px 18px; border:0; border-radius:10px; background:var(--brand-700); color:#fff; font:700 16px var(--font-sans); cursor:pointer; }
+    .btn.link { display:inline-block; color:#fff; text-decoration:none; }
+    .done { margin:0; font:400 16px var(--font-sans); }
     .btn.ghost { background:var(--surface-muted); color:var(--brand-700); }
     .btn.sm { margin-top:0; padding:7px 14px; font-size:15px; }
     .btn.danger { background:var(--danger); }
+    .suggest { margin:6px 0 0; font:400 15px var(--font-sans); }
     .hint { margin:-6px 0 12px; }
     .steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
     .step { border:1px solid var(--surface-border); border-radius:12px; padding:10px 12px; }
@@ -244,6 +314,10 @@ export class PartnerApplicationDetail implements OnInit {
   private readonly dialogs = inject(DialogService);
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly typeLabels = FRANCHISE_LABELS;
+  protected readonly ownershipLabels = OWNERSHIP_LABELS;
+  protected readonly tiers = TIERS;
+  protected readonly tierLabels = TIER_LABELS;
+  protected readonly areaLabels = AREA_TYPE_LABELS;
   protected readonly tone = statusTone;
   protected readonly reasonNeeded = needsReason;
   protected readonly cutoff = cutoff;
@@ -251,10 +325,29 @@ export class PartnerApplicationDetail implements OnInit {
   readonly app = signal<PartnerApplication | null>(null);
   readonly history = signal<PartnerApplicationHistory[] | null>(null);
   readonly approvals = signal<ApprovalStepView[] | null>(null);
+  readonly onboarding = signal<Onboarding | null>(null);
+  /** Raised to make the onboarding card read its steps again. */
+  readonly onboardingVersion = signal(0);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
   readonly canUpdate = computed(() => this.permissions.hasPermission('PARTNER_APPLICATION_UPDATE'));
+  /** An older application's own type stays listed until one of the three is chosen. */
+  readonly typeOptions = computed<FranchiseType[]>(() => {
+    const t = this.app()?.franchiseType;
+    return t && !OFFERED_TYPES.includes(t) ? [t, ...OFFERED_TYPES] : OFFERED_TYPES;
+  });
+  /** Why the branch cannot be created yet, or null when it can. */
+  readonly setupBlocker = computed(() => {
+    const a = this.app();
+    if (!a?.franchiseType || !OFFERED_TYPES.includes(a.franchiseType)) return 'To create the branch, first choose Super, Booking or Delivery as the franchise type below.';
+    if (!a.locationTier) return 'To create the branch, first choose the location tier below.';
+    if (!this.permissions.hasRole('COMPANY_ADMIN')) return 'A company admin can now assign PIN codes and create the branch.';
+    return null;
+  });
+  ownership: FranchiseOwnership = 'OTHER';
+  tier: LocationTier | null = null;
+  type: FranchiseType | null = null;
   nextStatus: PartnerApplicationStatus | null = null;
   statusNote = '';
   note = '';
@@ -262,7 +355,7 @@ export class PartnerApplicationDetail implements OnInit {
   ngOnInit(): void {
     this.service.get(this.id()).subscribe({
       next: (a) => {
-        this.app.set(a);
+        this.show(a);
         this.breadcrumb.set([{ label: 'Administration' }, { label: 'Partner Applications', route: '/partner-applications' },
           { label: a.referenceNo }]);
       },
@@ -285,8 +378,34 @@ export class PartnerApplicationDetail implements OnInit {
       case 'SUBMITTED': return 'Application submitted';
       case 'NOTE': return 'Note';
       case 'APPROVAL': return 'Approval';
+      case 'DETAILS_CHANGED': return 'Franchise details changed';
+      case 'ONBOARDING': return 'Onboarding';
+      case 'BRANCH_CREATED': return 'Branch created';
       default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
     }
+  }
+
+  /** Shows the application and starts the details form from it. */
+  private show(a: PartnerApplication): void {
+    this.app.set(a);
+    this.ownership = a.ownership;
+    // The server leaves unset fields out of its answer.
+    this.tier = a.locationTier ?? null;
+    this.type = a.franchiseType ?? null;
+  }
+
+  detailsChanged(): boolean {
+    const a = this.app();
+    return !!a && (this.ownership !== a.ownership || this.tier !== (a.locationTier ?? null) || this.type !== (a.franchiseType ?? null));
+  }
+
+  saveDetails(): void {
+    if (!this.type) return;
+    this.busy.set(true);
+    this.service.changeDetails(this.id(), this.ownership, this.tier, this.type).subscribe({
+      next: (a) => { this.busy.set(false); this.show(a); this.notify.success('Details saved.'); this.loadHistory(); this.loadApprovals(); this.refreshOnboarding(); },
+      error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the details.')); }
+    });
   }
 
   saveStatus(): void {
@@ -307,6 +426,7 @@ export class PartnerApplicationDetail implements OnInit {
         this.notify.success(`Moved to ${STATUS_LABELS[a.status]}.`);
         this.loadHistory();
         this.loadApprovals();
+        this.refreshOnboarding();
       },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not change the status.')); }
     });
@@ -335,6 +455,7 @@ export class PartnerApplicationDetail implements OnInit {
         this.notify.success(decision === 'APPROVED' ? `Approved for ${s.label}.` : `Rejected for ${s.label}.`);
         this.reloadApp();
         this.loadHistory();
+        this.refreshOnboarding();
       },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not save the decision.')); }
     });
@@ -348,6 +469,17 @@ export class PartnerApplicationDetail implements OnInit {
       next: () => { this.busy.set(false); this.note = ''; this.notify.success('Note added.'); this.loadHistory(); },
       error: (e) => { this.busy.set(false); this.notify.error(apiMessage(e, 'Could not add the note.')); }
     });
+  }
+
+  /** A step was finished or reopened: the status, approvals and timeline may have moved with it. */
+  onOnboardingChanged(): void {
+    this.reloadApp();
+    this.loadApprovals();
+    this.loadHistory();
+  }
+
+  private refreshOnboarding(): void {
+    this.onboardingVersion.update((v) => v + 1);
   }
 
   private reloadApp(): void {

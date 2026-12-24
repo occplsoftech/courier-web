@@ -364,6 +364,54 @@ describe('DomesticCashBooking', () => {
     expect(c['totalOf'](m)).toBe(Math.round(1180 + 110 + 222 + (110 + 222) * 0.18));
   });
 
+  describe("a client's CFT per mode", () => {
+    const none = { fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+      cftSurface: null, cftAir: null, codSlabs: null };
+    const settingsUrl = (id: string) => (r: { url: string }) => r.url.includes(`/customers/${id}/settings`);
+    const open = () => {
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      f.detectChanges();
+      c['serviceOptions'].set([{ value: 'svc-srf', label: 'Surface' }, { value: 'svc-prm', label: 'Premium' }]);
+      c['airTypes'].set(new Set());
+      c['itemType'].set('PARCEL');
+      c['rows'].set([{ length: 50, width: 50, height: 50, weightGrams: 10000, pieces: 1 }]);
+      c['client'].set({ id: 'cust-1', displayName: 'TACO', addresses: [] });
+      f.detectChanges();
+      return { f, c, http: TestBed.inject(HttpTestingController) };
+    };
+    const answer = (http: HttpTestingController, premiumFails = false) =>
+      http.match(settingsUrl('cust-1')).forEach((r) => {
+        const premium = r.request.urlWithParams.includes('svc-prm');
+        if (premium && premiumFails) { r.flush({}, { status: 500, statusText: 'x' }); return; }
+        r.flush({ success: true, data: { own: none, effective: { ...none, cftSurface: premium ? 5000 : 2700, cftAir: 5000 } } });
+      });
+
+    it('weighs each mode with its own CFT, as the server does when it saves', () => {
+      const { c, http } = open();
+      answer(http);
+      expect(c['weightsFor']('svc-srf').chargeable).toBeCloseTo(46.296);
+      expect(c['weightsFor']('svc-prm').chargeable).toBe(25);
+    });
+
+    it('falls back to the All Modes CFT for a mode whose settings did not load', () => {
+      const { c, http } = open();
+      answer(http, true);
+      expect(c['weightsFor']('svc-prm').chargeable).toBeCloseTo(46.296);
+    });
+
+    it('re-prices when a mode\'s CFT arrives, and drops it with the client', () => {
+      const { f, c, http } = open();
+      const before = c['ratesKeyNow']();
+      answer(http);
+      expect(c['ratesKeyNow']()).not.toBe(before);
+      c['client'].set(null);
+      f.detectChanges();
+      expect(c['weightsFor']('svc-prm').chargeable).toBe(25); // the system's 5000
+      expect(c['weightsFor']('svc-srf').chargeable).toBe(25);
+    });
+  });
+
   it('starts on Non-Document (Parcel)', () => {
     const c = make();
     expect(c['itemType']()).toBe('PARCEL');
