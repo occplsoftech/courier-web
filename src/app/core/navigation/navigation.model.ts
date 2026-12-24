@@ -51,6 +51,9 @@ export interface NavNode {
    */
   partnerOnly?: boolean;
 
+  /** Only for the manager of a franchise branch: the franchise's own PIN codes and cut-off times. */
+  franchiseOnly?: boolean;
+
   children?: NavNode[];
   badge?: string;
 

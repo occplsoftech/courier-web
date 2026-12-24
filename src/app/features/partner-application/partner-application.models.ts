@@ -2,7 +2,7 @@
 export type PartnerApplicationStatus = 'NEW' | 'CONTACTED' | 'SHORTLISTED' | 'KYC_SUBMITTED' | 'APPROVED' | 'ON_HOLD' | 'REJECTED';
 export type FranchiseType = 'SUPER' | 'FRANCHISE' | 'BOOKING' | 'DELIVERY' | 'BOOKING_COUNTER';
 export type PartnerService = 'DOCUMENT' | 'PARCEL' | 'REVERSE_PICKUP';
-export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED' | 'ONBOARDING';
+export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED' | 'ONBOARDING' | 'AREAS_CHANGED';
 /** SELF: the company's own franchise. OTHER: an outside owner's. */
 export type FranchiseOwnership = 'SELF' | 'OTHER';
 export type LocationTier = 'TIER_1' | 'TIER_2' | 'TIER_3';
@@ -309,4 +309,39 @@ export function rowProblem(row: SetupRow): string | null {
     if (c.second <= c.first) return `${SERVICE_LABELS[s]}: the 2nd cut-off must be later than the 1st`;
   }
   return null;
+}
+
+// ------------------------------------------------------------------ a franchise's own PIN codes
+
+export interface FranchiseAreas {
+  branchId: string;
+  branchCode: string;
+  branchName: string;
+  franchiseType: FranchiseType;
+  /** The franchise's hub, sent to the office only: a PIN code can move over from it. */
+  hubId?: string | null;
+  /** Opened by a company admin, who alone may remove PIN codes. */
+  office: boolean;
+  /** No `services`: given to the branch by the office, still to be filled in. */
+  pincodes: { pincode: string; place?: Place | null; services: ServiceCutoffs[] }[];
+}
+
+export interface PincodeServices { pincode: string; services: ServiceCutoffs[] }
+
+export interface SaveFranchiseAreas { added: PincodeServices[]; changed: PincodeServices[]; removed: string[] }
+
+/** What the row sends: the ticked services with their times. */
+export function rowServices(row: SetupRow): PincodeServices {
+  return {
+    pincode: row.pincode,
+    services: SERVICES.filter((s) => row.cells[s].on).map((s) => ({ service: s, firstCutoff: row.cells[s].first, secondCutoff: row.cells[s].second }))
+  };
+}
+
+/** Who delivers at a PIN code the franchise already has. */
+export function deliveredBy(type: FranchiseType | null, place: Place | null | undefined, branchId: string): { text: string; tone: 'ok' | 'info' | 'bad' } {
+  if (!place) return { text: 'Not in the PIN code master', tone: 'bad' };
+  if (place.holderBranchId === branchId) return { text: 'Delivered by this branch', tone: 'ok' };
+  if (place.holderBranchId) return { text: `Delivered by ${place.holderBranchName}`, tone: 'info' };
+  return { text: 'No delivery branch yet', tone: type === 'DELIVERY' ? 'bad' : 'info' };
 }

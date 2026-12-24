@@ -1282,6 +1282,17 @@ export const routes: Routes = [
         data: { roles: ['COMPANY_ADMIN'], permissions: ['PARTNER_APPLICATION_UPDATE'] },
         loadComponent: () => import('@features/partner-application/franchise-branch-setup').then((m) => m.FranchiseBranchSetup)
       },
+      // The franchise's own login keeps its PIN codes; the office opens the same page for any franchise branch.
+      {
+        path: 'my-pincodes', title: 'My PIN Codes', canActivate: [roleGuard],
+        data: { roles: [AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER] },
+        loadComponent: () => import('@features/partner-application/franchise-areas').then((m) => m.FranchiseAreas)
+      },
+      {
+        path: 'partner-applications/:id/pincodes/:branchId', title: 'Franchise PIN Codes', canActivate: [roleGuard],
+        data: { roles: ['COMPANY_ADMIN'] },
+        loadComponent: () => import('@features/partner-application/franchise-areas').then((m) => m.FranchiseAreas)
+      },
       {
         path: 'kyc/review', title: 'KYC Review', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/kyc/kyc-review').then((m) => m.KycReview)

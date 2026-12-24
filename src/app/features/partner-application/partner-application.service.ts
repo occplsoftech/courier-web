@@ -5,8 +5,8 @@ import { API } from '@core/config/api-endpoints';
 import { Branch } from '@core/models/branch.model';
 import { Page } from '@core/models/page.model';
 import {
-  ApprovalDecision, ApprovalStep, ApprovalStepView, BranchSetup, CreateFranchiseBranch, FranchiseBranch, FranchiseOwnership,
-  FranchiseType, LocationTier, Onboarding, OnboardingStep, Place, SaveOnboardingStep, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
+  ApprovalDecision, ApprovalStep, ApprovalStepView, BranchSetup, CreateFranchiseBranch, FranchiseAreas, FranchiseBranch, FranchiseOwnership,
+  FranchiseType, LocationTier, Onboarding, OnboardingStep, Place, SaveFranchiseAreas, SaveOnboardingStep, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
 } from './partner-application.models';
 
 /** Join with us — the admin side: review applications from the website. */
@@ -72,6 +72,16 @@ export class PartnerApplicationService {
   }
   createBranch(id: string, body: CreateFranchiseBranch): Observable<FranchiseBranch> {
     return this.api.post<FranchiseBranch>(`${API.partnerApplications}/${encodeURIComponent(id)}/branch`, body);
+  }
+  /** A franchise's own PIN codes; the office names the branch. */
+  areas(branchId?: string): Observable<FranchiseAreas> {
+    return this.api.get<FranchiseAreas>(API.franchiseAreas, { branchId });
+  }
+  areaPlaces(q: string, branchId?: string): Observable<{ places: Place[]; more: boolean }> {
+    return this.api.get<{ places: Place[]; more: boolean }>(`${API.franchiseAreas}/places`, { q, branchId });
+  }
+  saveAreas(body: SaveFranchiseAreas, branchId?: string): Observable<FranchiseAreas> {
+    return this.api.put<FranchiseAreas>(API.franchiseAreas + (branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''), body);
   }
   hubs(): Observable<Page<Branch>> {
     return this.api.page<Branch>(API.branches, { branchType: 'HUB', status: 'ACTIVE', page: 0, size: 200, sort: 'branchName,asc' });

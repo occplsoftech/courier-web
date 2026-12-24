@@ -115,6 +115,8 @@ export const API = {
   followUps: '/follow-ups',
   /** Join with us — franchise applications from the website. See MEMORY/modules/partner-applications.md (courier-service). */
   partnerApplications: '/partner-applications',
+  /** A franchise's own PIN codes, services and cut-off times. */
+  franchiseAreas: '/franchise-areas',
   /** E-Way Bill Management — standalone CRUD/lifecycle. Shipment Booking itself carries
    *  E-Way Bill data inline (see shipments); this is for managing one afterward. See
    *  MEMORY/modules/eway-bill.md. */
