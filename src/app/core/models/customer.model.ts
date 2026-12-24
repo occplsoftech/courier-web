@@ -31,6 +31,8 @@ export interface CustomerBusinessFields {
   contactPerson?: string | null;
   defaultPaymentMode?: CustomerPaymentMode | null;
   billingFrequency?: BillingFrequency | null;
+  /** GST % on this customer's invoices; null = the company's Credit customer GST %. Only a company admin may change it. */
+  gstPercentage?: number | null;
   billingAddressLine1?: string | null;
   billingAddressLine2?: string | null;
   billingCity?: string | null;

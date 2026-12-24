@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { CreateCustomerRequest } from '@core/models/customer.model';
+import { PermissionService } from '@core/auth/permission.service';
 import { CustomerForm } from './customer-form';
 
 /**
@@ -24,7 +25,7 @@ describe('CustomerForm — GST is mandatory only for a business customer', () =>
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CustomerForm],
-      providers: [provideNoopAnimations()]
+      providers: [provideNoopAnimations(), { provide: PermissionService, useValue: { hasRole: () => true } }]
     });
     fixture = TestBed.createComponent(CustomerForm);
     fixture.componentRef.setInput('mode', 'create');
@@ -106,7 +107,7 @@ describe('CustomerForm — the customer code can be changed on edit', () => {
   };
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [CustomerForm], providers: [provideNoopAnimations()] });
+    TestBed.configureTestingModule({ imports: [CustomerForm], providers: [provideNoopAnimations(), { provide: PermissionService, useValue: { hasRole: () => true } }] });
     fixture = TestBed.createComponent(CustomerForm);
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('customer', existing);
@@ -131,5 +132,46 @@ describe('CustomerForm — the customer code can be changed on edit', () => {
   it('a cleared code is sent as null, which keeps the current code', () => {
     form().form.patchValue({ customerCode: '' });
     expect(emitted()!['customerCode']).toBeNull();
+  });
+});
+
+describe('CustomerForm — GST % on invoices', () => {
+  const setup = (admin: boolean, gstPercentage: number | null) => {
+    TestBed.configureTestingModule({
+      imports: [CustomerForm],
+      providers: [provideNoopAnimations(), { provide: PermissionService, useValue: { hasRole: (r: string) => admin && r === 'COMPANY_ADMIN' } }]
+    });
+    const fixture = TestBed.createComponent(CustomerForm);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('customer', { id: 'c1', customerType: 'BUSINESS', firstName: 'Asha', lastName: 'Shah', mobile: '9876543210',
+      gstNumber: '27ABCDE1234F1Z5', version: 1, addresses: [], gstPercentage });
+    fixture.detectChanges();
+    const f = fixture.componentInstance as unknown as { form: { get: (n: string) => { setValue: (v: unknown) => void; disabled: boolean; valid: boolean } }; submit: () => void };
+    let body: CreateCustomerRequest | undefined;
+    fixture.componentInstance.saved.subscribe((b) => (body = b as CreateCustomerRequest));
+    return { fixture, gst: f.form.get('gstPercentage'), save: () => { f.submit(); return body; } };
+  };
+
+  it('a company admin sets it, 0 included, and clears it back to the company rate', () => {
+    const { gst, save } = setup(true, 12);
+    expect(save()!.gstPercentage).toBe(12);
+    gst.setValue(0);
+    expect(save()!.gstPercentage).toBe(0);
+    gst.setValue('');
+    expect(save()!.gstPercentage).toBeNull();
+  });
+
+  it('refuses a rate outside 0 to 100 or with more than 2 decimals', () => {
+    const { gst } = setup(true, null);
+    for (const bad of [-1, 101, 5.125]) { gst.setValue(bad); expect(gst.valid).toBe(false); }
+    gst.setValue(5.5);
+    expect(gst.valid).toBe(true);
+  });
+
+  it('anyone else sees it locked, and saving keeps the stored rate', () => {
+    const { fixture, gst, save } = setup(false, 5);
+    expect(gst.disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Only a company admin');
+    expect(save()!.gstPercentage).toBe(5);
   });
 });
