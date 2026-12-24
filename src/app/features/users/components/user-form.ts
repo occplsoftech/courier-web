@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild, untracked } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -173,6 +173,8 @@ export class UserForm {
   readonly hubs = input<Lookup[]>([]);
   readonly managers = input<Lookup[]>([]);
   readonly saving = input(false);
+  /** Create only: field values to start with. */
+  readonly prefill = input<Record<string, unknown> | null>(null);
   /** Edit mode: company admins may correct the email (a sign-in address); others see it read-only. */
   readonly canEditEmail = input(false);
 
@@ -243,6 +245,7 @@ export class UserForm {
     this.managers().map((m) => ({ value: m.id, label: m.hint ? `${m.label} · ${m.hint}` : m.label })));
 
   constructor() {
+    effect(() => { const p = this.prefill(); if (p && this.mode() === 'create') untracked(() => this.form.patchValue(p)); });
     effect(() => { const u = this.user(); if (u && this.mode() === 'edit') this.hydrate(u); });
     effect(() => {
       if (this.mode() !== 'edit') return;

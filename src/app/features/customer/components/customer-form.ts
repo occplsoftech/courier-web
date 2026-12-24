@@ -206,6 +206,8 @@ export class CustomerForm {
   readonly mode = input<'create' | 'edit'>('create');
   readonly customer = input<CustomerResponse | null>(null);
   readonly saving = input(false);
+  /** Create only: field values to start with. */
+  readonly prefill = input<Record<string, unknown> | null>(null);
   /** Pre-selected type when creating (the Business Customer menu starts at BUSINESS). */
   readonly initialType = input<CustomerType>('INDIVIDUAL');
 
@@ -242,6 +244,7 @@ export class CustomerForm {
 
   constructor() {
     effect(() => { const c = this.customer(); if (c && this.mode() === 'edit') this.hydrate(c); });
+    effect(() => { const p = this.prefill(); if (p && this.mode() === 'create') untracked(() => this.form.patchValue(p)); });
     effect(() => { const z = this.initialZoneType(); untracked(() => this.zoneType.set(z)); });
     this.form.get('customerType')!.valueChanges.subscribe((v) => this.typeValue.set(v));
     this.form.get('customerCode')!.valueChanges.subscribe((v) => this.codeValue.set(v ?? ''));

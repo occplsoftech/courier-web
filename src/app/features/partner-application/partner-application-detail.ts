@@ -12,12 +12,13 @@ import { apiMessage } from '@features/communication/api-error';
 import { FranchiseOnboarding } from './franchise-onboarding';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  AREA_TYPE_LABELS, ApprovalStepView, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, Onboarding, OWNERSHIP_LABELS,
+  AREA_TYPE_LABELS, ApprovalStepView, CLIENT_SERVICE_LABELS, KIND_LABELS, VEHICLE_LABELS, WORK_LABELS, FRANCHISE_LABELS, FranchiseOwnership, FranchiseType, LocationTier, OFFERED_TYPES, Onboarding, OWNERSHIP_LABELS,
   PartnerApplication, PartnerApplicationHistory, PartnerApplicationStatus, PartnerService, SERVICE_LABELS, STATUS_LABELS, TIERS, TIER_LABELS, cutoff, needsReason, nextStatuses, statusTone
 } from './partner-application.models';
 
 /**
- * One franchise application: the applicant's answers, PIN codes, the three department approvals in order (Accounts,
+ * One application. A delivery partner or business client: their answers, status, and a link to create the user or customer.
+ * A franchise: the applicant's answers, PIN codes, the three department approvals in order (Accounts,
  * IT & Tech, Operation), the onboarding steps, ownership, tier and type, the branch made from it, status change, notes and timeline.
  */
 @Component({
@@ -27,14 +28,14 @@ import {
   imports: [DatePipe, FormsModule, FranchiseOnboarding, RouterLink, UiCard, UiLoader],
   template: `
     <div class="page">
-      <a class="back" routerLink="/partner-applications">← Partner Applications</a>
+      <a class="back" routerLink="/partner-applications" [queryParams]="backParams()">← Partner Applications</a>
       @if (error()) {
         <app-card><p class="err" role="alert">{{ error() }}</p></app-card>
       } @else if (app(); as a) {
         <header class="head">
           <div>
-            <h1 class="text-h1">{{ a.ownerName }} <span class="ref">{{ a.referenceNo }}</span></h1>
-            <p class="text-caption">{{ a.franchiseType ? typeLabels[a.franchiseType] : 'Franchise' }} · received {{ a.createdAt | date: 'd MMM y, h:mm a' }}</p>
+            <h1 class="text-h1">{{ a.kind === 'BUSINESS_CLIENT' ? a.firmName : a.ownerName }} <span class="ref">{{ a.referenceNo }}</span></h1>
+            <p class="text-caption">{{ a.franchiseType ? typeLabels[a.franchiseType] : kindLabels[a.kind] }} · received {{ a.createdAt | date: 'd MMM y, h:mm a' }}</p>
           </div>
           <span class="badge" [attr.data-tone]="tone(a.status)">{{ statusLabels[a.status] }}</span>
         </header>
@@ -42,10 +43,16 @@ import {
         <div class="grid">
           <div class="col">
             <app-card>
-              <h2 class="h2">Applicant</h2>
+              <h2 class="h2">{{ a.kind === 'BUSINESS_CLIENT' ? 'Company and contact' : 'Applicant' }}</h2>
               <dl>
-                <dt>Name</dt><dd>{{ a.ownerName }}</dd>
-                <dt>Firm</dt><dd>{{ a.firmName || '—' }}</dd>
+                @if (a.kind === 'BUSINESS_CLIENT') {
+                  <dt>Company</dt><dd>{{ a.firmName }}</dd>
+                  <dt>Contact person</dt><dd>{{ a.ownerName }}@if (a.designation) { · {{ a.designation }} }</dd>
+                  <dt>GST</dt><dd>{{ a.gstNumber || '—' }}</dd>
+                } @else {
+                  <dt>Name</dt><dd>{{ a.ownerName }}</dd>
+                  @if (a.kind === 'FRANCHISE') { <dt>Firm</dt><dd>{{ a.firmName || '—' }}</dd> }
+                }
                 <dt>Mobile</dt><dd><a [href]="'tel:+91' + a.mobile">{{ a.mobile }}</a> @if (a.mobileVerifiedAt) { <span class="ok">✓ verified</span> } @else { <span class="unv">not verified</span> }</dd>
                 <dt>WhatsApp</dt><dd>@if (a.whatsapp) { <a [href]="'https://wa.me/91' + a.whatsapp" target="_blank" rel="noopener">{{ a.whatsapp }}</a> } @else { — }</dd>
                 <dt>E-mail</dt><dd>@if (a.email) { <a [href]="'mailto:' + a.email">{{ a.email }}</a> } @else { — }</dd>
@@ -53,7 +60,7 @@ import {
             </app-card>
 
             <app-card>
-              <h2 class="h2">Office</h2>
+              <h2 class="h2">{{ a.kind === 'RIDER' ? 'Home' : a.kind === 'BUSINESS_CLIENT' ? 'Pickup from' : 'Office' }}</h2>
               <dl>
                 <dt>Address</dt><dd>{{ a.officeAddress || '—' }}</dd>
                 <dt>PIN code</dt><dd>{{ a.officePincode || '—' }}</dd>
@@ -62,10 +69,42 @@ import {
                 <dt>District</dt><dd>{{ a.officeDistrict || '—' }}</dd>
                 <dt>State</dt><dd>{{ a.officeState || '—' }}</dd>
                 <dt>Zone</dt><dd>{{ a.officeZone || '—' }}</dd>
-                <dt>Map</dt><dd>@if (a.mapLink) { <a [href]="a.mapLink" target="_blank" rel="noopener noreferrer">Open in Google Maps</a> } @else { — }</dd>
+                @if (a.kind === 'FRANCHISE') {
+                  <dt>Map</dt><dd>@if (a.mapLink) { <a [href]="a.mapLink" target="_blank" rel="noopener noreferrer">Open in Google Maps</a> } @else { — }</dd>
+                }
               </dl>
             </app-card>
 
+            @if (a.kind === 'RIDER') {
+              <app-card>
+                <h2 class="h2">Work</h2>
+                <dl data-rider>
+                  <dt>Vehicle</dt><dd>{{ a.vehicleType ? vehicleLabels[a.vehicleType] : '—' }}</dd>
+                  <dt>Driving licence</dt><dd>{{ yesNo(a.hasDrivingLicence) }}</dd>
+                  <dt>Android phone</dt><dd>{{ yesNo(a.hasSmartphone) }}@if (a.hasSmartphone === false) { <span class="unv">needed for the rider app</span> }</dd>
+                  <dt>Wants to work</dt><dd>{{ a.workType ? workLabels[a.workType] : '—' }}</dd>
+                  <dt>Delivery experience</dt><dd>{{ a.businessExperience || '—' }}</dd>
+                  <dt>Can start</dt><dd>{{ a.canStart || '—' }}</dd>
+                  <dt>Heard of us from</dt><dd>{{ a.leadSource || '—' }}</dd>
+                </dl>
+              </app-card>
+            }
+            @if (a.kind === 'BUSINESS_CLIENT') {
+              <app-card>
+                <h2 class="h2">Shipping</h2>
+                <dl data-client>
+                  <dt>Ships</dt><dd>{{ a.goodsType || '—' }}</dd>
+                  <dt>Shipments per day</dt><dd>{{ a.shipmentsPerDay ?? '—' }}</dd>
+                  <dt>Usual weight</dt><dd>{{ a.usualWeight || '—' }}</dd>
+                  <dt>Services needed</dt><dd>{{ needs(a) }}</dd>
+                  <dt>Ships to</dt><dd>{{ a.shipsTo || '—' }}</dd>
+                  <dt>Courier used now</dt><dd>{{ a.existingTieUps || '—' }}</dd>
+                  <dt>Heard of us from</dt><dd>{{ a.leadSource || '—' }}</dd>
+                </dl>
+              </app-card>
+            }
+
+            @if (a.kind === 'FRANCHISE') {
             <app-card>
               <h2 class="h2">Business</h2>
               <dl>
@@ -100,31 +139,51 @@ import {
               </dl>
             </app-card>
 
+            }
+
             @if (a.reason) {
               <app-card>
-                <h2 class="h2">Why OCCPL and this franchise type</h2>
+                <h2 class="h2">{{ a.kind === 'FRANCHISE' ? 'Why OCCPL and this franchise type' : 'Message' }}</h2>
                 <p class="reason">{{ a.reason }}</p>
               </app-card>
             }
 
+            @if (a.kind !== 'BUSINESS_CLIENT') {
             <app-card>
-              <h2 class="h2">PIN codes they can serve ({{ a.pincodes?.length ?? 0 }})</h2>
+              <h2 class="h2">{{ a.kind === 'RIDER' ? 'PIN codes where they want to work' : 'PIN codes they can serve' }} ({{ a.pincodes?.length ?? 0 }})</h2>
               <div class="wrap">
                 <table>
-                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th><th>Services</th><th>Cut-offs</th></tr></thead>
+                  <thead><tr><th>PIN</th><th>Area</th><th>Taluka</th><th>District</th><th>State</th><th>Zone</th>@if (a.kind === 'FRANCHISE') { <th>Services</th><th>Cut-offs</th> }</tr></thead>
                   <tbody>
                     @for (p of a.pincodes ?? []; track p.pincode) {
                       <tr><td><strong>{{ p.pincode }}</strong></td><td>{{ p.area || '—' }}</td><td>{{ p.taluka || '—' }}</td><td>{{ p.district || '—' }}</td><td>{{ p.state || '—' }}</td><td>{{ p.zone || '—' }}</td>
+                        @if (a.kind === 'FRANCHISE') {
                         <td>{{ services(p.services) }}</td>
-                        <td class="nowrap">@if (p.firstCutoff) { 1st {{ cutoff(p.firstCutoff) }}@if (p.secondCutoff) {<br />2nd {{ cutoff(p.secondCutoff) }}} } @else { — }</td></tr>
+                        <td class="nowrap">@if (p.firstCutoff) { 1st {{ cutoff(p.firstCutoff) }}@if (p.secondCutoff) {<br />2nd {{ cutoff(p.secondCutoff) }}} } @else { — }</td>
+                        }</tr>
                     }
                   </tbody>
                 </table>
               </div>
             </app-card>
+            }
           </div>
 
           <div class="col">
+            @if (a.kind !== 'FRANCHISE' && a.status === 'APPROVED') {
+              <app-card>
+                <h2 class="h2">Next step</h2>
+                @if (a.kind === 'RIDER') {
+                  <p class="muted">Approved. Create the login. Name, mobile and e-mail are filled in; choose the branch and the delivery role.</p>
+                  @if (canCreateUser()) { <a class="btn link" data-create-user routerLink="/users/new" [queryParams]="{ application: a.id }">Create user</a> }
+                } @else {
+                  <p class="muted">Approved. Create the business customer. Company, contact, GST and address are filled in.</p>
+                  @if (canCreateCustomer()) { <a class="btn link" data-create-customer routerLink="/customers/new" [queryParams]="{ type: 'BUSINESS', application: a.id }">Create business customer</a> }
+                }
+              </app-card>
+            }
+
+            @if (a.kind === 'FRANCHISE') {
             <app-franchise-onboarding [applicationId]="a.id" [branchId]="a.branchId ?? null" [canUpdate]="canUpdate()" [version]="onboardingVersion()"
               (loaded)="onboarding.set($event)" (changed)="onOnboardingChanged()" />
 
@@ -209,6 +268,8 @@ import {
                 </ol>
               }
             </app-card>
+
+            }
 
             @if (canUpdate()) {
               <app-card>
@@ -322,6 +383,9 @@ export class PartnerApplicationDetail implements OnInit {
   protected readonly tierLabels = TIER_LABELS;
   protected readonly areaLabels = AREA_TYPE_LABELS;
   protected readonly tone = statusTone;
+  protected readonly kindLabels = KIND_LABELS;
+  protected readonly vehicleLabels = VEHICLE_LABELS;
+  protected readonly workLabels = WORK_LABELS;
   protected readonly reasonNeeded = needsReason;
   protected readonly cutoff = cutoff;
 
@@ -333,10 +397,14 @@ export class PartnerApplicationDetail implements OnInit {
   readonly onboardingVersion = signal(0);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
-  readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
+  readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status, a.kind) : []; });
   /** Only a company admin may open another branch's PIN codes. */
   readonly isAdmin = computed(() => this.permissions.hasRole('COMPANY_ADMIN'));
   readonly canUpdate = computed(() => this.permissions.hasPermission('PARTNER_APPLICATION_UPDATE'));
+  /** The same roles as the routes these lead to. */
+  readonly canCreateUser = computed(() => this.permissions.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']));
+  readonly canCreateCustomer = computed(() => this.permissions.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER', 'BOOKING_OPERATOR', 'CUSTOMER_SERVICE']));
+  readonly backParams = computed(() => { const k = this.app()?.kind; return k && k !== 'FRANCHISE' ? { kind: k } : {}; });
   /** An older application's own type stays listed until one of the three is chosen. */
   readonly typeOptions = computed<FranchiseType[]>(() => {
     const t = this.app()?.franchiseType;
@@ -361,13 +429,17 @@ export class PartnerApplicationDetail implements OnInit {
     this.service.get(this.id()).subscribe({
       next: (a) => {
         this.show(a);
+        this.loadApprovals();
         this.breadcrumb.set([{ label: 'Administration' }, { label: 'Partner Applications', route: '/partner-applications' },
           { label: a.referenceNo }]);
       },
       error: (e) => this.error.set(apiMessage(e, 'Could not load this application.'))
     });
     this.loadHistory();
-    this.loadApprovals();
+  }
+
+  needs(a: PartnerApplication): string {
+    return (a.clientServices ?? []).map((s) => CLIENT_SERVICE_LABELS[s] ?? s).join(', ') || '—';
   }
 
   yesNo(v: boolean | null | undefined): string {
@@ -492,7 +564,9 @@ export class PartnerApplicationDetail implements OnInit {
     this.service.get(this.id()).subscribe({ next: (a) => this.app.set(a), error: () => undefined });
   }
 
+  /** Only a franchise is approved by the departments. */
   private loadApprovals(): void {
+    if (this.app()?.kind !== 'FRANCHISE') return;
     this.service.approvals(this.id()).subscribe({
       next: (a) => this.approvals.set(a),
       error: () => this.approvals.set([])

@@ -6,6 +6,8 @@ import { NotificationService } from '@core/services/notification.service';
 import { CreateCustomerRequest, CustomerType, UpdateCustomerRequest } from '@core/models/customer.model';
 import { CustomerForm, ZoneType } from './components/customer-form';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
+import { PartnerApplicationService } from '@features/partner-application/partner-application.service';
+import { customerPrefill } from '@features/partner-application/partner-application.models';
 import { CustomerService } from './customer.service';
 
 /** Create Customer — wraps CustomerForm in create mode and posts. */
@@ -19,7 +21,7 @@ import { CustomerService } from './customer.service';
       <header class="page__head">
         <div><h1 class="text-h1">New Customer</h1><p class="text-caption">Register reusable customer master data for your company.</p></div>
       </header>
-      <app-customer-form mode="create" [initialType]="initialType" [saving]="saving()" (logoPicked)="logo = $event" (zoneTypePicked)="zoneType = $event" (saved)="save($event)" (cancelled)="cancel()" />
+      <app-customer-form mode="create" [initialType]="initialType" [prefill]="prefill()" [saving]="saving()" (logoPicked)="logo = $event" (zoneTypePicked)="zoneType = $event" (saved)="save($event)" (cancelled)="cancel()" />
     </div>
   `
 })
@@ -30,16 +32,29 @@ export class CustomerCreate {
   private readonly router = inject(Router);
 
   readonly saving = signal(false);
+  readonly prefill = signal<Record<string, unknown> | null>(null);
+  private readonly applications = inject(PartnerApplicationService);
   /** The logo chosen in the form, uploaded once the customer exists. */
   protected logo: File | null = null;
   /** Business customers: the zone type picked in the form. */
   protected zoneType: ZoneType = 'DEFAULT';
   private readonly business = inject(BusinessCustomerService);
+  private readonly route = inject(ActivatedRoute);
   protected readonly initialType: CustomerType =
-    inject(ActivatedRoute).snapshot.queryParamMap.get('type') === 'BUSINESS' ? 'BUSINESS' : 'INDIVIDUAL';
+    this.route.snapshot.queryParamMap.get('type') === 'BUSINESS' ? 'BUSINESS' : 'INDIVIDUAL';
 
   constructor() {
     this.breadcrumb.set([{ label: 'Customers', route: '/customers' }, { label: 'New' }]);
+    this.startFrom(this.route.snapshot.queryParamMap.get('application'));
+  }
+
+  /** Opened from an approved "Join with us" application: start from its answers. */
+  private startFrom(applicationId: string | null): void {
+    if (!applicationId) return;
+    this.applications.get(applicationId).subscribe({
+      next: (a) => { if (a.kind === 'BUSINESS_CLIENT') this.prefill.set(customerPrefill(a)); },
+      error: () => this.notify.error('Could not read the application. Fill in the details by hand.')
+    });
   }
 
   save(body: CreateCustomerRequest | UpdateCustomerRequest): void {
