@@ -2,13 +2,57 @@
 export type PartnerApplicationStatus = 'NEW' | 'CONTACTED' | 'SHORTLISTED' | 'KYC_SUBMITTED' | 'APPROVED' | 'ON_HOLD' | 'REJECTED';
 export type FranchiseType = 'SUPER' | 'FRANCHISE' | 'BOOKING' | 'DELIVERY' | 'BOOKING_COUNTER';
 export type PartnerService = 'DOCUMENT' | 'PARCEL' | 'REVERSE_PICKUP';
-export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED';
+export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED' | 'ONBOARDING';
 /** SELF: the company's own franchise. OTHER: an outside owner's. */
 export type FranchiseOwnership = 'SELF' | 'OTHER';
 export type LocationTier = 'TIER_1' | 'TIER_2' | 'TIER_3';
 /** In the order they are decided: Accounts (ADMIN_LEGAL), IT & Tech, Operation. */
 export type ApprovalStep = 'ADMIN_LEGAL' | 'TECH' | 'OPERATION';
 export type ApprovalDecision = 'APPROVED' | 'REJECTED';
+
+export type AreaType = 'AIRPORT' | 'METRO' | 'INDUSTRIAL';
+export const AREA_TYPE_LABELS: Record<AreaType, string> = { AIRPORT: 'Airport area', METRO: 'Metro city', INDUSTRIAL: 'Industrial belt' };
+
+/** In the order staff work through them; the approvals and the branch come between terms and KYC. */
+export type OnboardingStep = 'SCREENING' | 'INTERVIEW' | 'COMMERCIAL_TERMS' | 'KYC_SITE_CHECK' | 'AGREEMENT' | 'TRAINING' | 'RATE_CARD' | 'GO_LIVE';
+
+export interface OnboardingStepView {
+  step: OnboardingStep;
+  label: string;
+  /** READY: can be worked on now. WAITING: see waitingFor. */
+  state: 'DONE' | 'READY' | 'WAITING';
+  waitingFor?: string | null;
+  items: { code: string; label: string; checked: boolean }[];
+  scheduledAt?: string | null;
+  note?: string | null;
+  completedAt?: string | null;
+  completedByName?: string | null;
+  canReopen: boolean;
+}
+
+export interface Onboarding {
+  steps: OnboardingStepView[];
+  marginPercent?: number | null;
+  depositAmount?: number | null;
+  agreementSignedOn?: string | null;
+  agreementValidTill?: string | null;
+  /** The branch's own KYC; missing until its login first opens it. */
+  kycStatus?: 'PENDING' | 'UNDER_REVIEW' | 'COMPLETE' | null;
+  /** The departments cannot approve until the commercial terms are finished. */
+  termsPending: boolean;
+}
+
+export interface SaveOnboardingStep {
+  checkedItems: string[];
+  scheduledAt: string | null;
+  note: string | null;
+  marginPercent: number | null;
+  depositAmount: number | null;
+  agreementSignedOn: string | null;
+  agreementValidTill: string | null;
+  /** Also finish the step. */
+  complete: boolean;
+}
 
 /** One of the three department approvals an application needs. {@code decision} is null while pending. */
 export interface ApprovalStepView {
@@ -31,7 +75,7 @@ export interface PartnerApplicationPincode {
   state?: string | null;
   zone?: string | null;
   services: PartnerService[];
-  /** Premium / Document only, "HH:mm:ss". */
+  /** "HH:mm:ss". Older applications gave them for Premium / Document only. */
   firstCutoff?: string | null;
   secondCutoff?: string | null;
 }
@@ -80,6 +124,19 @@ export interface PartnerApplication {
   mobileVerifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Asked on the website form since the franchise plan; missing on older applications. */
+  areaType?: AreaType | null;
+  /** The tier the applicant's area type points to; staff choose the tier. */
+  suggestedTier?: LocationTier | null;
+  industryServed?: string | null;
+  nearestAirport?: string | null;
+  airportDistanceKm?: number | null;
+  existingTieUps?: string | null;
+  shipmentsPerDay?: number | null;
+  keyShippers?: string | null;
+  /** Always a Google Maps link: the server refuses anything else. */
+  mapLink?: string | null;
+  leadSource?: string | null;
   /** Only on the single-application read. */
   pincodes: PartnerApplicationPincode[] | null;
 }

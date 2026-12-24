@@ -6,7 +6,7 @@ import { Branch } from '@core/models/branch.model';
 import { Page } from '@core/models/page.model';
 import {
   ApprovalDecision, ApprovalStep, ApprovalStepView, BranchSetup, CreateFranchiseBranch, FranchiseBranch, FranchiseOwnership,
-  FranchiseType, LocationTier, Place, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
+  FranchiseType, LocationTier, Onboarding, OnboardingStep, Place, SaveOnboardingStep, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
 } from './partner-application.models';
 
 /** Join with us — the admin side: review applications from the website. */
@@ -51,6 +51,16 @@ export class PartnerApplicationService {
   changeDetails(id: string, ownership: FranchiseOwnership, locationTier: LocationTier | null, franchiseType: FranchiseType): Observable<PartnerApplication> {
     return this.api.patch<PartnerApplication>(`${API.partnerApplications}/${encodeURIComponent(id)}/details`,
       { ownership, locationTier, franchiseType });
+  }
+  /** The onboarding steps, from the screening call to go-live. */
+  onboarding(id: string): Observable<Onboarding> {
+    return this.api.get<Onboarding>(`${API.partnerApplications}/${encodeURIComponent(id)}/onboarding`);
+  }
+  saveOnboardingStep(id: string, step: OnboardingStep, body: SaveOnboardingStep): Observable<Onboarding> {
+    return this.api.put<Onboarding>(`${API.partnerApplications}/${encodeURIComponent(id)}/onboarding/${step}`, body);
+  }
+  reopenOnboardingStep(id: string, step: OnboardingStep, reason: string): Observable<Onboarding> {
+    return this.api.post<Onboarding>(`${API.partnerApplications}/${encodeURIComponent(id)}/onboarding/${step}/reopen`, { reason });
   }
   /** What the Create branch page starts with. */
   branchSetup(id: string): Observable<BranchSetup> {
