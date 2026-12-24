@@ -85,6 +85,7 @@ function istDay(offsetDays = 0): string {
                 <td class="r">
                   <button type="button" class="ico" (click)="print(s)" [attr.aria-label]="'Print ' + s.awbNo"><mat-icon>print</mat-icon></button>
                   @if (canBook && cancellable(s)) {
+                    <a class="ico" [routerLink]="['/shipments/international', s.id, 'edit']" [attr.aria-label]="'Edit ' + s.awbNo" title="Edit" data-edit><mat-icon>edit</mat-icon></a>
                     <button type="button" class="ico" (click)="cancel(s)" [attr.aria-label]="'Cancel ' + s.awbNo" data-cancel><mat-icon>block</mat-icon></button>
                   }
                 </td></tr>
@@ -205,7 +206,7 @@ export class IntlShipments {
     return st.charAt(0) + st.slice(1).toLowerCase().replace(/_/g, ' ');
   }
 
-  /** Only a booking still waiting at its branch can be cancelled: once out-scanned it has left. */
+  /** Only a booking still waiting at its branch can be edited or cancelled: once out-scanned it has left. */
   protected cancellable(s: IntlShipment): boolean {
     return s.status !== 'CANCELLED' && (s.shipmentStatus ?? 'BOOKED') === 'BOOKED';
   }
