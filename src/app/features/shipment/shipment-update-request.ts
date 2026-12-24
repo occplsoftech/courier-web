@@ -1,4 +1,7 @@
-import { ShipmentCharge, ShipmentResponse, UpdateShipmentRequest } from '@core/models/shipment.model';
+import { signal } from '@angular/core';
+import { CustomerResponse } from '@core/models/customer.model';
+import { ShipmentCharge, ShipmentEditForm, ShipmentResponse, UpdateShipmentRequest } from '@core/models/shipment.model';
+import { toUpdateRequest } from './shipment-edit-context';
 
 /** The fields the edit table changes. */
 export interface GridFields {
@@ -43,4 +46,36 @@ export function updateRequestFrom(s: ShipmentResponse, c: ShipmentCharge | null,
     deliveryType: s.deliveryType,
     doorDeliveryCharge: s.deliveryType === 'DOOR' ? (c?.doorDeliveryCharge || null) : null
   };
+}
+
+/** The sender's details from a customer, as the booking screens fill them: default pickup address, else the billing address. */
+export function senderFrom(c: CustomerResponse): Partial<GridFields> {
+  const text = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
+  const pickups = c.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
+  const a = pickups.find((x) => x.isDefaultPickup) ?? pickups[0];
+  const pincode = c.billingPincode ?? '';
+  return {
+    senderName: c.companyName || c.displayName,
+    senderContact: (c.mobile ?? '').replace(/\D/g, '').slice(-10),
+    senderAddress: a ? text(a.addressLine1, a.addressLine2, a.landmark) : text(c.billingAddressLine1, c.billingAddressLine2),
+    ...(/^\d{6}$/.test(pincode) ? { pickupPincode: pincode } : {})
+  };
+}
+
+/**
+ * The table's update when the billed customer changes too: what the booking screen sends for it. The charges are worked out
+ * again for that customer; a Rate/KG or final amount agreed with the previous one is not carried over.
+ */
+export function customerUpdateRequestFrom(s: ShipmentResponse, form: ShipmentEditForm, f: GridFields, customerId: string): UpdateShipmentRequest {
+  const base = updateRequestFrom(s, null, f);
+  return toUpdateRequest({ shipment: s, form, branchId: signal(s.bookingBranchId), bookingDate: signal(s.bookingDate ?? '') }, {
+    bookingBranchId: s.bookingBranchId, businessCustomerId: customerId, ratePerKgOverride: null, finalAmount: null,
+    paymentReference: form.paymentReference ?? null,
+    pickupPincode: base.pickupPincode, deliveryPincode: base.deliveryPincode, destinationAreaId: base.destinationAreaId,
+    senderName: base.senderName, senderAddress: base.senderAddress, senderContact: base.senderContact,
+    receiverName: base.receiverName, receiverAddress: base.receiverAddress, receiverContact: base.receiverContact,
+    serviceTypeId: base.serviceTypeId, packageTypeId: base.packageTypeId, paymentModeId: base.paymentModeId,
+    bookingDate: base.bookingDate, declaredValue: base.declaredValue, numberOfPackages: base.numberOfPackages,
+    items: base.items, remarks: base.remarks
+  });
 }
