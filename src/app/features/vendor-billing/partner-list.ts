@@ -13,6 +13,7 @@ import { capabilityRows } from './billing-dashboard';
 import { CardSummary, LEG_SHORT, Leg } from './rate-card.model';
 import { today } from './rate-card-list';
 import { RateCardService } from './rate-card.service';
+import { PartnerLink, PartnerUserService } from '../users/partner-user.service';
 import { BillingPartner, gstLabel, rolesLabel } from './vendor-billing.model';
 import { VendorBillingService } from './vendor-billing.service';
 
@@ -40,7 +41,7 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
 
       <section class="card">
         <div class="filters">
-          <input class="in" type="search" placeholder="Search name, ID, city, contact, mobile, GSTIN" aria-label="Search partners"
+          <input class="in" type="search" placeholder="Search name, user, ID, city, contact, mobile, GSTIN" aria-label="Search partners"
                  [value]="q()" (input)="q.set($any($event.target).value)" />
           <select class="in" aria-label="Role" [value]="role()" (change)="role.set($any($event.target).value)">
             <option value="ALL">All roles</option><option value="VENDOR">Vendors</option><option value="CO_LOADER">Co-loaders</option>
@@ -60,7 +61,8 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
                 <td class="nw">{{ p.vendorBranchCode || '—' }}</td>
                 <td><a class="name" [routerLink]="['/vendor-billing/partners', p.id]">{{ p.name }}</a>
                   @if (p.vendorBranchName && p.vendorBranchName !== p.name) { <div class="sub">Branch: {{ p.vendorBranchName }}</div> }
-                  @if (p.coLoaderName && p.coLoaderName !== p.name) { <div class="sub">Co-loader: {{ p.coLoaderName }}</div> }</td>
+                  @if (p.coLoaderName && p.coLoaderName !== p.name) { <div class="sub">Co-loader: {{ p.coLoaderName }}</div> }
+                  @for (u of usersOf(p); track u.userId) { <div class="sub">User: <a class="user" [routerLink]="['/users', u.userId]">{{ u.userName }}</a></div> }</td>
                 <td>{{ roles(p) }}</td>
                 <td>@for (g of services(p); track g) { <span class="leg">{{ legShort[g] }}</span> } @empty { <span class="sub">{{ cards() ? 'No rate card in use' : '—' }}</span> }</td>
                 <td>{{ p.city || '—' }}</td>
@@ -95,6 +97,7 @@ type RoleFilter = 'ALL' | 'VENDOR' | 'CO_LOADER';
     .t { width: 100%; border-collapse: collapse; } .t th, .t td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--surface-border); font: 400 15px var(--font-sans); vertical-align: top; }
     .t th { color: var(--content-muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; } .r { text-align: right; white-space: nowrap; }
     .name { font-weight: 600; color: var(--content-fg); } .sub { color: var(--content-muted); font-size: 14px; }
+    .user { color: var(--brand-700); }
     .nw { white-space: nowrap; }
     .leg { display: inline-block; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 999px; background: #eef1f6; color: var(--content-fg); font: 600 12px var(--font-sans); white-space: nowrap; }
     .off td { color: var(--content-muted); }
@@ -117,6 +120,10 @@ export class PartnerList {
   private readonly legsOf = computed(() => new Map(capabilityRows(this.rows(), this.cards() ?? [], today()).map((r) => [r.partner.id, [...r.legs]])));
   /** What the partner's rate card in use prices. */
   protected readonly services = (p: BillingPartner): Leg[] => this.legsOf().get(p.id) ?? [];
+  /** Users changed to a vendor or co-loader (Users > Change to vendor / co-loader). */
+  private readonly links = signal<PartnerLink[]>([]);
+  protected readonly usersOf = (p: BillingPartner): PartnerLink[] => this.links().filter((l) => !!l.userName
+    && (l.role === 'VENDOR' ? l.vendorBranchId === p.vendorBranchId : l.coLoaderId === p.coLoaderId));
   protected readonly q = signal('');
   protected readonly role = signal<RoleFilter>('ALL');
   protected readonly showInactive = signal(false);
@@ -125,9 +132,9 @@ export class PartnerList {
     const q = this.q().trim().toLowerCase();
     const role = this.role();
     return this.rows().filter((p) =>
-      (this.showInactive() || p.status === 'ACTIVE')
+      (this.showInactive() || p.status === 'ACTIVE' || this.usersOf(p).length > 0)
       && (role === 'ALL' || p.roles.includes(role))
-      && (!q || [p.name, p.vendorBranchCode, p.vendorBranchName, p.coLoaderName, p.contactPerson, p.mobile, p.gstin, p.city]
+      && (!q || [p.name, p.vendorBranchCode, p.vendorBranchName, p.coLoaderName, p.contactPerson, p.mobile, p.gstin, p.city, ...this.usersOf(p).map((u) => u.userName)]
         .some((v) => !!v && v.toLowerCase().includes(q))));
   });
   protected readonly pager = clientPager(() => this.shown());
@@ -144,6 +151,7 @@ export class PartnerList {
   constructor() {
     inject(BreadcrumbService).set([{ label: 'Vendor' }, { label: 'Partner Master' }]);
     this.load();
+    inject(PartnerUserService).list().pipe(catchError(() => of([]))).subscribe((l) => this.links.set(l ?? []));
     inject(RateCardService).list().pipe(catchError(() => of(null))).subscribe((c) => this.cards.set(c));
   }
 

@@ -5,7 +5,7 @@ export type PartnerRole = 'VENDOR' | 'CO_LOADER';
 
 /** A user who works for a vendor or co-loader; staff users have none. */
 export interface PartnerLink {
-  userId: string; role: PartnerRole; coLoaderId: string | null; vendorBranchId: string | null; partnerName: string | null; from: string;
+  userId: string; /** Missing from an older server. */ userName?: string | null; role: PartnerRole; coLoaderId: string | null; vendorBranchId: string | null; partnerName: string | null; from: string;
 }
 export interface PartnerLinkRequest {
   role: PartnerRole; coLoaderId: string | null; newCoLoaderName: string | null; vendorBranchId: string | null; from: string;

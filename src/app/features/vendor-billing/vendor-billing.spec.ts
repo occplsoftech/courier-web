@@ -99,6 +99,24 @@ describe('Partner Master columns', () => {
   });
 });
 
+describe('Partner Master users', () => {
+  it('names the users changed to a vendor or co-loader, finds them by name, and keeps their switched-off firm visible', () => {
+    const { c, http, f } = setup(PartnerList);
+    http.expectOne(`${API}/billing-partners`).flush({ success: true, data: [
+      partner(), partner({ id: 'p2', name: 'On Time Express', status: 'INACTIVE', roles: ['CO_LOADER'], vendorBranchId: null, vendorBranchCode: null, coLoaderId: 'c9', coLoaderName: 'On Time Express' })] });
+    f.detectChanges();
+    expect(c['shown']().length).toBe(1);
+    http.expectOne(`${API}/partner-users`).flush({ success: true, data: [
+      { userId: 'u1', userName: 'Mohan - On Time Express', role: 'CO_LOADER', coLoaderId: 'c9', vendorBranchId: null, partnerName: 'On Time Express', from: '2026-12-01' },
+      { userId: 'u2', userName: 'Ravi', role: 'VENDOR', coLoaderId: null, vendorBranchId: 'b1', partnerName: 'Pune Express', from: '2026-12-01' }] });
+    f.detectChanges();
+    const links = Array.from((f.nativeElement as HTMLElement).querySelectorAll('a.user'));
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Ravi', '/users/u2'], ['Mohan - On Time Express', '/users/u1']]);
+    c['q'].set('mohan');
+    expect(c['shown']().map((p: { id: string }) => p.id)).toEqual(['p2']);
+  });
+});
+
 describe('Billing Partner form', () => {
   it('adds a partner: name from the picked branch, linked options locked, then opens it for the bank account', () => {
     const { c, http } = setup(PartnerForm);

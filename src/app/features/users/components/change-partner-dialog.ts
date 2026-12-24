@@ -28,8 +28,9 @@ export function resultText(r: PartnerLinkResult): string {
   const n = r.priced + r.unpriced;
   const kind = r.link.role === 'VENDOR' ? 'vendor' : 'co-loader';
   const head = `Changed to ${kind} ${r.link.partnerName ?? ''}.`;
-  if (!n) return `${head} New deliveries will show in DRS / Manifest Activities.`;
-  return `${head} ${n} past shipment(s) added to DRS / Manifest Activities${r.unpriced ? `, ${r.unpriced} without a rate` : ''}.`;
+  const where = ' See the user under Vendor > Partner Master.';
+  if (!n) return `${head} New deliveries will show in DRS / Manifest Activities.${where}`;
+  return `${head} ${n} past shipment(s) added to DRS / Manifest Activities${r.unpriced ? `, ${r.unpriced} without a rate` : ''}.${where}`;
 }
 
 /** Say who a delivery user works for: our staff, a vendor or a co-loader. The login and roles do not change. */

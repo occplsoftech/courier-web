@@ -35,7 +35,7 @@ describe('Users → Change to vendor / co-loader', () => {
     expect(r.request.method).toBe('PUT');
     expect(r.request.body).toEqual({ role: 'CO_LOADER', coLoaderId: null, newCoLoaderName: 'On Time Express', vendorBranchId: null, from: c.from.value });
     r.flush({ success: true, data: { link: held, priced: 0, unpriced: 36 } });
-    expect(notify.success).toHaveBeenCalledWith('Changed to co-loader On Time Express. 36 past shipment(s) added to DRS / Manifest Activities, 36 without a rate.');
+    expect(notify.success).toHaveBeenCalledWith('Changed to co-loader On Time Express. 36 past shipment(s) added to DRS / Manifest Activities, 36 without a rate. See the user under Vendor > Partner Master.');
     expect(close).toHaveBeenCalledWith(true);
   });
 
