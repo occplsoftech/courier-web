@@ -2,8 +2,12 @@
 export type PartnerApplicationStatus = 'NEW' | 'CONTACTED' | 'SHORTLISTED' | 'KYC_SUBMITTED' | 'APPROVED' | 'ON_HOLD' | 'REJECTED';
 export type FranchiseType = 'SUPER' | 'FRANCHISE' | 'BOOKING' | 'DELIVERY' | 'BOOKING_COUNTER';
 export type PartnerService = 'DOCUMENT' | 'PARCEL' | 'REVERSE_PICKUP';
-export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL';
-export type ApprovalStep = 'OPERATION' | 'TECH' | 'ADMIN_LEGAL';
+export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED';
+/** SELF: the company's own franchise. OTHER: an outside owner's. */
+export type FranchiseOwnership = 'SELF' | 'OTHER';
+export type LocationTier = 'TIER_1' | 'TIER_2' | 'TIER_3';
+/** In the order they are decided: Accounts (ADMIN_LEGAL), IT & Tech, Operation. */
+export type ApprovalStep = 'ADMIN_LEGAL' | 'TECH' | 'OPERATION';
 export type ApprovalDecision = 'APPROVED' | 'REJECTED';
 
 /** One of the three department approvals an application needs. {@code decision} is null while pending. */
@@ -38,6 +42,12 @@ export interface PartnerApplication {
   kind: 'FRANCHISE';
   status: PartnerApplicationStatus;
   franchiseType: FranchiseType | null;
+  ownership: FranchiseOwnership;
+  locationTier: LocationTier | null;
+  /** The branch made from this application; code and name only on the single-application read. */
+  branchId: string | null;
+  branchCode?: string | null;
+  branchName?: string | null;
   ownerName: string;
   firmName: string | null;
   mobile: string;
@@ -89,6 +99,8 @@ export interface PartnerApplicationHistory {
 export interface PartnerApplicationFilter {
   status?: PartnerApplicationStatus | null;
   franchiseType?: FranchiseType | null;
+  ownership?: FranchiseOwnership | null;
+  locationTier?: LocationTier | null;
   q?: string | null;
   page?: number;
 }
@@ -108,6 +120,16 @@ export const FRANCHISE_LABELS: Record<FranchiseType, string> = {
 
 export const FRANCHISE_TYPES: FranchiseType[] = ['SUPER', 'FRANCHISE', 'BOOKING', 'DELIVERY', 'BOOKING_COUNTER'];
 
+/** The three types a franchise branch can be created as. The other two are only on older applications and the website form. */
+export const OFFERED_TYPES: FranchiseType[] = ['SUPER', 'BOOKING', 'DELIVERY'];
+
+export const OWNERSHIP_LABELS: Record<FranchiseOwnership, string> = { SELF: 'Self', OTHER: 'Other' };
+
+export const TIERS: LocationTier[] = ['TIER_1', 'TIER_2', 'TIER_3'];
+export const TIER_LABELS: Record<LocationTier, string> = {
+  TIER_1: 'Tier 1 - Airport', TIER_2: 'Tier 2 - Metro', TIER_3: 'Tier 3 - Industrial belt'
+};
+
 /** "15:30:00" → "3:30 PM". */
 export function cutoff(t: string | null | undefined): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(t ?? '');
@@ -117,7 +139,7 @@ export function cutoff(t: string | null | undefined): string {
 }
 
 export const SERVICE_LABELS: Record<PartnerService, string> = {
-  DOCUMENT: 'Premium / Document', PARCEL: 'Parcel', REVERSE_PICKUP: 'Reverse pickup'
+  DOCUMENT: 'Premium / Document', PARCEL: 'Non-document', REVERSE_PICKUP: 'Reverse pickup'
 };
 
 /**
@@ -140,4 +162,94 @@ export function statusTone(s: PartnerApplicationStatus): 'ok' | 'info' | 'warn' 
     case 'NEW': return 'new';
     default: return 'info';
   }
+}
+
+// ------------------------------------------------------------------ approved application → branch
+
+export const SERVICES: PartnerService[] = ['DOCUMENT', 'PARCEL', 'REVERSE_PICKUP'];
+
+/** A PIN code of the master, with the branch it is mapped to today (null when none). */
+export interface Place {
+  pincode: string;
+  area: string | null;
+  taluka: string | null;
+  district: string | null;
+  state: string | null;
+  serviceable: boolean;
+  holderBranchId: string | null;
+  holderBranchName: string | null;
+}
+
+export interface ServiceCutoffs {
+  service: PartnerService;
+  /** "HH:mm" (the server answers "HH:mm:ss"). */
+  firstCutoff: string | null;
+  secondCutoff: string | null;
+}
+
+export interface BranchSetup {
+  branchType: 'HUB' | 'CP' | 'PICKUP_DELIVERY_PARTNER';
+  branchName: string;
+  loginEmail: string | null;
+  loginEmailTaken: boolean;
+  gstNumber: string | null;
+  /** `place` is null when the PIN code is not in the master. */
+  pincodes: { pincode: string; place: Place | null; services: ServiceCutoffs[] }[];
+}
+
+export interface CreateFranchiseBranch {
+  branchCode: string;
+  branchName: string;
+  loginEmail: string | null;
+  gstNumber: string | null;
+  hubId: string | null;
+  pincodes: { pincode: string; services: ServiceCutoffs[] }[];
+}
+
+export interface FranchiseBranch {
+  branchId: string;
+  branchCode: string;
+  branchName: string;
+  loginEmail: string;
+  temporaryPassword: string | null;
+  deliveryPincodes: string[];
+  movedFromHub: string[];
+  keptByOther: string[];
+}
+
+export interface CutoffCell { on: boolean; first: string; second: string }
+
+export interface SetupRow { pincode: string; place: Place | null; cells: Record<PartnerService, CutoffCell> }
+
+export function setupRow(pincode: string, place: Place | null, services: ServiceCutoffs[] = []): SetupRow {
+  const cell = (s: PartnerService): CutoffCell => {
+    const x = services.find((v) => v.service === s);
+    return { on: !!x, first: x?.firstCutoff?.slice(0, 5) ?? '', second: x?.secondCutoff?.slice(0, 5) ?? '' };
+  };
+  return { pincode, place, cells: { DOCUMENT: cell('DOCUMENT'), PARCEL: cell('PARCEL'), REVERSE_PICKUP: cell('REVERSE_PICKUP') } };
+}
+
+/** What will happen to a PIN code when the branch is saved; `bad` stops the save. Mirrors FranchiseBranchService. */
+export function pincodeOutcome(type: FranchiseType | null, place: Place | null, hubId: string | null): { text: string; tone: 'ok' | 'info' | 'bad' } {
+  if (!place) return { text: 'Not in the PIN code master', tone: 'bad' };
+  const holder = place.holderBranchName;
+  if (type === 'BOOKING') {
+    return { text: holder ? `Delivery stays with ${holder}` : 'Booking only. No delivery branch yet', tone: 'info' };
+  }
+  if (!place.holderBranchId) return { text: 'Free', tone: 'ok' };
+  if (type === 'SUPER') return { text: `Delivery stays with ${holder}`, tone: 'info' };
+  if (hubId && place.holderBranchId === hubId) return { text: `Moves here from ${holder}`, tone: 'info' };
+  return { text: `Already with ${holder}`, tone: 'bad' };
+}
+
+/** The first thing wrong with a row, or null. */
+export function rowProblem(row: SetupRow): string | null {
+  const on = SERVICES.filter((s) => row.cells[s].on);
+  if (!on.length) return 'Choose at least one service';
+  for (const s of on) {
+    const c = row.cells[s];
+    if (!c.first || !c.second) return `${SERVICE_LABELS[s]}: enter both cut-off times`;
+    if (c.second <= c.first) return `${SERVICE_LABELS[s]}: the 2nd cut-off must be later than the 1st`;
+  }
+  return null;
 }
