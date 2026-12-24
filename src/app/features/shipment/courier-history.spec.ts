@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { CourierTracking, ShipmentStatusHistoryEntry } from '@core/models/shipment.model';
+import { courierHistory } from './courier-history';
+
+const step = (status: string, changedAt: string, more = {}) => ({ id: status, status, changedAt, ...more }) as ShipmentStatusHistoryEntry;
+const own = [step('BOOKED', '2026-12-22T06:00:00Z', { branchId: 'pn' }), step('OUT_FOR_DELIVERY', '2026-12-23T07:00:00Z')];
+const track = (...scans: [string, string | null, string][]): CourierTracking =>
+  ({ withCourier: true, scans: scans.map(([at, location, status]) => ({ at, location, status })) });
+const run = (h: ShipmentStatusHistoryEntry[], t: CourierTracking) =>
+  courierHistory(h, t, 'Blue Dart', (id) => (id === 'pn' ? 'HO PUNE' : null));
+
+describe('courierHistory', () => {
+  it('lists our steps and the courier scans together, newest first', () => {
+    const lines = run(own, track(['2026-12-24T03:40:00Z', 'NASHIK HUB', 'Arrived'], ['2026-12-23T18:00:00Z', 'PUNE', 'Picked up']));
+    expect(lines.map((l) => [l.title, l.note])).toEqual([
+      ['Arrived', 'NASHIK HUB'], ['Picked up', 'PUNE'], ['Handed to Blue Dart', null], ['Booked', 'HO PUNE']]);
+  });
+
+  it('lists Delivered once, as the courier recorded it', () => {
+    const lines = run([...own, step('DELIVERED', '2026-12-24T09:00:00Z')], track(['2026-12-24T08:00:00Z', 'NASHIK', 'Delivered']));
+    expect(lines.filter((l) => l.title === 'Delivered').map((l) => l.note)).toEqual(['NASHIK']);
+  });
+
+  it('keeps scans whose time cannot be read between the hand-over and the delivery', () => {
+    const lines = run([...own, step('DELIVERED', '2026-12-24T09:00:00Z')], track(['24 Dec 9am', 'NASHIK', 'Arrived'], ['yesterday', 'PUNE', 'Picked up']));
+    expect(lines.map((l) => l.title)).toEqual(['Delivered', 'Arrived', 'Picked up', 'Handed to Blue Dart', 'Booked']);
+  });
+
+  it('shows our own steps alone before the first scan', () => {
+    expect(run(own, track()).map((l) => l.title)).toEqual(['Handed to Blue Dart', 'Booked']);
+  });
+});

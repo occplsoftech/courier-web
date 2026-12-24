@@ -18,6 +18,12 @@ import { ShipmentStatus } from '@core/models/shipment.model';
           <span class="tc__label">Shipment No.</span>
           <span class="tc__value mono">{{ shipmentNumber() }}</span>
         </div>
+        @for (h of holders(); track h.label) {
+          <div class="tc__id" data-tc-holder>
+            <span class="tc__label">{{ h.label }}</span>
+            <span class="tc__value tc__value--name">{{ h.name }}</span>
+          </div>
+        }
         @if (weight()) {
           <div class="tc__id" data-tc-weight>
             <span class="tc__label">Weight</span>
@@ -46,6 +52,7 @@ import { ShipmentStatus } from '@core/models/shipment.model';
     .tc__id { display:flex; flex-direction:column; gap:4px; }
     .tc__label { font:500 15px var(--font-sans); color:var(--content-muted); }
     .tc__value { font:700 20px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .tc__value--name { font-family:var(--font-sans); overflow-wrap:anywhere; }
     .tc__value.awb { color:var(--brand-600); }
     .tc__meta { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
     .tc__meta app-shipment-status-badge ::ng-deep .badge { height:28px; padding:0 14px; font-size:16px; }
@@ -61,6 +68,8 @@ export class TrackingCard {
   readonly bookingDate = input.required<string>();
   readonly expectedDeliveryDate = input<string | null>(null);
   readonly deliveredAt = input<string | null>(null);
+  /** Who has it for delivery (or delivered it): the delivery operator, co-loader and vendor on its DRS. */
+  readonly holders = input<{ label: string; name: string }[]>([]);
   /** Actual weight in kg; the chargeable weight shows under it only when it differs. */
   readonly weight = input<number | null>(null);
   readonly chargeableWeight = input<number | null>(null);

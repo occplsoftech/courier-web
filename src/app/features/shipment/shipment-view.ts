@@ -32,6 +32,7 @@ import { PodService } from '@core/services/pod.service';
 import { PodFile, PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
+import { courierHistory } from './courier-history';
 import { EwayBillService } from './eway-bill.service';
 import { paymentLabel, printConsignmentNote } from './consignment-note-print.util';
 import { PrintLabels, ShipmentPrintService } from './shipment-print.service';
@@ -94,6 +95,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                            [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
+                           [holders]="holders()"
                            [weight]="shipment()!.actualWeight" [chargeableWeight]="shipment()!.chargeableWeight" />
 
         @if (paymentMode(); as pm) {
@@ -237,9 +239,24 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         </div>
 
         <div class="sv__grid2">
-          <app-card title="Timeline">
+          <app-card [title]="combinedHistory() ? 'Shipment history' : 'Timeline'">
             @if (loadingDetails()) {
               <app-loader [minHeight]="140" caption="Loading…" />
+            } @else if (combinedHistory(); as lines) {
+              <!-- Went to an outside courier: our steps and the courier's scans together, newest first. -->
+              @if (!drs()?.courierTracking?.scans?.length) { <p class="text-caption">The courier has not sent any scans yet.</p> }
+              <div class="tl" data-combined-history>
+                @for (l of lines; track $index) {
+                  <div class="tl__row tl__row--done">
+                    <div class="tl__icon"><mat-icon>{{ l.courier ? 'local_shipping' : timelineIcon(l.status ?? '') }}</mat-icon></div>
+                    <div class="tl__body">
+                      <strong>{{ l.title }}</strong>
+                      @if (l.note) { <span class="text-caption">{{ l.note }}</span> }
+                      <span class="text-caption">{{ l.readable ? (l.at | date: 'd MMM y, h:mm a') : l.at }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
             } @else {
               <div class="tl">
                 @for (step of steps(); track step.status; let i = $index) {
@@ -706,6 +723,7 @@ export class ShipmentView implements OnInit {
   readonly loadingMovement = signal(false);
   readonly movementDocs = signal<MovementDoc[]>([]);
   readonly drs = signal<ShipmentDrs | null>(null);
+  readonly statusHistory = signal<ShipmentStatusHistoryEntry[]>([]);
   readonly drsUser = signal<{ name: string; mobile: string } | null>(null);
   readonly drsVehicle = signal<string | null>(null);
 
@@ -1156,6 +1174,7 @@ export class ShipmentView implements OnInit {
       const vehicleIds = new Set<string>();
       if (drs?.vehicleId) vehicleIds.add(drs.vehicleId);
       this.drs.set(drs);
+      this.statusHistory.set(history);
       this.drsUser.set(drs ? dir.get(drs.deliveryUserId) ?? null : null);
 
       const manifests$ = ids.length
@@ -1207,6 +1226,23 @@ export class ShipmentView implements OnInit {
     const name = this.drs()?.deliveryPerson || u?.name;
     return name ? name + (u && u.mobile !== '—' ? ' · ' + u.mobile : '') : null;
   });
+  /** Who has it, or delivered it, for the top card; nothing in between (an old DRS no longer says where it is). */
+  readonly holders = computed((): { label: string; name: string }[] => {
+    const d = this.drs();
+    const st = this.shipment()?.status;
+    if (!d || (st !== 'OUT_FOR_DELIVERY' && st !== 'DELIVERED')) return [];
+    const mobile = this.drsUser()?.mobile;
+    const user = d.deliveryUserName ? d.deliveryUserName + (mobile && mobile !== '—' ? ' · ' + mobile : '') : null;
+    return [{ label: 'Delivery operator', name: user }, { label: 'Co-loader', name: d.coLoaderName }, { label: 'Vendor', name: d.vendorName }]
+      .filter((h): h is { label: string; name: string } => !!h.name);
+  });
+  /** Our steps and the outside courier's scans as one list; null when Shipway does not track the shipment. */
+  readonly combinedHistory = computed(() => {
+    const t = this.drs()?.courierTracking;
+    if (!t) return null;
+    const branch = (id: string | null | undefined) => (id && this.branchOptions().find((o) => o.value === id)?.label) || null;
+    return courierHistory(this.statusHistory(), t, this.drs()?.deliveryPerson ?? this.shipment()?.partnerStatus?.courier ?? null, branch);
+  });
   /** Where the parcel is now, for the top of the page; null once it is delivered, returned or cancelled. */
   readonly whereNow = computed((): { icon: string; title: string; sub: string | null } | null => {
     const s = this.shipment();
@@ -1219,6 +1255,11 @@ export class ShipmentView implements OnInit {
         const who = this.deliveryPerson();
         const from = here ?? branch(this.drs()?.deliveryBranchId);
         const drsNo = this.drs()?.drsNumber;
+        const t = this.drs()?.courierTracking;
+        if (t?.withCourier && t.location) {
+          return { icon: 'location_on', title: `Now at ${t.location}`,
+            sub: [t.scans[0]?.status || t.status, who && `With ${who}`, from && `Sent from: ${from}`, drsNo].filter(Boolean).join(' · ') || null };
+        }
         return { icon: 'delivery_dining', title: who ? `Out for delivery with ${who}` : 'Out for delivery',
           sub: [from && `Current branch: ${from}`, drsNo].filter(Boolean).join(' · ') || null };
       }
