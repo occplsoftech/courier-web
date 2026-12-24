@@ -11,7 +11,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import {
-  BookingChargeCode, BookingChargeService, ChargeQuoteLine, CustomerChargeSettings, customerFov, customerFuel, describeRate
+  BookingChargeCode, BookingChargeService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel, describeRate
 } from '@features/charges-master/booking-charge.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
@@ -971,10 +971,10 @@ export class DomesticCashBooking implements OnInit {
   private readonly divisors = signal<Map<string, number | null>>(new Map());
   /** Service Type id -> whether a customer's air CFT applies (Air / Air Cargo networks). */
   private readonly airTypes = signal<Set<string>>(new Set());
-  /** The volumetric divisor: the credit client's CFT (air or surface) where set, else the service type's, else 5000. */
+  /** The volumetric divisor: the credit client's CFT for that mode (air or surface) where set, else the service type's, else 5000. */
   protected divisorFor(serviceTypeId: string | null): number {
-    const s = this.clientSettings();
-    const cft = s && serviceTypeId ? (this.airTypes().has(serviceTypeId) ? s.cftAir : s.cftSurface) : null;
+    const s = serviceTypeId ? this.modeClientSettings().get(serviceTypeId) ?? this.clientSettings() : null;
+    const cft = s && serviceTypeId ? customerCft(s, this.airTypes().has(serviceTypeId)) : null;
     return cft || (serviceTypeId && this.divisors().get(serviceTypeId)) || DEFAULT_VOLUMETRIC_DIVISOR;
   }
 
@@ -1191,6 +1191,8 @@ export class DomesticCashBooking implements OnInit {
   protected readonly modeSettings = signal<CustomerChargeSettings | null>(null);
   /** The credit client's All Modes settings, for the CFT every mode's weight is worked out with. */
   private readonly clientSettings = signal<CustomerChargeSettings | null>(null);
+  /** Service Type id -> the client's effective settings on it (its own CFT, else their All Modes one). */
+  private readonly modeClientSettings = signal<Map<string, CustomerChargeSettings>>(new Map());
   /** Fuel surcharge on a mode: % of freight, or of freight + ODA + FOV + every other charge + COD (before GST). */
   protected fuelOf(m: ModeRate): number {
     if (this.typedFuel() != null) return Number(this.typedFuel()) || 0;
@@ -1333,13 +1335,24 @@ export class DomesticCashBooking implements OnInit {
     if (this.edit) this.fillFromSaved();
     // A new destination or mode has its own ODA: a typed one goes back to the system's.
     effect(() => { this.toPincode(); this.modeId(); untracked(() => this.typedOda.set(null)); });
-    // A credit client's All Modes settings (their CFT prices every mode); none on a cash booking.
-    effect(() => {
+    // A business client's settings, All Modes and per mode (a mode can have its own CFT); none without a client.
+    effect((onCleanup) => {
       const id = this.client()?.id ?? null;
+      const modeIds = this.serviceOptions().map((o) => String(o.value));
       untracked(() => {
         this.clientSettings.set(null);
+        this.modeClientSettings.set(new Map());
         if (!id) return;
-        this.chargeMaster.settings(id).subscribe({ next: (r) => { if (this.client()?.id === id) this.clientSettings.set(r?.effective ?? null); }, error: () => {} });
+        const load = (modeId: string | null) => this.chargeMaster.settings(id, modeId, { silent: true })
+          .pipe(map((r) => r?.effective ?? null), catchError(() => of(null)));
+        // All together, so the modes are re-priced once. A mode that did not load uses the All Modes settings.
+        const sub = forkJoin([load(null), ...modeIds.map(load)]).subscribe(([all, ...own]) => {
+          this.clientSettings.set(all);
+          this.modeClientSettings.set(new Map(modeIds.flatMap((m, i) => own[i] ? [[m, own[i]!] as const] : [])));
+          // Step by step has no automatic re-pricing: modes already priced used the weight without this CFT.
+          if (this.view() === 'steps' && !this.edit && this.active() >= 2) this.loadRates();
+        });
+        onCleanup(() => sub.unsubscribe());
       });
     });
     // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
@@ -1424,7 +1437,7 @@ export class DomesticCashBooking implements OnInit {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
     return [ready, this.branchId, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
-      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.clientSettings()?.cftSurface, this.clientSettings()?.cftAir,
+      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.serviceOptions().map((o) => this.divisorFor(String(o.value))).join(),
       ...(this.edit ? [this.edit.bookingDate()] : [])].join('|');
   }
   private ratesSeq = 0;
