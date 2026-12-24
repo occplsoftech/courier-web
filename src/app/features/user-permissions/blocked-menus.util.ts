@@ -1,4 +1,4 @@
-import { isCompanyStaff, meetsAccess } from '@core/auth/permission.service';
+import { isCompanyStaff, mayTrack, meetsAccess } from '@core/auth/permission.service';
 import { MenuPermissionNode } from '@core/models/menu-permission.model';
 import { NAVIGATION } from '@core/navigation/navigation.config';
 import { NavNode } from '@core/navigation/navigation.model';
@@ -34,7 +34,7 @@ export function blockedMenus(leaves: MenuPermissionNode[], roles: string[], hidd
   for (const leaf of leaves) {
     const menu = byId.get(leaf.code) ?? (leaf.route ? byRoute.get(leaf.route) : undefined);
     if (!menu || menu.partnerOnly) continue;
-    const opens = menu.companyStaff ? isCompanyStaff(held) : meetsAccess(menuRequirement(menu), held, () => true);
+    const opens = menu.tracking ? mayTrack(held) : menu.companyStaff ? isCompanyStaff(held) : meetsAccess(menuRequirement(menu), held, () => true);
     if (!opens) blocked.set(leaf.id, NOT_FOR_ROLE);
     else if (hidden.has(leaf.code) || hidden.has(menu.id)) blocked.set(leaf.id, HIDDEN_FOR_ROLE);
   }

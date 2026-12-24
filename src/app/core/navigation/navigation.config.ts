@@ -312,7 +312,7 @@ export const NAVIGATION: NavNode[] = [
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
       { id: 'business-booking', title: 'Business Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BUSINESS_BOOKING_READ' },
       { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_SHIPMENT_SEARCH_READ', orRight: RIGHT.shipments.orRight },
-      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', orPermission: 'OPS_TRACK_READ', companyStaff: true },
+      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', orPermission: 'OPS_TRACK_READ', tracking: true },
       { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_LOADING_SHEET_READ' },
       // Vendor billing phase 8: box weights partners are paid on (a typed weight keeps a photo of the reading).
       { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_WEIGH_BOXES_READ' },

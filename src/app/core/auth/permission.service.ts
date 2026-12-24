@@ -38,6 +38,11 @@ export function isCompanyStaff(roles: ReadonlySet<string>): boolean {
   return roles.size > 0 && ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
 }
 
+/** Who may track a shipment: every company user, one with no role at all included; not the platform's admins or customers. */
+export function mayTrack(roles: ReadonlySet<string>): boolean {
+  return ![...roles].some((r) => NOT_COMPANY_STAFF.has(r));
+}
+
 /**
  * Whether someone holding `roles` and the permissions `holds` answers for meets `req`. See
  * {@link PermissionService.canAccess} for the rule; also used to tell an admin what another user's roles allow.
@@ -74,6 +79,11 @@ export class PermissionService {
   /** Signed in as a company's own staff — any role but the platform's admins and customers, custom roles included. */
   isCompanyStaff(): boolean {
     return isCompanyStaff(this.roleSet());
+  }
+
+  /** See {@link mayTrack}. */
+  mayTrack(): boolean {
+    return mayTrack(this.roleSet());
   }
 
   /** At least one role and none of them built-in (a `ROLE_` prefix is ignored, as on the server). */
