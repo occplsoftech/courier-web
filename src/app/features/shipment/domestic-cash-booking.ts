@@ -24,6 +24,7 @@ import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { CustomerAddress, CustomerResponse } from '@core/models/customer.model';
 import { FreightCalculationService } from './freight-calculation.service';
+import { collectionAmountError } from './collection-amount';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, FOV_MINIMUM, FOV_PERCENT, isCodOption } from './fov';
 import { SettingsService } from '@features/settings/settings.service';
 import { MatDialog } from '@angular/material/dialog';
@@ -623,6 +624,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <label class="f f--narrow cod"><span class="f__l">{{ credit ? 'Amount to collect (₹)' : 'COD Collection Amount (₹)' }}</span>
                 <input class="f__i" inputmode="numeric" data-cod [value]="codAmount()" [disabled]="!!lock('codAmount')" (input)="setCodAmount($event)" />
                 <app-edit-lock field="codAmount" /></label>
+              @if (collectError(); as ce) { <p class="f__err" data-collect-error>{{ ce }}</p> }
               <p class="cod__hint">The rider collects this from the consignee for the shipper.@if (showRates() && !kept) { COD charge {{ codRule() }}@if (codFee()) {: <strong>₹{{ codFee() | number: '1.2-2' }}</strong>}}</p>
       </ng-template>
 
@@ -1225,7 +1227,14 @@ export class DomesticCashBooking implements OnInit {
     const tbb = this.paymentOptions().find((o) => /\(TBB\)$/i.test(o.label)) ?? this.paymentOptions().find((o) => /credit|to be billed/i.test(o.label));
     this.paymentModeId.set(tbb ? String(tbb.value) : null);
   }
+  /** An amount to collect that cannot be right: too much, or a mobile number typed in the box. */
+  protected collectError(): string | null {
+    if (!this.isCod()) return null;
+    return collectionAmountError(this.codAmount(), [this.d()['deliveryContact'], this.d()['pickupContact']], this.edit?.shipment.codAmount);
+  }
   private codError(): string | null {
+    const unreasonable = this.collectError();
+    if (unreasonable) return unreasonable;
     return this.isCod() && !this.kept && !(Number(this.codAmount()) > 0) ? (this.credit ? 'Enter the amount to collect from the receiver.' : 'Enter the COD collection amount.') : null;
   }
   protected readonly cargoMin = CARGO_MIN_KG;
