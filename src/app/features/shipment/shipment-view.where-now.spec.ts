@@ -24,7 +24,25 @@ describe('ShipmentView — where it is now', () => {
     if (strip) expect(el.querySelector('.sv')!.firstElementChild).toBe(strip);
     return strip ? [strip.querySelector('strong')?.textContent, strip.querySelector('span')?.textContent ?? null] : null;
   };
+  const weight = (s: Partial<ShipmentResponse>) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const f = TestBed.createComponent(ShipmentView);
+    f.detectChanges();
+    const c = f.componentInstance as unknown as Record<string, any>;
+    c['loading'].set(false);
+    c['shipment'].set({ id: 's1', shipmentNumber: 'OC1', status: 'DELIVERED', items: [], ...s } as ShipmentResponse);
+    f.detectChanges();
+    const box = (f.nativeElement as HTMLElement).querySelector('app-tracking-card [data-tc-weight]');
+    return box && Array.from(box.querySelectorAll('span')).map((e) => e.textContent?.trim());
+  };
   const drs = { deliveryUserId: 'u1', drsNumber: 'DRS000007', status: 'ASSIGNED', assignedAt: '2026-12-24T04:00:00Z' };
+
+  it('shows the weight in the top card, and the charged weight only when it differs', () => {
+    expect(weight({ actualWeight: 0.1, chargeableWeight: 0.1 })).toEqual(['Weight', '0.1 kg']);
+    expect(weight({ actualWeight: 2.5, chargeableWeight: 4 })).toEqual(['Weight', '2.5 kg', 'Charged on 4 kg']);
+    expect(weight({})).toBeNull();
+  });
 
   it('names the branch the parcel is at', () => {
     expect(render({ status: 'IN_SCAN', currentLocationId: 'mb' })).toEqual(['Currently at Mumbai (MB)', null]);

@@ -92,7 +92,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         <app-tracking-card [shipmentNumber]="shipment()!.shipmentNumber" [trackingNumber]="shipment()!.trackingNumber"
                            [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
-                           [deliveredAt]="shipment()!.deliveredAt ?? null" />
+                           [deliveredAt]="shipment()!.deliveredAt ?? null"
+                           [weight]="shipment()!.actualWeight" [chargeableWeight]="shipment()!.chargeableWeight" />
 
         @if (paymentMode(); as pm) {
           @if (pm.changed) {
