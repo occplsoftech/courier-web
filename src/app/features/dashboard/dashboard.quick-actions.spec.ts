@@ -2,11 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { Dashboard } from './dashboard';
 import { DashboardService } from './dashboard.service';
+import { NavigationService } from '@core/navigation/navigation.service';
 import { AuthService } from '@core/auth/auth.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { emptyStatistics } from './models/dashboard.model';
@@ -37,7 +38,7 @@ describe('Dashboard quick actions follow page access (ISO65)', () => {
     const shown = labels(['CUSTOMER_SERVICE'], ['SHIPMENT_READ', 'SHIPMENT_SEARCH', 'SHIPMENT_UPDATE']);
     expect(shown).toEqual(['Search Shipment', 'Track Shipment', 'Print Label']);
     TestBed.resetTestingModule();
-    expect(labels(['CUSTOMER_SERVICE'], [])).toEqual([]);
+    expect(labels(['CUSTOMER_SERVICE'], [])).toEqual(['Track Shipment']);
   });
 
   it('a Booking Operator keeps every action', () => {
@@ -51,9 +52,23 @@ describe('Dashboard quick actions follow page access (ISO65)', () => {
     expect(shown).not.toContain('Book Shipment');
   });
 
-  it('the Track box is offered only to those who may open Track', () => {
-    expect(render(['CUSTOMER_SERVICE'], []).querySelector('app-track-box')).toBeNull();
+  it('the Track box is offered to every staff user, with no right and with the Track menu hidden for the role', () => {
+    for (const role of ['CUSTOMER_SERVICE', 'BRANCH_MANAGER', 'CRM', 'VIEWER']) {
+      TestBed.resetTestingModule();
+      expect(render([role], []).querySelector('app-track-box'), role).toBeTruthy();
+    }
     TestBed.resetTestingModule();
-    expect(render(['BOOKING_OPERATOR'], ['SHIPMENT_READ']).querySelector('app-track-box')).toBeTruthy();
+    const f = render(['BRANCH_MANAGER'], ['SHIPMENT_READ']);
+    TestBed.inject(NavigationService).loadHiddenMenus();
+    TestBed.inject(HttpTestingController).match((r) => r.url.endsWith('/menu-visibility/me'))
+      .forEach((r) => r.flush({ success: true, data: [{ code: 'track', route: '/track' }] }));
+    TestBed.tick();
+    expect(TestBed.inject(NavigationService).canOpen('/track')).toBe(false);
+    expect(f.querySelector('app-track-box')).toBeTruthy();
+    expect(Array.from(f.querySelectorAll('.qa__label')).map((e) => e.textContent!.trim())).toContain('Track Shipment');
+  });
+
+  it('the platform admin gets no Track box', () => {
+    expect(render(['SUPER_ADMIN'], []).querySelector('app-track-box')).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 import { TrackBox } from './track-box';
 
 describe('TrackBox', () => {
-  const shipments = { getByTrackingNumber: vi.fn(), list: vi.fn() };
+  const shipments = { getByTrackingNumber: vi.fn(), listQuiet: vi.fn() };
   const router = { navigate: vi.fn() };
 
   function create(): TrackBox {
@@ -31,19 +31,29 @@ describe('TrackBox', () => {
     box.searchControl.setValue(' 4002025142511 ');
     box.track();
     expect(shipments.getByTrackingNumber).toHaveBeenCalledWith('4002025142511');
-    expect(shipments.list).not.toHaveBeenCalled();
+    expect(shipments.listQuiet).not.toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/shipments', 's1']);
     expect(box.notFound()).toBe(false);
   });
 
   it('falls back to the search when the exact lookup finds nothing', () => {
     shipments.getByTrackingNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-    shipments.list.mockReturnValue(of({ content: [] }));
+    shipments.listQuiet.mockReturnValue(of({ content: [] }));
     const box = create();
     box.searchControl.setValue('NOPE');
     box.track();
-    expect(shipments.list).toHaveBeenCalled();
+    expect(shipments.listQuiet).toHaveBeenCalled();
     expect(box.notFound()).toBe(true);
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('says nothing was found, with no error, when the user may not read the list', () => {
+    shipments.getByTrackingNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+    shipments.listQuiet.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    const box = create();
+    box.searchControl.setValue('NOPE');
+    box.track();
+    expect(box.notFound()).toBe(true);
+    expect(TestBed.inject(NotificationService).error).not.toHaveBeenCalled();
   });
 });
