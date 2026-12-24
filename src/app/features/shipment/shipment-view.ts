@@ -96,6 +96,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
                            [holders]="holders()"
+                           [forwarder]="forwarder()"
                            [weight]="shipment()!.actualWeight" [chargeableWeight]="shipment()!.chargeableWeight" />
 
         @if (paymentMode(); as pm) {
@@ -1232,9 +1233,21 @@ export class ShipmentView implements OnInit {
     const st = this.shipment()?.status;
     if (!d || (st !== 'OUT_FOR_DELIVERY' && st !== 'DELIVERED')) return [];
     const mobile = this.drsUser()?.mobile;
+    // An older server names the run's people in one text only, without saying which kind each is.
+    if (!d.deliveryUserName && !d.coLoaderName && !d.vendorName) return d.deliveryPerson ? [{ label: 'Delivery person', name: d.deliveryPerson }] : [];
     const user = d.deliveryUserName ? d.deliveryUserName + (mobile && mobile !== '—' ? ' · ' + mobile : '') : null;
     return [{ label: 'Delivery operator', name: user }, { label: 'Co-loader', name: d.coLoaderName }, { label: 'Vendor', name: d.vendorName }]
       .filter((h): h is { label: string; name: string } => !!h.name);
+  });
+  /** The outside courier's name (when known) and number, once a forwarding number is entered. */
+  readonly forwarder = computed((): string | null => {
+    const s = this.shipment();
+    const own = s?.forwarderNumber?.trim();
+    const booked = s?.forward?.state === 'BOOKED' ? s.forward : null;
+    const number = own || booked?.awb?.trim();
+    if (!number) return null;
+    const name = s?.partnerStatus?.courier || (booked ? this.courierName(booked.provider) : null) || this.drs()?.coLoaderName;
+    return [name, number].filter(Boolean).join(' · ');
   });
   /** Our steps and the outside courier's scans as one list; null when Shipway does not track the shipment. */
   readonly combinedHistory = computed(() => {

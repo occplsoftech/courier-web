@@ -84,7 +84,7 @@ describe('ShipmentView — where it is now', () => {
   });
 
   it('names the delivery operator, co-loader and vendor in the top card, while they have it and once delivered', () => {
-    const holders = (status: string, more: object, user: object | null = null) => {
+    const holders = (status: string, more: object, user: object | null = null, ship: object = {}) => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
       const f = TestBed.createComponent(ShipmentView);
@@ -93,14 +93,20 @@ describe('ShipmentView — where it is now', () => {
       c['loading'].set(false);
       c['drs'].set({ ...drs, ...more });
       c['drsUser'].set(user);
-      c['shipment'].set({ id: 's1', shipmentNumber: 'OC1', status, items: [] } as unknown as ShipmentResponse);
+      c['shipment'].set({ id: 's1', shipmentNumber: 'OC1', status, items: [], ...ship } as unknown as ShipmentResponse);
       f.detectChanges();
-      return Array.from((f.nativeElement as HTMLElement).querySelectorAll('[data-tc-holder]'))
+      return Array.from((f.nativeElement as HTMLElement).querySelectorAll('[data-tc-holder], [data-tc-forwarder]'))
         .map((e) => Array.from(e.querySelectorAll('span')).map((x) => x.textContent?.trim()).join(': '));
     };
     expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi Kale' }, { name: 'Ravi Kale', mobile: '9800000001' })).toEqual(['Delivery operator: Ravi Kale · 9800000001']);
     expect(holders('DELIVERED', { coLoaderName: 'DTDC' })).toEqual(['Co-loader: DTDC']);
     expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi', vendorName: 'Pune Express' })).toEqual(['Delivery operator: Ravi', 'Vendor: Pune Express']);
     expect(holders('IN_SCAN', { coLoaderName: 'DTDC' })).toEqual([]);
+    // An older server sends one name only.
+    expect(holders('OUT_FOR_DELIVERY', { deliveryPerson: 'Ravi' })).toEqual(['Delivery person: Ravi']);
+    // A forwarding number shows the outside courier below the delivery person, at any status.
+    const forwarded = { forwarderNumber: ' 5001 ', partnerStatus: { courier: 'Blue Dart', outcome: 'NONE' } };
+    expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi' }, null, forwarded)).toEqual(['Delivery operator: Ravi', 'Forwarder: Blue Dart · 5001']);
+    expect(holders('IN_SCAN', {}, null, { forwarderNumber: '5001' })).toEqual(['Forwarder: 5001']);
   });
 });
