@@ -1,10 +1,16 @@
-/** The GST bill of a cash (Paid) booking without a business customer. */
+/** The GST bill of one or more cash (Paid) bookings without a business customer. */
 export interface CashBillLine { label: string; amount: number; }
 
 export interface CashBillIssuer {
   name: string | null; address: string | null; gstNumber: string | null; panNumber: string | null;
   state: string | null; stateCode: string | null; phone: string | null; email: string | null; website: string | null;
   sacCode: string; serviceDescription: string; stampDataUrl: string | null;
+}
+
+/** A shipment on the bill, as billed; `amount` is without GST. */
+export interface CashBillShipment {
+  shipmentId: string; shipmentNumber: string; bookingDate: string; fromCity: string | null; toCity: string | null;
+  receiverName: string; numberOfPackages: number; chargeableWeight: number; amount: number;
 }
 
 export interface CashBill {
@@ -14,8 +20,9 @@ export interface CashBill {
   lines: CashBillLine[]; taxableAmount: number; nonTaxableAmount: number; gstPercent: number;
   cgstAmount: number; sgstAmount: number; igstAmount: number; roundOff: number; totalAmount: number;
   issuer: CashBillIssuer;
-  /** Set when the booking changed after the bill was issued. */
+  /** Set when a booking changed after the bill was issued. */
   changed: string | null;
+  shipments: CashBillShipment[];
 }
 
 /** Halves within the company's state, or one amount to another state. */
@@ -36,3 +43,12 @@ export interface CashBillState {
   /** What the customer was charged at booking (and additional charges since). */
   bookedTotal: number | null;
 }
+
+/** A shipment chosen for one bill; `problem` says why it cannot be on it. */
+export interface CashBillPreviewShipment {
+  shipmentId: string; shipmentNumber: string; customerName: string | null; destinationState: string | null;
+  amount: number | null; problem: string | null;
+}
+
+/** What one bill for several shipments would show; `differentCustomers`: the bookings name more than one sender. */
+export interface CashBillPreview { shipments: CashBillPreviewShipment[]; differentCustomers: boolean; state: CashBillState; }

@@ -76,8 +76,10 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
               <tr class="tbl__row" [class.tbl__row--sel]="isSelected(row)" (click)="rowClick.emit(row)">
                 @if (selectable()) {
                   <td class="tbl__sel" (click)="$event.stopPropagation()">
-                    <input type="checkbox" [attr.aria-label]="'Select row ' + (startIndex() + pager.offset() + i + 1)"
-                           [checked]="isSelected(row)" (change)="onSelectRow(row, $event)" />
+                    @if (canSelect()(row)) {
+                      <input type="checkbox" [attr.aria-label]="'Select row ' + (startIndex() + pager.offset() + i + 1)"
+                             [checked]="isSelected(row)" (change)="onSelectRow(row, $event)" />
+                    }
                   </td>
                 }
                 <td class="tbl__sno">{{ startIndex() + pager.offset() + i + 1 }}</td>
@@ -144,13 +146,16 @@ export class UiTable<T = Record<string, unknown>> {
   /** Row checkboxes (and a header "select all on this page"); the caller keeps the selected ids. */
   readonly selectable = input(false);
   readonly selectedIds = input<ReadonlySet<unknown>>(new Set());
+  /** Rows without a checkbox (and left out of "select all") answer false. */
+  readonly canSelect = input<(row: T) => boolean>(() => true);
   readonly selectRows = output<{ rows: T[]; selected: boolean }>();
 
   isSelected(row: T): boolean { return this.selectedIds().has(this.trackId(row)); }
-  allSelected(): boolean { const r = this.pager.rows(); return r.length > 0 && r.every((x) => this.isSelected(x)); }
-  someSelected(): boolean { return this.pager.rows().some((x) => this.isSelected(x)); }
+  private choosable(): T[] { return this.pager.rows().filter((x) => this.canSelect()(x)); }
+  allSelected(): boolean { const r = this.choosable(); return r.length > 0 && r.every((x) => this.isSelected(x)); }
+  someSelected(): boolean { return this.choosable().some((x) => this.isSelected(x)); }
   onSelectRow(row: T, e: Event): void { this.selectRows.emit({ rows: [row], selected: (e.target as HTMLInputElement).checked }); }
-  onSelectPage(e: Event): void { this.selectRows.emit({ rows: this.pager.rows(), selected: (e.target as HTMLInputElement).checked }); }
+  onSelectPage(e: Event): void { this.selectRows.emit({ rows: this.choosable(), selected: (e.target as HTMLInputElement).checked }); }
 
   value(row: T, key: string): unknown { return (row as Record<string, unknown>)[key]; }
   trackId(row: T): unknown { return (row as Record<string, unknown>)[this.idKey()]; }

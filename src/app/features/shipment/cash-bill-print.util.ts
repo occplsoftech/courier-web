@@ -1,11 +1,8 @@
 import { CashBill } from '@core/models/cash-bill.model';
 import { amountInWords } from '@features/business-billing/amount-in-words';
 
-/** The shipment's own details on the bill. */
-export interface CashBillShipment {
-  bookingDate: string; fromCity: string | null; toCity: string | null; receiverName: string;
-  numberOfPackages: number; chargeableWeight: number;
-}
+/** More shipments than this do not fit twice on an A4 page: each copy then starts on its own page. */
+const FIT = 5;
 
 const COPIES = ['Original for Recipient', 'Duplicate for Supplier'] as const;
 
@@ -20,7 +17,7 @@ export function billTitle(b: CashBill): string {
   return b.cgstAmount + b.sgstAmount + b.igstAmount > 0 ? 'TAX INVOICE' : 'CASH BILL';
 }
 
-function copy(b: CashBill, s: CashBillShipment, logo: string | null, label: string): string {
+function copy(b: CashBill, logo: string | null, label: string): string {
   const co = b.issuer;
   const row = (k: string, v: number, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(k)}</td><td class="r">${money(v)}</td></tr>`;
   const kv = (k: string, v: string | null | undefined) => `<tr><td class="k">${k}</td><td>${esc(v || '—')}</td></tr>`;
@@ -28,8 +25,12 @@ function copy(b: CashBill, s: CashBillShipment, logo: string | null, label: stri
     ? row(`IGST @ ${pct(b.gstPercent)}%`, b.igstAmount)
     : b.cgstAmount ? row(`CGST @ ${pct(b.gstPercent / 2)}%`, b.cgstAmount) + row(`SGST @ ${pct(b.gstPercent / 2)}%`, b.sgstAmount) : '';
   const contact = [co.phone ? `Tel: ${co.phone}` : '', co.email ?? '', co.website ?? ''].filter(Boolean).join(' | ');
+  const several = b.shipments.length > 1;
+  const ships = b.shipments.map((s) => `
+      <tr><td><b>${esc(s.shipmentNumber)}</b></td><td>${day(s.bookingDate)}</td><td>${esc(s.fromCity || '—')}</td><td>${esc(s.toCity || '—')}</td>
+        <td>${esc(s.receiverName)}</td><td>${s.numberOfPackages}</td><td>${s.chargeableWeight} kg</td>${several ? `<td class="r">${money(s.amount)}</td>` : ''}</tr>`).join('');
   return `
-  <section class="bill">
+  <section class="bill${b.shipments.length > FIT ? ' bill--long' : ''}">
     <div class="head">
       <div class="brand">${logo ? `<img src="${esc(logo)}" alt="">` : ''}
         <div><div class="name">${esc(co.name)}</div><div>${esc(co.address)}</div>
@@ -49,9 +50,8 @@ function copy(b: CashBill, s: CashBillShipment, logo: string | null, label: stri
       </table>
     </div>
     <table class="ship">
-      <tr><th>Shipment No.</th><th>Booked On</th><th>From</th><th>To</th><th>Consignee</th><th>Pcs</th><th>Weight</th></tr>
-      <tr><td><b>${esc(b.shipmentNumber)}</b></td><td>${day(s.bookingDate)}</td><td>${esc(s.fromCity || '—')}</td><td>${esc(s.toCity || '—')}</td>
-        <td>${esc(s.receiverName)}</td><td>${s.numberOfPackages}</td><td>${s.chargeableWeight} kg</td></tr>
+      <thead><tr><th>Shipment No.</th><th>Booked On</th><th>From</th><th>To</th><th>Consignee</th><th>Pcs</th><th>Weight</th>${several ? '<th class="r">Amount ₹</th>' : ''}</tr></thead>
+      <tbody>${ships}</tbody>
     </table>
     <div class="two two--sum">
       <div class="left"><div><b>Rupees:</b> ${esc(amountInWords(b.totalAmount))}</div>
@@ -69,14 +69,16 @@ function copy(b: CashBill, s: CashBillShipment, logo: string | null, label: stri
   </section>`;
 }
 
-/** Both copies on one A4 page. Every value is HTML-escaped. */
-export function renderCashBillHtml(b: CashBill, s: CashBillShipment, logo: string | null, autoPrint = true): string {
+/** Both copies on one A4 page (a long list of shipments: each on its own pages). Every value is HTML-escaped. */
+export function renderCashBillHtml(b: CashBill, logo: string | null, autoPrint = true): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(b.billNumber)}</title><style>
     @page { size: A4; margin: 8mm; }
     * { box-sizing: border-box; }
     body { margin: 0; font: 11.5px/1.35 Calibri, Arial, Helvetica, sans-serif; color: #000; background: #fff; }
     .bill { border: 1px solid #000; min-height: 134mm; margin-bottom: 6mm; display: flex; flex-direction: column; page-break-inside: avoid; }
     .bill:last-of-type { margin-bottom: 0; }
+    .bill--long { display: block; page-break-inside: auto; } .bill--long + .bill--long { page-break-before: always; }
+    .bill--long .two, .ship tr { page-break-inside: avoid; }
     .head { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-bottom: 1px solid #000; }
     .brand { display: flex; gap: 8px; } .brand img { max-height: 16mm; max-width: 34mm; object-fit: contain; }
     .name { font-size: 16px; font-weight: 700; } .name2 { font-size: 13px; font-weight: 700; }
@@ -96,12 +98,12 @@ export function renderCashBillHtml(b: CashBill, s: CashBillShipment, logo: strin
     .ship th + th, .ship td + td { border-left: 1px solid #000; }
     .r { text-align: right; white-space: nowrap; }
     .foot { padding: 3px 8px; text-align: center; font-size: 10px; }
-  </style></head><body>${COPIES.map((l) => copy(b, s, logo, l)).join('')}${
+  </style></head><body>${COPIES.map((l) => copy(b, logo, l)).join('')}${
     autoPrint ? '<script>window.onload=function(){window.focus();window.print();}</script>' : ''}</body></html>`;
 }
 
 /** Prints through a hidden iframe (same popup-blocker-safe way as the other prints). */
-export function printCashBill(b: CashBill, s: CashBillShipment, logo: string | null): void {
+export function printCashBill(b: CashBill, logo: string | null): void {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
@@ -110,5 +112,5 @@ export function printCashBill(b: CashBill, s: CashBillShipment, logo: string | n
   setTimeout(cleanup, 15_000);
   const doc = iframe.contentWindow?.document;
   if (!doc) { cleanup(); return; }
-  doc.open(); doc.write(renderCashBillHtml(b, s, logo)); doc.close();
+  doc.open(); doc.write(renderCashBillHtml(b, logo)); doc.close();
 }
