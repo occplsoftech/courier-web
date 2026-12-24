@@ -133,6 +133,9 @@ import {
                 <h2 class="h2">Branch</h2>
                 @if (a.branchId) {
                   <p class="done" data-branch>Created: <a [routerLink]="['/branches', a.branchId]">{{ a.branchName || 'Open branch' }}{{ a.branchCode ? ' (' + a.branchCode + ')' : '' }}</a></p>
+                  @if (isAdmin()) {
+                    <a class="btn link" data-pincodes [routerLink]="['/partner-applications', a.id, 'pincodes', a.branchId]">PIN codes and cut-offs</a>
+                  }
                 } @else {
                   @if (setupBlocker(); as why) {
                     <p class="muted" data-blocker>{{ why }}</p>
@@ -331,6 +334,8 @@ export class PartnerApplicationDetail implements OnInit {
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly options = computed(() => { const a = this.app(); return a ? nextStatuses(a.status) : []; });
+  /** Only a company admin may open another branch's PIN codes. */
+  readonly isAdmin = computed(() => this.permissions.hasRole('COMPANY_ADMIN'));
   readonly canUpdate = computed(() => this.permissions.hasPermission('PARTNER_APPLICATION_UPDATE'));
   /** An older application's own type stays listed until one of the three is chosen. */
   readonly typeOptions = computed<FranchiseType[]>(() => {
@@ -380,6 +385,7 @@ export class PartnerApplicationDetail implements OnInit {
       case 'APPROVAL': return 'Approval';
       case 'DETAILS_CHANGED': return 'Franchise details changed';
       case 'ONBOARDING': return 'Onboarding';
+      case 'AREAS_CHANGED': return 'PIN codes changed';
       case 'BRANCH_CREATED': return 'Branch created';
       default: return `Status: ${h.fromStatus ? STATUS_LABELS[h.fromStatus] : '—'} → ${h.toStatus ? STATUS_LABELS[h.toStatus] : '—'}`;
     }
