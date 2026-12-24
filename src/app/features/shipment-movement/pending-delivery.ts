@@ -7,6 +7,7 @@ import { Router } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
+import { AppRole } from '@core/models/role.model';
 import { AuthService } from '@core/auth/auth.service';
 import { BranchAssignmentService, listedAt, ticksOf } from '@core/services/branch-assignment.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -70,9 +71,11 @@ import { ShipmentMovementService } from './shipment-movement.service';
                           <app-button variant="stroked" icon="directions_run"
                             [disabled]="s.status !== 'IN_SCAN' || !deliveryUserControl.value"
                             [loading]="assigningId() === s.id" (pressed)="outForDeliveryOne(s)">DRS</app-button>
-                          <app-button icon="task_alt"
-                            [disabled]="s.status !== 'OUT_FOR_DELIVERY'"
-                            (pressed)="goToDeliver(s)">Deliver</app-button>
+                          @if (canDeliver()) {
+                            <app-button icon="task_alt"
+                              [disabled]="s.status !== 'OUT_FOR_DELIVERY'"
+                              (pressed)="goToDeliver(s)">Deliver</app-button>
+                          }
                         </div>
                       </td>
                     </tr>
@@ -108,6 +111,9 @@ export class PendingDelivery implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
   private readonly masterData = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
+
+  /** Customer Service assigns a delivery but does not record it: the Delivery page is refused to them. */
+  protected readonly canDeliver = () => !this.auth.hasAnyRole([AppRole.CUSTOMER_SERVICE]) || this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.DELIVERY_OPERATOR]);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
   protected readonly myBranchLabel = () => 'your branch';

@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { NavigationService } from '@core/navigation/navigation.service';
 import { AppRole } from '@core/models/role.model';
 import { BranchResponse } from '@core/models/branch.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -18,7 +19,7 @@ import { BranchSummaryCard } from './components/branch-summary-card';
 import { AssignManagerDialog } from './components/assign-manager-dialog';
 import { BranchService, Lookup } from './branch.service';
 
-const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
+/** The company admin's alone, as is the Edit Branch page: everyone else let in here only reads. */
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
 /** View Branch — full read-only profile plus the gated action bar (edit, lifecycle, assign, delete). */
@@ -37,7 +38,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
         <header class="bv__banner app-card">
           <app-branch-summary-card [branch]="branch()!" [managerName]="managerName()" />
           <div class="bv__actions">
-            <app-button variant="stroked" icon="support_agent" (pressed)="raiseTicket()">Raise Ticket</app-button>
+            @if (canRaiseTicket()) { <app-button variant="stroked" icon="support_agent" (pressed)="raiseTicket()">Raise Ticket</app-button> }
             @if (can().update) { <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button> }
             @if (hasMenu()) {
               <button class="kebab" [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
@@ -83,19 +84,21 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
             </dl>
           </app-card>
 
-          <app-card title="Charges" subtitle="Percentages applied to shipment charges booked at this branch.">
-            <dl class="kv">
-              <dt>GST Number</dt><dd class="mono">{{ branch()!.gstNumber || '—' }}</dd>
-              <dt>PAN Number</dt><dd class="mono">{{ branch()!.panNumber || '—' }}</dd>
-              <dt>GST %</dt><dd>{{ branch()!.gstPercentage }}%</dd>
-              <dt>Company Commission on Other Charges %</dt><dd>{{ branch()!.commissionOnOtherCharges }}%</dd>
-              <dt>Commission on Basic Freight %</dt><dd>{{ branch()!.commissionOnBasicFreight }}%</dd>
-              <dt>Company Service Charge %</dt><dd>{{ branch()!.companyServiceChargePercentage }}%</dd>
-              <dt>DRS Charge per Qty</dt><dd>{{ branch()!.drsChargePerQty }}</dd>
-              <dt>Delivery Commission per Kg</dt><dd>{{ branch()!.deliveryCommissionRatePerKg }}</dd>
-              <dt>Delivery Commission Minimum Chargeable Weight (Kg)</dt><dd>{{ branch()!.deliveryCommissionMinWeightKg }}</dd>
-            </dl>
-          </app-card>
+          @if (isAdmin()) {
+            <app-card title="Charges" subtitle="Percentages applied to shipment charges booked at this branch.">
+              <dl class="kv">
+                <dt>GST Number</dt><dd class="mono">{{ branch()!.gstNumber || '—' }}</dd>
+                <dt>PAN Number</dt><dd class="mono">{{ branch()!.panNumber || '—' }}</dd>
+                <dt>GST %</dt><dd>{{ branch()!.gstPercentage }}%</dd>
+                <dt>Company Commission on Other Charges %</dt><dd>{{ branch()!.commissionOnOtherCharges }}%</dd>
+                <dt>Commission on Basic Freight %</dt><dd>{{ branch()!.commissionOnBasicFreight }}%</dd>
+                <dt>Company Service Charge %</dt><dd>{{ branch()!.companyServiceChargePercentage }}%</dd>
+                <dt>DRS Charge per Qty</dt><dd>{{ branch()!.drsChargePerQty }}</dd>
+                <dt>Delivery Commission per Kg</dt><dd>{{ branch()!.deliveryCommissionRatePerKg }}</dd>
+                <dt>Delivery Commission Minimum Chargeable Weight (Kg)</dt><dd>{{ branch()!.deliveryCommissionMinWeightKg }}</dd>
+              </dl>
+            </app-card>
+          }
 
           <app-card title="Operations" subtitle="Enabled capabilities and working hours.">
             <div class="caps">
@@ -105,7 +108,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
               <span class="cap" [class.cap--on]="branch()!.allowManifest">Manifest</span>
               <span class="cap" [class.cap--on]="branch()!.allowCashCollection">Cash Collection</span>
               <span class="cap" [class.cap--on]="branch()!.allowWallet">Wallet</span>
-              <span class="cap" [class.cap--on]="branch()!.instantCommission">Instant Commission</span>
+              @if (isAdmin()) { <span class="cap" [class.cap--on]="branch()!.instantCommission">Instant Commission</span> }
             </div>
             <dl class="kv kv--tight">
               <dt>Opening</dt><dd>{{ time(branch()!.openingTime) }}</dd>
@@ -173,6 +176,8 @@ export class BranchView implements OnInit {
   private readonly perms = inject(PermissionService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly nav = inject(NavigationService);
+  protected canRaiseTicket(): boolean { return this.nav.canOpen('/support/tickets/new'); }
   private readonly confirm = inject(DialogService);
   private readonly dialog = inject(MatDialog);
 
@@ -182,7 +187,7 @@ export class BranchView implements OnInit {
   private id = '';
 
   readonly can = computed(() => ({
-    update: this.perms.canAccess({ roles: UPDATERS, permissions: ['BRANCH_UPDATE'] }),
+    update: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_UPDATE'] }),
     delete: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_DELETE'] })
   }));
   readonly isAdmin = computed(() => this.perms.canAccess({ roles: WRITERS }));
@@ -199,7 +204,7 @@ export class BranchView implements OnInit {
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.loading.set(true);
-    forkJoin({ branch: this.service.get(this.id), managers: this.service.managers() }).subscribe({
+    forkJoin({ branch: this.service.get(this.id), managers: this.service.managers().pipe(catchError(() => of([] as Lookup[]))) }).subscribe({
       next: (l) => {
         this.branch.set(l.branch); this.managers.set(l.managers); this.pickupName.set(l.branch.courierPickupLocation ?? '');
         this.breadcrumb.set([{ label: 'Branches', route: '/branches' }, { label: l.branch.branchName }]);

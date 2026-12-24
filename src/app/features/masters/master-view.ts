@@ -170,7 +170,7 @@ export class MasterView {
         return;
       }
       const access = readAccessFor(def);
-      if (!this.perms.canAccess({ roles: access.roles, permissions: access.permissions.view })) {
+      if (!this.perms.canAccess({ roles: access.roles, permissions: access.permissions.view, orRight: access.orRight })) {
         this.router.navigate(['/unauthorized']);
         return;
       }

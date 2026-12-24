@@ -1,3 +1,5 @@
+import { AccessRequirement } from '@core/auth/permission.service';
+import { RIGHT } from '@core/auth/right-access';
 import { AppRole } from '@core/models/role.model';
 import { CITY_TIERS, DISTANCE_UNITS, MasterRecord, WEIGHT_UNITS } from '@core/models/master.model';
 
@@ -665,8 +667,9 @@ export function writeAccessFor(def: MasterDefinition): {
 export function readAccessFor(def: MasterDefinition): {
   roles: AppRole[];
   permissions: typeof MASTER_PERMISSIONS;
+  orRight?: AccessRequirement['orRight'];
 } {
   return def.global
     ? { roles: GLOBAL_MASTER_READERS, permissions: GLOBAL_MASTER_PERMISSIONS }
-    : { roles: MASTER_READERS, permissions: MASTER_PERMISSIONS };
+    : { roles: MASTER_READERS, permissions: MASTER_PERMISSIONS, ...RIGHT.masters };
 }
