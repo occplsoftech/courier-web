@@ -56,6 +56,8 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
+          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.receiverName }}</td>
           <td class="num">{{ s.chargeableWeight | number: '1.3-3' }} kg</td>
@@ -107,6 +109,8 @@ export class CancelledOrdersReport implements OnInit {
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'senderName', header: 'Sender' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'chargeableWeight', header: 'Chargeable Wt.', align: 'right' },
@@ -170,13 +174,13 @@ export class CancelledOrdersReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch', 'destination', 'destinationState',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'chargeableWeight', 'netAmount', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
+      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact,
       r.chargeableWeight, r.netAmount ?? '', r.status]);
-    downloadCsv(`cancelled-orders-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [9, 10]);
+    downloadCsv(`cancelled-orders-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11]);
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }
 }
