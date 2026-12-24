@@ -23,9 +23,9 @@ import { CustomerWalletCard } from './components/customer-wallet-card';
 import { AddressList, AddressAction } from './components/address-list';
 import { AddressFormDialog } from './components/address-form-dialog';
 import { CustomerService } from './customer.service';
+import { mayChangeStatus } from './customer-access';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
-const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
 
 /** View Customer — full read-only profile, its address book, and the gated action bar. */
@@ -179,7 +179,7 @@ export class CustomerView implements OnInit {
 
   readonly can = computed(() => ({
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['CUSTOMER_UPDATE'] }),
-    lifecycle: this.perms.canAccess({ roles: LIFECYCLE, permissions: ['CUSTOMER_ACTIVATE', 'CUSTOMER_DEACTIVATE'] }),
+    lifecycle: mayChangeStatus(this.perms, this.customer()?.customerType ?? ''),
     // Server-side COMPANY_ADMIN only; no separate permission code exists for it.
     portalAccess: this.perms.hasAnyRole([AppRole.COMPANY_ADMIN]),
     // The wallet's reads are COMPANY_ADMIN / FINANCE_USER on the server, its credit and debit COMPANY_ADMIN only.

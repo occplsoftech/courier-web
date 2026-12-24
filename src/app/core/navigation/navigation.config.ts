@@ -1,5 +1,6 @@
 import { NavNode } from './navigation.model';
 import { AppRole } from '../models/role.model';
+import { RIGHT } from '../auth/right-access';
 
 /**
  * The application navigation, authored as a nested tree. Every leaf declares the `permission`
@@ -93,25 +94,28 @@ export const NAVIGATION: NavNode[] = [
   {
     id: 'administration', title: 'Administration', icon: 'admin_panel_settings', order: 2,
     children: [
-      { id: 'users', title: 'Users', icon: 'group', route: '/users', permission: 'USER_READ', roles: [...ADMINS, AppRole.BRANCH_MANAGER] },
+      { id: 'users', title: 'Users', icon: 'group', route: '/users', permission: 'USER_READ', roles: [...ADMINS, AppRole.BRANCH_MANAGER], orPermission: 'USER_READ' },
+      // Drivers and delivery boys, read-only: for those told to see drivers but not the whole Users list.
+      { id: 'drivers', title: 'Drivers', icon: 'sports_motorsports', route: '/drivers', permission: 'DRIVER_READ', roles: COMPANY_ONLY, orRight: RIGHT.drivers.orRight, orPermission: RIGHT.drivers.orPermissions[0] },
       { id: 'departments', title: 'Departments', icon: 'apartment', route: '/departments', permission: 'DEPARTMENT_READ', roles: ADMINS },
-      { id: 'roles', title: 'Roles', icon: 'badge', route: '/roles', permission: 'ROLE_READ', roles: ADMINS },
+      { id: 'roles', title: 'Roles', icon: 'badge', route: '/roles', permission: 'ROLE_READ', roles: ADMINS, orRight: RIGHT.roles.orRight, orPermission: RIGHT.roles.orPermissions[0] },
       { id: 'permissions', title: 'Permissions', icon: 'key', route: '/permissions', permission: 'PERMISSION_READ', roles: ADMINS },
       { id: 'permission-assign', title: 'Assign Permissions', icon: 'rule', route: '/permissions/assign', permission: 'PERMISSION_ASSIGN', roles: [AppRole.COMPANY_ADMIN] },
       // Menu + Permission Management: one user's menu tree on top of their role's
       // defaults. MENU_ASSIGN, never PERMISSION_ASSIGN — see permission-assign's own
       // leaf above and DefaultRoleCatalog's BRANCH_MANAGER definition.
       { id: 'user-permissions', title: 'User Permissions', icon: 'checklist', route: '/permissions/users', permission: 'MENU_ASSIGN', roles: [...ADMINS, AppRole.BRANCH_MANAGER] },
-      { id: 'branches', title: 'Branches', icon: 'store', route: '/branches', permission: 'BRANCH_READ', roles: COMPANY_ONLY },
+      { id: 'branches', title: 'Branches', icon: 'store', route: '/branches', permission: 'BRANCH_READ', roles: COMPANY_ONLY, orRight: RIGHT.branches.orRight, orPermission: RIGHT.branches.orPermissions[0] },
       { id: 'import-old-branches', title: 'Import Old Branches', icon: 'upload_file', route: '/branches/import-old', roles: COMPANY_ONLY },
       // A Hub is a Branch with branchType HUB (V61), not a separate module — see
-      // MEMORY/modules/hub-operations.md decision 1. HUB_VIEW is the catalogue's own
-      // legacy alias for HUB_READ (never a "_VIEW" suffix code otherwise).
-      { id: 'hubs', title: 'Hubs', icon: 'hub', route: '/hubs', permission: 'HUB_VIEW', roles: MANAGERS },
+      // MEMORY/modules/hub-operations.md decision 1. HUB_READ, not the old
+      // HUB_VIEW: V6 renamed it and no role is granted the old code, so asking for it hid the menu from everyone.
+      { id: 'hubs', title: 'Hubs', icon: 'hub', route: '/hubs', permission: 'HUB_READ', roles: MANAGERS, orRight: RIGHT.hubs.orRight, orPermission: RIGHT.hubs.orPermissions[0] },
       // Join with us: franchise applications from the public website.
-      { id: 'partner-applications', title: 'Partner Applications', icon: 'handshake', route: '/partner-applications', permission: 'PARTNER_APPLICATION_READ', roles: COMPANY_ONLY },
+      { id: 'partner-applications', title: 'Partner Applications', icon: 'handshake', route: '/partner-applications', permission: 'PARTNER_APPLICATION_READ', roles: COMPANY_ONLY, orPermission: 'PARTNER_APPLICATION_READ' },
       { id: 'kyc-review', title: 'KYC Review', icon: 'fact_check', route: '/kyc/review', roles: COMPANY_ONLY },
       { id: 'courier-integrations', title: 'Courier Integrations', icon: 'local_shipping', route: '/courier-integrations', roles: COMPANY_ONLY },
+      { id: 'company-profile', title: 'Company Details', icon: 'domain', route: '/company-profile', permission: 'COMPANY_READ', roles: COMPANY_ONLY, orRight: RIGHT.company.orRight, orPermission: RIGHT.company.orPermissions[0] },
       { id: 'company-settings', title: 'Company Settings', icon: 'tune', route: '/settings', permission: 'SETTINGS_READ', roles: COMPANY_ONLY },
       // User Activity & Audit Logging: reuses AUDIT_READ/SEARCH/EXPORT, seeded since V6
       // and unused until this module (MEMORY/modules/activity-log.md) — no new
@@ -124,11 +128,9 @@ export const NAVIGATION: NavNode[] = [
 
   {
     id: 'customers', title: 'Customers', icon: 'contacts', route: '/customers', order: 2.5,
-    permission: 'CUSTOMER_READ', roles: COMPANY_ROLES.filter((r) => r !== AppRole.BRANCH_MANAGER)
-    // Every company-side role, SUPER_ADMIN excluded — the backend itself reads with
-    // isAuthenticated() (any signed-in company user), see CustomerService. BRANCH_MANAGER
-    // dropped by direct request: a branch manager's own nav leads to Users (staffing their
-    // branch), not Customers.
+    permission: 'CUSTOMER_READ', roles: COMPANY_ROLES
+    // Every company-side role, SUPER_ADMIN excluded — the backend itself reads with isAuthenticated(), see
+    // CustomerService. BRANCH_MANAGER was once left out on request; back since the 2026-12 issue sheet (ISO34, ISO35).
   },
 
   // Pickup Delivery Partner Management: partners who only collect (pickup) and deliver, each paid
@@ -198,7 +200,7 @@ export const NAVIGATION: NavNode[] = [
   {
     id: 'rate-master', title: 'Rate Master', icon: 'price_change', order: 2.7,
     children: [
-      { id: 'rates', title: 'Rate Cards', icon: 'request_quote', route: '/rates', permission: 'RATE_MASTER_READ', roles: COMPANY_AND_BRANCH },
+      { id: 'rates', title: 'Rate Cards', icon: 'request_quote', route: '/rates', permission: 'RATE_MASTER_READ', roles: COMPANY_AND_BRANCH, orRight: RIGHT.rates.orRight },
       // Calculator page hosts both the Rate and Freight Factor calculators as tabs —
       // one calculator entry point for both pricing mechanisms, by direct request.
       { id: 'rate-calculator', title: 'Calculator', icon: 'calculate', route: '/rates/calculator', permission: 'RATE_MASTER_CALCULATE', roles: COMPANY_AND_BRANCH },
@@ -250,7 +252,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'branch-pincode-mapping', title: 'Pincode Branch Mapping', icon: 'pin_drop', route: '/masters/pincode-branch-mapping', roles: COMPANY_ONLY },
       { id: 'branch-hub-assignment', title: 'Assign Hub to Branch', icon: 'hub', route: '/masters/branch-hub-assignment', roles: COMPANY_ONLY },
       // The company's own six catalogues — COMPANY_ADMIN only, both read and write.
-      { id: 'vehicle-types', title: 'Vehicle Type', icon: 'local_shipping', route: '/masters/vehicle-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
+      { id: 'vehicle-types', title: 'Vehicle Type', icon: 'local_shipping', route: '/masters/vehicle-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       // The fleet itself (registration, class, ownership dates, statutory document
       // expiries) — a separate, bespoke module (com.courier.modules.manifest.Vehicle),
       // not one of the twelve generic master-data catalogues above; COMPANY_ADMIN and
@@ -258,10 +260,10 @@ export const NAVIGATION: NavNode[] = [
       // permission code exists for it yet, same as Freight Factor/Address Distance).
       { id: 'vehicles', title: 'Vehicles', icon: 'local_shipping', route: '/masters/vehicles', roles: COMPANY_AND_BRANCH },
       { id: 'co-loaders', title: 'Co-Loaders', icon: 'local_shipping', route: '/masters/co-loaders', roles: COMPANY_AND_BRANCH },
-      { id: 'package-types', title: 'Package Type', icon: 'inventory_2', route: '/masters/package-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
-      { id: 'service-types', title: 'Service Type', icon: 'bolt', route: '/masters/service-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
-      { id: 'payment-modes', title: 'Payment Mode', icon: 'payments', route: '/masters/payment-modes', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
-      { id: 'weight-slabs', title: 'Weight Slab', icon: 'scale', route: '/masters/weight-slabs', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY },
+      { id: 'package-types', title: 'Package Type', icon: 'inventory_2', route: '/masters/package-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
+      { id: 'service-types', title: 'Service Type', icon: 'bolt', route: '/masters/service-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
+      { id: 'payment-modes', title: 'Payment Mode', icon: 'payments', route: '/masters/payment-modes', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
+      { id: 'weight-slabs', title: 'Weight Slab', icon: 'scale', route: '/masters/weight-slabs', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       { id: 'routes', title: 'Route', icon: 'route', route: '/masters/routes', permission: 'ROUTE_MASTER_READ', roles: COMPANY_ONLY },
       { id: 'intl-couriers', title: 'International Couriers', icon: 'flight', route: '/masters/international-couriers', roles: COMPANY_ONLY }
     ]
@@ -307,15 +309,15 @@ export const NAVIGATION: NavNode[] = [
       { id: 'booking', title: 'Shipment Booking', icon: 'add_box', route: '/shipments/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BOOKING_READ' },
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
       { id: 'business-booking', title: 'Business Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BUSINESS_BOOKING_READ' },
-      { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_SHIPMENT_SEARCH_READ' },
-      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_TRACK_READ' },
+      { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_SHIPMENT_SEARCH_READ', orRight: RIGHT.shipments.orRight },
+      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_TRACK_READ', orRight: RIGHT.shipments.orRight },
       { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_LOADING_SHEET_READ' },
       // Vendor billing phase 8: box weights partners are paid on (a typed weight keeps a photo of the reading).
       { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_WEIGH_BOXES_READ' },
       { id: 'dispatch', title: 'Trip Hire Challan (THC)', icon: 'outbound', route: '/movement/trip-hire-challan', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_THC_READ' },
       { id: 'receive', title: 'In Scan', icon: 'move_to_inbox', route: '/movement/in-scan', permission: 'MANIFEST_RECEIVE', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_IN_SCAN_READ' },
-      { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_PENDING_DELIVERY_READ' },
-      { id: 'out-for-delivery', title: 'Generate DRS', icon: 'directions_run', route: '/movement/out-for-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_DRS_READ' },
+      { id: 'pending-delivery', title: 'Pending Delivery', icon: 'pending_actions', route: '/movement/pending-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_PENDING_DELIVERY_READ', orRight: RIGHT.assignDelivery.orRight },
+      { id: 'out-for-delivery', title: 'Generate DRS', icon: 'directions_run', route: '/movement/out-for-delivery', permission: 'DELIVERY_ASSIGN', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_DRS_READ', orRight: RIGHT.assignDelivery.orRight },
       { id: 'delivery', title: 'Delivery', icon: 'task_alt', route: '/movement/delivery', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_DELIVERY_READ' },
       { id: 'undelivered', title: 'Undelivered Shipments', icon: 'report', route: '/movement/undelivered', permission: 'DELIVERY_DELIVER', roles: OPS_DELIVERY_DESK, orPermission: 'OPS_UNDELIVERED_READ' },
       // Parcels going back to their sender (Phase 12.1): Load Sheet to the booking branch, then hand back.

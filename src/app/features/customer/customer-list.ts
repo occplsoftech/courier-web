@@ -14,12 +14,12 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { CustomerTable, CustomerPerms, CustomerAction } from './components/customer-table';
 import { CustomerFilter } from './components/customer-filter';
 import { CustomerService } from './customer.service';
+import { mayChangeStatus } from './customer-access';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MatDialog } from '@angular/material/dialog';
 import { SendSummaryDialog, SendSummaryDialogData, SendSummaryResult } from './components/send-summary-dialog';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
-const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 
 /**
  * Customer directory — server pagination, sort, debounced search, advanced filter drawer
@@ -85,7 +85,7 @@ export class CustomerList implements OnInit {
   readonly can = computed(() => ({
     create: this.perms.canAccess({ roles: WRITERS, permissions: ['CUSTOMER_CREATE'] }),
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['CUSTOMER_UPDATE'] }),
-    lifecycle: this.perms.canAccess({ roles: LIFECYCLE, permissions: ['CUSTOMER_ACTIVATE', 'CUSTOMER_DEACTIVATE'] })
+    lifecycle: { INDIVIDUAL: mayChangeStatus(this.perms, 'INDIVIDUAL'), BUSINESS: mayChangeStatus(this.perms, 'BUSINESS') }
   }));
   readonly tablePerms = computed<CustomerPerms>(() => ({ update: this.can().update, lifecycle: this.can().lifecycle,
     uploadRates: this.businessOnly && this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] }) }));

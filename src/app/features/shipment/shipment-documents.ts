@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
+import { RIGHT } from '@core/auth/right-access';
 import { AppRole } from '@core/models/role.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -120,7 +121,7 @@ export class ShipmentDocuments implements OnInit {
   readonly uploading = signal(false);
   readonly formOpen = signal(false);
   readonly documents = signal<ShipmentDocument[]>([]);
-  readonly canUpload = computed(() => this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPLOAD'] }));
+  readonly canUpload = computed(() => this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPLOAD'], ...RIGHT.uploadToShipment }));
   id = '';
 
   protected readonly form: FormGroup = this.fb.group({

@@ -1,7 +1,7 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
-import { PermissionService } from '../auth/permission.service';
+import { AccessRequirement, PermissionService } from '../auth/permission.service';
 
 /**
  * Fine-grained route gate. A route declares `data.permissions` and/or `data.roles`;
@@ -18,11 +18,12 @@ export const permissionGuard: CanActivateFn = (route, state) => {
     return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
   }
 
-  const req = {
+  const req: AccessRequirement = {
     roles: (route.data?.['roles'] as string[] | undefined) ?? [],
     permissions: (route.data?.['permissions'] as string[] | undefined) ?? [],
     orRoles: (route.data?.['orRoles'] as string[] | undefined) ?? [],
-    orPermissions: (route.data?.['orPermissions'] as string[] | undefined) ?? []
+    orPermissions: (route.data?.['orPermissions'] as string[] | undefined) ?? [],
+    orRight: route.data?.['orRight'] as AccessRequirement['orRight']
   };
   if (permissions.canAccess(req)) return true;
   return router.createUrlTree(['/unauthorized']);

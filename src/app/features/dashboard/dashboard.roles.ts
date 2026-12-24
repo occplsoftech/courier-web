@@ -84,7 +84,7 @@ const QA = {
   book:     { id: 'book', label: 'Book Shipment', icon: 'add_box', tone: 'brand', route: '/shipments/new' },
   search:   { id: 'search', label: 'Search Shipment', icon: 'search', tone: 'info', route: '/shipments' },
   track:    { id: 'track', label: 'Track Shipment', icon: 'my_location', tone: 'success', route: '/track' },
-  print:    { id: 'print', label: 'Print Label', icon: 'print', tone: 'warning' },
+  print:    { id: 'print', label: 'Print Label', icon: 'print', tone: 'warning', route: '/shipments' },
   loadingSheet: { id: 'loadingSheet', label: 'Loading Sheet', icon: 'qr_code_scanner', tone: 'danger', route: '/movement/loading-sheet' },
   // Hub Operations (2026-09-21): these two were the last un-routed quick actions,
   // waiting on a Hub Operations screen to point at — see MEMORY/modules/hub-operations.md.

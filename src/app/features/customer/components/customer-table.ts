@@ -9,7 +9,7 @@ import {
 
 /** Which row actions the caller may see. Drives the kebab menu; the list computes it. */
 /** {@code uploadRates}: company admin on the Business Customer list; offered on active business customers. */
-export interface CustomerPerms { update: boolean; lifecycle: boolean; uploadRates?: boolean; }
+export interface CustomerPerms { update: boolean; lifecycle: Partial<Record<Customer['customerType'], boolean>>; uploadRates?: boolean; }
 
 export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uploadRates' | 'sendSummary' | 'apiAccess';
 
@@ -44,7 +44,7 @@ export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uplo
               <button mat-menu-item (click)="act('sendSummary', c)"><mat-icon>forward_to_inbox</mat-icon><span>Send booking summary now</span></button>
               <button mat-menu-item (click)="act('apiAccess', c)"><mat-icon>api</mat-icon><span>API &amp; Webhooks</span></button>
             }
-            @if (perms().lifecycle) {
+            @if (mayChangeStatus(c)) {
               @if (c.status === 'INACTIVE') {
                 <button mat-menu-item (click)="act('activate', c)"><mat-icon>check_circle</mat-icon><span>Activate</span></button>
               } @else {
@@ -65,6 +65,8 @@ export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'uplo
   `]
 })
 export class CustomerTable {
+  protected mayChangeStatus(c: Customer): boolean { return !!this.perms().lifecycle[c.customerType]; }
+
   readonly rows = input<Customer[]>([]);
   readonly startIndex = input(0);
   readonly loading = input(false);

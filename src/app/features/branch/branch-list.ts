@@ -20,7 +20,6 @@ import { AssignManagerDialog } from './components/assign-manager-dialog';
 import { BranchService, Lookup } from './branch.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
-const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
 /**
@@ -89,7 +88,7 @@ export class BranchList implements OnInit {
 
   readonly can = computed(() => ({
     create: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_CREATE'] }),
-    update: this.perms.canAccess({ roles: UPDATERS, permissions: ['BRANCH_UPDATE'] }),
+    update: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_UPDATE'] }),
     delete: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_DELETE'] }),
     // COMPANY_ADMIN only — same actor the backend's @PreAuthorize on
     // AuthService#impersonateBranch requires, mirroring the SUPER_ADMIN-only
