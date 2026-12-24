@@ -67,6 +67,8 @@ const MAX_NUMBERS = 200;
               <td>{{ r.bookedBy || '—' }}</td>
               <td>{{ currentBranch(r.shipment) || '—' }}</td>
               <td>{{ branchLabel(r.shipment.deliveryBranchId) }}</td>
+              <td>{{ r.shipment.toCity || '—' }}</td>
+              <td>{{ r.shipment.deliveryState || '—' }}</td>
               <td>{{ r.deliveredBy || '—' }}</td>
               <td>{{ r.shipment.senderName }}</td>
               <td>{{ r.shipment.receiverName }}</td>
@@ -76,7 +78,7 @@ const MAX_NUMBERS = 200;
               <td>{{ r.shipment.deliveredAt ? (r.shipment.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
               <td><app-shipment-status-badge [status]="r.shipment.status" /></td>
             } @else {
-              <td colspan="15" class="not-found">Not Found</td>
+              <td colspan="16" class="not-found">Not Found</td>
             }
           </ng-template>
         </app-table>
@@ -124,6 +126,8 @@ export class BulkTrackingReport implements OnInit {
     { key: 'bookedBy', header: 'Booked By' },
     { key: 'currentLocationId', header: 'Current Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'deliveredBy', header: 'Delivered By' },
     { key: 'senderName', header: 'Sender' },
     { key: 'receiverName', header: 'Receiver' },
@@ -180,7 +184,7 @@ export class BulkTrackingReport implements OnInit {
   exportCsv(): void {
     const rows = this.results() ?? [];
     const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
-      'bookingBranch', 'bookedBy', 'currentBranch', 'deliveryBranch', 'deliveredBy', 'sender', 'receiver', 'chargeableWeight',
+      'bookingBranch', 'bookedBy', 'currentBranch', 'deliveryBranch', 'destination', 'destinationState', 'deliveredBy', 'sender', 'receiver', 'chargeableWeight',
       'netAmount', 'receivedDate', 'deliveryDate', 'status'];
     const lines = rows.map((r) => [
       r.number, r.found ? 'Yes' : 'No',
@@ -189,12 +193,13 @@ export class BulkTrackingReport implements OnInit {
       r.bookedBy ?? '',
       r.shipment ? this.currentBranch(r.shipment) : '',
       r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
+      r.shipment?.toCity ?? '', r.shipment?.deliveryState ?? '',
       r.deliveredBy ?? '',
       r.shipment?.senderName ?? '', r.shipment?.receiverName ?? '',
       r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',
       r.shipment?.receivedAt ?? '', r.shipment?.deliveredAt ?? '', r.shipment?.status ?? ''
     ]);
-    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [11, 12]);
+    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [13, 14]);
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }

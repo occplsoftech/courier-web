@@ -67,7 +67,10 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
+          <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
+          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.receiverName }}</td>
           <td class="mono">{{ s.receiverContact }}</td>
           <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
@@ -129,7 +132,10 @@ export class DeliveryReport implements OnInit {
 
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
+    { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'receiverContact', header: 'Receiver Contact' },
     { key: 'paymentModeId', header: 'Payment Mode' },
@@ -205,15 +211,15 @@ export class DeliveryReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'deliveryBranch', 'receiver', 'receiverContact',
+    const header = ['shipmentNumber', 'bookingDate', 'deliveryBranch', 'destination', 'destinationState', 'receiver', 'receiverContact',
       'paymentMode', 'netAmount', 'totalCommission', 'commissionOnBasicFreight',
       'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.shipmentNumber, this.branchLabel(r.deliveryBranchId),
+    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
       r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.netAmount ?? '', r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
       r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',
       r.status, r.deliveredAt ?? '']);
-    downloadCsv(`delivery-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [6, 7, 8, 9, 10]);
+    downloadCsv(`delivery-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [8, 9, 10, 11, 12]);
     this.notify.info(`Exported ${rows.length} delivery record(s).`);
   }
 }

@@ -56,7 +56,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <table class="tbl">
               <thead>
                 <tr>
-                  <th>#</th><th>Shipment No.</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (forwardedRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
+                  <th>#</th><th>Shipment No.</th><th>Booking Date</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (forwardedRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
                   <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
                 </tr>
               </thead>
@@ -65,6 +65,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                   <tr>
                     <td>{{ shipmentsPager.offset() + i + 1 }}</td>
                     <td class="mono">{{ s.shipmentNumber }}</td>
+                    <td>{{ s.bookingDate ? (s.bookingDate | date: 'dd-MM-yyyy') : '—' }}</td>
                     @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
                     @if (forwardedRun()) {
                       <td data-partner class="partner" [class.partner--flag]="s.partnerStatus?.outcome === 'FLAGGED'" [class.partner--err]="!!s.partnerStatus?.error">
@@ -90,7 +91,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                 }
               </tbody>
               <tfoot>
-                <tr><td [attr.colspan]="9 + (hasFwd() ? 1 : 0) + (forwardedRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
+                <tr><td [attr.colspan]="10 + (hasFwd() ? 1 : 0) + (forwardedRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
               </tfoot>
             </table>
         @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }

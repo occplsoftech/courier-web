@@ -62,6 +62,8 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
+          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.receiverName }}</td>
           <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
@@ -127,6 +129,8 @@ export class BookingReport implements OnInit {
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'senderName', header: 'Sender' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'paymentModeId', header: 'Payment Mode' },
@@ -206,17 +210,17 @@ export class BookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch', 'destination', 'destinationState',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'paymentMode', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       'companyCommissionOnBasicFreight', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
+      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.chargeableWeight, r.netAmount ?? '',
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
       r.companyCommissionOnBasicFreight ?? '', r.status]);
-    downloadCsv(`booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11, 12, 13, 14, 15]);
+    downloadCsv(`booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [11, 12, 13, 14, 15, 16]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }
