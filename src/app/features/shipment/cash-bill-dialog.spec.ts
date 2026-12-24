@@ -44,12 +44,12 @@ describe('CashBillDialog', () => {
     c['issue']();
     f.detectChanges();
     expect(api.post).toHaveBeenCalledWith('/shipments/s1/cash-bill',
-      { customerName: 'PRIYANKA', customerAddress: 'PUNE', customerGstin: '27ABCDE1234F1Z5', gst: true, gstType: null });
+      { customerName: 'PRIYANKA', customerAddress: 'PUNE', customerGstin: '27ABCDE1234F1Z5', gst: true, gstPercent: null });
     expect(c['print']).toHaveBeenCalledOnce();
     expect(text()).toContain('CB/2026-27/0007');
   });
 
-  it('GST charged at booking stays on; charged none, it can be added, with the type by the destination or chosen', () => {
+  it('GST charged at booking stays on; charged none, it can be added, with the type by the destination and the rate editable', () => {
     const box = (f: { nativeElement: HTMLElement }) => f.nativeElement.querySelector<HTMLInputElement>('[data-gst]')!;
     const charged = make(base);
     expect(box(charged.f).checked).toBe(true);
@@ -58,7 +58,7 @@ describe('CashBillDialog', () => {
 
     const none = { ...base, taxableAmount: 84, gstAmount: 0, totalAmount: 84, gstCharged: false, gstType: 'IGST', destinationState: 'GUJARAT',
       cgstAmount: 0, sgstAmount: 0, bookedTotal: 84 };
-    const { f, api, text } = make(none);
+    const { f, c, api, text } = make(none);
     expect(box(f).checked).toBe(false);
     expect(text()).not.toContain('IGST');
     api.get.mockReturnValueOnce(of({ ...none, igstAmount: 15.12, roundOff: -0.12, totalAmount: 99 }));
@@ -66,14 +66,23 @@ describe('CashBillDialog', () => {
     f.detectChanges();
     expect(api.get).toHaveBeenLastCalledWith('/shipments/s1/cash-bill', { gst: true });
     expect(text()).toContain('IGST 18%');
-    expect(text()).toContain('Destination state: GUJARAT');
+    expect(text()).toContain('Destination GUJARAT: another state, so IGST');
     expect(text()).toContain('15.00 more than the');
 
-    api.get.mockReturnValueOnce(of({ ...none, gstType: 'CGST_SGST', cgstAmount: 7.56, sgstAmount: 7.56, roundOff: -0.12, totalAmount: 99 }));
-    (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[value="CGST_SGST"]')!.click();
-    f.detectChanges();
-    expect(api.get).toHaveBeenLastCalledWith('/shipments/s1/cash-bill', { gst: true, gstType: 'CGST_SGST' });
-    expect(text()).toContain('CGST 9%');
+    // The rate can be typed, and goes to the bill.
+    const rate = () => (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-gst-percent]')!;
+    const type = (v: string) => { rate().value = v; rate().dispatchEvent(new Event('change')); f.detectChanges(); };
+    api.get.mockReturnValueOnce(of({ ...none, gstType: 'CGST_SGST', gstPercent: 5, cgstAmount: 2.1, sgstAmount: 2.1, totalAmount: 88 }));
+    type('5');
+    expect(api.get).toHaveBeenLastCalledWith('/shipments/s1/cash-bill', { gst: true, gstPercent: 5 });
+    expect(text()).toContain('CGST 2.5%');
+    const calls = api.get.mock.calls.length;
+    type('0');
+    type('41');
+    expect(api.get.mock.calls.length).toBe(calls);
+    expect(rate().value).toBe('5');
+    c['issue']();
+    expect(api.post).toHaveBeenLastCalledWith('/shipments/s1/cash-bill', expect.objectContaining({ gst: true, gstPercent: 5 }));
   });
 
   it('takes the choice back and says why when GST cannot be added', () => {

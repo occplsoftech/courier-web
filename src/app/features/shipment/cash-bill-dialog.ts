@@ -8,7 +8,7 @@ import { ApiService } from '@core/services/api.service';
 import { AuthService } from '@core/auth/auth.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AppRole } from '@core/models/role.model';
-import { CashBill, CashBillGstType, CashBillState } from '@core/models/cash-bill.model';
+import { CashBill, CashBillState } from '@core/models/cash-bill.model';
 import { ShipmentResponse } from '@core/models/shipment.model';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
@@ -22,7 +22,7 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 /**
  * GST bill of a cash booking. No bill yet: the customer's name, address and (optional) GSTIN, whether GST is needed and
- * which (by the destination's state unless changed), then "Create & Print". The server works out every amount.
+ * its rate (CGST + SGST or IGST follows the destination's state), then "Create & Print". The server works out every amount.
  * Already issued: its details, Print, and for the company admin Cancel Bill (so a corrected one can be created).
  */
 @Component({
@@ -56,17 +56,18 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
           <input name="gstin" maxlength="15" placeholder="27ABCDE1234F1Z5" [value]="gstin()" (input)="gstin.set(val($event).trim().toUpperCase())" /></label>
         @if (gstinWrong()) { <p class="cb__warn">A GSTIN has 15 characters, like 27ABCDE1234F1Z5.</p> }
         @if (state(); as s) {
-          <label class="cb__check"><input type="checkbox" data-gst [checked]="gst()" [disabled]="s.gstCharged || busy()"
-                 (change)="setGst($any($event.target).checked)" /> GST required</label>
+          <div class="cb__gst">
+            <label class="cb__check"><input type="checkbox" data-gst [checked]="gst()" [disabled]="s.gstCharged || busy()"
+                   (change)="setGst($any($event.target).checked)" /> GST required</label>
+            @if (gst()) {
+              <label class="cb__rate">GST %
+                <input name="gstPercent" type="number" min="0.01" max="40" step="0.01" data-gst-percent [value]="s.gstPercent"
+                       [disabled]="s.gstCharged || busy()" (change)="setPercent($event)" /></label>
+            }
+          </div>
           @if (s.gstCharged) { <p class="cb__hint">GST was charged at booking, so the bill must show it.</p> }
           @if (gst()) {
-            <div class="cb__types" role="radiogroup" aria-label="GST type">
-              @for (t of gstTypes; track t.value) {
-                <label class="cb__check"><input type="radio" name="gstType" [value]="t.value" [checked]="s.gstType === t.value"
-                       [disabled]="busy()" (change)="setType(t.value)" /> {{ t.label }}</label>
-              }
-            </div>
-            @if (s.destinationState) { <p class="cb__hint">Destination state: {{ s.destinationState }}</p> }
+            @if (s.destinationState) { <p class="cb__hint">Destination {{ s.destinationState }}: {{ s.gstType === 'IGST' ? 'another state, so IGST' : 'same state, so CGST + SGST' }}</p> }
           }
           <dl data-amounts>
             <dt>Taxable</dt><dd>₹{{ s.taxableAmount | number: '1.2-2' }}</dd>
@@ -83,7 +84,7 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
             <dt><b>Total</b></dt><dd><b>₹{{ s.totalAmount | number: '1.2-2' }}</b></dd>
           </dl>
           @if (more(); as m) {
-            <p class="cb__warn" role="status" data-more>₹{{ m | number: '1.2-2' }} more than the ₹{{ s.bookedTotal | number: '1.2-2' }} charged at booking. Collect it from the customer; the booking itself does not change.</p>
+            <p class="cb__warn" role="status" data-more>₹{{ m | number: '1.2-2' }} more than the ₹{{ s.bookedTotal | number: '1.2-2' }} charged at booking. The booking does not change.</p>
           }
         }
       }
@@ -106,7 +107,9 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
     dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 0; } dd { margin: 0; }
     label.cb__check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
     .cb__check input { width: 18px; height: 18px; padding: 0; accent-color: var(--brand-600); }
-    .cb__types { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    .cb__gst { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; min-height: 40px; }
+    label.cb__rate { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
+    .cb__rate input { width: 90px; }
     .cb__hint { font-size: 13px; color: var(--content-muted); }
     .cb__warn { color: var(--danger, #b3123a); }
   `]
@@ -130,10 +133,8 @@ export class CashBillDialog implements OnInit {
   protected readonly gstinWrong = computed(() => !!this.gstin() && !GSTIN.test(this.gstin()));
   protected readonly busy = signal(false);
   protected readonly gst = signal(false);
-  /** Chosen by hand; null = by the destination. */
-  private readonly gstType = signal<CashBillGstType | null>(null);
-  protected readonly gstTypes: { value: CashBillGstType; label: string }[] = [
-    { value: 'CGST_SGST', label: 'CGST + SGST (same state)' }, { value: 'IGST', label: 'IGST (other state)' }];
+  /** Typed by hand; null = the company's rate. */
+  private readonly percent = signal<number | null>(null);
   /** What the bill asks for beyond what was charged at booking. */
   protected readonly more = computed(() => {
     const s = this.state();
@@ -160,30 +161,39 @@ export class CashBillDialog implements OnInit {
         this.name.set(state.customerName ?? '');
         this.address.set(state.customerAddress ?? '');
         this.gst.set(state.gstCharged);
-        this.gstType.set(null);
+        this.percent.set(null);
         this.state.set(state);
       },
       error: (e: HttpErrorResponse) => this.failed.set(e.error?.message ?? 'Could not load the bill.')
     });
   }
 
-  protected setGst(on: boolean): void { this.recalculate(on, on ? this.gstType() : null); }
-  protected setType(type: CashBillGstType): void { this.recalculate(this.gst(), type); }
+  protected setGst(on: boolean): void { this.recalculate(on, on ? this.percent() : null); }
+  protected setPercent(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const rate = Number(input.value);
+    if (!(rate > 0 && rate <= 40)) {
+      input.value = String(this.state()?.gstPercent ?? '');
+      this.notify.error('Enter a GST % above 0, at most 40.');
+      return;
+    }
+    this.recalculate(true, rate);
+  }
 
   /** The amounts for another GST choice; the choice is taken back when it is not possible. */
-  private recalculate(on: boolean, type: CashBillGstType | null): void {
+  private recalculate(on: boolean, percent: number | null): void {
     if (this.busy()) return;
-    const before = { on: this.gst(), type: this.gstType(), state: this.state() };
+    const before = { on: this.gst(), percent: this.percent() };
     const back = (why: string) => {
       this.gst.set(before.on);
-      this.gstType.set(before.type);
+      this.percent.set(before.percent);
       this.state.update((s) => (s ? { ...s } : s));
       this.notify.error(why);
     };
     this.gst.set(on);
-    this.gstType.set(type);
+    this.percent.set(percent);
     this.busy.set(true);
-    this.api.get<CashBillState>(this.path(), { gst: on, ...(type ? { gstType: type } : {}) }).subscribe({
+    this.api.get<CashBillState>(this.path(), { gst: on, ...(percent ? { gstPercent: percent } : {}) }).subscribe({
       next: (s) => { this.busy.set(false); if (s.notAllowed) back(s.notAllowed); else this.state.set(s); },
       error: (e: HttpErrorResponse) => { this.busy.set(false); back(e.error?.message ?? 'Could not work out the GST.'); }
     });
@@ -194,7 +204,7 @@ export class CashBillDialog implements OnInit {
     this.busy.set(true);
     this.api.post<CashBill>(this.path(), {
       customerName: this.name().trim(), customerAddress: this.address().trim() || null, customerGstin: this.gstin() || null,
-      gst: this.gst(), gstType: this.gstType()
+      gst: this.gst(), gstPercent: this.percent()
     }).subscribe({
       next: (bill) => {
         this.busy.set(false);
