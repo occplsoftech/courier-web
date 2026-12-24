@@ -443,6 +443,8 @@ export interface ShipmentDrs {
   deliveredAt?: string | null;
   receiverName?: string | null;
   deliveryRemarks?: string | null;
+  /** Name of the delivery user, co-loader or vendor on the run; missing on an older server. */
+  deliveryPerson?: string | null;
 }
 
 /** One uploaded document reference — GET/POST /shipments/{id}/documents. */
