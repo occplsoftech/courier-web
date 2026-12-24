@@ -18,9 +18,21 @@ export interface CashBill {
   changed: string | null;
 }
 
+/** Halves within the company's state, or one amount to another state. */
+export type CashBillGstType = 'CGST_SGST' | 'IGST';
+
 /** The issued bill, or (none yet) what one would show; `notAllowed` says why none can be issued. */
 export interface CashBillState {
   bill: CashBill | null; notAllowed: string | null;
   customerName: string; customerAddress: string | null; customerMobile: string | null;
   taxableAmount: number | null; gstAmount: number | null; totalAmount: number | null;
+  /** GST was charged at booking, so the bill must show it. */
+  gstCharged: boolean;
+  gstType: CashBillGstType;
+  /** The rate on the bill, or the one that would be added. */
+  gstPercent: number; destinationState: string | null;
+  nonTaxableAmount: number | null; cgstAmount: number | null; sgstAmount: number | null; igstAmount: number | null;
+  roundOff: number | null;
+  /** What the customer was charged at booking (and additional charges since). */
+  bookedTotal: number | null;
 }
