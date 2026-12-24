@@ -734,7 +734,7 @@ export class QuickBooking {
     return this.shipments.checkServiceability(code, area.areaId, this.bookingBranchId).pipe(
       catchError(() => of(null)),
       map((svc): PinInfo => svc && !svc.serviceable
-        ? { ...base, state: 'error', city: svc.cityName ?? area.cityName, message: svc.message ?? 'Currently Delivery service is not available in this area.' }
+        ? { ...base, state: 'error', city: svc.cityName ?? area.cityName, message: `${svc.message ?? 'Currently Delivery service is not available in this area.'}${this.edit ? '' : ' To send it with a partner carrier, book it on Credit Shipment.'}` }
         : { ...base, state: 'ok', city: svc?.cityName ?? area.cityName }));
   }
 
