@@ -49,6 +49,8 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
         <ng-template #row let-x>
           <td><span class="mono">{{ x.shipmentNumber }}</span></td>
           <td>{{ x.bookingDate }}</td>
+          <td>{{ x.toCity || '—' }}</td>
+          <td>{{ x.deliveryState || '—' }}</td>
           <td class="num">{{ x.netAmount != null ? ('₹' + (x.netAmount | number: '1.2-2')) : '—' }}</td>
           <td class="num">{{ x.commissionOnBasicFreight != null ? ('₹' + (x.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
           <td class="num">{{ x.branchCommissionOnOtherAmount != null ? ('₹' + (x.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</td>
@@ -98,6 +100,8 @@ export class CommissionBranchDetail implements OnInit {
   protected readonly columns: TableColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
+    { key: 'toCity', header: 'Destination' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'netAmount', header: 'Amount', align: 'right' },
     { key: 'commissionOnBasicFreight', header: 'Commission on Basic Freight', align: 'right' },
     { key: 'branchCommissionOnOtherAmount', header: 'Branch Commission on Other Amount', align: 'right' },

@@ -33,7 +33,7 @@ describe('Shipment Booking report', () => {
     const http = TestBed.inject(HttpTestingController);
     const row = { id: 's1', shipmentNumber: 'BC0001-000009', trackingNumber: 'BC0001-000009', bookingDate: '2026-11-30',
       bookingBranchId: 'b1', senderName: 'Asha', senderContact: '9800000001', fromCity: 'PUNE', pickupPincode: '411030',
-      receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryPincode: '400001',
+      receiverName: 'Ravi', receiverContact: '9800000002', toCity: 'MUMBAI', deliveryState: 'MAHARASHTRA', deliveryPincode: '400001',
       forwardAwb: '1490811', forwardProvider: 'DELHIVERY', forwarderNumber: null, status: 'BOOKED', paymentModeId: 'pm',
       deliveryType: 'DOOR', chargeableWeight: 2, numberOfPackages: 2, actualWeight: 1.5, boxes: [{ quantity: 2, lengthCm: 30, widthCm: 20, heightCm: 10 }], netAmount: 90, totalCommission: null, commissionOnBasicFreight: null,
       branchCommissionOnOtherAmount: null, companyCommissionOnBasicFreight: null, version: 0 };
@@ -59,6 +59,9 @@ describe('Shipment Booking report', () => {
     expect(el.textContent).toContain('411030');
     expect(el.textContent).toContain('HO PUNE');
     expect(el.textContent).toContain('MUMBAI');
+    const heads = Array.from(el.querySelectorAll('thead th')).map((h) => h.textContent!.trim());
+    const at = heads.findIndex((h) => h.startsWith('Destination State'));
+    expect(el.querySelectorAll('tbody tr:first-child td')[at]?.textContent?.trim()).toBe('MAHARASHTRA');
     expect(el.textContent).toContain('400001');
     (el.querySelector('[data-delivery-challan] button') as HTMLButtonElement).click();
     expect(printer.printChallan).toHaveBeenCalledWith('s1');

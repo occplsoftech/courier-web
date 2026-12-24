@@ -94,6 +94,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td class="addr">{{ fullAddress(s) || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
           <td>{{ s.deliveryDistrict || '—' }}</td>
+          <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.deliveryPincode || '—' }}</td>
           <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
@@ -188,6 +189,7 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'receiverAddress', header: 'Full Address' },
     { key: 'toCity', header: 'Destination' },
     { key: 'deliveryDistrict', header: 'District' },
+    { key: 'deliveryState', header: 'Destination State' },
     { key: 'deliveryPincode', header: 'Dest. Pincode' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'status', header: 'Status' },
@@ -318,12 +320,12 @@ export class ShipmentBookingReport implements OnInit {
   private download(rows: Shipment[]): void {
     const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
       'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
-      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
+      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Destination State', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
       this.branchLabel(r.bookingBranchId), r.numberOfPackages,
       // Plain characters: Excel garbles × and – in a CSV.
       boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
-      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryPincode ?? '',
+      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);

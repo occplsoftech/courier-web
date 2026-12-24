@@ -42,4 +42,23 @@ describe('BulkTrackingReport', () => {
     expect(done('Current Branch')).toBe('—');
     expect(done('Delivered By')).toBe('Ravi');
   });
+
+  it('shows the destination and its state, and Not Found spans the rest of the row', () => {
+    const [known, unknown] = cells([
+      { number: '1', found: true, shipment: shipment({ toCity: 'MUMBAI', deliveryState: 'MAHARASHTRA' }), bookedBy: null, deliveredBy: null },
+      { number: '2', found: true, shipment: shipment({}), bookedBy: null, deliveredBy: null }
+    ]);
+    expect(known('Destination')).toBe('MUMBAI');
+    expect(known('Destination State')).toBe('MAHARASHTRA');
+    expect(known('Status')).toBeTruthy();
+    expect(unknown('Destination State')).toBe('—');
+    TestBed.resetTestingModule();
+    cells([]);
+    const f = TestBed.createComponent(BulkTrackingReport);
+    f.componentInstance['results'].set([{ number: 'x', found: false, shipment: null } as never]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const width = Array.from(el.querySelectorAll<HTMLTableCellElement>('tbody tr:first-child td')).reduce((n, td) => n + td.colSpan, 0);
+    expect(width).toBe(el.querySelectorAll('thead th').length);
+  });
 });

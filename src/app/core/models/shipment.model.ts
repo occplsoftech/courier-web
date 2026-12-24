@@ -1273,6 +1273,7 @@ export interface DrsSummary {
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
 export interface DrsShipmentRow {
+  bookingDate?: string | null;
   numberOfPackages?: number | null;
   actualWeight?: number | null;
   /** COD to collect from the receiver; null when none. */
