@@ -45,11 +45,17 @@ export interface NavNode {
    */
   companyStaff?: boolean;
 
+  /** Track Shipment: shown to every company user, even one with no role. Not to platform admins or customers. */
+  tracking?: boolean;
+
   /**
    * Only for a partner's user (a pickup-and-delivery partner branch): the partner's own billing pages. Hidden from
    * company staff even when their role matches.
    */
   partnerOnly?: boolean;
+
+  /** Only for the manager of a franchise branch: the franchise's own PIN codes and cut-off times. */
+  franchiseOnly?: boolean;
 
   children?: NavNode[];
   badge?: string;

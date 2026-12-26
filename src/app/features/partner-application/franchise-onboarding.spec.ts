@@ -6,6 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { FranchiseOnboarding, stepBody, stepForm, toLocalInput } from './franchise-onboarding';
 import { PartnerApplicationService } from './partner-application.service';
+import { CoLoaderLaneService } from '@features/co-loader-lanes/co-loader-lane.service';
 import { Onboarding, OnboardingStepView } from './partner-application.models';
 
 const step = (s: Partial<OnboardingStepView> & Pick<OnboardingStepView, 'step' | 'state'>): OnboardingStepView =>
@@ -22,13 +23,14 @@ describe('franchise onboarding', () => {
   const service = { onboarding: vi.fn(), saveOnboardingStep: vi.fn(), reopenOnboardingStep: vi.fn() };
   const notify = { success: vi.fn(), error: vi.fn() };
   const dialogs = { prompt: vi.fn() };
+  const lanes = { route: vi.fn() };
 
   async function render(canUpdate = true, data: Onboarding = DATA) {
     service.onboarding.mockReturnValue(of(data));
     TestBed.configureTestingModule({
       imports: [FranchiseOnboarding],
       providers: [provideRouter([]), { provide: PartnerApplicationService, useValue: service }, { provide: NotificationService, useValue: notify },
-        { provide: DialogService, useValue: dialogs }, { provide: PermissionService, useValue: { hasRole: () => true } }]
+        { provide: DialogService, useValue: dialogs }, { provide: CoLoaderLaneService, useValue: lanes }, { provide: PermissionService, useValue: { hasRole: () => true } }]
     });
     const f = TestBed.createComponent(FranchiseOnboarding);
     f.componentRef.setInput('applicationId', 'a1');
@@ -46,6 +48,26 @@ describe('franchise onboarding', () => {
     expect(el.querySelector('[data-count]')!.textContent).toContain('1 of 3 done');
     expect(el.querySelector('[data-onboarding=COMMERCIAL_TERMS] [data-margin]')).not.toBeNull();
     expect(el.querySelector('[data-onboarding=SCREENING] .step__body')).toBeNull();
+  });
+
+  it('the go-live step shows the co-loader lanes into the hub, and still works when they cannot be read', async () => {
+    const goLive = step({ step: 'GO_LIVE', state: 'READY', label: 'Go-live' });
+    lanes.route.mockReturnValueOnce(of({ hub: 'Nagpur Hub', ready: false, lanes: [
+      { fromHub: 'Pune Hub', status: 'TRIAL', coLoader: 'NIGHT BIRD', transitDays: 1, departsAt: '21:00', trialTrips: 2, trialTripsNeeded: 5 }] }));
+    const f = await render(true, { ...DATA, steps: [goLive] });
+    expect(lanes.route).not.toHaveBeenCalled();
+    f.componentRef.setInput('branchId', 'b1');
+    f.componentInstance.toggle(goLive);
+    f.componentInstance.toggle(goLive);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[data-route]').textContent).toContain('From Pune Hub: on trial, 2 of 5 trips, NIGHT BIRD, 1 day, departs 21:00');
+
+    lanes.route.mockReturnValueOnce(throwError(() => new Error('x')));
+    f.componentInstance.toggle(goLive);
+    f.componentInstance.toggle(goLive);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[data-route]')).toBeNull();
+    expect(f.nativeElement.querySelector('[data-finish]')).not.toBeNull();
   });
 
   it('finishing sends the checklist and terms, tells the page, and a refusal keeps what was typed', async () => {

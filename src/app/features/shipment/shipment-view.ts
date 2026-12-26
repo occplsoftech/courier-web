@@ -32,6 +32,7 @@ import { PodService } from '@core/services/pod.service';
 import { PodFile, PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
+import { courierHistory } from './courier-history';
 import { EwayBillService } from './eway-bill.service';
 import { paymentLabel, printConsignmentNote } from './consignment-note-print.util';
 import { PrintLabels, ShipmentPrintService } from './shipment-print.service';
@@ -94,6 +95,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                            [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
+                           [holders]="holders()"
+                           [forwarder]="forwarder()"
                            [weight]="shipment()!.actualWeight" [chargeableWeight]="shipment()!.chargeableWeight" />
 
         @if (paymentMode(); as pm) {
@@ -140,7 +143,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         <app-booking-summary-card
           [fromCity]="shipment()!.fromCity ?? null" [fromPincode]="shipment()!.pickupPincode"
           [toCity]="shipment()!.toCity ?? null" [toPincode]="shipment()!.deliveryPincode"
-          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId) + (shipment()!.codAmount ? ' · collect ₹' + shipment()!.codAmount : '')" [defaultRate]="shipment()!.defaultRate === true" [paymentStatus]="counterPayment()?.status ?? null"
+          [paymentMode]="paymentModeLabel(shipment()!.paymentModeId) + (shipment()!.codAmount ? ' · collect ₹' + shipment()!.codAmount : '')" [defaultRate]="shipment()!.defaultRate === true" [ratePending]="shipment()!.ratePending === true" [paymentStatus]="counterPayment()?.status ?? null"
           [forwardingNumbers]="forwardingNumbers()"
           [bookingBranch]="branchLabel(shipment()!.bookingBranchId)"
           [bookedBy]="shipment()!.createdByName ?? null" [bookedAt]="shipment()!.createdDate ?? shipment()!.bookingDate"
@@ -159,6 +162,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <mat-icon>event_repeat</mat-icon> Create Follow-up</a>
           <span class="sv__spacer"></span>
           <app-button variant="stroked" icon="label" (pressed)="printLabels()">Print Labels</app-button>
+          <app-button variant="stroked" icon="receipt_long" [loading]="dlc2Busy()" (pressed)="printDlc2()" data-dlc2>Delivery Challan (DLC 2)</app-button>
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="print3(c)">Booking Receipt</app-button>
           }
@@ -237,9 +241,24 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
         </div>
 
         <div class="sv__grid2">
-          <app-card title="Timeline">
+          <app-card [title]="combinedHistory() ? 'Shipment history' : 'Timeline'">
             @if (loadingDetails()) {
               <app-loader [minHeight]="140" caption="Loading…" />
+            } @else if (combinedHistory(); as lines) {
+              <!-- Went to an outside courier: our steps and the courier's scans together, newest first. -->
+              @if (!drs()?.courierTracking?.scans?.length) { <p class="text-caption">The courier has not sent any scans yet.</p> }
+              <div class="tl" data-combined-history>
+                @for (l of lines; track $index) {
+                  <div class="tl__row tl__row--done">
+                    <div class="tl__icon"><mat-icon>{{ l.courier ? 'local_shipping' : timelineIcon(l.status ?? '') }}</mat-icon></div>
+                    <div class="tl__body">
+                      <strong>{{ l.title }}</strong>
+                      @if (l.note) { <span class="text-caption">{{ l.note }}</span> }
+                      <span class="text-caption">{{ l.readable ? (l.at | date: 'd MMM y, h:mm a') : l.at }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
             } @else {
               <div class="tl">
                 @for (step of steps(); track step.status; let i = $index) {
@@ -321,7 +340,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                 <thead>
                   <tr>
                     <th>Loading Sheet / THC No.</th><th>Status</th><th>Created</th><th>Dispatched</th>
-                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>Forwarding No.</th><th></th>
+                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>CD No.</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -706,6 +725,7 @@ export class ShipmentView implements OnInit {
   readonly loadingMovement = signal(false);
   readonly movementDocs = signal<MovementDoc[]>([]);
   readonly drs = signal<ShipmentDrs | null>(null);
+  readonly statusHistory = signal<ShipmentStatusHistoryEntry[]>([]);
   readonly drsUser = signal<{ name: string; mobile: string } | null>(null);
   readonly drsVehicle = signal<string | null>(null);
 
@@ -733,8 +753,11 @@ export class ShipmentView implements OnInit {
   /** Anyone with edit rights edits a BOOKED shipment; the company admin may correct one at any status but cancelled. */
   readonly canEdit = computed(() => {
     const st = this.shipment()?.status;
-    // An international booking has no domestic booking screen to edit it on.
-    if (!st || !this.can().edit || this.shipment()?.international) return false;
+    if (!st || !this.can().edit) return false;
+    // An international booking is corrected on its own form, by booking staff, only while it is Booked.
+    if (this.shipment()?.international) {
+      return st === 'BOOKED' && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR]);
+    }
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
   /** The package description: every item's name, as the booking screens save it. */
@@ -1156,6 +1179,7 @@ export class ShipmentView implements OnInit {
       const vehicleIds = new Set<string>();
       if (drs?.vehicleId) vehicleIds.add(drs.vehicleId);
       this.drs.set(drs);
+      this.statusHistory.set(history);
       this.drsUser.set(drs ? dir.get(drs.deliveryUserId) ?? null : null);
 
       const manifests$ = ids.length
@@ -1207,6 +1231,35 @@ export class ShipmentView implements OnInit {
     const name = this.drs()?.deliveryPerson || u?.name;
     return name ? name + (u && u.mobile !== '—' ? ' · ' + u.mobile : '') : null;
   });
+  /** Who has it, or delivered it, for the top card; nothing in between (an old DRS no longer says where it is). */
+  readonly holders = computed((): { label: string; name: string }[] => {
+    const d = this.drs();
+    const st = this.shipment()?.status;
+    if (!d || (st !== 'OUT_FOR_DELIVERY' && st !== 'DELIVERED')) return [];
+    const mobile = this.drsUser()?.mobile;
+    // An older server names the run's people in one text only, without saying which kind each is.
+    if (!d.deliveryUserName && !d.coLoaderName && !d.vendorName) return d.deliveryPerson ? [{ label: 'Delivery person', name: d.deliveryPerson }] : [];
+    const user = d.deliveryUserName ? d.deliveryUserName + (mobile && mobile !== '—' ? ' · ' + mobile : '') : null;
+    return [{ label: 'Delivery operator', name: user }, { label: 'Co-loader', name: d.coLoaderName }, { label: 'Vendor', name: d.vendorName }]
+      .filter((h): h is { label: string; name: string } => !!h.name);
+  });
+  /** The outside courier's name (when known) and number, once a forwarding number is entered. */
+  readonly forwarder = computed((): string | null => {
+    const s = this.shipment();
+    const own = s?.forwarderNumber?.trim();
+    const booked = s?.forward?.state === 'BOOKED' ? s.forward : null;
+    const number = own || booked?.awb?.trim();
+    if (!number) return null;
+    const name = s?.partnerStatus?.courier || (booked ? this.courierName(booked.provider) : null) || this.drs()?.coLoaderName;
+    return [name, number].filter(Boolean).join(' · ');
+  });
+  /** Our steps and the outside courier's scans as one list; null when Shipway does not track the shipment. */
+  readonly combinedHistory = computed(() => {
+    const t = this.drs()?.courierTracking;
+    if (!t) return null;
+    const branch = (id: string | null | undefined) => (id && this.branchOptions().find((o) => o.value === id)?.label) || null;
+    return courierHistory(this.statusHistory(), t, this.drs()?.deliveryPerson ?? this.shipment()?.partnerStatus?.courier ?? null, branch);
+  });
   /** Where the parcel is now, for the top of the page; null once it is delivered, returned or cancelled. */
   readonly whereNow = computed((): { icon: string; title: string; sub: string | null } | null => {
     const s = this.shipment();
@@ -1219,6 +1272,11 @@ export class ShipmentView implements OnInit {
         const who = this.deliveryPerson();
         const from = here ?? branch(this.drs()?.deliveryBranchId);
         const drsNo = this.drs()?.drsNumber;
+        const t = this.drs()?.courierTracking;
+        if (t?.withCourier && t.location) {
+          return { icon: 'location_on', title: `Now at ${t.location}`,
+            sub: [t.scans[0]?.status || t.status, who && `With ${who}`, from && `Sent from: ${from}`, drsNo].filter(Boolean).join(' · ') || null };
+        }
         return { icon: 'delivery_dining', title: who ? `Out for delivery with ${who}` : 'Out for delivery',
           sub: [from && `Current branch: ${from}`, drsNo].filter(Boolean).join(' · ') || null };
       }
@@ -1236,7 +1294,9 @@ export class ShipmentView implements OnInit {
   packageTypeLabel(id: string | null | undefined): string { return this.packageTypeOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? id; }
 
-  edit(): void { this.router.navigate(['/shipments', this.id, 'edit']); }
+  edit(): void {
+    this.router.navigate(this.shipment()?.international ? ['/shipments/international', this.id, 'edit'] : ['/shipments', this.id, 'edit']);
+  }
 
   private buildPrintData(c: ShipmentCharge) {
     return this.printer.copyData(this.shipment()!, c, this.printLabelNames());
@@ -1253,6 +1313,18 @@ export class ShipmentView implements OnInit {
   /** One label per package (`numberOfPackages`), all under this shipment's single AWB. */
   printLabels(): void {
     this.printer.labelData(this.shipment()!, this.printLabelNames()).subscribe((data) => this.printer.openLabels(data));
+  }
+
+  readonly dlc2Busy = signal(false);
+
+  /** The delivery person's challan with the U Code, as on the Shipment Booking report. */
+  printDlc2(): void {
+    const s = this.shipment()!;
+    this.dlc2Busy.set(true);
+    this.printer.printDlc2(s.id).subscribe({
+      next: () => this.dlc2Busy.set(false),
+      error: () => { this.dlc2Busy.set(false); this.notify.error(`Could not print DLC 2 of ${s.shipmentNumber}.`); }
+    });
   }
 
   /** Booking staff, on a domestic Paid booking; the dialog says why when it still gets no bill (e.g. a business customer's). */

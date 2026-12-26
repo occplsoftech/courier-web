@@ -109,10 +109,13 @@ describe('Operations menus follow their per-menu ticks', () => {
     expect(mixedOpen).toBe(canOpen('movement/pod-review'));
   });
 
-  it('refuses a user with no roles even when it holds an OPS tick, and ignores a ROLE_ prefix on built-in roles', () => {
-    expect(operationsFor([], ['OPS_TRACK_READ', 'OPS_POD_REVIEW_READ'])).toEqual([]);
-    setup([], ['OPS_TRACK_READ']);
-    expect(canOpen('track')).toBe(false);
+  it('gives a user with no roles only Track, even when it holds an OPS tick, and ignores a ROLE_ prefix on built-in roles', () => {
+    expect(operationsFor([], ['OPS_TRACK_READ', 'OPS_POD_REVIEW_READ'])).toEqual(['track']);
+    setup([], ['OPS_POD_REVIEW_READ']);
+    expect(canOpen('track')).toBe(true);
+    expect(canOpen('shipments/:id')).toBe(true);
+    expect(canOpen('shipments/:id/edit')).toBe(false);
+    expect(canOpen('movement/pod-review')).toBe(false);
     setup(['ROLE_BOOKING_OPERATOR'], ['OPS_POD_REVIEW_READ']);
     expect(canOpen('movement/pod-review')).toBe(false);
   });

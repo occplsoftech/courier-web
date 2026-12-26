@@ -73,6 +73,8 @@ export const NAVIGATION: NavNode[] = [
   { id: 'dashboard', title: 'Dashboard', icon: 'dashboard', route: '/dashboard', order: 1 },
   // KYC: every company user does their own (a branch manager also their branch's) — see MEMORY/modules/kyc.md.
   { id: 'my-kyc', title: 'My KYC', icon: 'verified_user', route: '/kyc', order: 1.2, roles: COMPANY_ROLES },
+  // A franchise keeps its own PIN codes, services and cut-off times (the server checks the branch).
+  { id: 'my-pincodes', title: 'My PIN Codes', icon: 'pin_drop', route: '/my-pincodes', order: 1.3, roles: [AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER], franchiseOnly: true },
 
   // The platform console. A super admin manages companies, their subscriptions and other
   // platform operators — and nothing operational. There is deliberately no branch,
@@ -262,6 +264,7 @@ export const NAVIGATION: NavNode[] = [
       // permission code exists for it yet, same as Freight Factor/Address Distance).
       { id: 'vehicles', title: 'Vehicles', icon: 'local_shipping', route: '/masters/vehicles', roles: COMPANY_AND_BRANCH },
       { id: 'co-loaders', title: 'Co-Loaders', icon: 'local_shipping', route: '/masters/co-loaders', roles: COMPANY_AND_BRANCH },
+      { id: 'co-loader-lanes', title: 'Co-Loader Lanes', icon: 'alt_route', route: '/masters/co-loader-lanes', roles: [...COMPANY_AND_BRANCH, AppRole.HUB_MANAGER] },
       { id: 'package-types', title: 'Package Type', icon: 'inventory_2', route: '/masters/package-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       { id: 'service-types', title: 'Service Type', icon: 'bolt', route: '/masters/service-types', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
       { id: 'payment-modes', title: 'Payment Mode', icon: 'payments', route: '/masters/payment-modes', permission: 'MASTER_DATA_READ', roles: COMPANY_ONLY, orRight: RIGHT.masters.orRight },
@@ -312,7 +315,7 @@ export const NAVIGATION: NavNode[] = [
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
       { id: 'business-booking', title: 'Business Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_BUSINESS_BOOKING_READ' },
       { id: 'shipment-search', title: 'Shipment Search', icon: 'search', route: '/shipments', permission: 'SHIPMENT_READ', roles: OPS_SHIPMENT_READERS, orPermission: 'OPS_SHIPMENT_SEARCH_READ', orRight: RIGHT.shipments.orRight },
-      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', orPermission: 'OPS_TRACK_READ', companyStaff: true },
+      { id: 'track', title: 'Track Shipment', icon: 'my_location', route: '/track', permission: 'SHIPMENT_READ', orPermission: 'OPS_TRACK_READ', tracking: true },
       { id: 'manifest', title: 'Loading Sheet', icon: 'qr_code_scanner', route: '/movement/loading-sheet', permission: 'TRACKING_CREATE', roles: OPS_BOOKING, orPermission: 'OPS_LOADING_SHEET_READ' },
       // Vendor billing phase 8: box weights partners are paid on (a typed weight keeps a photo of the reading).
       { id: 'weigh-boxes', title: 'Weigh Boxes', icon: 'scale', route: '/movement/weigh-boxes', permission: 'MANIFEST_DISPATCH', roles: OPS_BOOKING, orPermission: 'OPS_WEIGH_BOXES_READ' },

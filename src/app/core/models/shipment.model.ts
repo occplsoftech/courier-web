@@ -164,6 +164,8 @@ export interface BulkTrackResponse {
 export interface ShipmentResponse {
   /** Priced at the company's default rates at booking (the credit customer had no rate of their own for the service). Optional: older servers omit it. */
   defaultRate?: boolean;
+  /** A credit booking saved without a rate: no freight yet, and not invoiced until it is priced. Optional: older servers omit it. */
+  ratePending?: boolean;
   flowType?: FlowType;
   id: string;
   companyId: string;
@@ -445,6 +447,23 @@ export interface ShipmentDrs {
   deliveryRemarks?: string | null;
   /** Name of the delivery user, co-loader or vendor on the run; missing on an older server. */
   deliveryPerson?: string | null;
+  /** The same names apart, each only when the run has one. */
+  deliveryUserName?: string | null;
+  coLoaderName?: string | null;
+  vendorName?: string | null;
+  /** The outside courier's journey from Shipway; null when it is not tracked there. */
+  courierTracking?: CourierTracking | null;
+}
+
+/** Mirrors `PartnerTracking`: times are ISO, or as the courier wrote them when they could not be read. Scans newest first. */
+export interface CourierTracking {
+  status?: string | null;
+  statusAt?: string | null;
+  location?: string | null;
+  expectedOn?: string | null;
+  /** The courier still has the parcel, so `location` is where it is now. */
+  withCourier: boolean;
+  scans: { at?: string | null; location?: string | null; status?: string | null }[];
 }
 
 /** One uploaded document reference — GET/POST /shipments/{id}/documents. */
@@ -962,6 +981,8 @@ export interface CreateManifestRequest {
   hubTransfer?: boolean;
   /** Omit for a Load Sheet. MSRTC makes a branch-to-branch MSRTC manifest. */
   flowType?: FlowType;
+  /** CD number: the co-loader's docket for the whole manifest. */
+  forwardingNumber?: string | null;
 }
 
 /** GET /manifests/summary — the THC Report summary row. Mirrors backend

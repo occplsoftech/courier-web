@@ -71,6 +71,9 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
             @if ((u.olderUnbilled ?? 0) > 0) {
               <p class="hint hint--warn">{{ u.olderUnbilled }} older unbilled booking(s) before the From date are not on this invoice.</p>
             }
+            @if ((u.ratePending ?? 0) > 0) {
+              <p class="hint hint--warn" data-rate-pending>{{ u.ratePending }} booking(s) have no rate yet (rate pending) and are not on this invoice. Set up the rate, then use Recalculate charges.</p>
+            }
           }
           @if (rangeError()) { <p class="hint hint--warn">{{ rangeError() }}</p> }
         </app-card>

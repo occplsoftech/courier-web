@@ -58,6 +58,12 @@ export interface IntlShipment {
   shipmentStatus?: string | null;
   cancelReason: string | null;
   createdAt: string; createdBy: string | null; packages: IntlPackage[] | null;
+  /** Declared (customs) value; a document booked without one holds its grand total. */
+  declaredValue?: number | null;
+  /** Sent back with an edit, so a copy opened before someone else's save is refused. */
+  version?: number | null;
+  /** The customer invoice it is on (only when one booking is read). */
+  invoiceNumber?: string | null;
 }
 
 export interface IntlSearch { branchId?: string | null; from?: string | null; to?: string | null; q?: string | null; }
@@ -94,6 +100,10 @@ export class InternationalService {
 
   get(id: string) {
     return this.api.get<IntlShipment>(`${this.base}/shipments/${id}`);
+  }
+
+  update(id: string, version: number | null, body: IntlBookRequest) {
+    return this.api.put<IntlShipment>(`${this.base}/shipments/${id}${version === null ? '' : `?version=${version}`}`, body);
   }
 
   cancel(id: string, reason: string) {

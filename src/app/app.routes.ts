@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from '@core/guards/auth.guard';
 import { guestGuard } from '@core/guards/guest.guard';
 import { permissionGuard } from '@core/guards/permission.guard';
-import { companyStaffGuard, roleGuard } from '@core/guards/role.guard';
+import { companyStaffGuard, roleGuard, trackGuard } from '@core/guards/role.guard';
 import { hubLandingGuard } from '@core/guards/hub-landing.guard';
 import { AppRole } from '@core/models/role.model';
 import { RIGHT } from '@core/auth/right-access';
@@ -550,6 +550,10 @@ export const routes: Routes = [
         path: 'masters/co-loaders', title: 'Co-Loaders', canActivate: [roleGuard], data: { roles: UPDATERS },
         loadComponent: () => import('@features/manifest/co-loaders').then((m) => m.CoLoaders)
       },
+      {
+        path: 'masters/co-loader-lanes', title: 'Co-Loader Lanes', canActivate: [roleGuard], data: { roles: HUB_READERS },
+        loadComponent: () => import('@features/co-loader-lanes/co-loader-lanes').then((m) => m.CoLoaderLanes)
+      },
       // Vendor Billing: overview of partners, rate cards, unpriced work and what is due — company admins.
       {
         path: 'vendor-billing', title: 'Dashboard', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
@@ -664,7 +668,7 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track', canActivate: [companyStaffGuard],
+        path: 'track', title: 'Track', canActivate: [trackGuard],
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
@@ -889,6 +893,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/international/intl-booking').then((m) => m.IntlBooking)
       },
       {
+        path: 'shipments/international/:id/edit', title: 'Edit International Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/international/intl-booking').then((m) => m.IntlBooking)
+      },
+      {
         path: 'shipments/international', title: 'International Shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/international/intl-shipments').then((m) => m.IntlShipments)
       },
@@ -901,7 +909,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/old-status-check/old-status-check').then((m) => m.OldStatusCheck)
       },
       {
-        path: 'shipments/:id', title: 'Shipment', canActivate: [companyStaffGuard], // where Track leads: every staff user may look one up
+        path: 'shipments/:id', title: 'Shipment', canActivate: [trackGuard], // where Track leads: every staff user may look one up
         loadComponent: () => import('@features/shipment/shipment-page').then((m) => m.ShipmentPage)
       },
       {
@@ -1278,6 +1286,17 @@ export const routes: Routes = [
         path: 'partner-applications/:id/create-branch', title: 'Create Franchise Branch', canActivate: [permissionGuard],
         data: { roles: ['COMPANY_ADMIN'], permissions: ['PARTNER_APPLICATION_UPDATE'] },
         loadComponent: () => import('@features/partner-application/franchise-branch-setup').then((m) => m.FranchiseBranchSetup)
+      },
+      // The franchise's own login keeps its PIN codes; the office opens the same page for any franchise branch.
+      {
+        path: 'my-pincodes', title: 'My PIN Codes', canActivate: [roleGuard],
+        data: { roles: [AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER] },
+        loadComponent: () => import('@features/partner-application/franchise-areas').then((m) => m.FranchiseAreas)
+      },
+      {
+        path: 'partner-applications/:id/pincodes/:branchId', title: 'Franchise PIN Codes', canActivate: [roleGuard],
+        data: { roles: ['COMPANY_ADMIN'] },
+        loadComponent: () => import('@features/partner-application/franchise-areas').then((m) => m.FranchiseAreas)
       },
       {
         path: 'kyc/review', title: 'KYC Review', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },

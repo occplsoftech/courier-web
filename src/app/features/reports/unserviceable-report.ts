@@ -11,6 +11,7 @@ import { Page } from '@core/models/page.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { PincodeDemand } from './pincode-demand';
 
 export interface UnserviceableRow {
   id: string; pincode: string; areaId: string | null; areaName: string | null; cityName: string | null;
@@ -35,23 +36,28 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
 };
 
 /**
- * Reports → Unserviceable Requests: every destination pincode and area a booking asked for that OCCPL does not serve, most asked
+ * Reports → Unserviceable Requests. By month: {@link PincodeDemand}. All time: every destination pincode and area a booking asked for that OCCPL does not serve, most asked
  * first, counted from staff booking and from the customer portal. A company admin switches an area (and its pincode) on from here.
  */
 @Component({
   selector: 'app-unserviceable-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiButton, UiSearch, DatePipe],
+  imports: [UiButton, UiSearch, DatePipe, PincodeDemand],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Unserviceable Requests</h1>
           <p class="text-caption">Destinations a booking asked for that OCCPL does not serve yet, most asked first. Switch an area on when you start serving it.</p></div>
-        <app-button variant="stroked" icon="download" [disabled]="exporting()" (pressed)="download()">{{ exporting() ? 'Preparing…' : 'Download Excel' }}</app-button>
+        <div class="seg" role="tablist" aria-label="View">
+          <button type="button" role="tab" data-view="month" [attr.aria-selected]="view() === 'month'" [class.on]="view() === 'month'" (click)="show('month')">By month</button>
+          <button type="button" role="tab" data-view="all" [attr.aria-selected]="view() === 'all'" [class.on]="view() === 'all'" (click)="show('all')">All time</button>
+        </div>
       </header>
 
+      @if (view() === 'month') { <app-pincode-demand /> } @else {
       <div class="filters">
+        <app-button variant="stroked" icon="download" [disabled]="exporting()" (pressed)="download()">{{ exporting() ? 'Preparing…' : 'Download Excel' }}</app-button>
         <div class="seg" role="tablist" aria-label="Status">
           <button type="button" role="tab" [class.on]="q().open === true" (click)="set({ open: true })">Still unavailable</button>
           <button type="button" role="tab" [class.on]="q().open === false" (click)="set({ open: false })">Switched on</button>
@@ -99,6 +105,7 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
           <app-button variant="stroked" [disabled]="!page().hasNext || loading()" (pressed)="go(page().page + 1)">Next</app-button>
         </div>
       </footer>
+      }
     </div>
   `,
   styles: [`
@@ -109,7 +116,7 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
       background:var(--surface-card, #fff); color:var(--content-fg); font:400 17px var(--font-sans); }
     .seg { display:inline-flex; border:1px solid var(--surface-border); border-radius:999px; overflow:hidden; }
     .seg button { border:0; background:transparent; padding:8px 14px; font:500 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
-    .seg button.on { background:var(--primary, #1a56db); color:#fff; }
+    .seg button.on { background:var(--brand-700); color:#fff; }
     .wrap { overflow-x:auto; border-radius:12px; }
     .tbl { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); background:var(--surface-card, #fff); min-width:900px; }
     .tbl th { text-align:left; font:600 15px var(--font-sans); text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); padding:10px 12px; }
@@ -132,6 +139,7 @@ export class UnserviceableReportPage implements OnInit {
   private readonly perms = inject(PermissionService);
   private readonly masters = inject(MasterDataService);
 
+  readonly view = signal<'month' | 'all'>('month');
   readonly q = signal<UnserviceableQuery>({ open: true, page: 0, size: 25 });
   readonly page = signal<Page<UnserviceableRow>>({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 } as unknown as Page<UnserviceableRow>);
   readonly loading = signal(true);
@@ -147,7 +155,12 @@ export class UnserviceableReportPage implements OnInit {
       next: (list) => this.branches.set(new Map((list ?? []).map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))),
       error: () => undefined
     });
-    this.load();
+  }
+
+  show(view: 'month' | 'all'): void {
+    if (this.view() === view) return;
+    this.view.set(view);
+    if (view === 'all') this.load();
   }
 
   private load(): void {

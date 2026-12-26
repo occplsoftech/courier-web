@@ -41,7 +41,8 @@ const ICON_BY_TYPE: Record<NotificationType, string> = {
   CASH_HANDOVER_SUBMITTED: 'payments',
   CASH_HANDOVER_APPROVED: 'task_alt',
   CASH_HANDOVER_REJECTED: 'cancel',
-  CASH_HANDOVER_VOIDED: 'undo'
+  CASH_HANDOVER_VOIDED: 'undo',
+  PINCODE_PLAN: 'location_on'
 };
 
 const LEVEL_BY_TYPE: Record<NotificationType, 'info' | 'success' | 'warning' | 'error'> = {
@@ -64,7 +65,8 @@ const LEVEL_BY_TYPE: Record<NotificationType, 'info' | 'success' | 'warning' | '
   CASH_HANDOVER_SUBMITTED: 'info',
   CASH_HANDOVER_APPROVED: 'success',
   CASH_HANDOVER_REJECTED: 'error',
-  CASH_HANDOVER_VOIDED: 'warning'
+  CASH_HANDOVER_VOIDED: 'warning',
+  PINCODE_PLAN: 'info'
 };
 
 export function toFeedItem(n: TicketNotification): AppNotification {

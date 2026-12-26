@@ -72,4 +72,41 @@ describe('ShipmentView — where it is now', () => {
     expect(render({ status: 'IN_SCAN', currentLocationId: 'unknown' })).toBeNull();
     expect(render({ status: 'IN_SCAN', currentLocationId: 'mb' }, { drs: { ...drs, deliveryPerson: 'Ravi' } })?.[0]).toBe('Currently at Mumbai (MB)');
   });
+
+  it('with an outside courier: the place it last scanned, its words and who has it', () => {
+    const courierTracking = { withCourier: true, location: 'NASHIK HUB', status: 'In Transit', scans: [{ at: '2026-12-24T03:40:00Z', location: 'NASHIK HUB', status: 'Arrived at hub' }] };
+    const run = { ...drs, deliveryPerson: 'Blue Dart', courierTracking };
+    expect(render({ status: 'OUT_FOR_DELIVERY', currentLocationId: 'mb' }, { drs: run }))
+      .toEqual(['Now at NASHIK HUB', 'Arrived at hub · With Blue Dart · Sent from: Mumbai (MB) · DRS000007']);
+    // Not scanned yet: our own branch and the holder, as before.
+    expect(render({ status: 'OUT_FOR_DELIVERY', currentLocationId: 'mb' }, { drs: { ...run, courierTracking: { withCourier: true, scans: [] } } })?.[0])
+      .toBe('Out for delivery with Blue Dart');
+  });
+
+  it('names the delivery operator, co-loader and vendor in the top card, while they have it and once delivered', () => {
+    const holders = (status: string, more: object, user: object | null = null, ship: object = {}) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      const f = TestBed.createComponent(ShipmentView);
+      f.detectChanges();
+      const c = f.componentInstance as unknown as Record<string, any>;
+      c['loading'].set(false);
+      c['drs'].set({ ...drs, ...more });
+      c['drsUser'].set(user);
+      c['shipment'].set({ id: 's1', shipmentNumber: 'OC1', status, items: [], ...ship } as unknown as ShipmentResponse);
+      f.detectChanges();
+      return Array.from((f.nativeElement as HTMLElement).querySelectorAll('[data-tc-holder], [data-tc-forwarder]'))
+        .map((e) => Array.from(e.querySelectorAll('span')).map((x) => x.textContent?.trim()).join(': '));
+    };
+    expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi Kale' }, { name: 'Ravi Kale', mobile: '9800000001' })).toEqual(['Delivery operator: Ravi Kale · 9800000001']);
+    expect(holders('DELIVERED', { coLoaderName: 'DTDC' })).toEqual(['Co-loader: DTDC']);
+    expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi', vendorName: 'Pune Express' })).toEqual(['Delivery operator: Ravi', 'Vendor: Pune Express']);
+    expect(holders('IN_SCAN', { coLoaderName: 'DTDC' })).toEqual([]);
+    // An older server sends one name only.
+    expect(holders('OUT_FOR_DELIVERY', { deliveryPerson: 'Ravi' })).toEqual(['Delivery person: Ravi']);
+    // A forwarding number shows the outside courier below the delivery person, at any status.
+    const forwarded = { forwarderNumber: ' 5001 ', partnerStatus: { courier: 'Blue Dart', outcome: 'NONE' } };
+    expect(holders('OUT_FOR_DELIVERY', { deliveryUserName: 'Ravi' }, null, forwarded)).toEqual(['Delivery operator: Ravi', 'Forwarder: Blue Dart · 5001']);
+    expect(holders('IN_SCAN', {}, null, { forwarderNumber: '5001' })).toEqual(['Forwarder: 5001']);
+  });
 });

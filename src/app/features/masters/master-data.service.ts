@@ -115,6 +115,11 @@ export class MasterDataService {
     return this.api.patch<PincodeAreaRow>(`/global-masters/pincodes/${pincodeId}/areas/${areaLinkId}`, body);
   }
 
+  /** Renames an area from a pincode's page. The area is shared, so pickers must read it again. */
+  renamePincodeArea(pincodeId: string, areaLinkId: string, areaName: string): Observable<PincodeAreaRow> {
+    return this.tap(this.api.patch<PincodeAreaRow>(`/global-masters/pincodes/${pincodeId}/areas/${areaLinkId}`, { areaName }));
+  }
+
   // ------------------------------------------------------------------- lookups
 
   /**

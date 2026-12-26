@@ -3,6 +3,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map, startWith } from 'rxjs';
 import { AccessRequirement, PermissionService } from '../auth/permission.service';
+import { FranchiseContextService } from '../auth/franchise-context.service';
 import { PartnerContextService } from '../auth/partner-context.service';
 import { storage } from '../utils/storage.util';
 import { NAVIGATION } from './navigation.config';
@@ -14,7 +15,7 @@ const EXPAND_KEY = 'cs.sidebar.expanded';
 
 /** A Pickup-Delivery Partner only collects and delivers: these top-level groups, and inside
  *  Operations only the booking + delivery-desk leaves, are all its sidebar shows. */
-const PARTNER_GROUPS = new Set(['dashboard', 'pdp-management', 'operations', 'finance', 'reports']);
+const PARTNER_GROUPS = new Set(['dashboard', 'my-pincodes', 'pdp-management', 'operations', 'finance', 'reports']);
 const PARTNER_OPERATIONS = new Set([
   'booking', 'shipment-search', 'track', 'receive', 'pending-delivery', 'out-for-delivery', 'delivery',
   'delivery-updation'
@@ -30,6 +31,7 @@ export class NavigationService {
   private readonly perm = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly partner = inject(PartnerContextService);
+  private readonly franchise = inject(FranchiseContextService);
   private readonly api = inject(ApiService);
   /** Menus hidden from the signed-in user's roles (Assign Permissions → Show), by menu code and by route. */
   private readonly hiddenMenus = signal<{ codes: Set<string>; routes: Set<string> }>({ codes: new Set(), routes: new Set() });
@@ -136,6 +138,8 @@ export class NavigationService {
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
     if (node.partnerOnly && !this.partner.isPartner()) return false;
+    if (node.franchiseOnly && !this.franchise.isFranchise()) return false;
+    if (node.tracking) return this.perm.mayTrack();
     if (node.companyStaff) return this.perm.isCompanyStaff();
     if (!node.permission && !node.roles?.length) return true;
     return this.perm.canAccess(menuRequirement(node));

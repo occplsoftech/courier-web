@@ -85,7 +85,7 @@ export class ShipmentChangeHistory implements OnInit {
 
   how(source: string): string {
     return source === 'BULK_DATE' ? 'Bulk booking date' : source === 'RECALC_CHARGES' ? 'Recalculate charges'
-      : source === 'INVOICE_EDIT' ? 'Edited from proforma' : 'Edit';
+      : source === 'INVOICE_EDIT' ? 'Edited from proforma' : source === 'INTERNATIONAL' ? 'International edit' : 'Edit';
   }
 
   download(): void {

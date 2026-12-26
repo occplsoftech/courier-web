@@ -68,6 +68,7 @@ export function newDrs(drsNumber: string, deliveryUserId: string | null, coLoade
               <div id="as-branch"><app-select [control]="branchCtl" label="Branch / hub *" [options]="branches()" placeholder="Select branch or hub" /></div>
               <div id="as-coloader"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <div id="as-vendor"><app-select [control]="vendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+              <label class="f"><span class="f__l">CD No.</span><input class="in" id="as-cd" maxlength="60" autocomplete="off" [value]="cdNo()" (input)="cdNo.set($any($event.target).value)" placeholder="Co-loader docket no." /></label>
               <label class="f"><span class="f__l">Bags</span><input class="in" id="as-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
             } @else {
               <!-- One of the three delivers the run: picking one clears the other two. -->
@@ -297,6 +298,8 @@ export class OutscanAssignDialog implements OnInit {
     this.drsBoyId.set(v && this.boyOptions().some((o) => o.value === v) ? v.slice(2) : '');
   });
   protected readonly bags = signal('');
+  /** CD number: the co-loader's docket for the whole manifest (per shipment numbers are the Forwarder No.). */
+  protected readonly cdNo = signal('');
   protected readonly awbText = signal('');
   protected readonly awbError = signal<string | null>(null);
   /** Every scanned AWB that could not go on the manifest, newest first, with why (kept while the dialog is open). */
@@ -479,7 +482,8 @@ export class OutscanAssignDialog implements OnInit {
         shipmentIds: ids, remarks: null, hubTransfer: this.hubIds().includes(dest) }).pipe(
         // A draft (Created): trip details and forwarder numbers are saved on it; it leaves only on Dispatch (Manifest tab).
         switchMap((m) => { sheet = m; return this.manifests.updateDraft(m.id, { coLoaderId: this.coLoaderId() || null,
-          vendorBranchId: this.vendorId() || null, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null, bagsCount: bags }); }),
+          vendorBranchId: this.vendorId() || null, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null, bagsCount: bags,
+          forwardingNumber: this.cdNo().trim() }); }),
         switchMap((m) => forwarderNumbers ? this.manifests.setForwarderNumbers(m.id, forwarderNumbers).pipe(map(() => m)) : of(m))
       ).subscribe({
         next: (m) => { this.busy.set(false);
