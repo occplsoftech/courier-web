@@ -271,6 +271,8 @@ describe('DomesticCashBooking', () => {
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     expect(c['stepError'](4)).toBe('Enter the COD collection amount.');
+    c['codAmount'].set('200001');
+    expect(c['stepError'](4)).toContain('₹2,00,000');
     c['codAmount'].set('12500');
     expect(c['stepError'](4)).toBeNull();
     expect(c['codFee']()).toBe(250);

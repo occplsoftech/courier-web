@@ -28,6 +28,7 @@ import {
   ShipmentItemRequest, CreateShipmentRequest, EditLock, EwayBillBookingRequest, PricingResponse, DeliveryType, DELIVERY_TYPES, ShipmentResponse
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
+import { collectionAmountError } from './collection-amount';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
 import {
   BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel
@@ -616,11 +617,13 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (isCod()) {
                 <label class="fld"><span class="fld__l">COD Collection Amount (₹)</span>
                   <input class="fld__i" type="number" min="1" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="What the rider collects" /></label>
+                @if (collectError(); as ce) { <p class="err" data-collect-error>{{ ce }}</p> }
                 <p class="hint">The rider collects this from the consignee for the shipper. COD charge {{ codPercent }}%, minimum ₹{{ codMin }}.</p>
               }
               @if (creditCollect()) {
                 <label class="fld"><span class="fld__l">Amount to collect from the receiver (₹)</span>
                   <input class="fld__i" data-collect type="number" min="0" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="Leave empty if nothing" /></label>
+                @if (collectError(); as ce) { <p class="err" data-collect-error>{{ ce }}</p> }
                 <p class="hint">To Pay / COD for the client: the rider collects it. The booking stays credit, freight is billed to the client.</p>
               }
               @if (isPaidMode() && lock('paymentMethod')) {
@@ -1800,6 +1803,10 @@ export class ShipmentCreate implements OnInit {
   private collectAmount(): number | null {
     return this.isCod() || this.creditCollect() ? this.codAmount() || null : null;
   }
+  /** An amount to collect that cannot be right: too much, or a mobile number typed in the box. */
+  protected collectError(): string | null {
+    return collectionAmountError(this.collectAmount(), [this.c('receiverContact').value, this.c('senderContact').value], this.edit?.shipment.codAmount);
+  }
   protected codFee(): number {
     // On credit the server adds the client's own COD charge, when the Charges Master has one.
     if (this.creditCollect()) {
@@ -2394,6 +2401,11 @@ export class ShipmentCreate implements OnInit {
     }
     if (!v.declaredValue || v.declaredValue <= 0) {
       this.notify.error('Declared Value is required — enter a Value for at least one item.');
+      return;
+    }
+    const collect = this.collectError();
+    if (collect) {
+      this.notify.error(collect);
       return;
     }
 

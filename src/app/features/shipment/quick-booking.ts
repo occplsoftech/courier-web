@@ -16,6 +16,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SettingsService } from '@features/settings/settings.service';
+import { collectionAmountError } from './collection-amount';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
 import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
@@ -185,7 +186,7 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeAddress', label: 'Address', req: true, hint: 'Shift+Enter for a new line' }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneePhone', label: 'Phone', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'declaredValue', label: 'Declared Value (₹)', req: true }" />
-            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'collectAmount', label: 'Amount to collect (₹)', hint: 'If receiver pays' }" />
+            <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'collectAmount', label: 'Amount to collect (₹)', hint: 'If receiver pays', err: collectError() }" />
           </div>
           <div class="f" aria-label="Service" data-qb-services>
             <span class="f__l">Service <b class="req">*</b>
@@ -757,6 +758,12 @@ export class QuickBooking {
       .filter(Boolean).join(' · ');
   }
 
+  /** An amount to collect that cannot be right: too much, or a mobile number typed in the box. */
+  protected collectError(): string | null {
+    const s = this.v();
+    return collectionAmountError(s.collectAmount, [s.consigneePhone], this.edit?.shipment.codAmount);
+  }
+
   /** What is still missing, in the order the form is filled; null when the parcel can be booked. */
   missing(): string | null {
     const s = this.v();
@@ -771,6 +778,8 @@ export class QuickBooking {
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
     if (!contactOk(s.consigneePhone, this.edit?.shipment.receiverContact)) return 'Consignee Phone Number must be 10 digits.';
     if (!(Number(s.declaredValue) > 0)) return 'Declared Value is required.';
+    const collect = this.collectError();
+    if (collect) return collect;
     if (this.ratesLoading() || (this.rateKey() && !this.rates())) return 'Getting the rates… try again in a moment.';
     if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
     if (!s.serviceTypeId) return 'Choose a service.';

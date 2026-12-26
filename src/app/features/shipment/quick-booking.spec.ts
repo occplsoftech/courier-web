@@ -78,7 +78,11 @@ describe('QuickBooking', () => {
       awbNumber: ' AWB77 ', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345' });
     const body = c['buildRequest']('svc-1');
     expect(body.codAmount).toBeNull();
+    c['from'].set({ state: 'ok', city: 'Pune' });
+    c['set']('collectAmount', '981901234');
+    expect(c['missing']()).toContain('mobile number');
     c['set']('collectAmount', '3500');
+    expect(c['collectError']()).toBeNull();
     expect(c['buildRequest']('svc-1')).toMatchObject({ codAmount: 3500, paymentModeId: body.paymentModeId });
     expect(body).toMatchObject({ manualShipmentNumber: 'AWB77', businessCustomerId: 'cust-1', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-1',
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
