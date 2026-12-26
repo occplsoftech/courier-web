@@ -27,7 +27,7 @@ describe('Trip Hire Challan: handover kept at dispatch', () => {
   it('starts from the loading sheet: co-loader, bags, seal and mode, and prices it with that co-loader', () => {
     const { f, c, http } = setup();
     const v = c['form'].getRawValue();
-    expect([v.coLoaderId, v.bagsCount, v.sealNumber, v.transportMode]).toEqual(['cl1', 3, 'S-1', 'ROAD']);
+    expect([v.coLoaderId, v.forwardingNumber, v.bagsCount, v.sealNumber, v.transportMode]).toEqual(['cl1', 'LR-9', 3, 'S-1', 'ROAD']);
     const est = http.expectOne((r) => r.url.endsWith('/manifests/m1/cost-estimate'));
     expect(est.request.params.get('coLoaderId')).toBe('cl1');
     est.flush({ data: estimate() });
@@ -42,10 +42,11 @@ describe('Trip Hire Challan: handover kept at dispatch', () => {
     http.expectOne((r) => r.url.endsWith('/cost-estimate')).flush({ data: estimate() });
     c['manifestShipments'].set([{ id: 's1' }]);
     c['c']('sealNumber').setValue(' S-2 ');
+    c['c']('forwardingNumber').setValue(' CD-7 ');
     c['dispatch']();
     const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/shipment-movement/dispatch'));
     expect(req.request.body).toEqual(expect.objectContaining({ manifestId: 'm1', vehicleId: null, driverUserId: null, coLoaderId: 'cl1',
-      forwardingNumber: 'LR-9', bagsCount: 3, sealNumber: 'S-2', transportMode: 'ROAD' }));
+      forwardingNumber: 'CD-7', bagsCount: 3, sealNumber: 'S-2', transportMode: 'ROAD' }));
   });
 
   it('without a co-loader the vehicle and driver are required again, and the estimate drops the linehaul', () => {

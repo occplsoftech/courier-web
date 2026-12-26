@@ -28,6 +28,7 @@ import {
   ShipmentItemRequest, CreateShipmentRequest, EditLock, EwayBillBookingRequest, PricingResponse, DeliveryType, DELIVERY_TYPES, ShipmentResponse
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
+import { collectionAmountError } from './collection-amount';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
 import {
   BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel
@@ -77,6 +78,8 @@ type FreightOutcome =
 /** One service's price for the booking's destination, for the service cards (freight/GST as the summary works them out). */
 interface ServiceRate {
   serviceTypeId: string; label: string; total: number | null; basis?: string; error?: string;
+  /** No rate is set up, but the company allows a credit booking without one: priced later. */
+  pending?: boolean;
   freight?: number; oda?: number; extras?: number; gst?: number; roundOff?: number; estimate?: number; days?: number | null;
 }
 
@@ -460,7 +463,10 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                           <span class="svc-card__icon"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon></span>
                           <h3>{{ r.label }}</h3>
                           <p class="svc-card__sub">{{ packageCode() }}@if (r.days != null) { · {{ r.days === 0 ? 'same day' : r.days + (r.days === 1 ? ' day' : ' days') }} }</p>
-                          @if (!hideAmounts()) {
+                          @if (r.pending) {
+                          <strong class="svc-card__price" data-rate-pending>Rate pending</strong>
+                          <small>No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</small>
+                          } @else if (!hideAmounts()) {
                           <strong class="svc-card__price">₹{{ r.estimate | number: '1.2-2' }}</strong>
                           <small>₹{{ (r.estimate ?? 0) / weight().chargeable | number: '1.2-2' }} / kg · {{ weight().chargeable | number: '1.0-3' }} kg chargeable</small>
                           <details class="svc-card__breakup">
@@ -530,6 +536,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             <div class="sum__body">
               @if (hideAmounts()) {
                 <!-- Credit booking by a branch-level user: no rate, freight factor or charges (the server sends none either). -->
+              } @else if (freightCalc()?.ratePending) {
+                <p class="hint" data-rate-pending-note>Rate pending: No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</p>
               } @else if (freightCalc(); as f) {
                 <div class="factor-row">
                   <span class="sum__lbl">Rate / KG
@@ -616,11 +624,13 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (isCod()) {
                 <label class="fld"><span class="fld__l">COD Collection Amount (₹)</span>
                   <input class="fld__i" type="number" min="1" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="What the rider collects" /></label>
+                @if (collectError(); as ce) { <p class="err" data-collect-error>{{ ce }}</p> }
                 <p class="hint">The rider collects this from the consignee for the shipper. COD charge {{ codPercent }}%, minimum ₹{{ codMin }}.</p>
               }
               @if (creditCollect()) {
                 <label class="fld"><span class="fld__l">Amount to collect from the receiver (₹)</span>
                   <input class="fld__i" data-collect type="number" min="0" [disabled]="!!lock('codAmount')" [value]="codAmount() || ''" (input)="codAmount.set(+$any($event.target).value || 0)" placeholder="Leave empty if nothing" /></label>
+                @if (collectError(); as ce) { <p class="err" data-collect-error>{{ ce }}</p> }
                 <p class="hint">To Pay / COD for the client: the rider collects it. The booking stays credit, freight is billed to the client.</p>
               }
               @if (isPaidMode() && lock('paymentMethod')) {
@@ -874,8 +884,10 @@ export class ShipmentCreate implements OnInit {
   protected readonly serviceRates = signal<ServiceRate[] | null>(null);
   protected readonly availableRates = computed(() => (this.serviceRates() ?? []).filter((r) => r.total !== null));
   protected readonly unavailableRates = computed(() => (this.serviceRates() ?? []).filter((r) => r.total === null));
-  protected readonly cheapestRate = computed(() => this.availableRates().length > 1
-    ? this.availableRates().reduce((a, b) => ((b.estimate ?? Infinity) < (a.estimate ?? Infinity) ? b : a)) : null);
+  protected readonly cheapestRate = computed(() => {
+    const priced = this.availableRates().filter((r) => !r.pending);
+    return priced.length > 1 ? priced.reduce((a, b) => ((b.estimate ?? Infinity) < (a.estimate ?? Infinity) ? b : a)) : null;
+  });
 
   /** Same icons as the Tariff Calculator. */
   protected serviceIcon(label: string): string {
@@ -1800,6 +1812,10 @@ export class ShipmentCreate implements OnInit {
   private collectAmount(): number | null {
     return this.isCod() || this.creditCollect() ? this.codAmount() || null : null;
   }
+  /** An amount to collect that cannot be right: too much, or a mobile number typed in the box. */
+  protected collectError(): string | null {
+    return collectionAmountError(this.collectAmount(), [this.c('receiverContact').value, this.c('senderContact').value], this.edit?.shipment.codAmount);
+  }
   protected codFee(): number {
     // On credit the server adds the client's own COD charge, when the Charges Master has one.
     if (this.creditCollect()) {
@@ -2307,7 +2323,7 @@ export class ShipmentCreate implements OnInit {
         const gst = Math.round((freight + oda + extras) * this.gstPercentage()) / 100;
         const raw = freight + oda + extras + gst;
         const estimate = Math.round(raw);
-        return { serviceTypeId: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), total: d.totalFreight as number | null,
+        return { serviceTypeId: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), total: d.totalFreight as number | null, pending: d.ratePending === true || undefined,
           basis: d.weightSlabLabel ?? undefined, freight, oda, extras, gst, estimate, roundOff: Math.round((estimate - raw) * 100) / 100,
           days: daysFor(d.tatHours, this.serviceTypeDeliveryDays().get(String(svc.value)) ?? null) };
       }),
@@ -2394,6 +2410,11 @@ export class ShipmentCreate implements OnInit {
     }
     if (!v.declaredValue || v.declaredValue <= 0) {
       this.notify.error('Declared Value is required — enter a Value for at least one item.');
+      return;
+    }
+    const collect = this.collectError();
+    if (collect) {
+      this.notify.error(collect);
       return;
     }
 

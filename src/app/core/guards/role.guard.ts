@@ -1,7 +1,7 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
-import { NOT_COMPANY_STAFF } from '../auth/permission.service';
+import { NOT_COMPANY_STAFF, PermissionService } from '../auth/permission.service';
 
 /** Permission-based routing: a route lists `data.roles`; the guard admits any-of.
  *  Empty or missing means "any authenticated user". */
@@ -20,3 +20,7 @@ export const companyStaffGuard: CanActivateFn = () => {
   if (roles.length > 0 && !roles.some((r) => NOT_COMPANY_STAFF.has(r))) return true;
   return inject(Router).createUrlTree(['/unauthorized']);
 };
+
+/** Tracking a shipment: any company user, with or without a role; not platform admins or customers. */
+export const trackGuard: CanActivateFn = () =>
+  inject(PermissionService).mayTrack() || inject(Router).createUrlTree(['/unauthorized']);

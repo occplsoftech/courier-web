@@ -128,6 +128,9 @@ export interface FreightCalculationRequest {
 export interface FreightCalculationResponse {
   /** True when a credit customer has no rate of their own for this service and the price came from the company's default rates. Optional: older servers omit it. */
   defaultRate?: boolean;
+  /** No rate is set up, but the company lets credit bookings go ahead without one: the amounts are zero. Optional: older servers omit it. */
+  ratePending?: boolean;
+  ratePendingReason?: string | null;
   matchedFreightId: string;
   bookingBranchId: string;
   bookingBranchCode: string;

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,11 +14,12 @@ import { IntlBooking } from './intl-booking';
 const DHL = { id: 'c-dhl', name: 'DHL', forwarder: 'DHL Express', fuelSurchargePercent: 18.5, active: true };
 const FEDEX = { id: 'c-fedex', name: 'FedEx', forwarder: null, fuelSurchargePercent: 10, active: true };
 
-function create(roles: AppRole[] = [AppRole.BOOKING_OPERATOR]) {
+function create(roles: AppRole[] = [AppRole.BOOKING_OPERATOR], editId: string | null = null) {
   const notify = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNoopAnimations(),
       { provide: AuthService, useValue: { roles: () => roles, hasAnyRole: (r: string[]) => r.some((x) => roles.includes(x as AppRole)), companyName: () => 'OCCPL' } },
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(editId ? { id: editId } : {}) } } },
       { provide: NotificationService, useValue: notify },
       { provide: MasterDataService, useValue: { options: () => of([{ value: 'b1', label: 'Pune' }]),
         pincodeGeo: () => of({ matched: true, areaName: 'Camp', cityName: 'Pune', districtName: 'Pune', stateName: 'Maharashtra' }) } }]
@@ -215,5 +216,78 @@ describe('IntlBooking', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-no-couriers]')!.textContent).toContain('International Couriers');
     expect(el.querySelector('#ib-branch')).not.toBeNull();
+  });
+
+  describe('editing a booking', () => {
+    const SAVED = {
+      id: 's1', branchId: 'b1', bookingDate: '2026-12-10', direction: 'IMPORT', billType: 'CASH', product: 'DOCUMENT',
+      courierId: 'c-old', courierName: 'Aramex', forwarder: 'Aramex Intl', awbNo: 'AWB123', forwardNo: 'FW1', description: 'Papers', customerId: null,
+      consignerName: 'Ravi', consignerContact: '9876543210', consignerAddress: '12 MG Road', consignerPincode: '411001',
+      consignerState: 'Maharashtra', consignerCity: 'Pune', kycType: 'PAN', kycNumber: 'ABCDE1234F',
+      consigneeName: 'John', consigneeCompany: null, consigneeAddress: '1 High St', consigneeCity: 'London', consigneeZipcode: 'SW1A 1AA',
+      countryCode: 'GB', countryName: 'United Kingdom', consigneeContact: '+44 20 7946 0000', consigneeEmail: null,
+      totalBoxes: 3, actualWeight: 8, chargeableWeight: 9, freight: 1000, destination: 0, ess: 0, transport: 0, clearance: 0, other: 200,
+      total: 1200, fuelPercent: 12, fuelAmount: 144, subTotal: 1344, cgst: 0, sgst: 0, igst: 100, grandTotal: 1444, payBy: 'UPI', refNo: 'UTR9',
+      status: 'BOOKED', shipmentStatus: 'BOOKED', cancelReason: null, createdAt: '', createdBy: null, declaredValue: 1444, version: 4, invoiceNumber: null,
+      packages: [{ lineNo: 1, boxes: 2, weightPerBox: 3.5, actualWeight: 7, lengthCm: null, widthCm: null, heightCm: null, chargeableWeight: 7 },
+        { lineNo: 2, boxes: 1, weightPerBox: 1, actualWeight: 1, lengthCm: null, widthCm: null, heightCm: null, chargeableWeight: 1 }]
+    };
+    const open = (over: object = {}, roles?: AppRole[]) => {
+      const x = create(roles, 's1');
+      x.http.expectOne((r) => r.url.endsWith('/international/shipments/s1')).flush({ success: true, data: { ...SAVED, ...over } });
+      x.http.expectOne((r) => r.url.endsWith('/international/couriers')).flush({ success: true, data: [DHL] });
+      x.fixture.detectChanges();
+      return x;
+    };
+
+    it('opens filled in, keeps the booked courier and fuel %, and saves with the opened version', () => {
+      const { fixture, http, el, notify, navigate } = open();
+      expect(el.querySelector('h1')!.textContent).toContain('Edit International Booking');
+      expect(el.querySelector<HTMLInputElement>('#ib-awb')!.readOnly).toBe(true);
+      expect(el.querySelector<HTMLSelectElement>('#ib-courier')!.value).toBe('c-old');
+      expect(el.querySelector<HTMLSelectElement>('#ib-country')!.value).toBe('GB');
+      expect(el.querySelector<HTMLSelectElement>('#ib-payby')!.value).toBe('UPI');
+      expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('9');
+      expect(el.querySelector('[data-grand]')!.textContent).toContain('1,444.00');
+
+      fill(el, byLabel(el, 'Consignee', 'Name'), 'John Smith');
+      fill(el, '[data-charge="freight"]', '1100');
+      fixture.detectChanges();
+      el.querySelector<HTMLElement>('[data-book] button')!.click();
+      const req = http.expectOne((r) => r.method === 'PUT');
+      expect(req.request.url).toContain('/international/shipments/s1?version=4');
+      expect(req.request.body).toMatchObject({ awbNo: 'AWB123', direction: 'IMPORT', courierId: 'c-old', bookingDate: '2026-12-10',
+        consigneeName: 'John Smith', consigneeContact: '+44 20 7946 0000', declaredValue: null, payBy: 'UPI', refNo: 'UTR9', kycNumber: 'ABCDE1234F' });
+      expect(req.request.body.charges).toMatchObject({ freight: 1100, other: 200, igst: 100 });
+      expect(req.request.body.packages.map((p: { chargeableWeight: number | null }) => p.chargeableWeight)).toEqual([null, 2]);
+      req.flush({ success: true, data: { ...SAVED, grandTotal: 1556 } });
+      expect(notify.success).toHaveBeenCalledWith(expect.stringContaining('Saved AWB123'));
+      expect(navigate).toHaveBeenCalledWith(['/shipments/international']);
+    });
+
+    it("uses another courier's own fuel %, and keeps the branch fixed for an admin", () => {
+      const { fixture, el } = open({}, [AppRole.COMPANY_ADMIN]);
+      expect(el.querySelector<HTMLSelectElement>('#ib-branch')!.disabled).toBe(true);
+      expect(el.querySelector<HTMLSelectElement>('#ib-branch')!.value).toBe('b1');
+      fill(el, '#ib-courier', 'c-dhl');
+      fixture.detectChanges();
+      expect(el.querySelector('[data-fuel]')!.textContent).toContain('222.00');
+    });
+
+    it('cannot be saved once it has left Booked, and says which invoice it is on', () => {
+      const { http, el } = open({ shipmentStatus: 'IN_TRANSIT', invoiceNumber: 'PF/1' });
+      expect(el.querySelector('[data-edit-blocked]')).not.toBeNull();
+      expect(el.querySelector('[data-edit-invoice]')!.textContent).toContain('PF/1');
+      expect(el.querySelector<HTMLButtonElement>('[data-book] button')!.disabled).toBe(true);
+      http.expectNone((r) => r.method === 'PUT');
+    });
+
+    it("shows the server's reason when the booking cannot be opened", () => {
+      const { fixture, http, el } = create(undefined, 's1');
+      http.expectOne((r) => r.url.endsWith('/international/shipments/s1')).flush({ message: 'International shipment not found' }, { status: 404, statusText: 'Not Found' });
+      fixture.detectChanges();
+      expect(el.querySelector('[data-edit-loading]')!.textContent).toContain('not found');
+      expect(el.querySelector('[data-book]')).toBeNull();
+    });
   });
 });

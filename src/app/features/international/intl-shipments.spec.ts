@@ -39,6 +39,7 @@ describe('IntlShipments', () => {
     expect(el.querySelector('[data-summary]')!.textContent).toContain('1 booked');
     expect(el.querySelector('[data-summary]')!.textContent).toContain('1,675.32');
     expect(el.querySelectorAll('[data-cancel]').length).toBe(1);
+    expect(Array.from(el.querySelectorAll('[data-edit]')).map((a) => a.getAttribute('href'))).toEqual(['/shipments/international/s1/edit']);
 
     el.querySelector<HTMLButtonElement>('[data-cancel]')!.click();
     expect(dialogs.prompt).toHaveBeenCalled();

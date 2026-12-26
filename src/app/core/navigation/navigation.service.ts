@@ -139,6 +139,7 @@ export class NavigationService {
   private canSee(node: NavNode): boolean {
     if (node.partnerOnly && !this.partner.isPartner()) return false;
     if (node.franchiseOnly && !this.franchise.isFranchise()) return false;
+    if (node.tracking) return this.perm.mayTrack();
     if (node.companyStaff) return this.perm.isCompanyStaff();
     if (!node.permission && !node.roles?.length) return true;
     return this.perm.canAccess(menuRequirement(node));

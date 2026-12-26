@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { Subject, of } from 'rxjs';
-import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { Subject, forkJoin, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { Customer } from '@core/models/customer.model';
@@ -53,6 +53,7 @@ function todayIst(): string {
  * (India), consignee (abroad), box rows and the charges panel. The courier's airway number is the shipment number.
  * Charges and GST are typed; the fuel % comes from the courier master; the server adds everything up again.
  * A cash bill paid in cash adds to the booking user's petty cash.
+ * With an id in the route it corrects that booking instead, while it is still Booked: number and branch stay.
  */
 @Component({
   selector: 'app-intl-booking',
@@ -62,10 +63,19 @@ function todayIst(): string {
   template: `
     <div class="ib">
       <header class="ib__head">
-        <div><h1 class="text-h1">International Booking</h1>
-          <p class="text-caption">Export / import through a courier. The courier's airway number is the shipment number.</p></div>
+        <div><h1 class="text-h1">{{ editId ? 'Edit International Booking' : 'International Booking' }}</h1>
+          @if (editId) { <p class="text-caption" data-edit-caption>{{ original()?.awbNo }} · the shipment number and branch cannot be changed.</p> }
+          @else { <p class="text-caption">Export / import through a courier. The courier's airway number is the shipment number.</p> }</div>
         <a class="pill" routerLink="/shipments/international"><mat-icon>list</mat-icon> International Shipments</a>
       </header>
+
+      @if (editId && !original()) { <p class="hint" data-edit-loading>{{ loadError() || 'Loading…' }}</p> }
+      @if (editBlocked(); as m) { <p class="warn" data-edit-blocked role="alert"><mat-icon>lock</mat-icon> {{ m }}</p> }
+      @if (original()?.invoiceNumber; as inv) {
+        <p class="warn" data-edit-invoice role="note"><mat-icon>info</mat-icon> This shipment is on invoice {{ inv }}.
+          @if (isAdmin) { Changing the customer or the amount does not change the invoice: correct it by hand. }
+          @else { Only the company admin can change the customer, the bill type or the amount. }</p>
+      }
 
       @if (!couriers().length && loaded()) {
         <p class="warn" data-no-couriers><mat-icon>info</mat-icon> No international couriers yet.
@@ -73,6 +83,7 @@ function todayIst(): string {
           @else { Ask a company admin to add them. }</p>
       }
 
+      @if (!editId || original()) {
       <div class="ib__grid">
         <div class="ib__main">
           <section class="card" aria-label="Shipment">
@@ -90,21 +101,21 @@ function todayIst(): string {
                 </div></div>
               @if (companyWide) {
                 <label class="f"><span class="f__l">Branch <b class="req">*</b></span>
-                  <select class="in" id="ib-branch" data-field="branch" (blur)="touch('branch')" [class.bad]="!!err('branch')" [attr.aria-invalid]="!!err('branch')" [value]="branchId()" (change)="branchId.set(v($event))">
+                  <select class="in" id="ib-branch" data-field="branch" (blur)="touch('branch')" [class.bad]="!!err('branch')" [attr.aria-invalid]="!!err('branch')" [value]="branchId()" [disabled]="!!editId" (change)="branchId.set(v($event))">
                     <option value="">Choose…</option>
-                    @for (b of branchOptions(); track b.value) { <option [value]="b.value">{{ b.label }}</option> }
+                    @for (b of branchOptions(); track b.value) { <option [value]="b.value" [selected]="b.value === branchId()">{{ b.label }}</option> }
                   </select>@if (err('branch'); as m) { <small class="err" data-err="branch" role="alert">{{ m }}</small> }</label>
               }
               <label class="f"><span class="f__l">Courier <b class="req">*</b></span>
                 <select class="in" id="ib-courier" data-field="courier" (blur)="touch('courier')" [class.bad]="!!err('courier')" [attr.aria-invalid]="!!err('courier')" [value]="courierId()" (change)="courierId.set(v($event))">
                   <option value="">Choose…</option>
-                  @for (c of couriers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+                  @for (c of couriers(); track c.id) { <option [value]="c.id" [selected]="c.id === courierId()">{{ c.name }}</option> }
                 </select>@if (err('courier'); as m) { <small class="err" data-err="courier" role="alert">{{ m }}</small> }</label>
               <label class="f"><span class="f__l">Shipment No. <b class="req">*</b></span>
-                <input class="in mono" id="ib-awb" maxlength="40" data-field="awb" (blur)="touch('awb')" [class.bad]="!!err('awb')" [attr.aria-invalid]="!!err('awb')" [value]="awbNo()" (input)="awbNo.set(v($event).toUpperCase())" placeholder="Courier's airway number" />@if (err('awb'); as m) { <small class="err" data-err="awb" role="alert">{{ m }}</small> }</label>
+                <input class="in mono" id="ib-awb" maxlength="40" data-field="awb" (blur)="touch('awb')" [class.bad]="!!err('awb')" [attr.aria-invalid]="!!err('awb')" [value]="awbNo()" [readonly]="!!editId" (input)="awbNo.set(v($event).toUpperCase())" placeholder="Courier's airway number" />@if (err('awb'); as m) { <small class="err" data-err="awb" role="alert">{{ m }}</small> }</label>
               <label class="f"><span class="f__l">Product</span>
                 <select class="in" [value]="product()" (change)="product.set($any(v($event)))">
-                  <option value="NON_DOCUMENT">Non-document</option><option value="DOCUMENT">Document</option>
+                  <option value="NON_DOCUMENT">Non-document</option><option value="DOCUMENT" [selected]="product() === 'DOCUMENT'">Document</option>
                 </select></label>
               <label class="f"><span class="f__l">Forwarder</span>
                 <input class="in" readonly [value]="courier()?.forwarder || '—'" aria-readonly="true" /></label>
@@ -145,7 +156,7 @@ function todayIst(): string {
                   <div class="kyc">
                     <select class="in" [value]="kycType()" (change)="kycType.set($any(v($event)))" aria-label="KYC type">
                       <option value="">None</option>
-                      @for (k of kycTypes; track k.value) { <option [value]="k.value">{{ k.label }}</option> }
+                      @for (k of kycTypes; track k.value) { <option [value]="k.value" [selected]="k.value === kycType()">{{ k.label }}</option> }
                     </select>
                     <input class="in" maxlength="40" data-field="kycNumber" (blur)="touch('kycNumber')" [class.bad]="!!err('kycNumber')" [attr.aria-invalid]="!!err('kycNumber')" [value]="kycNumber()" (input)="kycNumber.set(v($event))" aria-label="KYC number" placeholder="Number" [disabled]="!kycType()" />
                   </div>@if (err('kycNumber'); as m) { <small class="err" data-err="kycNumber" role="alert">{{ m }}</small> }</div>
@@ -160,7 +171,7 @@ function todayIst(): string {
                 <label class="f span2"><span class="f__l">Country <b class="req">*</b></span>
                   <select class="in" id="ib-country" data-field="country" (blur)="touch('country')" [class.bad]="!!err('country')" [attr.aria-invalid]="!!err('country')" [value]="country()" (change)="country.set(v($event))">
                     <option value="">Choose…</option>
-                    @for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }}</option> }
+                    @for (c of countries; track c.code) { <option [value]="c.code" [selected]="c.code === country()">{{ c.name }}</option> }
                   </select>@if (err('country'); as m) { <small class="err" data-err="country" role="alert">{{ m }}</small> }</label>
                 <label class="f span2"><span class="f__l">Address <b class="req">*</b></span><input class="in" maxlength="500" data-field="ceAddress" (blur)="touch('ceAddress')" [class.bad]="!!err('ceAddress')" [attr.aria-invalid]="!!err('ceAddress')" [value]="ceAddress()" (input)="ceAddress.set(v($event))" />@if (err('ceAddress'); as m) { <small class="err" data-err="ceAddress" role="alert">{{ m }}</small> }</label>
                 <label class="f"><span class="f__l">City <b class="req">*</b></span><input class="in" maxlength="100" data-field="ceCity" (blur)="touch('ceCity')" [class.bad]="!!err('ceCity')" [attr.aria-invalid]="!!err('ceCity')" [value]="ceCity()" (input)="ceCity.set(v($event))" />@if (err('ceCity'); as m) { <small class="err" data-err="ceCity" role="alert">{{ m }}</small> }</label>
@@ -213,7 +224,7 @@ function todayIst(): string {
           }
           @if (err('charges'); as m) { <small class="err" data-err="charges" role="alert">{{ m }}</small> }
           <div class="tot"><span>Total</span><b data-total>{{ inr(totals().total) }}</b></div>
-          <div class="tot"><span>Fuel {{ fuelPercent() }}% <small>(courier master)</small></span><b data-fuel>{{ inr(totals().fuel) }}</b></div>
+          <div class="tot"><span>Fuel {{ fuelPercent() }}% <small>{{ bookedCourier() ? '(as booked)' : '(courier master)' }}</small></span><b data-fuel>{{ inr(totals().fuel) }}</b></div>
           <div class="tot"><span>Sub total</span><b data-sub>{{ inr(totals().subTotal) }}</b></div>
           @for (k of gstKeys; track k) {
             <label class="cr"><span>{{ labels[k] }}</span>
@@ -226,7 +237,7 @@ function todayIst(): string {
             @if (billType() === 'CREDIT') { <input class="in" readonly value="Credit" /> }
             @else {
               <select class="in" [value]="payBy()" (change)="payBy.set($any(v($event)))" id="ib-payby">
-                @for (p of payOptions; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
+                @for (p of payOptions; track p.value) { <option [value]="p.value" [selected]="p.value === payBy()">{{ p.label }}</option> }
               </select>
             }</label>
           @if (payBy() !== 'CASH' && billType() === 'CASH') {
@@ -234,14 +245,15 @@ function todayIst(): string {
           }
           @if (billType() === 'CASH' && payBy() === 'CASH') { <p class="hint" data-petty>Cash received adds to your petty cash.</p> }
           @if (submitted() && invalidCount()) {
-            <p class="errsum" data-error-summary role="alert"><mat-icon>error</mat-icon> Fix {{ invalidCount() }} {{ invalidCount() === 1 ? 'field' : 'fields' }} marked in red to book.</p>
+            <p class="errsum" data-error-summary role="alert"><mat-icon>error</mat-icon> Fix {{ invalidCount() }} {{ invalidCount() === 1 ? 'field' : 'fields' }} marked in red to {{ editId ? 'save' : 'book' }}.</p>
           }
           <div class="acts">
-            <app-button icon="print" variant="stroked" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0" (pressed)="submit(true)" data-book-print>Book &amp; print</app-button>
-            <app-button icon="check" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0" (pressed)="submit(false)" data-book>Book</app-button>
+            <app-button icon="print" variant="stroked" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0 || !!editBlocked()" (pressed)="submit(true)" data-book-print>{{ editId ? 'Save' : 'Book' }} &amp; print</app-button>
+            <app-button icon="check" [loading]="busy()" [disabled]="submitted() && invalidCount() > 0 || !!editBlocked()" (pressed)="submit(false)" data-book>{{ editId ? 'Save' : 'Book' }}</app-button>
           </div>
         </aside>
       </div>
+      }
     </div>
   `,
   styles: [`
@@ -318,6 +330,20 @@ export class IntlBooking {
   protected readonly gstKeys = GST_KEYS;
   protected readonly labels = CHARGE_LABELS;
 
+  /** The booking being corrected; null when booking a new one. */
+  protected readonly editId = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  protected readonly original = signal<IntlShipment | null>(null);
+  protected readonly loadError = signal('');
+  /** Why the open booking cannot be saved; null when it can. */
+  protected readonly editBlocked = computed(() => {
+    const s = this.original();
+    if (!s) return null;
+    if (s.status === 'CANCELLED') return 'This booking is cancelled and cannot be edited.';
+    return (s.shipmentStatus ?? 'BOOKED') === 'BOOKED' ? null : 'This shipment has left the Booked stage and cannot be edited any more.';
+  });
+  /** Still the courier it was booked with: its fuel % is the booked one. */
+  protected readonly bookedCourier = computed(() => !!this.original() && this.original()!.courierId === this.courierId());
+
   protected readonly loaded = signal(false);
   protected readonly busy = signal(false);
   protected readonly couriers = signal<IntlCourier[]>([]);
@@ -388,8 +414,9 @@ export class IntlBooking {
   });
 
   constructor() {
-    inject(BreadcrumbService).set([{ label: 'OCCPL Operation' }, { label: 'International Booking' }]);
-    this.service.couriers(true).subscribe({
+    inject(BreadcrumbService).set([{ label: 'OCCPL Operation' }, { label: this.editId ? 'Edit International Booking' : 'International Booking' }]);
+    if (this.editId) this.open(this.editId);
+    else this.service.couriers(true).subscribe({
       next: (c) => { this.couriers.set(c); this.loaded.set(true); if (c.length === 1) this.courierId.set(c[0].id); },
       error: () => { this.loaded.set(true); this.notify.error('Could not load the international couriers.'); }
     });
@@ -402,6 +429,68 @@ export class IntlBooking {
         : this.customers.list({ page: 0, size: 6, status: 'ACTIVE', search: q.trim() }).pipe(catchError(() => of(null)))),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe((p) => this.custResults.set(p?.content ?? []));
+  }
+
+  /** Loads the booking to correct, with the couriers (the booked one also when it is inactive by now) and its customer. */
+  private open(id: string): void {
+    forkJoin([this.service.get(id), this.service.couriers(true)]).pipe(
+      switchMap(([s, couriers]) => (s.customerId ? this.customers.get(s.customerId).pipe(catchError(() => of(null))) : of(null))
+        .pipe(map((customer) => ({ s, couriers, customer })))),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: ({ s, couriers, customer }) => {
+        const booked: IntlCourier = { id: s.courierId, name: s.courierName, forwarder: s.forwarder, fuelSurchargePercent: Number(s.fuelPercent), active: true };
+        this.couriers.set([booked, ...couriers.filter((c) => c.id !== s.courierId)].sort((a, b) => a.name.localeCompare(b.name)));
+        this.loaded.set(true);
+        // The customer's own page may be closed to this role: keep the link, named by the consigner.
+        this.customer.set(s.customerId ? (customer as Customer | null) ?? { id: s.customerId, displayName: s.consignerName, customerCode: 'customer' } as Customer : null);
+        this.fill(s);
+        this.original.set(s);
+      },
+      error: (err: HttpErrorResponse) => this.loadError.set(err.error?.message ?? 'Could not open the booking.')
+    });
+  }
+
+  private fill(s: IntlShipment): void {
+    const text = (v: unknown) => v === null || v === undefined ? '' : String(v);
+    const amount = (v: unknown) => Number(v) ? String(Number(v)) : '';
+    this.direction.set(s.direction);
+    this.bookingDate.set(s.bookingDate);
+    this.billType.set(s.billType);
+    this.branchId.set(s.branchId);
+    this.courierId.set(s.courierId);
+    this.awbNo.set(s.awbNo);
+    this.product.set(s.product);
+    this.forwardNo.set(text(s.forwardNo));
+    this.description.set(text(s.description));
+    // A document booked without a value holds its grand total: left blank, so it follows the new total.
+    this.declaredValue.set(s.product === 'DOCUMENT' && Number(s.declaredValue) === Number(s.grandTotal) ? '' : amount(s.declaredValue));
+    this.cnName.set(s.consignerName);
+    this.cnContact.set(text(s.consignerContact));
+    this.cnAddress.set(text(s.consignerAddress));
+    this.cnPincode.set(text(s.consignerPincode));
+    this.cnCity.set(text(s.consignerCity));
+    this.cnState.set(text(s.consignerState));
+    this.kycType.set(s.kycType ?? '');
+    this.kycNumber.set(text(s.kycNumber));
+    this.ceName.set(s.consigneeName);
+    this.ceCompany.set(text(s.consigneeCompany));
+    this.country.set(s.countryCode);
+    this.ceAddress.set(text(s.consigneeAddress));
+    this.ceCity.set(text(s.consigneeCity));
+    this.ceZip.set(text(s.consigneeZipcode));
+    this.ceContact.set(text(s.consigneeContact));
+    this.ceEmail.set(text(s.consigneeEmail));
+    const rows = (s.packages ?? []).map((p): BoxRow => ({ boxes: String(p.boxes), weightPerBox: amount(p.weightPerBox),
+      lengthCm: amount(p.lengthCm), widthCm: amount(p.widthCm), heightCm: amount(p.heightCm), chargeableWeight: '' }));
+    // Only the total of the chargeable weights is stored, not the row a higher one was typed on: the last row takes the rest.
+    const extra = round3(Number(s.chargeableWeight) - (s.packages ?? []).reduce((t, p) => t + Number(p.chargeableWeight), 0));
+    if (rows.length && extra > 0) rows[rows.length - 1].chargeableWeight = String(round3(Number(s.packages![rows.length - 1].chargeableWeight) + extra));
+    this.rows.set(rows.length ? rows : [emptyRow()]);
+    this.charges.set({ freight: amount(s.freight), destination: amount(s.destination), ess: amount(s.ess), transport: amount(s.transport),
+      clearance: amount(s.clearance), other: amount(s.other), cgst: amount(s.cgst), sgst: amount(s.sgst), igst: amount(s.igst) });
+    this.payBy.set(s.payBy);
+    this.refNo.set(text(s.refNo));
   }
 
   protected v(e: Event): string {
@@ -597,17 +686,18 @@ export class IntlBooking {
       return;
     }
     this.busy.set(true);
-    this.service.book(this.request()).subscribe({
+    const original = this.original();
+    (original ? this.service.update(original.id, original.version ?? null, this.request()) : this.service.book(this.request())).subscribe({
       next: (s: IntlShipment) => {
         this.busy.set(false);
-        this.notify.success(`Booked ${s.awbNo} · grand total ${this.inr(Number(s.grandTotal))}.`);
+        this.notify.success(`${original ? 'Saved' : 'Booked'} ${s.awbNo} · grand total ${this.inr(Number(s.grandTotal))}.`);
         if (print) printIntlReceipt(s, this.auth.companyName());
         this.router.navigate(['/shipments/international']);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
         // A 400 from the server's Bean Validation lists the fields; show the first one's message.
-        this.notify.error(err.error?.errors?.[0]?.message ?? err.error?.message ?? 'Could not book the shipment.');
+        this.notify.error(err.error?.errors?.[0]?.message ?? err.error?.message ?? (original ? 'Could not save the booking.' : 'Could not book the shipment.'));
       }
     });
   }

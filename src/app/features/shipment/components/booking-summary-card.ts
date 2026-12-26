@@ -44,6 +44,9 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
           <div class="bs__body">
             <span class="bs__label">Payment Mode</span>
             <strong class="bs__value">{{ paymentMode() || '—' }}</strong>
+            @if (ratePending()) {
+              <span class="bs__pill bs__pill--due" data-rate-pending title="Booked without a rate. It is priced and invoiced once the rate is set up.">Rate pending</span>
+            }
             @if (defaultRate()) {
               <span class="bs__pill bs__pill--due" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span>
             }
@@ -158,6 +161,8 @@ export class BookingSummaryCard {
   readonly paymentMode = input<string | null>(null);
   /** Priced at the company's default rates (the customer had no rate of their own for the service). */
   readonly defaultRate = input(false);
+  /** A credit booking saved without a rate: not priced yet. */
+  readonly ratePending = input(false);
   /** Counter payment state, when the booking took a payment at the counter. */
   readonly paymentStatus = input<string | null>(null);
   readonly forwardingNumbers = input<string[]>([]);
