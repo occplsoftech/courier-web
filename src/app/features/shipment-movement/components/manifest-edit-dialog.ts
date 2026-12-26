@@ -43,6 +43,7 @@ export interface Opt { value: string; label: string; }
               <!-- app-select: a plain dropdown, or type-to-search once it has more than 25 options. -->
               <div id="me-cl"><app-select [control]="coLoaderCtl" label="Co-Loader" [options]="coLoaders()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
               <div id="me-vd"><app-select [control]="vendorCtl" label="Vendor" [options]="vendors()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+              <label class="f"><span class="f__l">CD No.</span><input class="in" id="me-cd" maxlength="60" autocomplete="off" [value]="cdNo()" (input)="cdNo.set($any($event.target).value)" placeholder="Co-loader docket no." /></label>
               <label class="f"><span class="f__l">Bags</span><input class="in" id="me-bags" inputmode="numeric" maxlength="4" [value]="bags()" (input)="bags.set(digits($event))" /></label>
             </section>
 
@@ -126,6 +127,7 @@ export interface Opt { value: string; label: string; }
           <p class="sum">To <b>{{ toLabel() }}</b> · Co-loader <b>{{ label(coLoaders(), coLoaderId()) || 'None' }}</b>
             @if (vehicleId() || driverId()) { · {{ label(vehicles(), vehicleId()) || '—' }} / {{ label(users(), driverId()) || '—' }} }
             · {{ rows().length }} shipment(s) · {{ totalQty() }} pcs · {{ totalWt() | number: '1.0-2' }} kg · {{ bags() || 0 }} bag(s)
+            @if (cdNo().trim()) { · CD No. <b>{{ cdNo().trim() }}</b> }
             @if (seal().trim()) { · Seal <b>{{ seal().trim() }}</b> } @if (mode()) { · {{ label(modes, mode()) }} }</p>
           <p class="muted">The shipments move to Outscan and show in the branch's Pending Inscan. The manifest is locked after this.</p>
           <section class="est" aria-live="polite" aria-label="Partner cost">
@@ -297,6 +299,8 @@ export class ManifestEditDialog implements OnInit {
   protected readonly vehicleCtl = controlFor(this.vehicleId);
   protected readonly driverCtl = controlFor(this.driverId);
   protected readonly bags = signal('');
+  /** CD number: the co-loader's docket for the whole manifest. */
+  protected readonly cdNo = signal('');
   protected readonly withFwd = signal(false);
   private readonly fwd = signal<Record<string, string>>({});
   protected readonly awbText = signal('');
@@ -348,6 +352,7 @@ export class ManifestEditDialog implements OnInit {
     this.vehicleId.set(m.vehicleId ?? '');
     this.driverId.set(m.driverUserId ?? '');
     this.bags.set(m.bagsCount != null ? String(m.bagsCount) : '');
+    this.cdNo.set(m.forwardingNumber ?? '');
     this.seal.set(m.sealNumber ?? '');
     this.mode.set(m.transportMode ?? '');
     this.destroyRef.onDestroy(() => this.closeCamera());
@@ -448,7 +453,8 @@ export class ManifestEditDialog implements OnInit {
     const numbers = Object.fromEntries(this.rows().map((s) => [s.id, this.withFwd() ? this.fwdOf(s.id) : '']));
     return this.manifests.updateDraft(m.id, { coLoaderId: this.coLoaderId() || null, vendorBranchId: this.vendorId() || null,
       vehicleId: this.vehicleId() || null,
-      driverUserId: this.driverId() || null, bagsCount: this.bags() ? Number(this.bags()) : null }).pipe(
+      driverUserId: this.driverId() || null, bagsCount: this.bags() ? Number(this.bags()) : null,
+      forwardingNumber: this.cdNo().trim() }).pipe(
       switchMap(() => this.rows().length ? this.manifests.setForwarderNumbers(m.id, numbers) : of(undefined)), map(() => undefined));
   }
   protected save(): void {
@@ -516,7 +522,7 @@ export class ManifestEditDialog implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     this.save$().pipe(switchMap(() => this.movement.dispatch({ manifestId: m.id, vehicleId: this.vehicleId() || null, driverUserId: this.driverId() || null,
-      coLoaderId: this.coLoaderId() || null, forwardingNumber: m.forwardingNumber ?? null, bagsCount: this.bags() ? Number(this.bags()) : null,
+      coLoaderId: this.coLoaderId() || null, forwardingNumber: this.cdNo().trim(), bagsCount: this.bags() ? Number(this.bags()) : null,
       sealNumber: this.seal().trim() || null, transportMode: (this.mode() || null) as TransportMode | null,
       vendorPickup: this.vendorPickup() && this.otpOk(),
       departureTime: null, fuelCost: null, driverAdvance: null, tollAmount: null, otherAmount: null }))).subscribe({

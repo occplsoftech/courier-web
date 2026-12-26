@@ -321,7 +321,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                 <thead>
                   <tr>
                     <th>Loading Sheet / THC No.</th><th>Status</th><th>Created</th><th>Dispatched</th>
-                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>Forwarding No.</th><th></th>
+                    <th>Received</th><th>Vehicle</th><th>Driver</th><th>CD No.</th><th></th>
                   </tr>
                 </thead>
                 <tbody>

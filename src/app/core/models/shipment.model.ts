@@ -962,6 +962,8 @@ export interface CreateManifestRequest {
   hubTransfer?: boolean;
   /** Omit for a Load Sheet. MSRTC makes a branch-to-branch MSRTC manifest. */
   flowType?: FlowType;
+  /** CD number: the co-loader's docket for the whole manifest. */
+  forwardingNumber?: string | null;
 }
 
 /** GET /manifests/summary — the THC Report summary row. Mirrors backend

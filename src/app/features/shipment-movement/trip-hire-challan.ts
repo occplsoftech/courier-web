@@ -154,6 +154,8 @@ import { TransportMode } from '@core/models/shipment.model';
             <div class="df">
               <div class="grid2">
                 <div id="thc-cl"><app-select [control]="c('coLoaderId')" label="Co-Loader" [options]="coLoaderOptions()" [allowEmpty]="true" emptyLabel="None" placeholder="None" /></div>
+                <label class="fld"><span class="fld__l">CD No.</span>
+                  <input class="fld__i" id="thc-cd" maxlength="60" [formControl]="c('forwardingNumber')" placeholder="Co-loader docket no." /></label>
                 <app-input [control]="c('bagsCount')" type="number" label="Bags" placeholder="0" />
                 <label class="fld"><span class="fld__l">Seal No.</span>
                   <input class="fld__i" id="thc-seal" maxlength="40" [formControl]="c('sealNumber')" placeholder="Seal on the vehicle or bag" /></label>
@@ -416,6 +418,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
     // The handover saved on the loading sheet. Dispatch writes these back as sent, so they must
     // start from the manifest's own values or a THC dispatch would clear them.
     coLoaderId: [null as string | null],
+    forwardingNumber: [null as string | null, Validators.maxLength(60)],
     bagsCount: [null as number | null, Validators.min(0)],
     sealNumber: [null as string | null, Validators.maxLength(40)],
     transportMode: [null as TransportMode | null],
@@ -534,7 +537,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   /** Starts the handover fields from what the loading sheet already holds (co-loader, bags, seal, mode). */
   private prefillHandover(m: Manifest): void {
-    this.form.patchValue({ sealNumber: m.sealNumber ?? null, transportMode: m.transportMode ?? null, bagsCount: m.bagsCount ?? null }, { emitEvent: false });
+    this.form.patchValue({ forwardingNumber: m.forwardingNumber ?? null, sealNumber: m.sealNumber ?? null, transportMode: m.transportMode ?? null, bagsCount: m.bagsCount ?? null }, { emitEvent: false });
     // Set last: its valueChanges re-checks the vehicle/driver rules and loads the estimate.
     this.c('coLoaderId').setValue(m.coLoaderId ?? null);
   }
@@ -693,7 +696,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
           tollAmount: v.tollAmount, otherAmount: v.otherAmount,
           coLoaderId: v.coLoaderId || null,
           // Kept from the loading sheet: dispatch saves exactly what it is sent.
-          forwardingNumber: v.coLoaderId ? (manifest.forwardingNumber ?? null) : null,
+          forwardingNumber: v.forwardingNumber?.trim() ?? '',
           bagsCount: v.bagsCount ?? null,
           sealNumber: v.sealNumber?.trim() || null,
           transportMode: v.transportMode || null
@@ -710,7 +713,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
           dispatchedAt: r.dispatchedAt, departureTime: r.departureTime,
           fuelCost: r.fuelCost, driverAdvance: r.driverAdvance,
           tollAmount: r.tollAmount, otherAmount: r.otherAmount,
-          coLoaderId: v2.coLoaderId || null, bagsCount: v2.bagsCount ?? null,
+          coLoaderId: v2.coLoaderId || null, forwardingNumber: v2.forwardingNumber?.trim() || null, bagsCount: v2.bagsCount ?? null,
           sealNumber: v2.sealNumber?.trim() || null, transportMode: v2.transportMode || null
         };
         this.manifest.set(dispatched);
@@ -782,7 +785,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
         [{ label: 'Date', value: when ? when.toLocaleDateString('en-GB') : '—', big: true }, { label: 'Time', value: when ? when.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—' }],
         [{ label: 'From', value: this.branchNames().get(m.bookingBranchId) ?? '—', big: true }, { label: 'To', value: this.manifestToLabel(m) }],
         [{ label: 'Vehicle No', value: this.label(m.vehicleId, this.vehicleOptions()), big: true }, { label: 'Qty (pkgs)', value: String(m.totalPackages) }],
-        [{ label: 'Driver', value: this.label(m.driverUserId, this.driverOptions()), big: true }, { label: 'Driver Mobile', value: driver?.mobile || '—' }]],
+        [{ label: 'Driver', value: this.label(m.driverUserId, this.driverOptions()), big: true }, { label: 'Driver Mobile', value: driver?.mobile || '—' }],
+        ...(m.forwardingNumber ? [[{ label: 'CD No', value: m.forwardingNumber, big: true }]] : [])],
       columns: [{ label: 'Sr', width: '30px' }, { label: 'Shipment No', nowrap: true }, { label: 'Invoice No' }, { label: 'E-Way Bill No' },
         { label: 'Consignor' }, { label: 'Consignee' }, { label: 'From City' }, { label: 'To City' }, { label: 'Booking Date', nowrap: true },
         { label: 'Qty', right: true }, { label: 'Weight', right: true }, { label: 'To Pay Freight', right: true }],
