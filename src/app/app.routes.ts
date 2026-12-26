@@ -889,6 +889,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/international/intl-booking').then((m) => m.IntlBooking)
       },
       {
+        path: 'shipments/international/:id/edit', title: 'Edit International Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/international/intl-booking').then((m) => m.IntlBooking)
+      },
+      {
         path: 'shipments/international', title: 'International Shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/international/intl-shipments').then((m) => m.IntlShipments)
       },

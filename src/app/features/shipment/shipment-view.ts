@@ -733,8 +733,11 @@ export class ShipmentView implements OnInit {
   /** Anyone with edit rights edits a BOOKED shipment; the company admin may correct one at any status but cancelled. */
   readonly canEdit = computed(() => {
     const st = this.shipment()?.status;
-    // An international booking has no domestic booking screen to edit it on.
-    if (!st || !this.can().edit || this.shipment()?.international) return false;
+    if (!st || !this.can().edit) return false;
+    // An international booking is corrected on its own form, by booking staff, only while it is Booked.
+    if (this.shipment()?.international) {
+      return st === 'BOOKED' && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR]);
+    }
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
   /** The package description: every item's name, as the booking screens save it. */
@@ -1236,7 +1239,9 @@ export class ShipmentView implements OnInit {
   packageTypeLabel(id: string | null | undefined): string { return this.packageTypeOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? id; }
 
-  edit(): void { this.router.navigate(['/shipments', this.id, 'edit']); }
+  edit(): void {
+    this.router.navigate(this.shipment()?.international ? ['/shipments/international', this.id, 'edit'] : ['/shipments', this.id, 'edit']);
+  }
 
   private buildPrintData(c: ShipmentCharge) {
     return this.printer.copyData(this.shipment()!, c, this.printLabelNames());
