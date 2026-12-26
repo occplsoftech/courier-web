@@ -162,6 +162,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <mat-icon>event_repeat</mat-icon> Create Follow-up</a>
           <span class="sv__spacer"></span>
           <app-button variant="stroked" icon="label" (pressed)="printLabels()">Print Labels</app-button>
+          <app-button variant="stroked" icon="receipt_long" [loading]="dlc2Busy()" (pressed)="printDlc2()" data-dlc2>Delivery Challan (DLC 2)</app-button>
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="print3(c)">Booking Receipt</app-button>
           }
@@ -1312,6 +1313,18 @@ export class ShipmentView implements OnInit {
   /** One label per package (`numberOfPackages`), all under this shipment's single AWB. */
   printLabels(): void {
     this.printer.labelData(this.shipment()!, this.printLabelNames()).subscribe((data) => this.printer.openLabels(data));
+  }
+
+  readonly dlc2Busy = signal(false);
+
+  /** The delivery person's challan with the U Code, as on the Shipment Booking report. */
+  printDlc2(): void {
+    const s = this.shipment()!;
+    this.dlc2Busy.set(true);
+    this.printer.printDlc2(s.id).subscribe({
+      next: () => this.dlc2Busy.set(false),
+      error: () => { this.dlc2Busy.set(false); this.notify.error(`Could not print DLC 2 of ${s.shipmentNumber}.`); }
+    });
   }
 
   /** Booking staff, on a domestic Paid booking; the dialog says why when it still gets no bill (e.g. a business customer's). */
