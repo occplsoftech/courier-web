@@ -36,4 +36,17 @@ describe('SettingsPage POD photo required', () => {
     http.expectOne((r) => r.method === 'PATCH').flush({ message: 'no' }, { status: 500, statusText: 'err' });
     expect(c['podPhotoRequiredInput']()).toBe(true);
   });
+
+  it('allow credit booking without a rate: off when left out, saved on its own, rolled back on error', () => {
+    const { c, http } = load({});
+    expect(c['bookingWithoutRateInput']()).toBe(false);
+    c['onBookingWithoutRateToggle']({ target: { checked: true } } as unknown as Event);
+    const req = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/company-settings/shipment'));
+    expect(req.request.body).toEqual({ allowBookingWithoutRate: true });
+    req.flush({ success: true, data: { shipment: { allowBookingWithoutRate: true } } });
+    expect(c['bookingWithoutRateInput']()).toBe(true);
+    c['onBookingWithoutRateToggle']({ target: { checked: false } } as unknown as Event);
+    http.expectOne((r) => r.method === 'PATCH').flush({ message: 'no' }, { status: 500, statusText: 'err' });
+    expect(c['bookingWithoutRateInput']()).toBe(true);
+  });
 });

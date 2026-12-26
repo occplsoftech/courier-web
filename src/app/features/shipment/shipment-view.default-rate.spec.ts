@@ -25,6 +25,11 @@ describe('ShipmentView — Default rate badge', () => {
     expect(badge?.getAttribute('title')).toBe("No rate set up for this customer on this service — priced at the company's default rate.");
   });
 
+  it('shows Rate pending for a booking saved without a rate', () => {
+    render({ ratePending: true });
+    expect(document.querySelector('[data-bs-payment] [data-rate-pending]')?.textContent?.trim()).toBe('Rate pending');
+  });
+
   it('shows nothing when false or absent (older server)', () => {
     expect(render({ defaultRate: false })).toBeNull();
     TestBed.resetTestingModule();

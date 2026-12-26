@@ -148,6 +148,14 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </label>
                   <span class="text-caption">Off (default): the delivery person can mark Delivered from the app without a POD photo; a delivery without one stays on POD pending for follow-up. On: the app POD photo must be uploaded first. Pickup-Delivery Partner branches always need the photo.</span>
                 </div>
+                <div class="dcw">
+                  <label class="rzp__check">
+                    <input type="checkbox" data-booking-without-rate [checked]="bookingWithoutRateInput()" [disabled]="savingBookingWithoutRate()"
+                           (change)="onBookingWithoutRateToggle($event)" />
+                    <span>Allow credit booking without a rate</span>
+                  </label>
+                  <span class="text-caption">Off (default): a service with no rate for the client and destination cannot be booked. On: a credit booking can still be made on any service active for the pincode; it is marked "Rate pending", stays off the client's invoice, and is priced with Recalculate charges once the rate is set up. Cash bookings always need a rate.</span>
+                </div>
               }
               @if (s.key === 'finance') {
                 <div class="dcw">
@@ -341,6 +349,8 @@ export class SettingsPage implements OnInit {
   readonly savingManualOverride = signal(false);
   readonly podPhotoRequiredInput = signal(false);
   readonly savingPodPhotoRequired = signal(false);
+  readonly bookingWithoutRateInput = signal(false);
+  readonly savingBookingWithoutRate = signal(false);
 
   /** A company's own Razorpay account, loaded separately from the rest of settings —
    *  it's its own COMPANY_ADMIN-only backend resource, not part of /company-settings. */
@@ -408,7 +418,7 @@ export class SettingsPage implements OnInit {
         this.data.set(d ?? {});
         const shipment = (d as { shipment?: {
           defaultAppointmentDeliveryCharge?: number; toPayCharge?: number; forwardMinProfitPercent?: number;
-          manualStatusOverrideEnabled?: boolean; podPhotoRequired?: boolean;
+          manualStatusOverrideEnabled?: boolean; podPhotoRequired?: boolean; allowBookingWithoutRate?: boolean;
         } })?.shipment;
         if (shipment?.defaultAppointmentDeliveryCharge != null) {
           this.defaultAppointmentChargeInput.set(Number(shipment.defaultAppointmentDeliveryCharge));
@@ -417,6 +427,7 @@ export class SettingsPage implements OnInit {
         if (shipment?.forwardMinProfitPercent != null) this.forwardProfitInput.set(Number(shipment.forwardMinProfitPercent));
         this.manualStatusOverrideInput.set(shipment?.manualStatusOverrideEnabled === true);
         this.podPhotoRequiredInput.set(shipment?.podPhotoRequired === true);
+        this.bookingWithoutRateInput.set(shipment?.allowBookingWithoutRate === true);
         const finance = (d as { finance?: {
           gstPercentage?: number; customerGstPercentage?: number; roundOffRule?: string; netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number;
           upiId?: string | null; upiPayeeName?: string | null;
@@ -526,6 +537,21 @@ export class SettingsPage implements OnInit {
         this.notify.success(checked ? 'Manual status override enabled' : 'Manual status override disabled');
       },
       error: () => { this.manualStatusOverrideInput.set(!checked); this.savingManualOverride.set(false); }
+    });
+  }
+
+  onBookingWithoutRateToggle(e: Event): void {
+    const checked = (e.target as HTMLInputElement).checked;
+    this.bookingWithoutRateInput.set(checked);
+    this.savingBookingWithoutRate.set(true);
+    this.service.patchSection('shipment', { allowBookingWithoutRate: checked }).subscribe({
+      next: (d) => {
+        const shipment = (d as { shipment?: unknown })?.shipment;
+        if (shipment) this.data.update((prev) => ({ ...prev, shipment }));
+        this.savingBookingWithoutRate.set(false);
+        this.notify.success(checked ? 'Credit bookings can now be made without a rate' : 'Credit bookings now need a rate');
+      },
+      error: () => { this.bookingWithoutRateInput.set(!checked); this.savingBookingWithoutRate.set(false); }
     });
   }
 

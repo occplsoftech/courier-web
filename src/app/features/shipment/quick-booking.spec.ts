@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { QuickBooking, readLocked } from './quick-booking';
 
@@ -265,6 +265,34 @@ describe('QuickBooking', () => {
     c['shipments'].create = (b: unknown) => { sent = b; return { subscribe: (o: any) => o.next({ id: 's1', shipmentNumber: 'OC1' }) }; };
     c['generate']();
     expect(sent.serviceTypeId).toBe('air');
+  });
+
+  it('offers a service without a rate as Rate pending when the server allows it, never picked by itself; one that does not deliver stays out', () => {
+    vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(true);
+    const { f, c } = make();
+    ready(c);
+    c['services'].set([{ value: 'air', label: 'AIR' }, { value: 'sfc', label: 'SURFACE CARGO' }, { value: 'prm', label: 'PREMIUM' }]);
+    c['freight'].calculate = (r: { serviceTypeId: string }) => r.serviceTypeId === 'prm'
+      ? throwError(() => ({ error: { message: 'Premium service does not deliver to pincode 416101.' } }))
+      : of(r.serviceTypeId === 'air' ? { baseFreight: 0, odaCharge: 0, customerExtraCharges: 0, totalFreight: 0, ratePending: true, ratePendingReason: 'Rate card X has no AIR rate.' }
+        : { baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100, ratePending: false });
+    c['set']('serviceTypeId', '');
+    c['priceServices'](c['rateSeq']);
+    f.detectChanges();
+    expect(c['availableRates']().map((r: { id: string }) => r.id)).toEqual(['sfc', 'air']);
+    expect(c['unavailableRates']().map((r: { id: string }) => r.id)).toEqual(['prm']);
+    expect(c['v']().serviceTypeId).toBe('sfc');
+    const card = (f.nativeElement as HTMLElement).querySelector('[data-rate-pending]')?.closest('[data-svc]');
+    expect(card?.textContent).toContain('AIR');
+    expect(card?.querySelector('[data-svc-price]')).toBeNull();
+    c['pickService']('air');
+    expect(c['missing']()).toBeNull();
+
+    c['services'].set([{ value: 'air', label: 'AIR' }]);
+    c['set']('serviceTypeId', '');
+    c['priceServices'](c['rateSeq']);
+    expect(c['v']().serviceTypeId).toBe('');
+    expect(c['missing']()).toBe('Choose a service.');
   });
 
   it('shows no tag when the server does not say defaultRate (older server)', () => {

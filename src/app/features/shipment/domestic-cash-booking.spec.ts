@@ -505,6 +505,44 @@ describe('DomesticCashBooking', () => {
     });
   });
 
+  describe('Rate pending (no rate set up)', () => {
+    const open = (credit: boolean) => {
+      if (credit) TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
+      const f = TestBed.createComponent(DomesticCashBooking);
+      const c = f.componentInstance as unknown as Record<string, any>;
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      f.detectChanges();
+      c['serviceOptions'].set([{ value: 'svc-srf', label: 'Surface' }, { value: 'svc-air', label: 'Air' }]);
+      c['pickedBranchId'].set('br-1');
+      c['toInfo'].set({ state: 'ok', areaId: 'area-1' });
+      c['toPincode'].set('400050');
+      c['freight'].calculate = (r: { serviceTypeId: string }) => of(r.serviceTypeId === 'svc-air'
+        ? { baseFreight: 0, odaCharge: 0, customerExtraCharges: 0, totalFreight: 0, ratePending: true, ratePendingReason: 'Rate card X has no AIR rate.' }
+        : { baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100 });
+      c['loadRates']();
+      c['active'].set(2);
+      c['view'].set('steps');
+      f.detectChanges();
+      return { c, el: f.nativeElement as HTMLElement };
+    };
+
+    it('Credit Shipment offers the service last, tagged, and it can be chosen', () => {
+      const { c, el } = open(true);
+      expect(c['modes']().map((m: { serviceTypeId: string }) => m.serviceTypeId)).toEqual(['svc-srf', 'svc-air']);
+      const tag = el.querySelector('[data-rate-pending]');
+      expect(tag?.textContent?.trim()).toBe('Rate pending');
+      expect((tag?.closest('.mode') as HTMLButtonElement).disabled).toBe(false);
+      c['modeId'].set('svc-air');
+      expect(c['chosen']()?.pending).toBe(true);
+    });
+
+    it('a cash booking still leaves it out, with the reason', () => {
+      const { c } = open(false);
+      expect(c['modes']().map((m: { serviceTypeId: string }) => m.serviceTypeId)).toEqual(['svc-srf']);
+      expect(c['unavailable']()[0].error).toBe('Rate card X has no AIR rate.');
+    });
+  });
+
   describe('Credit Shipment', () => {
     const makeCredit = () => {
       TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });

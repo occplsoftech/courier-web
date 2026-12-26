@@ -51,19 +51,22 @@ export interface ModeRate {
   cargo?: boolean;
   /** Priced at the company's default rates: a credit customer with no rate of their own for this service. Never set on a cash booking. */
   defaultRate?: boolean;
+  /** Credit only: no rate is set up, but the company allows the booking. It is priced later; {@code total} is 0. */
+  pending?: boolean;
 }
 
 /** Cargo is charged for at least this much: anything lighter costs the same as this. */
 export const CARGO_MIN_KG = 20;
 
-/** The modes to offer: only those with charges set up (a price above 0), cheapest first. */
+/** The modes to offer: those with charges set up (a price above 0), cheapest first, then those bookable without a rate. */
 export function pricedModes(rates: ModeRate[]): ModeRate[] {
-  return rates.filter((m) => m.total !== null && m.total > 0).sort((a, b) => a.estimate - b.estimate);
+  return rates.filter((m) => m.pending || (m.total !== null && m.total > 0))
+    .sort((a, b) => Number(!!a.pending) - Number(!!b.pending) || a.estimate - b.estimate);
 }
 
 /** The modes left out by {@link pricedModes}, each with why: the server's refusal, or no charges set up. By name. */
 export function unavailableModes(rates: ModeRate[]): ModeRate[] {
-  return rates.filter((m) => m.total === null || m.total <= 0)
+  return rates.filter((m) => !m.pending && (m.total === null || m.total <= 0))
     .map((m) => ({ ...m, error: m.error || 'No charges set up for this destination and weight.' }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -225,7 +228,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (chosen(); as m) {
                 <div class="chosen">
                   <span>Selected Mode of Shipment: <strong>{{ m.label }}</strong></span>
-                  @if (showRates() && !kept) { <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
+                  @if (m.pending) { <span><strong>Rate pending</strong></span> } @else if (showRates() && !kept) { <span>Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                   <span>Time to Deliver: <strong>{{ m.days != null ? m.days + ' days' : 'N/A' }}</strong></span>
                 </div>
               }
@@ -280,8 +283,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
               @if (chosen(); as m) {
+                @if (m.pending) { <p class="sum__note" data-rate-pending-note>Rate pending: No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</p> }
                 @if (showRates() && !kept) {
-                <div class="sum__row"><span>Freight</span><span>₹{{ m.freight | number: '1.2-2' }}</span></div>
+                <div class="sum__row"><span>Freight</span><span>{{ m.pending ? 'Rate pending' : '₹' + (m.freight | number: '1.2-2') }}</span></div>
                 @if (odaOf(m)) { <div class="sum__row"><span>ODA</span><span>₹{{ odaOf(m) | number: '1.2-2' }}</span></div> }
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
                 @if (fovApplied()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
@@ -295,7 +299,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               }
               @if (showRates() && !kept) {
                 @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
-                <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
+                <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen()?.pending ? 'Rate pending' : chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
               }
               @if (keptCharges(); as k) {
                 <!-- A kept price (booked in the portal or the old software) is not re-priced here: show what was saved, read-only. -->
@@ -425,10 +429,11 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                       <span class="mode__radio"></span>
                       <span class="mode__name">{{ m.label | uppercase }}</span>
                       @if (m.defaultRate) { <span class="mode__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
+                      @if (m.pending) { <span class="mode__def" data-rate-pending title="No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.">Rate pending</span> }
                       @if (m.total === null) {
                         <span class="mode__err">{{ m.error }}</span>
                       } @else {
-                        @if (showRates() && !kept) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
+                        @if (showRates() && !kept && !m.pending) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
                         <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ m.chargeable | number: '1.3-3' }} kg</span>
                         <span class="mode__meta">Time to Deliver: {{ m.days != null ? m.days + ' day' + (m.days === 1 ? '' : 's') : 'N/A' }}</span>
                         @if (cargoNote(m)) { <span class="mode__note">You can ship up to {{ cargoMin }} kg for this same amount.</span> }
@@ -563,7 +568,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
       </ng-template>
 
       <ng-template #tAmount>
-              @if (amountOn() && chosen()) {
+              @if (amountOn() && chosen() && !chosen()!.pending) {
                 <div class="amt">
                   <label class="f f--narrow"><span class="f__l">Final Amount (₹)</span>
                     <input class="f__i amt__i" type="text" inputmode="decimal" autocomplete="off" data-final-amount [disabled]="!!lock('finalAmount')"
@@ -1923,7 +1928,8 @@ export class DomesticCashBooking implements OnInit {
           const gst = Math.round((freight + oda + extras) * this.gstPercent()) / 100;
           return { serviceTypeId: String(svc.value), label, total: r.totalFreight, freight, oda, extras, gst,
             estimate: Math.round(freight + oda + extras + gst), days: daysFor(r.tatHours, days), basis: r.weightSlabLabel,
-            chargeable, cargo, defaultRate: (r.defaultRate === true && this.credit && !!this.client()) || undefined };
+            chargeable, cargo, defaultRate: (r.defaultRate === true && this.credit && !!this.client()) || undefined,
+            pending: (r.ratePending === true && this.credit && !!this.client()) || undefined, error: r.ratePendingReason ?? undefined };
         }),
         catchError((e: HttpErrorResponse) => of<ModeRate>({ serviceTypeId: String(svc.value), label, total: null,
           error: e?.error?.message ?? 'No rate for this destination.', freight: 0, oda: 0, extras: 0, gst: 0, estimate: 0, days, chargeable }))
@@ -1962,7 +1968,8 @@ export class DomesticCashBooking implements OnInit {
       const freight = r.serviceTypeId === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * r.chargeable * 100) / 100 : r.freight;
       const extras = r.extras + this.typedOther!;
       const gst = Math.round((freight + r.oda + extras) * this.gstPercent()) / 100;
-      return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda + extras + gst) };
+      const pending = r.pending && freight <= 0 || undefined;   // an admin's Rate/KG is its price
+      return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda + extras + gst), pending };
     });
   }
 
