@@ -158,6 +158,7 @@ function newestManifestsFirst(list: Manifest[]): Manifest[] {
                   <div class="rc__facts"><div><span>{{ m.dispatchedAt ? 'Dispatched' : 'Created' }}</span>{{ (m.dispatchedAt || m.createdAt) | date: 'd MMM y' }}</div>
                     <div><span>From → To</span>{{ branchName(m.bookingBranchId) }} → {{ m.deliveryBranchId ? branchName(m.deliveryBranchId) : 'Direct' }}</div>
                     <div><span>Co-Loader</span>{{ coLoaderName(m.coLoaderId) }}</div>
+                    @if (m.forwardingNumber) { <div data-cd><span>CD No.</span>{{ m.forwardingNumber }}</div> }
                     @if (m.vendorBranchId) { <div><span>Vendor</span>{{ vendorName(m.vendorBranchId) }}</div> }
                     <div><span>Vehicle / Driver</span>{{ [vehicleLabel(m.vehicleId), userLabel(m.driverUserId)].filter(isSet).join(' · ') || '—' }}</div></div>
                   <div class="rc__tot"><span><b>{{ m.shipmentCount }}</b> shipments</span><span><b>{{ m.totalPackages }}</b> pcs</span>
@@ -1041,7 +1042,7 @@ export class Scan {
             [{ label: 'Manifest No', value: m.manifestNumber, big: true }, { label: 'From', value: this.branchName(m.bookingBranchId) }],
             [{ label: 'Delivery Boy', value: by, big: true }, { label: 'To', value: m.deliveryBranchId ? this.branchName(m.deliveryBranchId) : 'Direct delivery' }],
             [{ label: 'Date', value: shortDate(m.dispatchedAt || m.createdAt), big: true },
-              { label: m.forwardingNumber ? 'Bags · Forwarding No.' : 'Bags',
+              { label: m.forwardingNumber ? 'Bags · CD No.' : 'Bags',
                 value: [m.bagsCount != null ? String(m.bagsCount) : '—', m.forwardingNumber].filter(Boolean).join(' · ') }]],
           columns: [{ label: 'Sr No', width: '44px' }, { label: 'Shipment No', nowrap: true }, ...(withFwd ? [{ label: 'FWD No', nowrap: true }] : []),
             { label: 'Delivery Branch / Vendor' }, { label: 'Destination' },

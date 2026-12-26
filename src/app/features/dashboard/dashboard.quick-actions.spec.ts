@@ -58,6 +58,8 @@ describe('Dashboard quick actions follow page access (ISO65)', () => {
       expect(render([role], []).querySelector('app-track-box'), role).toBeTruthy();
     }
     TestBed.resetTestingModule();
+    expect(render([], []).querySelector('app-track-box'), 'a user with no role').toBeTruthy();
+    TestBed.resetTestingModule();
     const f = render(['BRANCH_MANAGER'], ['SHIPMENT_READ']);
     TestBed.inject(NavigationService).loadHiddenMenus();
     TestBed.inject(HttpTestingController).match((r) => r.url.endsWith('/menu-visibility/me'))

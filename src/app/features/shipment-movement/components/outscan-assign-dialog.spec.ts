@@ -75,13 +75,13 @@ describe('Assign Outscan Item', () => {
     const { c, http } = setup();
     c['assign']();
     expect(c['error']()).toContain('branch');
-    c['branchId'].set('kot'); c['coLoaderId'].set('cl1'); c['bags'].set('3');
+    c['branchId'].set('kot'); c['coLoaderId'].set('cl1'); c['bags'].set('3'); c['cdNo'].set(' CD-5512 ');
     c['assign']();
     const create = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/manifests'));
     expect(create.request.body).toMatchObject({ bookingBranchId: 'me', deliveryBranchId: 'kot', shipmentIds: ['a1'] });
     create.flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
     const draft = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/manifests/m1'));
-    expect(draft.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 3 });
+    expect(draft.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 3, forwardingNumber: 'CD-5512' });
     draft.flush({ data: { id: 'm1', manifestNumber: 'LS-1' } });
     http.expectNone((r) => r.url.endsWith('/dispatch'));
     http.expectNone((r) => r.url.endsWith('/forwarder-numbers'));
