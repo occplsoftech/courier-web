@@ -164,6 +164,8 @@ export interface BulkTrackResponse {
 export interface ShipmentResponse {
   /** Priced at the company's default rates at booking (the credit customer had no rate of their own for the service). Optional: older servers omit it. */
   defaultRate?: boolean;
+  /** A credit booking saved without a rate: no freight yet, and not invoiced until it is priced. Optional: older servers omit it. */
+  ratePending?: boolean;
   flowType?: FlowType;
   id: string;
   companyId: string;

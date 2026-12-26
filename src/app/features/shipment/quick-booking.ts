@@ -44,7 +44,12 @@ export interface QbRate {
   days?: number | null; error?: string;
   /** Priced at the company's default rates because this customer has no rate of their own for the service. */
   defaultRate?: boolean;
+  /** No rate is set up, but the company allows the booking: priced later. {@code estimate} is null. */
+  pending?: boolean;
 }
+
+/** Can be booked: it has a price, or the company allows it without one (rate pending). */
+const bookable = (r: QbRate): boolean => !!r.pending || (r.estimate != null && r.estimate > 0);
 
 /**
  * A pincode as looked up: its zone (the Zone Tariff zone pricing uses, else the pincode master's), Area and city, and for
@@ -201,9 +206,10 @@ function readDone(): BookingRow[] {
                             [class.svc__card--on]="v().serviceTypeId === r.id" [attr.aria-checked]="v().serviceTypeId === r.id"
                             (click)="pickService(r.id)" (keydown)="onServiceKey($event, r.id)">
                       @if (r.defaultRate) { <span class="svc__def" data-default-rate title="No rate set up for this customer on this service — priced at the company's default rate.">Default rate</span> }
-                      @if (showRates && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
+                      @if (r.pending) { <span class="svc__def" data-rate-pending title="No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.">Rate pending</span> }
+                      @if (showRates && !r.pending && r === availableRates()[0] && availableRates().length > 1) { <span class="svc__low">↓ Lowest</span> }
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
-                      @if (showRates) {
+                      @if (showRates && !r.pending) {
                         <strong class="svc__price" data-svc-price>₹{{ r.estimate | number: '1.0-0' }}</strong>
                         <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
                       } @else if (r.days != null) {
@@ -475,8 +481,9 @@ export class QuickBooking {
   protected readonly rates = signal<QbRate[] | null>(null);
   protected readonly ratesLoading = signal(false);
   protected readonly availableRates = computed(() =>
-    (this.rates() ?? []).filter((r) => r.estimate != null && r.estimate > 0).sort((a, b) => a.estimate! - b.estimate!));
-  protected readonly unavailableRates = computed(() => (this.rates() ?? []).filter((r) => !(r.estimate != null && r.estimate > 0)));
+    (this.rates() ?? []).filter((r) => bookable(r))
+      .sort((a, b) => Number(!!a.pending) - Number(!!b.pending) || (a.estimate ?? 0) - (b.estimate ?? 0)));
+  protected readonly unavailableRates = computed(() => (this.rates() ?? []).filter((r) => !bookable(r)));
   /** Why no service could be priced, one line per distinct reason with the services it applies to. */
   protected readonly noRateReasons = computed(() => {
     const by = new Map<string, string[]>();
@@ -784,7 +791,7 @@ export class QuickBooking {
     if (!this.availableRates().length) return 'No service has a rate for this client and destination.';
     if (!s.serviceTypeId) return 'Choose a service.';
     const picked = (this.rates() ?? []).find((r) => r.id === s.serviceTypeId);
-    if (!picked || !(picked.estimate != null && picked.estimate > 0)) {
+    if (!picked || !bookable(picked)) {
       return `${picked?.label ?? 'The chosen service'} has no rate for this destination. Choose another service.`;
     }
     return null;
@@ -846,11 +853,13 @@ export class QuickBooking {
     const { form: f, shipment: s } = this.edit;
     this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.id === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
     return rates.map((r) => {
-      if (r.estimate == null) return r;
+      const agreed = r.id === s.serviceTypeId && f.ratePerKgOverride != null;   // an admin's Rate/KG is its price
+      if (r.pending && !agreed) return { ...r, extras: this.typedOther! };
+      if (r.estimate == null && !r.pending) return r;
       const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg() * 100) / 100 : r.freight!;
       const extras = r.extras! + this.typedOther!;
       const gst = Math.round((freight + r.oda! + extras) * this.gst()) / 100;
-      return { ...r, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
+      return { ...r, pending: undefined, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
     });
   }
 
@@ -878,7 +887,8 @@ export class QuickBooking {
         const total = Number(d.totalFreight ?? 0);
         return { id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: total > 0 ? Math.round(freight + oda + extras + gst) : null,
           freight, oda, extras, gst, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
-          error: total > 0 ? undefined : 'No rate for this destination and weight.' };
+          pending: (total <= 0 && d.ratePending === true) || undefined,
+          error: total > 0 ? undefined : d.ratePendingReason ?? 'No rate for this destination and weight.' };
       }),
       catchError((e: HttpErrorResponse) => of<QbRate>({ id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: null,
         error: e?.error?.message ?? 'No rate for this destination.' }))));
@@ -886,11 +896,11 @@ export class QuickBooking {
       if (seq !== this.rateSeq) return;
       this.rates.set(this.withSaved(rates));
       this.ratesLoading.set(false);
-      // The first card (the cheapest) is selected by default; a picked service with a rate here stays. A locked service
+      // The first card (the cheapest) is selected by default, never one without a rate: that is the clerk's choice; a picked service with a rate here stays. A locked service
       // with no rate here stays too, so missing() says why instead of switching it silently.
       const id = this.v().serviceTypeId;
       const has = this.availableRates().some((r) => r.id === id);
-      if (!has && !(id && (this.edit || this.isLocked('serviceTypeId')))) this.set('serviceTypeId', this.availableRates()[0]?.id ?? '');
+      if (!has && !(id && (this.edit || this.isLocked('serviceTypeId')))) this.set('serviceTypeId', this.availableRates().find((r) => !r.pending)?.id ?? '');
     });
   }
 
