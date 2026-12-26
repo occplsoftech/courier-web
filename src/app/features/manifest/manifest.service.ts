@@ -52,8 +52,8 @@ export class ManifestService {
   addShipments(id: string, shipmentIds: string[]) {
     return this.api.post<Manifest>(`${API.manifests}/${id}/shipments`, { shipmentIds });
   }
-  /** Co-loader, own vehicle / driver, bags. */
-  updateDraft(id: string, body: { coLoaderId: string | null; vendorBranchId?: string | null; vehicleId: string | null; driverUserId: string | null; bagsCount: number | null }) {
+  /** Co-loader, own vehicle / driver, bags, CD number (`forwardingNumber`: omitted keeps it, blank clears it). */
+  updateDraft(id: string, body: { coLoaderId: string | null; vendorBranchId?: string | null; vehicleId: string | null; driverUserId: string | null; bagsCount: number | null; forwardingNumber?: string }) {
     return this.api.patch<Manifest>(`${API.manifests}/${id}`, body);
   }
   /** Shipment id → the co-loader's number for that AWB; blank clears. */

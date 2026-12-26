@@ -26,7 +26,7 @@ import { ForwardingService } from './forwarding.service';
         <header class="page__head">
           <div><h1 class="text-h1">Manifest {{ d.manifest.manifestNumber }}</h1>
             <p class="text-caption">From {{ d.manifest.fromBranch || '—' }} · {{ d.manifest.coLoader || 'our vehicle' }}
-              @if (d.manifest.forwardingNumber) { · LR {{ d.manifest.forwardingNumber }} } @if (d.manifest.sealNumber) { · seal {{ d.manifest.sealNumber }} }
+              @if (d.manifest.forwardingNumber) { · CD {{ d.manifest.forwardingNumber }} } @if (d.manifest.sealNumber) { · seal {{ d.manifest.sealNumber }} }
               · left {{ d.manifest.dispatchedAt | date: 'd MMM, h:mm a' }} · {{ stage(d.manifest.stage) }}</p></div>
           <div class="head-acts"><a class="pill" [routerLink]="back()"><mat-icon>arrow_back</mat-icon>Back</a></div>
         </header>

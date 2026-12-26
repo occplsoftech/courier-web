@@ -103,6 +103,8 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
               <p class="empty">{{ mode() === 'lane' ? 'No BOOKED shipments on this lane yet.' : 'No shipment at your branch is waiting to be sent.' }}</p>
             }
           }
+          <label class="cd"><span>CD No. (optional)</span>
+            <input id="ls-cd" maxlength="60" autocomplete="off" formControlName="forwardingNumber" placeholder="Co-loader docket no." /></label>
           <div class="df__bar">
             <app-button type="submit" icon="add_box" [loading]="creating()" [disabled]="!myBranchId">Create Loading Sheet</app-button>
           </div>
@@ -138,6 +140,8 @@ import { WarehouseIllustration } from '@shared/components/illustrations/warehous
     .ml-filters app-select, .ml-filters app-autocomplete { min-width:170px; }
     .mode-toggle { display:flex; gap:8px; margin-bottom:12px; }
     .df { display:flex; flex-direction:column; gap:16px; }
+    .cd { display:flex; flex-direction:column; gap:6px; max-width:320px; font:500 15px var(--font-sans); color:var(--content-muted); }
+    .cd input { padding:10px 12px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:transparent; font:400 16px var(--font-sans); color:var(--content-fg); }
     .df__bar { display:flex; justify-content:flex-end; gap:10px; }
     .section-title { margin:8px 0 0; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
@@ -209,7 +213,8 @@ export class LoadingSheet implements OnInit {
 
   readonly createForm: FormGroup = this.fb.group({
     deliveryBranchId: [null as string | null],
-    shipmentIds: [[] as string[], Validators.required]
+    shipmentIds: [[] as string[], Validators.required],
+    forwardingNumber: ['', Validators.maxLength(60)]
   });
 
   ngOnInit(): void {
@@ -378,7 +383,8 @@ export class LoadingSheet implements OnInit {
       deliveryMode: 'BRANCH_DELIVERY',
       destinationCity: null,
       shipmentIds: v.shipmentIds,
-      hubTransfer: mode === 'hub'
+      hubTransfer: mode === 'hub',
+      forwardingNumber: v.forwardingNumber?.trim() || null
     }).subscribe({
       next: (m) => {
         this.creating.set(false);
@@ -414,7 +420,8 @@ export class LoadingSheet implements OnInit {
         details: [
           [{ label: 'Manifest No', value: m.manifestNumber, big: true }, { label: 'Date', value: created ? `${shortDate(m.createdAt)} ${created.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : '—' }],
           [{ label: 'From Branch', value: this.branchNames().get(m.bookingBranchId) ?? '—', big: true }, { label: 'To Branch', value: to }],
-          [{ label: 'Shipments', value: String(shipments.length), big: true }, { label: 'Weight (kg)', value: String(weight) }]],
+          [{ label: 'Shipments', value: String(shipments.length), big: true }, { label: 'Weight (kg)', value: String(weight) }],
+          ...(m.forwardingNumber ? [[{ label: 'CD No', value: m.forwardingNumber, big: true }]] : [])],
         columns: [{ label: 'Sr No', width: '44px' }, { label: 'Shipment No', nowrap: true }, { label: 'Consignor' }, { label: 'Consignee' },
           { label: 'From City' }, { label: 'To City' }, { label: 'Booking Date', nowrap: true }, { label: 'Weight', right: true }, { label: 'To Pay Freight', right: true }],
         rows: shipments.map((s, i) => [String(i + 1), s.shipmentNumber, s.senderName ?? '', s.receiverName ?? '', s.fromCity ?? '—', s.toCity ?? '—',

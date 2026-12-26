@@ -86,14 +86,15 @@ describe('Edit Manifest (draft)', () => {
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Partner cost about ₹900.00 before GST');
     c['seal'].set(' S-77 ');
+    c['cdNo'].set(' CD-5512 ');
     c['mode'].set('ROAD');
     c['dispatch']();
     const patch = http.expectOne((r) => r.method === 'PATCH');
-    expect(patch.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 2 });
+    expect(patch.request.body).toEqual({ coLoaderId: 'cl1', vendorBranchId: null, vehicleId: null, driverUserId: null, bagsCount: 2, forwardingNumber: 'CD-5512' });
     patch.flush({ data: {} });
     http.expectOne((r) => r.method === 'PUT').flush({ data: null });
     const d = http.expectOne((r) => r.url.endsWith('/dispatch'));
-    expect(d.request.body).toMatchObject({ manifestId: 'm1', coLoaderId: 'cl1', bagsCount: 2, sealNumber: 'S-77', transportMode: 'ROAD', vendorPickup: false });
+    expect(d.request.body).toMatchObject({ manifestId: 'm1', coLoaderId: 'cl1', forwardingNumber: 'CD-5512', bagsCount: 2, sealNumber: 'S-77', transportMode: 'ROAD', vendorPickup: false });
   });
 
   it('an unpriced parcel keeps the manifest from leaving', () => {

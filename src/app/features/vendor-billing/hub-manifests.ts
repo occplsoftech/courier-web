@@ -33,7 +33,7 @@ import { ForwardingService } from './forwarding.service';
               <tr><td><a [routerLink]="['/partner-billing/manifests', m.id]"><b>{{ m.manifestNumber }}</b></a>
                     <div class="sub">{{ m.shipments }} shipment(s)@if (m.sealNumber) { · seal {{ m.sealNumber }} }</div></td>
                 <td>{{ m.fromBranch || '—' }}</td>
-                <td>{{ m.coLoader || 'Our vehicle' }}@if (m.forwardingNumber) { <div class="sub">LR {{ m.forwardingNumber }}</div> }</td>
+                <td>{{ m.coLoader || 'Our vehicle' }}@if (m.forwardingNumber) { <div class="sub">CD {{ m.forwardingNumber }}</div> }</td>
                 <td class="nw">{{ m.dispatchedAt | date: 'd MMM, h:mm a' }}</td>
                 <td class="num">{{ m.boxes }}</td>
                 <td><span class="st" [attr.data-s]="m.hubReceivedAt ? 'RESOLVED' : 'OPEN'">{{ stage(m.stage) }}</span>
