@@ -17,6 +17,9 @@ describe('UnserviceableReportPage', () => {
     const f = TestBed.createComponent(UnserviceableReportPage);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url === '/api/v1/pincode-demand').flush({ data: { counts: {}, pincodes: 0, requests: 0, rows: { content: [], page: 0, totalPages: 0 } } });
+    (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-view=all]')!.click();
+    f.detectChanges();
     http.match((r) => r.url.includes('branch')).forEach((r) => r.flush({ data: [] }));
     const list = http.expectOne((r) => r.url === '/api/v1/serviceability/unserviceable');
     expect(list.request.params.get('open')).toBe('true');

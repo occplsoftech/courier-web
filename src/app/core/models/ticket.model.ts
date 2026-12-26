@@ -219,7 +219,9 @@ export type NotificationType =
   // Follow-up Management (V44) — reuses this same in-app feed.
   | 'FOLLOWUP_ASSIGNED' | 'FOLLOWUP_DUE_TODAY' | 'FOLLOWUP_OVERDUE' | 'FOLLOWUP_URGENT'
   // Cash handover (Reports → User Performance) — same feed; opens the Cash handovers tab.
-  | 'CASH_HANDOVER_SUBMITTED' | 'CASH_HANDOVER_APPROVED' | 'CASH_HANDOVER_REJECTED' | 'CASH_HANDOVER_VOIDED';
+  | 'CASH_HANDOVER_SUBMITTED' | 'CASH_HANDOVER_APPROVED' | 'CASH_HANDOVER_REJECTED' | 'CASH_HANDOVER_VOIDED'
+  // A PIN code planned for, or switched on at, the recipient's branch.
+  | 'PINCODE_PLAN';
 
 /** Mirrors backend NotificationResponse. */
 export interface AppNotification {
