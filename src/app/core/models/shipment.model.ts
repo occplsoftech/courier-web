@@ -445,6 +445,23 @@ export interface ShipmentDrs {
   deliveryRemarks?: string | null;
   /** Name of the delivery user, co-loader or vendor on the run; missing on an older server. */
   deliveryPerson?: string | null;
+  /** The same names apart, each only when the run has one. */
+  deliveryUserName?: string | null;
+  coLoaderName?: string | null;
+  vendorName?: string | null;
+  /** The outside courier's journey from Shipway; null when it is not tracked there. */
+  courierTracking?: CourierTracking | null;
+}
+
+/** Mirrors `PartnerTracking`: times are ISO, or as the courier wrote them when they could not be read. Scans newest first. */
+export interface CourierTracking {
+  status?: string | null;
+  statusAt?: string | null;
+  location?: string | null;
+  expectedOn?: string | null;
+  /** The courier still has the parcel, so `location` is where it is now. */
+  withCourier: boolean;
+  scans: { at?: string | null; location?: string | null; status?: string | null }[];
 }
 
 /** One uploaded document reference — GET/POST /shipments/{id}/documents. */
