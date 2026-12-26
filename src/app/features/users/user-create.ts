@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, map, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -9,6 +9,8 @@ import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UserForm } from './components/user-form';
+import { PartnerApplicationService } from '@features/partner-application/partner-application.service';
+import { userPrefill } from '@features/partner-application/partner-application.models';
 import { Lookup, UserService } from './user.service';
 
 /** Create User — wraps UserForm in create mode, forkJoins the dropdown lookups, posts. */
@@ -25,7 +27,7 @@ import { Lookup, UserService } from './user.service';
       @if (loading()) {
         <app-loader [minHeight]="280" caption="Loading…" />
       } @else {
-        <app-user-form mode="create" [roles]="roles()" [departments]="departments()" [branches]="branches()" [hubs]="hubs()"
+        <app-user-form mode="create" [prefill]="prefill()" [roles]="roles()" [departments]="departments()" [branches]="branches()" [hubs]="hubs()"
                        [managers]="managers()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
       }
     </div>
@@ -40,6 +42,9 @@ export class UserCreate implements OnInit {
   private readonly form = viewChild(UserForm);
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly prefill = signal<Record<string, unknown> | null>(null);
+  private readonly applications = inject(PartnerApplicationService);
+  private readonly route = inject(ActivatedRoute);
   readonly roles = signal<CompanyRole[]>([]);
   readonly departments = signal<Department[]>([]);
   readonly branches = signal<Lookup[]>([]);
@@ -48,6 +53,7 @@ export class UserCreate implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Users', route: '/users' }, { label: 'New' }]);
+    this.startFrom(this.route.snapshot.queryParamMap.get('application'));
     forkJoin({
       roles: this.service.roles(), departments: this.service.departments(),
       branches: this.service.branches(), hubs: this.service.hubs(), managers: this.service.managers()
@@ -58,6 +64,15 @@ export class UserCreate implements OnInit {
         },
         error: () => this.loading.set(false)
       });
+  }
+
+  /** Opened from an approved "Join with us" application: start from its answers. */
+  private startFrom(applicationId: string | null): void {
+    if (!applicationId) return;
+    this.applications.get(applicationId).subscribe({
+      next: (a) => { if (a.kind === 'RIDER') this.prefill.set(userPrefill(a)); },
+      error: () => this.notify.error('Could not read the application. Fill in the details by hand.')
+    });
   }
 
   save(body: CreateUserRequest | UpdateUserRequest): void {

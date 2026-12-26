@@ -6,7 +6,7 @@ import { Branch } from '@core/models/branch.model';
 import { Page } from '@core/models/page.model';
 import {
   ApprovalDecision, ApprovalStep, ApprovalStepView, BranchSetup, CreateFranchiseBranch, FranchiseAreas, FranchiseBranch, FranchiseOwnership,
-  FranchiseType, LocationTier, Onboarding, OnboardingStep, Place, SaveFranchiseAreas, SaveOnboardingStep, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationStatus
+  FranchiseType, LocationTier, Onboarding, OnboardingStep, Place, SaveFranchiseAreas, SaveOnboardingStep, PartnerApplication, PartnerApplicationFilter, PartnerApplicationHistory, PartnerApplicationKind, PartnerApplicationStatus
 } from './partner-application.models';
 
 /** Join with us — the admin side: review applications from the website. */
@@ -17,19 +17,23 @@ export class PartnerApplicationService {
   list(f: PartnerApplicationFilter, size = 20): Observable<Page<PartnerApplication>> {
     return this.api.page<PartnerApplication>(API.partnerApplications, {
       page: f.page ?? 0, size, sort: 'createdAt,desc',
-      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
+      kind: f.kind ?? undefined, status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
       ownership: f.ownership ?? undefined, locationTier: f.locationTier ?? undefined, q: f.q?.trim() || undefined
     });
   }
   /** The filtered list as an Excel file: the same filters the list sends, without paging. */
   export(f: PartnerApplicationFilter): Observable<Blob> {
     return this.api.getBlob(`${API.partnerApplications}/export`, {
-      status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
+      kind: f.kind ?? undefined, status: f.status ?? undefined, franchiseType: f.franchiseType ?? undefined,
       ownership: f.ownership ?? undefined, locationTier: f.locationTier ?? undefined, q: f.q?.trim() || undefined
     });
   }
-  summary(): Observable<Record<PartnerApplicationStatus, number>> {
-    return this.api.get<Record<PartnerApplicationStatus, number>>(`${API.partnerApplications}/summary`);
+  summary(kind: PartnerApplicationKind): Observable<Record<PartnerApplicationStatus, number>> {
+    return this.api.get<Record<PartnerApplicationStatus, number>>(`${API.partnerApplications}/summary`, { kind });
+  }
+  /** How many of each kind are still New. */
+  newByKind(): Observable<Record<PartnerApplicationKind, number>> {
+    return this.api.get<Record<PartnerApplicationKind, number>>(`${API.partnerApplications}/summary/new`);
   }
   get(id: string): Observable<PartnerApplication> {
     return this.api.get<PartnerApplication>(`${API.partnerApplications}/${encodeURIComponent(id)}`);

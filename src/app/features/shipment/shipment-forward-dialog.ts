@@ -29,6 +29,7 @@ import { ShipmentService } from './shipment.service';
         @if (o.blocker) {
           <p class="err">{{ o.blocker }}</p>
         } @else {
+          @if (o.bookedFor; as b) { <p class="hint" data-booked-for>Booked for <strong>{{ b.serviceName }}</strong>{{ hasBooked() ? '' : ', which cannot take it now: choose another' }}.</p> }
           @if (!o.options.length) { <p class="err">No connected courier can take this shipment.</p> }
           <div class="opts" role="radiogroup" aria-label="Courier services">
             @for (x of o.options; track x.providerCode + x.serviceCode) {
@@ -47,7 +48,7 @@ import { ShipmentService } from './shipment.service';
               <ul>@for (u of o.unavailable; track u.providerCode) { <li><strong>{{ u.providerName }}</strong>: {{ u.reason }}</li> }</ul>
             </details>
           }
-          <p class="hint">Cheapest first. The customer's price and OCCPL tracking number stay as they are.</p>
+          <p class="hint">{{ hasBooked() ? 'The booked carrier first, then cheapest first.' : 'Cheapest first.' }} The customer's price and OCCPL tracking number stay as they are.</p>
         }
       }
       @if (error()) { <p class="err">{{ error() }}</p> }
@@ -88,6 +89,12 @@ export class ShipmentForwardDialog implements OnInit {
   protected readonly error = signal('');
   protected readonly result = signal<ForwardResult | null>(null);
   protected readonly cheapest = computed(() => this.opts()?.options[0] ?? null);
+
+  /** The partner carrier the shipment was booked for can still take it. */
+  protected readonly hasBooked = computed(() => {
+    const b = this.opts()?.bookedFor;
+    return !!b && this.opts()!.options.some((x) => x.providerCode === b.providerCode && x.serviceCode === b.serviceCode);
+  });
 
   ngOnInit(): void {
     this.service.forwardOptions(this.data.shipmentId).subscribe({

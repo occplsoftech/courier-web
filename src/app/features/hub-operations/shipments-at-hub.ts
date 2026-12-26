@@ -63,7 +63,8 @@ const STATUS_OPTIONS: SelectOption[] = [
           <td>@if (pickable(s)) {
               <input type="checkbox" [checked]="picked().has(s.id)" (change)="toggle(s)" [attr.aria-label]="'Select ' + s.shipmentNumber" />
             }</td>
-          <td><div class="cs">{{ s.shipmentNumber }}</div></td>
+          <td><div class="cs">{{ s.shipmentNumber }}</div>
+            @if (s.partnerCarrier && !s.forwardProvider) { <div class="text-caption" data-partner-carrier>Forward to {{ s.partnerCarrier }}</div> }</td>
           <td>{{ branchNames().get(s.bookingBranchId) || '—' }}</td>
           <td>{{ s.fromCity || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
