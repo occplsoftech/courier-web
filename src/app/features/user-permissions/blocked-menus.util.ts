@@ -33,7 +33,7 @@ export function blockedMenus(leaves: MenuPermissionNode[], roles: string[], hidd
   const blocked = new Map<string, MenuBlock>();
   for (const leaf of leaves) {
     const menu = byId.get(leaf.code) ?? (leaf.route ? byRoute.get(leaf.route) : undefined);
-    if (!menu || menu.partnerOnly) continue;
+    if (!menu || menu.partnerOnly || menu.franchiseOnly) continue;
     const opens = menu.companyStaff ? isCompanyStaff(held) : meetsAccess(menuRequirement(menu), held, () => true);
     if (!opens) blocked.set(leaf.id, NOT_FOR_ROLE);
     else if (hidden.has(leaf.code) || hidden.has(menu.id)) blocked.set(leaf.id, HIDDEN_FOR_ROLE);

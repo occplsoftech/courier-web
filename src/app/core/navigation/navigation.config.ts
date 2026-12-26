@@ -73,6 +73,8 @@ export const NAVIGATION: NavNode[] = [
   { id: 'dashboard', title: 'Dashboard', icon: 'dashboard', route: '/dashboard', order: 1 },
   // KYC: every company user does their own (a branch manager also their branch's) — see MEMORY/modules/kyc.md.
   { id: 'my-kyc', title: 'My KYC', icon: 'verified_user', route: '/kyc', order: 1.2, roles: COMPANY_ROLES },
+  // A franchise keeps its own PIN codes, services and cut-off times (the server checks the branch).
+  { id: 'my-pincodes', title: 'My PIN Codes', icon: 'pin_drop', route: '/my-pincodes', order: 1.3, roles: [AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER], franchiseOnly: true },
 
   // The platform console. A super admin manages companies, their subscriptions and other
   // platform operators — and nothing operational. There is deliberately no branch,
