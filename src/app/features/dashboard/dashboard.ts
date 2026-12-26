@@ -276,8 +276,8 @@ export class Dashboard implements OnInit {
   protected readonly profile = computed(() =>
     this.ownProfile() === 'COMPANY' && this.viewBranchId() ? 'BRANCH_MANAGER' : this.ownProfile());
   readonly layout = computed(() => DASHBOARD_LAYOUTS[this.profile()]);
-  /** Every staff user tracks shipments, whatever their rights and even when the Track menu is hidden for their role. */
-  protected readonly canTrack = inject(PermissionService).isCompanyStaff();
+  /** Every company user tracks shipments, with or without a role, and even when the Track menu is hidden for their role. */
+  protected readonly canTrack = inject(PermissionService).mayTrack();
 
   /** The profile's quick actions, less the pages this user may not open: several roles share one profile. */
   readonly quickActions = computed(() => this.layout().quickActions.filter((a) =>
