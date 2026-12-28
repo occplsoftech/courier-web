@@ -1,3 +1,4 @@
+import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -210,7 +211,7 @@ function todayIst(): string {
                 <td><b data-total-chargeable>{{ totalChargeable() }}</b></td><td></td></tr></tfoot>
             </table></div>
             @for (r of rows(); track $index; let i = $index) { @if (err('row' + i); as m) { <small class="err" [attr.data-err]="'row' + i" role="alert">{{ m }}</small> } }
-            <p class="hint">Chargeable = the larger of actual and volumetric (L × W × H ÷ 5000 per box), or a higher weight you type.</p>
+            <p class="hint">Chargeable = the larger of actual and volumetric (L × W × H ÷ 5000 per box), or a higher weight you type. The total is rounded up to the next full kg.</p>
           </section>
         </div>
 
@@ -404,7 +405,7 @@ export class IntlBooking {
   })));
   protected readonly totalBoxes = computed(() => this.rows().reduce((s, r) => s + (Math.trunc(num(r.boxes) ?? 0) || 0), 0));
   protected readonly totalActual = computed(() => round3(this.weights().reduce((s, w) => s + w.actual, 0)));
-  protected readonly totalChargeable = computed(() => round3(this.weights().reduce((s, w) => s + w.chargeable, 0)));
+  protected readonly totalChargeable = computed(() => chargeableKg(this.weights().reduce((s, w) => s + w.chargeable, 0)));
   protected readonly totals = computed(() => {
     const c = this.charges();
     return chargeTotals({

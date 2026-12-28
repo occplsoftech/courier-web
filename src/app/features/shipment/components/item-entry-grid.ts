@@ -1,3 +1,4 @@
+import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
@@ -36,7 +37,7 @@ function emptyRow(): ItemRow {
  * chargeable shown here are a **client-side preview only**, using the same formula the
  * Pricing Engine's `VolumetricCalculator`/`ChargeableWeightCalculator` apply
  * (`volumetric = l*w*h/divisor * quantity`, the divisor being the chosen service type's own,
- * 5000 by default; `chargeable = max(actual, volumetric)`) — the
+ * 5000 by default; `chargeable = max(actual, volumetric)`, rounded up to the next full kg) — the
  * figures that actually book come back from the server in Step 3. `weight` itself is the
  * row's own total, entered directly — not multiplied by `quantity` the way L/W/H are.
  */
@@ -139,7 +140,7 @@ export class ItemEntryGrid {
 
   // Whichever is higher, actual or volumetric (L×W×H) — the backend prices the same way,
   // with no company-wide minimum.
-  protected readonly chargeableWeight = computed(() => Math.max(this.actualWeight(), this.volumetricWeight()));
+  protected readonly chargeableWeight = computed(() => chargeableKg(this.actualWeight(), this.volumetricWeight()));
 
   constructor() {
     effect(() => {
@@ -158,7 +159,7 @@ export class ItemEntryGrid {
     effect(() => {
       this.weightChange.emit({
         actual: round3(this.actualWeight()), volumetric: round3(this.volumetricWeight()),
-        chargeable: round3(this.chargeableWeight())
+        chargeable: this.chargeableWeight()
       });
     });
   }
