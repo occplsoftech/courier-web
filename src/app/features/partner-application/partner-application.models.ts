@@ -1,5 +1,24 @@
 /** Join with us — applications from the public website. See MEMORY/modules/partner-applications.md (courier-service). */
 export type PartnerApplicationStatus = 'NEW' | 'CONTACTED' | 'SHORTLISTED' | 'KYC_SUBMITTED' | 'APPROVED' | 'ON_HOLD' | 'REJECTED';
+/** What they applied to be. Only a franchise has departments to approve it, onboarding steps, a tier and a branch. */
+export type PartnerApplicationKind = 'FRANCHISE' | 'RIDER' | 'BUSINESS_CLIENT';
+export const KINDS: PartnerApplicationKind[] = ['FRANCHISE', 'RIDER', 'BUSINESS_CLIENT'];
+export const KIND_LABELS: Record<PartnerApplicationKind, string> = { FRANCHISE: 'Franchise', RIDER: 'Delivery partner', BUSINESS_CLIENT: 'Business client' };
+export const KIND_TABS: Record<PartnerApplicationKind, string> = { FRANCHISE: 'Franchise', RIDER: 'Delivery partners', BUSINESS_CLIENT: 'Business clients' };
+
+export type RiderVehicle = 'BICYCLE' | 'MOTORCYCLE' | 'ELECTRIC' | 'THREE_WHEELER' | 'VAN' | 'NONE';
+export const VEHICLE_LABELS: Record<RiderVehicle, string> = {
+  BICYCLE: 'Bicycle', MOTORCYCLE: 'Motorcycle / scooter', ELECTRIC: 'Electric two-wheeler', THREE_WHEELER: 'Three-wheeler',
+  VAN: 'Van / mini truck', NONE: 'No vehicle'
+};
+export type WorkType = 'FULL_TIME' | 'PART_TIME';
+export const WORK_LABELS: Record<WorkType, string> = { FULL_TIME: 'Full time', PART_TIME: 'Part time' };
+export type ClientServiceNeed = 'DOMESTIC_PARCEL' | 'DOCUMENT' | 'COD' | 'REVERSE_PICKUP' | 'HEAVY_CARGO' | 'INTERNATIONAL';
+export const CLIENT_SERVICE_LABELS: Record<ClientServiceNeed, string> = {
+  DOMESTIC_PARCEL: 'Parcels within India', DOCUMENT: 'Documents', COD: 'Cash on delivery', REVERSE_PICKUP: 'Reverse pickup',
+  HEAVY_CARGO: 'Heavy cargo', INTERNATIONAL: 'International'
+};
+
 export type FranchiseType = 'SUPER' | 'FRANCHISE' | 'BOOKING' | 'DELIVERY' | 'BOOKING_COUNTER';
 export type PartnerService = 'DOCUMENT' | 'PARCEL' | 'REVERSE_PICKUP';
 export type PartnerApplicationHistoryAction = 'SUBMITTED' | 'STATUS_CHANGED' | 'NOTE' | 'APPROVAL' | 'DETAILS_CHANGED' | 'BRANCH_CREATED' | 'ONBOARDING' | 'AREAS_CHANGED';
@@ -83,7 +102,7 @@ export interface PartnerApplicationPincode {
 export interface PartnerApplication {
   id: string;
   referenceNo: string;
-  kind: 'FRANCHISE';
+  kind: PartnerApplicationKind;
   status: PartnerApplicationStatus;
   franchiseType: FranchiseType | null;
   ownership: FranchiseOwnership;
@@ -137,6 +156,18 @@ export interface PartnerApplication {
   /** Always a Google Maps link: the server refuses anything else. */
   mapLink?: string | null;
   leadSource?: string | null;
+  /** Delivery partner only. */
+  vehicleType?: RiderVehicle | null;
+  hasDrivingLicence?: boolean | null;
+  hasSmartphone?: boolean | null;
+  workType?: WorkType | null;
+  canStart?: string | null;
+  /** Business client only: ownerName is the contact person, firmName the company, office* the pickup address. */
+  designation?: string | null;
+  goodsType?: string | null;
+  usualWeight?: string | null;
+  clientServices?: ClientServiceNeed[] | null;
+  shipsTo?: string | null;
   /** Only on the single-application read. */
   pincodes: PartnerApplicationPincode[] | null;
 }
@@ -154,6 +185,7 @@ export interface PartnerApplicationHistory {
 }
 
 export interface PartnerApplicationFilter {
+  kind?: PartnerApplicationKind | null;
   status?: PartnerApplicationStatus | null;
   franchiseType?: FranchiseType | null;
   ownership?: FranchiseOwnership | null;
@@ -201,11 +233,17 @@ export const SERVICE_LABELS: Record<PartnerService, string> = {
 
 /**
  * Statuses an application in {@code current} can be moved to by hand — mirrors PartnerApplicationStatus.canMoveTo.
- * APPROVED is never offered: it follows the three department approvals.
+ * APPROVED is not offered for a franchise: it follows the three department approvals.
  */
-export function nextStatuses(current: PartnerApplicationStatus): PartnerApplicationStatus[] {
+export function nextStatuses(current: PartnerApplicationStatus, kind: PartnerApplicationKind = 'FRANCHISE'): PartnerApplicationStatus[] {
   if (current === 'APPROVED') return [];
-  return STATUSES.filter((s) => s !== 'NEW' && s !== 'APPROVED' && s !== current);
+  return STATUSES.filter((s) => s !== 'NEW' && s !== current && (s !== 'APPROVED' || kind !== 'FRANCHISE'));
+}
+
+/** "Sunil Ramesh More" → the name fields of a Create form. */
+export function splitName(full: string): { firstName: string; middleName: string; lastName: string } {
+  const p = full.trim().split(/\s+/);
+  return { firstName: p[0] ?? '', middleName: p.slice(1, -1).join(' '), lastName: p.length > 1 ? p[p.length - 1] : '' };
 }
 
 /** ON_HOLD and REJECTED need a reason. */
@@ -219,6 +257,21 @@ export function statusTone(s: PartnerApplicationStatus): 'ok' | 'info' | 'warn' 
     case 'NEW': return 'new';
     default: return 'info';
   }
+}
+
+/** What New User starts with, from an approved delivery partner's application. */
+export function userPrefill(a: PartnerApplication): Record<string, unknown> {
+  return { ...splitName(a.ownerName), mobile: a.mobile, email: a.email ?? '', remarks: `From application ${a.referenceNo}` };
+}
+
+/** What New Customer starts with, from an approved business client's application. */
+export function customerPrefill(a: PartnerApplication): Record<string, unknown> {
+  const address = a.officeAddress ?? '';
+  return {
+    ...splitName(a.ownerName), companyName: a.firmName ?? '', mobile: a.mobile, email: a.email ?? '', contactPerson: a.ownerName,
+    gstNumber: a.gstNumber ?? '', billingAddressLine1: address.slice(0, 255), billingAddressLine2: address.slice(255),
+    billingCity: (a.officeCity ?? '').slice(0, 100), billingState: (a.officeState ?? '').slice(0, 100), billingPincode: a.officePincode ?? ''
+  };
 }
 
 // ------------------------------------------------------------------ approved application → branch

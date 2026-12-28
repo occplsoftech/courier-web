@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { environment } from '@env/environment';
 import { PartnerApplicationService } from './partner-application.service';
 import {
-  FRANCHISE_LABELS, FRANCHISE_TYPES, OFFERED_TYPES, Place, cutoff, needsReason, nextStatuses, pincodeOutcome, rowProblem, setupRow,
+  FRANCHISE_LABELS, FRANCHISE_TYPES, OFFERED_TYPES, PartnerApplication, Place, customerPrefill, cutoff, splitName, userPrefill, needsReason, nextStatuses, pincodeOutcome, rowProblem, setupRow,
   statusTone
 } from './partner-application.models';
 
@@ -84,8 +84,8 @@ describe('PartnerApplicationService', () => {
   });
 
   it('reads the summary, one application and its timeline', () => {
-    service.summary().subscribe();
-    http.expectOne(`${base}/summary`).flush({ success: true, data: { NEW: 1 } });
+    service.summary('RIDER').subscribe();
+    http.expectOne(`${base}/summary?kind=RIDER`).flush({ success: true, data: { NEW: 1 } });
     service.get('a1').subscribe();
     http.expectOne(`${base}/a1`).flush({ success: true, data: {} });
     service.history('a1').subscribe();
@@ -100,6 +100,12 @@ describe('partner application statuses', () => {
     expect(nextStatuses('REJECTED')).not.toContain('NEW');
     expect(nextStatuses('REJECTED')).toContain('CONTACTED');
     expect(nextStatuses('APPROVED')).toEqual([]);
+  });
+
+  it('offers Approved for a delivery partner or business client, not for a franchise', () => {
+    expect(nextStatuses('NEW', 'RIDER')).toContain('APPROVED');
+    expect(nextStatuses('CONTACTED', 'BUSINESS_CLIENT')).toContain('APPROVED');
+    expect(nextStatuses('APPROVED', 'RIDER')).toEqual([]);
   });
 
   it('asks for a reason only when holding or rejecting', () => {
@@ -121,6 +127,23 @@ describe('partner application display helpers', () => {
   it('labels all five franchise types', () => {
     expect(FRANCHISE_TYPES.length).toBe(5);
     expect(FRANCHISE_TYPES.every((t) => !!FRANCHISE_LABELS[t])).toBe(true);
+  });
+});
+
+describe('approved application to user or customer', () => {
+  it('splits a name of one, two or more words', () => {
+    expect(splitName('Sunil')).toEqual({ firstName: 'Sunil', middleName: '', lastName: '' });
+    expect(splitName(' Sunil  More ')).toEqual({ firstName: 'Sunil', middleName: '', lastName: 'More' });
+    expect(splitName('Sunil Ramesh Rao More')).toEqual({ firstName: 'Sunil', middleName: 'Ramesh Rao', lastName: 'More' });
+  });
+
+  it('fills the create forms, splitting a long address over two lines', () => {
+    const a = { ownerName: 'Sunil More', mobile: '9876543210', firmName: 'More Textiles', gstNumber: '27ABCDE1234F1Z5', referenceNo: 'BC-000002',
+      officeAddress: 'x'.repeat(300), officePincode: '411005' } as PartnerApplication;
+    expect(userPrefill(a)).toMatchObject({ firstName: 'Sunil', mobile: '9876543210', email: '', remarks: 'From application BC-000002' });
+    const c = customerPrefill(a);
+    expect(c).toMatchObject({ companyName: 'More Textiles', contactPerson: 'Sunil More', billingPincode: '411005' });
+    expect([(c['billingAddressLine1'] as string).length, (c['billingAddressLine2'] as string).length]).toEqual([255, 45]);
   });
 });
 
