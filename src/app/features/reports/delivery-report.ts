@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -69,7 +70,7 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
-          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ reportCity(s) || '—' }}</td>
           <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.receiverName }}</td>
           <td class="mono">{{ s.receiverContact }}</td>
@@ -103,6 +104,7 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
   `]
 })
 export class DeliveryReport implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -214,7 +216,7 @@ export class DeliveryReport implements OnInit {
     const header = ['shipmentNumber', 'bookingDate', 'deliveryBranch', 'destination', 'destinationState', 'receiver', 'receiverContact',
       'paymentMode', 'netAmount', 'totalCommission', 'commissionOnBasicFreight',
       'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
+    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, this.branchLabel(r.deliveryBranchId), reportCity(r), r.deliveryState ?? '',
       r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.netAmount ?? '', r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
       r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',

@@ -21,7 +21,7 @@ describe('Shipment reports', () => {
     const f = TestBed.createComponent(report);
     f.detectChanges();
     const row = { id: 's1', shipmentNumber: 'BC0001-000009', bookingDate: '2026-11-30', bookingBranchId: 'b1', senderName: 'Asha',
-      receiverName: 'Ravi', toCity: 'MUMBAI', deliveryState: 'Maharashtra', status: 'BOOKED', chargeableWeight: 2, netAmount: 90 };
+      receiverName: 'Ravi', toCity: 'Andheri East, MUMBAI', deliveryState: 'Maharashtra', status: 'BOOKED', chargeableWeight: 2, netAmount: 90 };
     TestBed.inject(HttpTestingController).match((r) => r.url.endsWith('/shipments'))
       .forEach((r) => r.flush({ data: { content: [row], page: 0, size: 20, totalElements: 1, totalPages: 1 } }));
     f.detectChanges();

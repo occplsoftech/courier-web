@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -67,7 +68,7 @@ const MAX_NUMBERS = 200;
               <td>{{ r.bookedBy || '—' }}</td>
               <td>{{ currentBranch(r.shipment) || '—' }}</td>
               <td>{{ branchLabel(r.shipment.deliveryBranchId) }}</td>
-              <td>{{ r.shipment.toCity || '—' }}</td>
+              <td>{{ reportCity(r.shipment) || '—' }}</td>
               <td>{{ r.shipment.deliveryState || '—' }}</td>
               <td>{{ r.deliveredBy || '—' }}</td>
               <td>{{ r.shipment.senderName }}</td>
@@ -106,6 +107,7 @@ const MAX_NUMBERS = 200;
   `]
 })
 export class BulkTrackingReport implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -193,7 +195,7 @@ export class BulkTrackingReport implements OnInit {
       r.bookedBy ?? '',
       r.shipment ? this.currentBranch(r.shipment) : '',
       r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
-      r.shipment?.toCity ?? '', r.shipment?.deliveryState ?? '',
+      reportCity(r.shipment), r.shipment?.deliveryState ?? '',
       r.deliveredBy ?? '',
       r.shipment?.senderName ?? '', r.shipment?.receiverName ?? '',
       r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -56,7 +57,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
-          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ reportCity(s) || '—' }}</td>
           <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.receiverName }}</td>
@@ -86,6 +87,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
   `]
 })
 export class CancelledOrdersReport implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -177,7 +179,7 @@ export class CancelledOrdersReport implements OnInit {
     const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch', 'destination', 'destinationState',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'chargeableWeight', 'netAmount', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
+      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), reportCity(r), r.deliveryState ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact,
       r.chargeableWeight, r.netAmount ?? '', r.status]);
     downloadCsv(`cancelled-orders-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11]);

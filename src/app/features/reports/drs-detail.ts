@@ -1,4 +1,5 @@
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { reportCity } from '@shared/utils/report-city';
 import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -82,7 +83,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
                     <td class="tbl--address">{{ s.receiverAddress || '—' }}</td>
                     <td class="mono">{{ s.receiverContact }}</td>
                     <td>{{ s.fromCity || '—' }}</td>
-                    <td>{{ s.toCity || '—' }}</td>
+                    <td>{{ reportCity(s) || '—' }}</td>
                     <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
                     <td class="tbl--right">{{ s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
                     <td><app-shipment-status-badge [status]="s.status" /></td>
@@ -122,6 +123,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
   `]
 })
 export class DrsDetailPage implements OnInit {
+  protected readonly reportCity = reportCity;
   /** One page of the DRS's shipments at a time. */
   protected readonly shipmentsPager = clientPager(() => this.detail()?.shipments ?? []);
   private readonly route = inject(ActivatedRoute);

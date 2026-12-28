@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -92,7 +93,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td>{{ s.receiverName }}</td>
           <td>{{ s.receiverContact }}</td>
           <td class="addr">{{ fullAddress(s) || '—' }}</td>
-          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ reportCity(s) || '—' }}</td>
           <td>{{ s.deliveryDistrict || '—' }}</td>
           <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.deliveryPincode || '—' }}</td>
@@ -145,6 +146,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
   `]
 })
 export class ShipmentBookingReport implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly printer = inject(ShipmentPrintService);
   private readonly masters = inject(MasterDataService);
@@ -325,7 +327,7 @@ export class ShipmentBookingReport implements OnInit {
       this.branchLabel(r.bookingBranchId), r.numberOfPackages,
       // Plain characters: Excel garbles × and – in a CSV.
       boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
-      r.receiverName, r.receiverContact, fullAddress(r), r.toCity ?? '', r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
+      r.receiverName, r.receiverContact, fullAddress(r), reportCity(r), r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
       r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
