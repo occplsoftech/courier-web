@@ -59,7 +59,7 @@ describe('ItemEntryGrid — weight preview', () => {
 
     expect(weight.actual).toBeCloseTo(2, 3);
     expect(weight.volumetric).toBeCloseTo(4.8, 3);
-    expect(weight.chargeable).toBeCloseTo(4.8, 3);
+    expect(weight.chargeable).toBe(5);
   });
 
   it('divides by the chosen service type\'s own divisor when it has one', () => {
@@ -112,14 +112,18 @@ describe('ItemEntryGrid — weight preview', () => {
     expect(emitted).toEqual([]); // a row without a weight is not a package yet
   });
 
-  it('charges the higher of actual and volumetric weight, with no minimum', () => {
+  it('charges the higher of actual and volumetric weight, rounded up to the next full kg', () => {
     let w: { actual: number; volumetric: number; chargeable: number } | null = null;
     fixture.componentInstance.weightChange.subscribe((x) => (w = x));
     internals.patch(0, { weight: 0.5 });
     fixture.detectChanges();
-    expect(w).toEqual({ actual: 0.5, volumetric: 0, chargeable: 0.5 });
+    expect(w).toEqual({ actual: 0.5, volumetric: 0, chargeable: 1 });
 
     internals.patch(0, { lengthCm: 30, widthCm: 20, heightCm: 15 }); // 9000 / 5000 = 1.8 kg
+    fixture.detectChanges();
+    expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 2 });
+
+    fixture.componentRef.setInput('document', true); // a document keeps its grams
     fixture.detectChanges();
     expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 1.8 });
   });

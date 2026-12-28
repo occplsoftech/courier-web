@@ -83,7 +83,7 @@ describe('IntlBooking', () => {
     expect(el.querySelector<HTMLInputElement>(byLabel(el, 'Shipment', 'Forwarder'))!.value).toBe('DHL Express');
     expect(el.querySelector<HTMLInputElement>(byLabel(el, 'Consigner', 'City'))!.value).toBe('Pune');
     expect(el.querySelector('[data-total-boxes]')!.textContent).toBe('3');
-    expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('11.8');
+    expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('12');
     expect(el.querySelector('[data-fuel]')!.textContent).toContain('222.00');
     expect(el.querySelector('[data-grand]')!.textContent).toContain('1,675.32');
     expect(el.querySelector('[data-petty]')).not.toBeNull();

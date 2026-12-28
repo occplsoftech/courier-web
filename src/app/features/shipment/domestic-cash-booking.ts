@@ -1,3 +1,4 @@
+import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { daysFor } from './delivery-days';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -1026,12 +1027,12 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** Chargeable weight on one service: whichever is higher, actual or volumetric
-   *  (L×W×H ÷ that service's divisor). No minimum. */
+   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg. */
   weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number } {
     const doc = this.itemType() === 'DOCUMENT';
     const actual = doc ? (this.docWeightGrams() ?? 0) / 1000 : actualKg(this.rows());
     const volumetric = doc ? 0 : volumetricKg(this.rows(), this.divisorFor(serviceTypeId));
-    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: round3(Math.max(actual, volumetric)) };
+    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: chargeableKg(doc, actual, volumetric) };
   }
 
   // Step 3

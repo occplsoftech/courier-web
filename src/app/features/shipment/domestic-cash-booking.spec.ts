@@ -31,10 +31,13 @@ describe('DomesticCashBooking', () => {
     c['rows'].set(rows);
     c['divisors'].set(new Map([['svc-surface', 4000], ['svc-air', null]]));
     expect(c['weightsFor']('svc-surface').chargeable).toBeCloseTo(16);
-    expect(c['weightsFor']('svc-air').chargeable).toBeCloseTo(12.8);
-    expect(c['weights']().chargeable).toBeCloseTo(12.8); // no mode chosen yet
+    expect(c['weightsFor']('svc-air').chargeable).toBe(13);
+    expect(c['weights']().chargeable).toBe(13); // no mode chosen yet
     c['modeId'].set('svc-surface');
     expect(c['weights']().volumetric).toBeCloseTo(16);
+    c['itemType'].set('DOCUMENT');
+    c['docWeightGrams'].set(250);
+    expect(c['weights']().chargeable).toBe(0.25); // a document keeps its grams
   });
 
   it('will not leave Package Details until the size rows add up to the number of pieces', () => {
@@ -352,7 +355,7 @@ describe('DomesticCashBooking', () => {
     c['airTypes'].set(new Set(['air']));
     c['clientSettings'].set({ fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
       cftSurface: 2700, cftAir: 6000, codSlabs: null });
-    expect(c['weightsFor']('srf').chargeable).toBeCloseTo(22.222);
+    expect(c['weightsFor']('srf').chargeable).toBe(23);
     expect(c['weightsFor']('air').chargeable).toBe(10);
     c['modeSettings'].set({ fuelPercent: 20, fuelOn: 'TOTAL', fovPercent: 0.2, fovValueLimit: 50000, fovPercentAbove: 0.1, fovMin: 100,
       cftSurface: null, cftAir: null, codSlabs: null });
@@ -392,14 +395,14 @@ describe('DomesticCashBooking', () => {
     it('weighs each mode with its own CFT, as the server does when it saves', () => {
       const { c, http } = open();
       answer(http);
-      expect(c['weightsFor']('svc-srf').chargeable).toBeCloseTo(46.296);
+      expect(c['weightsFor']('svc-srf').chargeable).toBe(47);
       expect(c['weightsFor']('svc-prm').chargeable).toBe(25);
     });
 
     it('falls back to the All Modes CFT for a mode whose settings did not load', () => {
       const { c, http } = open();
       answer(http, true);
-      expect(c['weightsFor']('svc-prm').chargeable).toBeCloseTo(46.296);
+      expect(c['weightsFor']('svc-prm').chargeable).toBe(47);
     });
 
     it('re-prices when a mode\'s CFT arrives, and drops it with the client', () => {

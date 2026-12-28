@@ -1,3 +1,4 @@
+import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -42,12 +43,12 @@ function slabsValid(array: AbstractControl): ValidationErrors | null {
 export interface FreightPreview { freight: number; minApplied: boolean; parts: string[]; }
 
 /**
- * The freight a card would charge for a weight, as the backend prices it: chargeable = max(weight, min chargeable weight); WHOLE =
+ * The freight a card would charge for a weight, as the backend prices it: chargeable = max(weight, min chargeable weight), a parcel's rounded up to the next full kg; WHOLE =
  * the slab the weight falls in prices every kg (or its flat price); TIERED = each slab prices only its own kilos (a fixed slab adds its
  * flat price once entered); then the minimum freight. Null when no slab covers the weight.
  */
 export function previewFreight(slabs: RateSlab[], weight: number, mode: SlabMode, minFreight: number, minChargeable: number): FreightPreview | null {
-  const w = Math.max(weight, minChargeable || 0);
+  const w = chargeableKg(false, weight, minChargeable || 0);
   const sorted = [...slabs].sort((a, b) => a.minWeight - b.minWeight);
   const covers = (s: RateSlab) => (w > s.minWeight || (s.minWeight === 0 && w >= 0)) && (s.maxWeight === null || s.maxWeight === undefined || w <= s.maxWeight);
   const slab = sorted.find(covers);

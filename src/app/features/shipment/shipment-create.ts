@@ -33,6 +33,7 @@ import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './f
 import {
   BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel
 } from '@features/charges-master/booking-charge.service';
+import { isDocumentLabel } from '@shared/utils/chargeable-weight';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { VoiceMicButton } from './components/voice-mic-button';
@@ -198,7 +199,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
           </app-card>
 
           <app-card title="Items" subtitle="Add every package on this shipment; weight and dimensions drive the chargeable weight.">
-            <app-item-entry-grid [initial]="voiceItems()" [volumetricDivisor]="volumetricDivisor()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
+            <app-item-entry-grid [initial]="voiceItems()" [volumetricDivisor]="volumetricDivisor()" [document]="documentPackage()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
@@ -879,6 +880,10 @@ export class ShipmentCreate implements OnInit {
   protected readonly myBranchCity = signal<string | null>(null);
   protected readonly serviceTypeOptions = signal<SelectOption[]>([]);
   protected readonly packageTypeOptions = signal<SelectOption[]>([]);
+  private readonly chosenPackageTypeId = signal<string | null>(null);
+  /** The chosen package type is Document: charged in grams, not on the next full kg. */
+  protected readonly documentPackage = computed(() =>
+    isDocumentLabel(this.packageTypeOptions().find((o) => o.value === this.chosenPackageTypeId())?.label));
   /** Freight of every service type for the current destination, weight and package type (zone tariff, else District Level
    *  Freight), so staff can see and pick a service the destination has a rate for. Null until a destination is priced. */
   protected readonly serviceRates = signal<ServiceRate[] | null>(null);
@@ -1488,6 +1493,8 @@ export class ShipmentCreate implements OnInit {
     this.masters.options('service-types').subscribe((o) => {
       this.serviceTypeOptions.set(o);
     });
+    this.chosenPackageTypeId.set(this.c('packageTypeId').value || null);
+    this.c('packageTypeId').valueChanges.subscribe((id) => this.chosenPackageTypeId.set(id || null));
     this.masters.options('package-types').subscribe((o) => {
       this.packageTypeOptions.set(o);
       // Non Document by default, so the zone tariff prices the booking straight away; staff can switch to Document.

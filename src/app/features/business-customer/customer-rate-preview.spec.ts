@@ -19,7 +19,7 @@ describe('previewFreight (same rules as the backend)', () => {
     expect(seven.freight).toBe(260);
     expect(seven.parts).toEqual(['5 kg × ₹40', '2 kg × ₹30']);
     expect(previewFreight(slabs, 12, 'TIERED', 0, 0)!.freight).toBe(390);
-    expect(previewFreight(slabs, 0.5, 'TIERED', 0, 0)!.freight).toBe(20);
+    expect(previewFreight(slabs, 0.5, 'TIERED', 0, 0)!.freight).toBe(40);
   });
 
   it('tiered with a fixed first slab adds its flat price once', () => {
