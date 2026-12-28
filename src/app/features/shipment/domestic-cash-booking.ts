@@ -987,12 +987,12 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** Chargeable weight on one service: whichever is higher, actual or volumetric
-   *  (L×W×H ÷ that service's divisor), rounded up to the next full kg. */
+   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg. */
   weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number } {
     const doc = this.itemType() === 'DOCUMENT';
     const actual = doc ? (this.docWeightGrams() ?? 0) / 1000 : actualKg(this.rows());
     const volumetric = doc ? 0 : volumetricKg(this.rows(), this.divisorFor(serviceTypeId));
-    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: chargeableKg(actual, volumetric) };
+    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: chargeableKg(doc, actual, volumetric) };
   }
 
   // Step 3

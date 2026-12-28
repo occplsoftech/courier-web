@@ -122,5 +122,9 @@ describe('ItemEntryGrid — weight preview', () => {
     internals.patch(0, { lengthCm: 30, widthCm: 20, heightCm: 15 }); // 9000 / 5000 = 1.8 kg
     fixture.detectChanges();
     expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 2 });
+
+    fixture.componentRef.setInput('document', true); // a document keeps its grams
+    fixture.detectChanges();
+    expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 1.8 });
   });
 });

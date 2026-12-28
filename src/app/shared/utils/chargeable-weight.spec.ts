@@ -1,12 +1,23 @@
-import { chargeableKg } from './chargeable-weight';
+import { chargeableKg, isDocumentLabel } from './chargeable-weight';
 
 describe('chargeableKg', () => {
-  it('takes the higher weight and rounds it up to the next full kg', () => {
-    expect(chargeableKg(0.1, 0)).toBe(1);
-    expect(chargeableKg(2, 0)).toBe(2);
-    expect(chargeableKg(2.001, 0)).toBe(3);
-    expect(chargeableKg(2, 4.8)).toBe(5);
-    expect(chargeableKg(0.1 + 0.2 + 0.7, 0)).toBe(1);
-    expect(chargeableKg(0, 0)).toBe(0);
+  it('rounds the higher weight of a parcel up to the next full kg', () => {
+    expect(chargeableKg(false, 0.1, 0)).toBe(1);
+    expect(chargeableKg(false, 2, 0)).toBe(2);
+    expect(chargeableKg(false, 2.001, 0)).toBe(3);
+    expect(chargeableKg(false, 2, 4.8)).toBe(5);
+    expect(chargeableKg(false, 0.1 + 0.2 + 0.7, 0)).toBe(1);
+    expect(chargeableKg(false, 0, 0)).toBe(0);
+  });
+
+  it('keeps a document in grams', () => {
+    expect(chargeableKg(true, 0.1, 0)).toBe(0.1);
+    expect(chargeableKg(true, 1.2, 0)).toBe(1.2);
+  });
+
+  it('tells the document package type by its label', () => {
+    expect(isDocumentLabel('Document (DOCUMENT)')).toBe(true);
+    expect(isDocumentLabel('Non Document (NON-DOC)')).toBe(false);
+    expect(isDocumentLabel(undefined)).toBe(false);
   });
 });

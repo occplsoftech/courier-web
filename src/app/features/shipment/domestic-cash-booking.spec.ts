@@ -35,6 +35,9 @@ describe('DomesticCashBooking', () => {
     expect(c['weights']().chargeable).toBe(13); // no mode chosen yet
     c['modeId'].set('svc-surface');
     expect(c['weights']().volumetric).toBeCloseTo(16);
+    c['itemType'].set('DOCUMENT');
+    c['docWeightGrams'].set(250);
+    expect(c['weights']().chargeable).toBe(0.25); // a document keeps its grams
   });
 
   it('will not leave Package Details until the size rows add up to the number of pieces', () => {

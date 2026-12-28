@@ -37,7 +37,7 @@ function emptyRow(): ItemRow {
  * chargeable shown here are a **client-side preview only**, using the same formula the
  * Pricing Engine's `VolumetricCalculator`/`ChargeableWeightCalculator` apply
  * (`volumetric = l*w*h/divisor * quantity`, the divisor being the chosen service type's own,
- * 5000 by default; `chargeable = max(actual, volumetric)`, rounded up to the next full kg) — the
+ * 5000 by default; `chargeable = max(actual, volumetric)`, a parcel's rounded up to the next full kg) — the
  * figures that actually book come back from the server in Step 3. `weight` itself is the
  * row's own total, entered directly — not multiplied by `quantity` the way L/W/H are.
  */
@@ -114,6 +114,8 @@ export class ItemEntryGrid {
   readonly initial = input<ShipmentItemRequest[] | null>(null);
   /** The chosen service type's volumetric divisor (Air and Surface differ); empty = 5000. */
   readonly volumetricDivisor = input<number | null | undefined>(null);
+  /** A document keeps its grams; anything else is charged on the next full kg. */
+  readonly document = input(false);
 
   readonly itemsChange = output<ShipmentItemRequest[]>();
   readonly weightChange = output<{ actual: number; volumetric: number; chargeable: number }>();
@@ -140,7 +142,7 @@ export class ItemEntryGrid {
 
   // Whichever is higher, actual or volumetric (L×W×H) — the backend prices the same way,
   // with no company-wide minimum.
-  protected readonly chargeableWeight = computed(() => chargeableKg(this.actualWeight(), this.volumetricWeight()));
+  protected readonly chargeableWeight = computed(() => chargeableKg(this.document(), this.actualWeight(), this.volumetricWeight()));
 
   constructor() {
     effect(() => {
