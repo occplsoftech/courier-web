@@ -101,6 +101,8 @@ export interface InvoiceSettings {
   nextInvoiceNo: number; nextInvoiceFy?: string | null; defaultCreditDays: number; msmeRegNo?: string | null;
   bankAccountNo?: string | null; bankIfsc?: string | null; bankName?: string | null; bankBranch?: string | null;
   sacCode?: string | null; serviceDescription?: string | null; terms?: string | null;
+  /** The company PAN printed on the invoice; empty = the company profile's. */
+  panNumber?: string | null;
   /** Read-only: what the next final invoice would be numbered today. */
   nextInvoiceNumber?: string | null;
   /** The invoice footer's contact; empty = the company profile's. */

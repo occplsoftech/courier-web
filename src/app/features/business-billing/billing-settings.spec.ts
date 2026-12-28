@@ -39,6 +39,19 @@ describe('Invoice settings', () => {
     req.flush({ success: true, data: settings() });
   });
 
+  it('saves the company PAN in capitals and refuses a wrong one', () => {
+    const { http, c } = setUp(settings({ panNumber: 'AAAAA0000A' }));
+    expect(c['c'].panNumber.value).toBe('AAAAA0000A');
+    c['c'].panNumber.setValue('12345');
+    c['save']();
+    http.expectNone((r) => r.method === 'PUT');
+    c['c'].panNumber.setValue('bbbbb1111b');
+    c['save']();
+    const req = http.expectOne((r) => r.url === `${API}/customer-invoices/settings` && r.method === 'PUT');
+    expect(req.request.body.panNumber).toBe('BBBBB1111B');
+    req.flush({ success: true, data: settings() });
+  });
+
   it('IS017: uploads the stamp and shows it; remove clears it', () => {
     const { http, f, el, c } = setUp(settings());
     expect(el.textContent).toContain('No stamp uploaded');
