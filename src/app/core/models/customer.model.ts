@@ -38,6 +38,8 @@ export interface CustomerBusinessFields {
   billingCity?: string | null;
   billingState?: string | null;
   billingPincode?: string | null;
+  /** From pincode when booking this customer's shipments; blank = the billing pincode. */
+  fromPincode?: string | null;
 }
 
 /** List projection — mirrors backend `CustomerSummaryResponse` (GET /customers). */

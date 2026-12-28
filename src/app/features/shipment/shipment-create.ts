@@ -1663,6 +1663,7 @@ export class ShipmentCreate implements OnInit {
         next: (cust) => {
           this.c('senderName').setValue(cust.displayName);
           this.c('senderContact').setValue(cust.mobile);
+          if (cust.fromPincode) this.c('pickupPincode').setValue(cust.fromPincode);
           // The payment-mode master has no CREDIT row: a credit customer is "To Be Billed" (TBB).
           const codes = ({ CREDIT: ['TBB'], TOPAY: ['TOPAY', 'TO_PAY'], PAID: ['PAID'] } as Record<string, string[]>)[cust.defaultPaymentMode ?? ''] ?? [];
           const mode = this.paymentModeOptions().find((o) => codes.some((code) => o.label.toUpperCase().endsWith(`(${code})`)));

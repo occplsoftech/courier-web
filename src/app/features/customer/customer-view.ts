@@ -79,6 +79,7 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
               <dt>Payment Mode</dt><dd>{{ paymentLabel(customer()!.defaultPaymentMode) }}</dd>
               <dt>Billing Frequency</dt><dd>{{ frequencyLabel(customer()!.billingFrequency) }}</dd>
               <dt>Billing Address</dt><dd>{{ billingAddress() || '—' }}</dd>
+              <dt>From Pincode (booking)</dt><dd>{{ customer()?.fromPincode || (customer()?.billingPincode ? customer()?.billingPincode + ' (billing)' : '—') }}</dd>
             </dl>
           </app-card>
 

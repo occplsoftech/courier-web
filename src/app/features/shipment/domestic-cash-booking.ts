@@ -1,4 +1,5 @@
 import { daysFor } from './delivery-days';
+import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -2340,7 +2341,8 @@ export class DomesticCashBooking implements OnInit {
     const addr = pickup.find((a) => a.isDefaultPickup) ?? pickup[0];
     this.d.update((d) => ({ ...d, pickupName: name, pickupAddress: addr ? this.addressText(addr) : billing,
       pickupContact: contact, pickupEmail: cust.email ?? '' }));
-    if (cust.billingPincode && PINCODE.test(cust.billingPincode)) this.lookup('from', cust.billingPincode);
+    const from = bookingFromPincode(cust);
+    if (PINCODE.test(from)) this.lookup('from', from);
   }
 
   /** Book the next shipment for the same client: clears the shipment, keeps the client and its side. */
