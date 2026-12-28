@@ -110,6 +110,15 @@ describe('TaxInvoiceSheet', () => {
     expect(render(sample()).querySelector('.ti-stamp')).toBeNull();
   });
 
+  // A flex <td> stops being a table cell: it shrinks, and the stamp spills over the contact row below it.
+  it('keeps the signature box a real table cell so the stamp stays inside it', () => {
+    const el = render(sample({ issuer: { ...sample().issuer!, stampDataUrl: 'data:image/png;base64,AAAA' } }));
+    document.body.appendChild(el);
+    const cell = el.querySelector('.ti-stamp')!.closest('td')!;
+    expect(getComputedStyle(cell).display).toBe('table-cell');
+    el.remove();
+  });
+
   // IS016 / IS018: bank details and the footer contact come from the issuer (Invoice settings).
   it('prints the bank details and footer contact from the issuer', () => {
     const text = render(sample({ issuer: { ...sample().issuer!, bankAccountNo: '1234567890', bankIfsc: 'HDFC0001234',
