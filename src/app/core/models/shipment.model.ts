@@ -132,6 +132,8 @@ export interface Shipment {
   /** Courier partner the hub forwarded it to, and that partner's AWB; null when not forwarded. */
   forwardProvider?: string | null;
   forwardAwb?: string | null;
+  /** The partner carrier's service it was booked for (we do not serve its PIN code); null for our own network. */
+  partnerCarrier?: string | null;
   /** Box sizes (GET /shipments only); absent when no size was entered. */
   boxes?: { quantity: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }[] | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */
@@ -164,6 +166,8 @@ export interface BulkTrackResponse {
 export interface ShipmentResponse {
   /** Priced at the company's default rates at booking (the credit customer had no rate of their own for the service). Optional: older servers omit it. */
   defaultRate?: boolean;
+  /** Booked for this partner carrier because we do not serve its PIN code; it is with them once `forward` says so. */
+  partnerCarrier?: { provider: string; service: string } | null;
   /** A credit booking saved without a rate: no freight yet, and not invoiced until it is priced. Optional: older servers omit it. */
   ratePending?: boolean;
   flowType?: FlowType;
@@ -521,6 +525,8 @@ export interface ShipmentFields {
   fovCharge?: number | null;
   /** The fuel surcharge typed in place of the client's fuel %. Null: the system's. */
   fuelCharge?: number | null;
+  /** Books for a partner carrier to a PIN code we do not serve: a `CarrierOption.quoteId`, for the same parcels. */
+  carrierQuoteId?: string | null;
   /** Only meaningful when this lane falls back to the Freight Factor grid (no route/rate
    *  available) — raises the matched cell's own factor. Must be >= the matched factor;
    *  the server refuses a smaller value. See `PricingResponse.appliedFreightFactor`. */
@@ -1397,6 +1403,30 @@ export interface ForwardOptions {
   collectFrom: string | null;
   options: ForwardOption[];
   unavailable: Array<{ providerCode: string; providerName: string; reason: string | null }>;
+  /** The partner carrier it was booked for: first in the options when it can take it. */
+  bookedFor?: { providerCode: string; serviceCode: string; serviceName: string } | null;
+}
+
+/** What is being booked, for `POST /carrier-quotes`. A parcel's weight is of all its pieces, its size of one. */
+export interface CarrierQuoteQuery {
+  bookingBranchId: string; deliveryPincode: string; destinationAreaId: string | null; packageTypeId: string | null;
+  paymentModeId: string | null; codAmount: number | null; businessCustomerId: string | null; declaredValue: number | null;
+  numberOfPackages: number;
+  parcels: Array<{ weightKg: number; lengthCm: number | null; widthCm: number | null; heightCm: number | null; pieces: number }>;
+}
+
+/** A partner carrier's service for a PIN code we do not serve; `freight` is what the customer pays before GST. */
+export interface CarrierOption {
+  quoteId: string; providerCode: string; providerName: string; serviceName: string; transportMode: string | null;
+  etaMinDays: number | null; etaMaxDays: number | null; chargeableWeightKg: number | null; freight: number; note: string | null;
+}
+
+export interface CarrierOptions {
+  /** Why no carrier is offered (our own network delivers there, To Pay...); then there are no options. */
+  blocker: string | null;
+  expiresAt: string | null;
+  options: CarrierOption[];
+  unavailable: Array<{ providerName: string; reason: string | null }>;
 }
 
 export interface ForwardResult {

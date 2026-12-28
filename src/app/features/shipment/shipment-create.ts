@@ -2384,7 +2384,7 @@ export class ShipmentCreate implements OnInit {
     this.service.checkServiceability(pincode, areaId, this.c('bookingBranchId').value).subscribe({
       next: (r) => {
         if (seq !== this.areaCheckSeq) return;
-        this.areaService.set(r.serviceable ? { state: 'ok' } : { state: 'off', message: r.message ?? 'Service unavailable for this area.' });
+        this.areaService.set(r.serviceable ? { state: 'ok' } : { state: 'off', message: `${r.message ?? 'Service unavailable for this area.'}${this.edit ? '' : ' To send it with a partner carrier, book it on Cash or Credit Shipment.'}` });
       },
       // a failed check never blocks booking: the server still refuses an unserviceable destination
       error: () => { if (seq === this.areaCheckSeq) this.areaService.set({ state: 'idle' }); }

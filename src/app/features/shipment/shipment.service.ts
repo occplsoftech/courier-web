@@ -5,7 +5,7 @@ import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import { PodFile } from '@core/models/pod.model';
-import {
+import { CarrierOptions, CarrierQuoteQuery,
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
   ShipmentItem, CreateShipmentRequest, ShipmentEditForm, UpdateShipmentRequest, AddShipmentDocumentRequest,
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
@@ -213,6 +213,11 @@ export class ShipmentService {
   /** Is this destination pincode and area serviceable? An unserviceable answer is counted for the report. */
   checkServiceability(pincode: string, areaId: string, branchId?: string | null) {
     return this.api.get<ServiceabilityCheck>('/serviceability/check', { pincode, areaId, ...(branchId ? { branchId } : {}) });
+  }
+
+  /** Partner carriers for a PIN code we do not serve; the page shows the failure itself. */
+  carrierQuotes(body: CarrierQuoteQuery) {
+    return this.api.post<CarrierOptions>('/carrier-quotes', body, new HttpContext().set(SILENT_ERRORS, true));
   }
 
   forwardOptions(id: string) { return this.api.get<ForwardOptions>(`${API.shipments}/${id}/forwarding/options`); }

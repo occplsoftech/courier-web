@@ -17,7 +17,7 @@ import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
+import { CarrierOption, CarrierOptions, CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
 import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
 import { ShipmentService } from './shipment.service';
 import { CustomerService } from '@features/customer/customer.service';
@@ -96,6 +96,8 @@ export function noServiceMessage(rates: ModeRate[], itemType: 'DOCUMENT' | 'PARC
 interface PincodeInfo {
   state: 'idle' | 'loading' | 'ok' | 'error'; city?: string | null; district?: string | null; areaId?: string | null;
   areaName?: string | null; zone?: string | null; region?: string | null; areas?: PincodeAreaRow[]; message?: string;
+  /** A pincode on file that we do not deliver to (a new booking only): why; partner carriers are offered instead of our modes. */
+  unserved?: string;
 }
 
 /** Per-piece grams × pieces, in kg. */
@@ -372,6 +374,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   </span>
                   @if (placeLine(toInfo()); as pl) { <span class="f__place" data-place="to">{{ pl }}</span> }
                   @if (toInfo().state === 'error') { <span class="f__err">{{ toInfo().message }}</span> }
+                  @if (toInfo().unserved; as why) { <span class="f__err" data-unserved>{{ why }} Partner carriers are shown under Mode of Dispatch.</span> }
                 </label>
                 @if (toInfo().areas?.length) {
                   <label class="f"><span class="f__l">Consignee (Receiver) Area</span>
@@ -414,7 +417,42 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
       </ng-template>
 
       <ng-template #tModes>
-              @if (ratesLoading() && !modes().length) {
+              @if (carrierMode()) {
+                <p class="no-service no-service--carrier" data-no-service>{{ toInfo().unserved ?? noService() }}{{ carriers()?.options?.length ? ' A partner carrier can deliver it: same shipment number and tracking for the customer.' : '' }}</p>
+                @if (carriersLoading() && !carriers()?.options?.length) {
+                  <p class="muted">Asking the partner carriers…</p>
+                } @else if (carriers(); as c) {
+                  @if (c.blocker) {
+                    <p class="no-service" role="alert" data-carrier-blocker>{{ c.blocker }}</p>
+                  } @else if (!c.options.length) {
+                    <p class="muted" data-no-carrier>No partner carrier can take this booking. An admin connects carriers under Courier Integrations.</p>
+                  } @else {
+                    <div class="modes" role="radiogroup" aria-label="Partner carrier">
+                      @for (o of c.options; track carrierKeyOf(o)) {
+                        <button type="button" class="mode" role="radio" [attr.data-carrier]="o.serviceName" [attr.aria-checked]="carrierKey() === carrierKeyOf(o)"
+                                [attr.tabindex]="roving(carrierKey(), carrierKeyOf(o), carrierKeyOf(c.options[0]))"
+                                [class.mode--on]="carrierKey() === carrierKeyOf(o)" (click)="pickCarrier(o)">
+                          <span class="mode__radio"></span>
+                          <span class="mode__name">{{ o.serviceName | uppercase }}</span>
+                          <span class="mode__def">Partner carrier</span>
+                          @if (showRates()) { <span class="mode__meta">Rate: <strong>₹ {{ carrierRate(o).estimate | number: '1.0-0' }}</strong></span> }
+                          @if (o.chargeableWeightKg) { <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ o.chargeableWeightKg | number: '1.3-3' }} kg</span> }
+                          <span class="mode__meta">Time to Deliver: {{ carrierDays(o) }}</span>
+                          @if (o.note) { <span class="mode__note">{{ o.note }}</span> }
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (c.unavailable.length) {
+                    <details class="unavail" [open]="!c.options.length && !c.blocker">
+                      <summary>Carriers that cannot take it ({{ c.unavailable.length }})</summary>
+                      <ul>@for (u of c.unavailable; track u.providerName) { <li><strong>{{ u.providerName }}</strong> <span>{{ u.reason }}</span></li> }</ul>
+                    </details>
+                  }
+                } @else {
+                  <p class="muted">Fill in the package details to see the partner carriers.</p>
+                }
+              } @else if (ratesLoading() && !modes().length) {
                 <p class="muted">Getting rates for every mode…</p>
               } @else if (!modes().length) {
                 @if (noService(); as msg) {
@@ -809,6 +847,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .mode__err { color: var(--danger); }
     .mode__def { grid-column: 2; justify-self: start; padding: 1px 8px; border-radius: 999px; font: 700 13px var(--font-sans); background: #fff6e0; color: #8a5a00; }
     .mode__note { grid-column: 2; }
+    .no-service--carrier.no-service { margin: 0 0 12px; background: var(--warning-bg, #fff7e6); color: var(--content-fg); }
     .no-service { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); font: 600 15px var(--font-sans); }
     .unavail { margin-top: 12px; font: 400 15px var(--font-sans); color: var(--content-muted); }
     .unavail summary { cursor: pointer; color: var(--content-fg); }
@@ -1008,6 +1047,79 @@ export class DomesticCashBooking implements OnInit {
   /** Set when no mode delivers to the destination pincode at all: shown instead of the "no charges" line. */
   protected readonly noService = computed(() =>
     noServiceMessage(this.unavailable(), this.itemType(), this.toPincode(), this.toInfo().city));
+
+  /** We do not deliver to this pincode: partner carriers are offered in place of our modes (a new booking only). */
+  protected readonly carrierMode = computed(() => !this.edit && (!!this.toInfo().unserved || (!this.modes().length && this.noService() !== null)));
+  protected readonly carriers = signal<CarrierOptions | null>(null);
+  protected readonly carriersLoading = signal(false);
+  /** The carrier service picked. Kept over a new price for it: a quote's id changes every time it is asked. */
+  protected readonly carrierKey = signal<string | null>(null);
+  private carriersSeq = 0;
+  protected carrierKeyOf(o: CarrierOption): string { return `${o.providerCode}|${o.serviceName}`; }
+  protected readonly carrier = computed(() =>
+    this.carrierMode() ? this.carriers()?.options.find((o) => this.carrierKeyOf(o) === this.carrierKey()) ?? null : null);
+  protected carrierDays(o: CarrierOption): string {
+    const to = o.etaMaxDays ?? o.etaMinDays;
+    if (to == null) return 'N/A';
+    return `${o.etaMinDays != null && o.etaMinDays !== to ? `${o.etaMinDays}–` : ''}${to} day${to === 1 ? '' : 's'}`;
+  }
+  /** Our service a carrier's booking goes under: the one of its transport mode (Air / Surface), else the first. */
+  private serviceFor(o: CarrierOption): string | null {
+    const all = this.serviceOptions();
+    const mode = /air|express/i.test(o.transportMode ?? '') ? /air|express/i : /surface/i;
+    const found = all.find((s) => mode.test(s.label) && !/cargo/i.test(s.label)) ?? all[0];
+    return found ? String(found.value) : null;
+  }
+  protected carrierRate(o: CarrierOption): ModeRate {
+    const freight = Number(o.freight);
+    const gst = Math.round(freight * this.gstPercent()) / 100;
+    return { serviceTypeId: this.serviceFor(o) ?? '', label: o.serviceName, total: freight, freight, oda: 0, extras: 0, gst,
+      estimate: Math.round(freight + gst), days: o.etaMaxDays ?? o.etaMinDays, chargeable: this.weights().chargeable };
+  }
+  protected pickCarrier(o: CarrierOption): void {
+    this.modeId.set(this.serviceFor(o));
+    this.carrierKey.set(this.carrierKeyOf(o));
+  }
+  /** What the carriers price: anything here changed asks them again. */
+  private readonly carrierInputs = computed(() => !this.carrierMode() || this.stepError(0) || this.stepError(1) ? null : JSON.stringify({
+    bookingBranchId: this.branchId!, deliveryPincode: this.toPincode(), destinationAreaId: this.toInfo().areaId ?? null,
+    packageTypeId: this.packageTypeId(), paymentModeId: this.paymentModeId(),
+    codAmount: this.isCod() ? Number(this.codAmount()) || null : null, businessCustomerId: this.client()?.id ?? null,
+    declaredValue: Number(this.d()['packageValue']) || null, numberOfPackages: this.numPieces() || 1,
+    parcels: this.itemType() === 'DOCUMENT'
+      ? [{ weightKg: round3((this.docWeightGrams() ?? 0) / 1000), lengthCm: null, widthCm: null, heightCm: null, pieces: this.numPieces() || 1 }]
+      : this.rows().map((r) => ({ weightKg: round3(((r.weightGrams ?? 0) * r.pieces) / 1000), lengthCm: r.length, widthCm: r.width, heightCm: r.height, pieces: r.pieces }))
+  }));
+  private loadCarriers(inputs: string): void {
+    const seq = ++this.carriersSeq;
+    this.carriersLoading.set(true);
+    this.shipments.carrierQuotes(JSON.parse(inputs)).pipe(catchError((e: HttpErrorResponse) => of<CarrierOptions>({
+      blocker: e?.error?.message ?? 'The partner carriers could not be asked. Try again in a moment.', expiresAt: null, options: [], unavailable: [] })))
+      .subscribe((r) => {
+        if (seq !== this.carriersSeq) return;
+        this.carriers.set(r);
+        this.carriersLoading.set(false);
+        const picked = this.carrier();
+        if (picked) this.modeId.set(this.serviceFor(picked)); else this.carrierKey.set(null);
+        if (this.awaitModes) { this.awaitModes = false; this.focusModes(); }
+      });
+  }
+  /** The carriers' prices ran out while the form was open: asks again, and says so. */
+  private carriersExpired(): boolean {
+    const until = this.carrier() ? this.carriers()?.expiresAt : null;
+    const inputs = this.carrierInputs();
+    if (!until || !inputs || new Date(until).getTime() - Date.now() > 30_000) return false;
+    this.loadCarriers(inputs);
+    this.notify.error('The partner carrier prices had expired and are being checked again. Look at the amount, then book.');
+    return true;
+  }
+  /** Why the carrier part is not ready; null when it is, or when our own network delivers. */
+  private carrierError(): string | null {
+    if (!this.carrierMode()) return null;
+    if (this.credit && this.reverse()) return 'A reverse shipment (return pickup) cannot be booked for a partner carrier.';
+    if (this.carriersLoading()) return 'The partner carriers are being asked — try again in a moment.';
+    return this.carriers()?.blocker ?? (this.carrier() ? null : 'Please select a partner carrier.');
+  }
   /** The services that got no price for this destination and weight, each with the reason (shown under the modes). */
   protected readonly unavailable = signal<ModeRate[]>([]);
   /** Risk cover (FOV) ticked: 0.2% of the package value, at least ₹100, plus GST on it. */
@@ -1245,7 +1357,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly cargoMin = CARGO_MIN_KG;
   protected cargoNote(m: ModeRate): boolean { return !!m.cargo && m.chargeable < CARGO_MIN_KG; }
   protected readonly firstModeId = computed(() => this.modes().find((m) => m.total !== null)?.serviceTypeId ?? null);
-  protected readonly chosen = computed(() => this.modes().find((m) => m.serviceTypeId === this.modeId()) ?? null);
+  protected readonly chosen = computed(() => this.carrierMode() ? (this.carrier() ? this.carrierRate(this.carrier()!) : null) : this.modes().find((m) => m.serviceTypeId === this.modeId()) ?? null);
 
   // Step 4
   protected readonly d = signal<Record<string, string>>({
@@ -1399,6 +1511,24 @@ export class DomesticCashBooking implements OnInit {
       timer = setTimeout(() => { this.ratesKey = key; this.loadRates(); }, 400);
     });
     this.destroyRef.onDestroy(() => clearTimeout(timer));
+    // Partner carriers: asked again whenever what they price changes (debounced); a price for the old booking is never booked.
+    let carrierTimer: ReturnType<typeof setTimeout> | undefined;
+    effect(() => {
+      const inputs = this.carrierInputs();
+      untracked(() => {
+        clearTimeout(carrierTimer);
+        this.carriersSeq++;
+        if (!inputs) {
+          this.carriers.set(null);
+          this.carriersLoading.set(false);
+          if (!this.carrierMode()) this.carrierKey.set(null);
+          return;
+        }
+        this.carriersLoading.set(true);
+        carrierTimer = setTimeout(() => this.loadCarriers(inputs), 600);
+      });
+    });
+    this.destroyRef.onDestroy(() => clearTimeout(carrierTimer));
   }
 
   /** Fills every field from the saved shipment, without the client's record overwriting the parties. */
@@ -1616,7 +1746,9 @@ export class DomesticCashBooking implements OnInit {
     }
     return forkJoin({ geo, svc: this.shipments.checkServiceability(code, area.areaId, this.branchId).pipe(catchError(() => of(null))) }).pipe(
       map(({ geo: g, svc }): PincodeInfo => svc && !svc.serviceable
-        ? { ...base, state: 'error', city: svc.cityName ?? area.cityName, message: svc.message ?? 'Delivery is not available to this area.' }
+        ? this.edit ? { ...base, state: 'error', city: svc.cityName ?? area.cityName, message: svc.message ?? 'Delivery is not available to this area.' }
+          : { ...base, state: 'ok', city: g?.cityName ?? svc.cityName ?? area.cityName, district: g?.districtName ?? null,
+            unserved: svc.message ?? 'Delivery is not available to this area.' }
         : { ...base, state: 'ok', city: g?.cityName ?? svc?.cityName ?? area.cityName, district: g?.districtName ?? null })
     );
   }
@@ -1627,7 +1759,7 @@ export class DomesticCashBooking implements OnInit {
     const area = cur.areas?.find((a) => a.areaId === areaId);
     if (!area || area.areaId === cur.areaId) return;
     const seq = ++this.lookupSeq.to;
-    this.toInfo.set({ ...cur, state: 'loading', areaId: area.areaId, areaName: area.areaName });
+    this.toInfo.set({ ...cur, unserved: undefined, state: 'loading', areaId: area.areaId, areaName: area.areaName });
     this.resolveArea('to', this.toPincode(), area, cur.zone ?? null, cur.areas ?? [])
       .pipe(map((r): PincodeInfo => ({ ...r, region: cur.region })))
       .subscribe((r) => { if (seq === this.lookupSeq.to) this.toInfo.set(this.keepSavedPlace('to', this.toPincode(), r)); });
@@ -1752,8 +1884,9 @@ export class DomesticCashBooking implements OnInit {
     if (!section?.contains(from)) return false;
     const next = this.navStops().find((el) => from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
     if (next && section.contains(next)) return false; // still inside Packages
-    if (this.modes().length && !this.ratesLoading()) { this.focusModes(); return true; }
+    if ((this.modes().length || this.carriers()?.options.length) && !this.ratesLoading()) { this.focusModes(); return true; }
     this.awaitModes = true;
+    if (this.toInfo().unserved) return true; // the carriers are on their way
     this.ratesKey = this.ratesKeyNow(); // the debounced refresh then sees nothing new to fetch
     this.loadRates();
     return true;
@@ -1762,7 +1895,7 @@ export class DomesticCashBooking implements OnInit {
   private focusModes(): void {
     setTimeout(() => {
       this.cdr.detectChanges();
-      const opt = this.host.nativeElement.querySelector<HTMLElement>('[aria-label="Delivery mode"] [role="radio"][tabindex="0"]');
+      const opt = this.host.nativeElement.querySelector<HTMLElement>('.modes [role="radio"][tabindex="0"]');
       if (opt) { opt.focus(); return; }
       const desc = this.host.nativeElement.querySelector<HTMLElement>('textarea');
       desc?.focus();
@@ -1869,7 +2002,7 @@ export class DomesticCashBooking implements OnInit {
         return total === pieces ? null : `Pieces of same size add up to ${total}, but Number of Pieces is ${pieces}.`;
       }
       case 2:
-        return this.chosen() ? null : 'Please select a mode of shipment.';
+        return this.carrierError() ?? (this.chosen() ? null : 'Please select a mode of shipment.');
       case 3: {
         const d = this.d();
         const required: [string, string][] = [['packageDescription', 'Package Description'], ['packageValue', 'Package Value'],
@@ -1889,6 +2022,7 @@ export class DomesticCashBooking implements OnInit {
         return this.credit ? this.codError() ?? (this.edit ? this.amountError() : null) : null;
       }
       case 4:
+        if (this.carrierError()) return this.carrierError();
         if (this.amountError()) return this.amountError();
         if (!this.edit && this.isPaidMode() && this.payMethod() === 'UPI_QR' && !this.upiReceivedBy()) {
           return 'Choose the company admin whose QR/UPI the customer paid into.';
@@ -1913,7 +2047,7 @@ export class DomesticCashBooking implements OnInit {
     const services = this.serviceOptions();
     const areaId = this.toInfo().areaId;
     if (this.kept) { this.modes.set(this.keptModes()); this.unavailable.set([]); return; }
-    if (!services.length || !areaId || !this.branchId) { this.modes.set([]); this.unavailable.set([]); return; }
+    if (!services.length || !areaId || !this.branchId || this.toInfo().unserved) { this.ratesSeq++; this.ratesLoading.set(false); this.modes.set([]); this.unavailable.set([]); return; }
     this.ratesLoading.set(true);
     const seq = ++this.ratesSeq;
     const calls: Observable<ModeRate>[] = services.map((svc) => {
@@ -2042,6 +2176,7 @@ export class DomesticCashBooking implements OnInit {
       d['deliveryEmail'].trim() && `Delivery email: ${d['deliveryEmail'].trim()}`
     ].filter(Boolean).join(' · ');
     return {
+      ...(this.carrier() ? { carrierQuoteId: this.carrier()!.quoteId } : {}),
       bookedVia: this.credit ? 'CREDIT' : 'CASH', bookingBranchId: this.branchId!, manualShipmentNumber: this.awbNumber().trim() || null,
       pickupPincode: this.fromPincode(), deliveryPincode: this.toPincode(), destinationAreaId: this.toInfo().areaId ?? null,
       senderName: d['pickupName'].trim(), senderAddress: d['pickupAddress'].trim(), senderContact: d['pickupContact'],
@@ -2072,6 +2207,7 @@ export class DomesticCashBooking implements OnInit {
       const error = this.stepError(i);
       if (error) { this.notify.error(`${names[i]}: ${error}`); if (error === this.amountError()) this.focusAmountProblem(); return; }
     }
+    if (this.carriersExpired()) return;
     if (this.ratesLoading()) { this.notify.error('Rates are still updating — try again in a moment.'); return; }
     const awb = this.awbNumber().trim();
     if (!awb) { this.finish(); return; }
@@ -2261,6 +2397,7 @@ export class DomesticCashBooking implements OnInit {
         return;
       }
     }
+    if (this.carriersExpired()) { this.previewOpen.set(false); return; }
     if (this.edit) {
       if (!this.edit.saving()) this.edit.save({ body: this.buildEdit(), amount: this.finalAmount() });
       return;

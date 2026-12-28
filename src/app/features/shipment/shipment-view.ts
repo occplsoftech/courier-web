@@ -183,6 +183,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           }
         </div>
 
+        @if (!shipment()!.forward && shipment()!.partnerCarrier; as p) {
+          <app-card title="Partner carrier">
+            <p class="sv__name" data-partner-carrier>Booked for {{ p.service }}</p>
+            <p class="sv__sub">We do not deliver to {{ shipment()!.deliveryPincode }}. Bring it to the hub and forward it to {{ p.service }} from there; the price is already in the customer's amount.</p>
+          </app-card>
+        }
         @if (shipment()!.forward; as f) {
           <app-card title="Courier partner">
             @if (f.state === 'BOOKED') {
