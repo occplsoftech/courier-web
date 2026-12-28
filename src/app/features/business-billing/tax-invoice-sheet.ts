@@ -121,9 +121,9 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
             @if (co?.gstNumber) { <div><b>GST NO</b> {{ co?.gstNumber }}</div> }
           </td>
           <td class="ti-c"><b>RECEIVER'S SEAL &amp; SIGNATURE</b></td>
-          <td class="ti-c ti-auth"><b>For {{ co?.name }} :</b>
+          <td class="ti-c"><div class="ti-auth"><b>For {{ co?.name }} :</b>
             @if (co?.stampDataUrl) { <img class="ti-stamp" [src]="co?.stampDataUrl" alt="Company stamp" /> }
-            <span>AUTHORISED SIGNATURE</span></td>
+            <span>AUTHORISED SIGNATURE</span></div></td>
         </tr>
         <tr><td colspan="3" class="ti-c ti-contact">
           @if (co?.phone) { <b>Tel # :</b> {{ co?.phone }} }
@@ -214,7 +214,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-c { text-align:center !important; }
     .ti-words { padding:12px 8px !important; }
     .ti-sign td { width:33%; height:120px; } .ti-sign .ti-contact { height:auto; padding:12px !important; }
-    .ti-auth { display:flex; flex-direction:column; justify-content:space-between; min-height:120px; }
+    /* The flex box sits inside the cell: display:flex on the td itself takes it out of the table layout. */
+    .ti-auth { display:flex; flex-direction:column; justify-content:space-between; min-height:108px; }
     .ti-lines { font-size:11.5px; } .ti-lines__head th { font-size:14px; padding:8px !important; }
     .ti-lines tfoot td { font-weight:700; border-top:2px solid #222; }
     .ti-note { font-size:10.5px; color:#555; }
