@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -49,7 +50,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
         <ng-template #row let-x>
           <td><span class="mono">{{ x.shipmentNumber }}</span></td>
           <td>{{ x.bookingDate }}</td>
-          <td>{{ x.toCity || '—' }}</td>
+          <td>{{ reportCity(x) || '—' }}</td>
           <td>{{ x.deliveryState || '—' }}</td>
           <td class="num">{{ x.netAmount != null ? ('₹' + (x.netAmount | number: '1.2-2')) : '—' }}</td>
           <td class="num">{{ x.commissionOnBasicFreight != null ? ('₹' + (x.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
@@ -76,6 +77,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
   `]
 })
 export class CommissionBranchDetail implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);

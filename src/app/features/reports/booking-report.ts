@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { reportCity } from '@shared/utils/report-city';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -62,7 +63,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
-          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ reportCity(s) || '—' }}</td>
           <td>{{ s.deliveryState || '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.receiverName }}</td>
@@ -101,6 +102,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
   `]
 })
 export class BookingReport implements OnInit {
+  protected readonly reportCity = reportCity;
   private readonly service = inject(ShipmentService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -215,7 +217,7 @@ export class BookingReport implements OnInit {
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       'companyCommissionOnBasicFreight', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), r.toCity ?? '', r.deliveryState ?? '',
+      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId), reportCity(r), r.deliveryState ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.chargeableWeight, r.netAmount ?? '',
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
