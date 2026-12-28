@@ -84,11 +84,11 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
         @if (editing()) {
           <app-card class="inv-noprint" title="Edit proforma" subtitle="The final invoice number and date are filled in; change them if needed. The number follows the series FY/MON/No.">
             <div class="inv-edit">
-              <app-input [control]="eNumber" label="Invoice series (final invoice no.)" [maxLength]="40" placeholder="e.g. 2026-27/DEC/105" />
+              <app-input [control]="eNumber" label="Invoice series (final invoice no.)" [maxLength]="40" placeholder="e.g. 2026-27/DEC/005" />
               <app-input [control]="eDate" label="Invoice date" type="date" />
               <app-input [control]="eCredit" label="Credit period (days)" type="number" [min]="0" />
               <app-input [control]="ePo" label="PO number" [maxLength]="50" />
-              <app-input [control]="ePoDate" label="PO date" type="date" />
+              <app-input [control]="ePoDate" label="PO Date" type="date" />
               <app-input [control]="eVendor" label="Vendor code" [maxLength]="50" />
               <app-input class="inv-edit__wide" [control]="eRemarks" label="Remarks" [maxLength]="255" />
               <div class="inv-pay__actions">

@@ -31,7 +31,7 @@ import { BusinessBillingService } from './business-billing.service';
         <app-card>
           <h2 class="h">Invoice series</h2>
           <p class="note">Final invoices are numbered <strong>FY/MONTH/number</strong> and the number runs on through the financial year
-            (April to March), e.g. 2026-27/DEC/104 then 2026-27/JAN/105. A proforma only gets its number when you click Create invoice.
+            (April to March), e.g. 2026-27/DEC/004 then 2026-27/JAN/005. A proforma only gets its number when you click Create invoice.
             @if (next()) { <br>Next final invoice today: <strong>{{ next() }}</strong> }</p>
           <div class="g">
             <app-input [control]="c.nextInvoiceNo" label="Next invoice no." type="number" [min]="1" [required]="true" errorMessage="Enter 1 or more" />
@@ -41,7 +41,10 @@ import { BusinessBillingService } from './business-billing.service';
 
         <app-card>
           <h2 class="h">Printed on the invoice</h2>
+          <p class="note">Printed on proformas and tax invoices. Leave the PAN empty to print the company profile's.</p>
           <div class="g">
+            <app-input [control]="c.panNumber" label="Company PAN no." placeholder="AAAAA0000A" [maxLength]="10"
+              errorMessage="10 characters, like AAAAA0000A" />
             <app-input [control]="c.msmeRegNo" label="MSME reg. no." [maxLength]="50" />
             <app-input [control]="c.sacCode" label="SAC / HSN code" [maxLength]="10" />
             <app-input [control]="c.serviceDescription" label="Description of service" [maxLength]="100" />
@@ -129,6 +132,7 @@ export class BillingSettings implements OnInit {
   protected readonly c = {
     nextInvoiceNo: new FormControl<number>(1, { nonNullable: true, validators: [Validators.required, Validators.min(1)] }),
     defaultCreditDays: new FormControl<number>(0, { nonNullable: true, validators: [Validators.min(0), Validators.max(365)] }),
+    panNumber: new FormControl<string>('', { nonNullable: true, validators: [Validators.pattern(/^\s*$|^\s*[A-Za-z]{5}[0-9]{4}[A-Za-z]\s*$/)] }),
     msmeRegNo: text(), sacCode: text(), serviceDescription: text(), bankAccountNo: text(), bankIfsc: text(),
     bankName: text(), bankBranch: text(), terms: text(),
     invoicePhone: text(), invoiceEmail: new FormControl<string>('', { nonNullable: true, validators: [Validators.email] }),
@@ -150,7 +154,7 @@ export class BillingSettings implements OnInit {
     const blank = (s: string) => (s.trim() ? s.trim() : null);
     const body: InvoiceSettings = {
       nextInvoiceNo: Number(v.nextInvoiceNo), defaultCreditDays: Number(v.defaultCreditDays || 0),
-      msmeRegNo: blank(v.msmeRegNo), sacCode: blank(v.sacCode), serviceDescription: blank(v.serviceDescription),
+      panNumber: blank(v.panNumber)?.toUpperCase() ?? null, msmeRegNo: blank(v.msmeRegNo), sacCode: blank(v.sacCode), serviceDescription: blank(v.serviceDescription),
       bankAccountNo: blank(v.bankAccountNo), bankIfsc: blank(v.bankIfsc)?.toUpperCase() ?? null,
       bankName: blank(v.bankName), bankBranch: blank(v.bankBranch), terms: blank(v.terms),
       invoicePhone: blank(v.invoicePhone), invoiceEmail: blank(v.invoiceEmail), invoiceWebsite: blank(v.invoiceWebsite)
@@ -191,7 +195,7 @@ export class BillingSettings implements OnInit {
     this.stamp.set(s.stampDataUrl ?? null);
     this.form.setValue({
       nextInvoiceNo: s.nextInvoiceNo ?? 1, defaultCreditDays: s.defaultCreditDays ?? 0,
-      msmeRegNo: s.msmeRegNo ?? '', sacCode: s.sacCode ?? '', serviceDescription: s.serviceDescription ?? '',
+      panNumber: s.panNumber ?? '', msmeRegNo: s.msmeRegNo ?? '', sacCode: s.sacCode ?? '', serviceDescription: s.serviceDescription ?? '',
       bankAccountNo: s.bankAccountNo ?? '', bankIfsc: s.bankIfsc ?? '', bankName: s.bankName ?? '',
       bankBranch: s.bankBranch ?? '', terms: s.terms ?? '',
       invoicePhone: s.invoicePhone ?? '', invoiceEmail: s.invoiceEmail ?? '', invoiceWebsite: s.invoiceWebsite ?? ''

@@ -62,7 +62,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           </td>
           <td><b>Customer A/C. :</b> {{ i.customer.code || '—' }}</td>
           <td><b>PO Number :</b> {{ i.poNumber || '' }}</td>
-          <td><b>PO date :</b> {{ i.poDate ? (i.poDate | date: 'dd-MM-yyyy') : '' }}</td>
+          <td><b>PO Date :</b> {{ i.poDate ? (i.poDate | date: 'dd-MM-yyyy') : '' }}</td>
         </tr>
         <tr>
           <td><b>{{ i.proforma ? 'Proforma No.' : 'Invoice No.' }} :</b> {{ i.invoiceNumber }}</td>
@@ -92,7 +92,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
         <tr><th class="ti-half ti-h">Summary (Booking Consignment)</th><th class="ti-half ti-h">Summary of Freight</th></tr>
         <tr>
           <td class="ti-bank">
-            <div class="ti-sub">{{ i.shipmentsCount }} consignment(s) · {{ i.totalWeight | number: '1.0-3' }} kg</div>
+            <div class="ti-sub">{{ i.shipmentsCount }} consignment(s)</div>
             <b>Bank Details :</b>
             <div><b>A/C No. :</b> {{ co?.bankAccountNo || '—' }}</div>
             <div><b>IFSC :</b> {{ co?.bankIfsc || '—' }}</div>

@@ -58,6 +58,15 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toContain('Pay on time.');
   });
 
+  it('prints the company PAN on the proforma and the tax invoice, and no weight in the booking summary', () => {
+    for (const proforma of [true, false]) {
+      TestBed.resetTestingModule();
+      const el = render(sample({ proforma, issuer: { ...sample().issuer!, panNumber: 'AAAAA0000A' } }));
+      expect(el.querySelector('.ti-top')!.textContent).toContain('AAAAA0000A');
+      expect(el.querySelector('.ti-bank .ti-sub')!.textContent!.trim()).toMatch(/^\d+ consignment\(s\)$/);
+    }
+  });
+
   it('prints IGST for a customer in another state', () => {
     const inv = sample({ tax: { ...sample().tax!, intraState: false, cgstAmount: 0, sgstAmount: 0, igstAmount: 4919.4, supplyState: 'Karnataka' } });
     const text = render(inv).textContent!.replace(/\s+/g, ' ');
