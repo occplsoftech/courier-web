@@ -77,7 +77,7 @@ const MAX_NUMBERS = 200;
               <td class="num">{{ r.shipment.netAmount != null ? ('₹' + (r.shipment.netAmount | number: '1.2-2')) : '—' }}</td>
               <td>{{ r.shipment.receivedAt ? (r.shipment.receivedAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
               <td>{{ r.shipment.deliveredAt ? (r.shipment.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
-              <td><app-shipment-status-badge [status]="r.shipment.status" /></td>
+              <td><app-shipment-status-badge [status]="r.shipment.status" [undelivered]="r.shipment.undelivered" [returning]="!!r.shipment.rto" /></td>
             } @else {
               <td colspan="16" class="not-found">Not Found</td>
             }

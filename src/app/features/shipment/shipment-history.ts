@@ -6,6 +6,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { ShipmentStatusHistoryEntry } from '@core/models/shipment.model';
 import { ShipmentStatusBadge } from './components/shipment-status-badge';
+import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ShipmentService } from './shipment.service';
 
 /** Shipment History — the append-only status timeline, oldest first. GET /shipments/{id}/history. */
@@ -13,7 +14,7 @@ import { ShipmentService } from './shipment.service';
   selector: 'app-shipment-history',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, UiCard, UiLoader, ShipmentStatusBadge],
+  imports: [DatePipe, RouterLink, UiCard, UiLoader, ShipmentStatusBadge, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -33,8 +34,9 @@ import { ShipmentService } from './shipment.service';
                 <div class="tl__dot"></div>
                 <div class="tl__body">
                   <div class="tl__head">
+                    @if (e.title) { <app-status-badge [value]="e.status" [label]="e.title" [tone]="e.step === 'REATTEMPT' ? 'warning' : 'danger'" /> } @else {
                     @if (e.previousStatus) { <app-shipment-status-badge [status]="e.previousStatus" /> <span class="tl__arrow">→</span> }
-                    <app-shipment-status-badge [status]="e.status" />
+                    <app-shipment-status-badge [status]="e.status" /> }
                     <span class="tl__at">{{ e.changedAt | date: 'medium' }}</span>
                   </div>
                   @if (e.remarks) { <p class="tl__remarks">{{ e.remarks }}</p> }

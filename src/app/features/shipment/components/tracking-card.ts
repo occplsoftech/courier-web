@@ -45,7 +45,7 @@ import { ShipmentStatus } from '@core/models/shipment.model';
         }
       </div>
       <div class="tc__meta">
-        <app-shipment-status-badge [status]="status()" />
+        <app-shipment-status-badge [status]="status()" [undelivered]="undelivered()" [returning]="returning()" />
         <span class="tc__date">Booked {{ bookingDate() | date: 'mediumDate' }}</span>
         @if (deliveredAt()) {
           <span class="tc__date tc__date--delivered">Delivered {{ deliveredAt() | date: 'mediumDate' }}</span>
@@ -76,6 +76,8 @@ export class TrackingCard {
   readonly shipmentNumber = input.required<string>();
   readonly trackingNumber = input.required<string>();
   readonly status = input.required<ShipmentStatus>();
+  readonly undelivered = input<{ open: boolean; attempts: number } | null | undefined>(null);
+  readonly returning = input(false);
   readonly bookingDate = input.required<string>();
   readonly expectedDeliveryDate = input<string | null>(null);
   readonly deliveredAt = input<string | null>(null);

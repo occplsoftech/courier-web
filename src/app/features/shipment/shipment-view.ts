@@ -22,7 +22,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { switchBlocker, switchMessage } from './payment-mode-switch';
-import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
+import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, JourneyStep, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { AddPodInput, ShipmentPodCard } from './components/shipment-pod-card';
@@ -92,7 +92,8 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           </div>
         }
         <app-tracking-card [shipmentNumber]="shipment()!.shipmentNumber" [trackingNumber]="shipment()!.trackingNumber"
-                           [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
+                           [status]="shipment()!.status" [undelivered]="shipment()!.undelivered" [returning]="!!shipment()!.rto"
+                           [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
                            [holders]="holders()"
@@ -216,6 +217,16 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           </app-card>
         }
 
+        @if (failedNow(); as u) {
+          <div class="pm-flag sv__failed" role="status" data-undelivered>
+            <mat-icon>report</mat-icon>
+            <div>
+              <strong>Undelivered (attempt {{ u.attempts }}){{ u.reasonLabel ? ': ' + u.reasonLabel : '' }}</strong>
+              <span>@if (u.at) { {{ u.at | date: 'dd MMM yyyy, h:mm a' }} }@if (u.note) { · {{ u.note }} } · Waiting to be sent out again or returned</span>
+            </div>
+          </div>
+        }
+
         @if (shipment()!.rto; as r) {
           <app-card title="Return to sender (RTO)">
             @if (shipment()!.status === 'RETURNED') {
@@ -251,12 +262,12 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             @if (loadingDetails()) {
               <app-loader [minHeight]="140" caption="Loading…" />
             } @else if (combinedHistory(); as lines) {
-              <!-- Went to an outside courier: our steps and the courier's scans together, newest first. -->
-              @if (!drs()?.courierTracking?.scans?.length) { <p class="text-caption">The courier has not sent any scans yet.</p> }
+              <!-- Went to an outside courier, failed a delivery or is a return: every step, with the courier's scans, newest first. -->
+              @if (drs()?.courierTracking && !drs()?.courierTracking?.scans?.length) { <p class="text-caption">The courier has not sent any scans yet.</p> }
               <div class="tl" data-combined-history>
                 @for (l of lines; track $index) {
-                  <div class="tl__row tl__row--done">
-                    <div class="tl__icon"><mat-icon>{{ l.courier ? 'local_shipping' : timelineIcon(l.status ?? '') }}</mat-icon></div>
+                  <div class="tl__row tl__row--done" [class.tl__row--bad]="l.step === 'UNDELIVERED'" [attr.data-step]="l.step">
+                    <div class="tl__icon"><mat-icon>{{ l.courier ? 'local_shipping' : (l.step && stepIcon(l.step)) || timelineIcon(l.status ?? '') }}</mat-icon></div>
                     <div class="tl__body">
                       <strong>{{ l.title }}</strong>
                       @if (l.note) { <span class="text-caption">{{ l.note }}</span> }
@@ -638,6 +649,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
     .tl__row { display:flex; gap:14px; align-items:flex-start; padding:10px 4px; position:relative; }
     .tl__row:not(:last-child)::before { content:''; position:absolute; left:19px; top:40px; bottom:-2px; width:2px; background:var(--surface-border); }
     .tl__icon { width:38px; height:38px; border-radius:50%; background:var(--surface-muted); color:var(--content-muted); display:grid; place-items:center; flex:0 0 auto; z-index:1; }
+    .sv__failed { border-color:var(--danger); background:var(--danger-bg); color:var(--danger); }
+    .tl__row--bad .tl__icon.tl__icon { background:var(--danger-bg); color:var(--danger); }
+    .tl__row--bad .tl__body strong { color:var(--danger); }
     .tl__row--done .tl__icon { background:var(--brand-50); color:var(--brand-600); }
     .tl__body { display:flex; flex-direction:column; gap:2px; padding-top:6px; }
     .tl__body strong { font:600 17px var(--font-sans); color:var(--content-fg); }
@@ -1219,6 +1233,14 @@ export class ShipmentView implements OnInit {
     });
   }
 
+  stepIcon(step: JourneyStep): string | null {
+    return step === 'UNDELIVERED' ? 'report' : step.startsWith('RTO') || step === 'RETURNED' ? 'assignment_return' : null;
+  }
+  /** The last failed attempt, until the parcel goes out again, is delivered or returned. */
+  readonly failedNow = computed(() => {
+    const s = this.shipment();
+    return s?.status === 'IN_SCAN' && s.undelivered?.open ? s.undelivered : null;
+  });
   timelineIcon(status: string): string { return TIMELINE_ICONS[status] ?? 'circle'; }
 
   /** A step with no record before one that happened was skipped (e.g. an imported shipment, or a local delivery
@@ -1259,10 +1281,12 @@ export class ShipmentView implements OnInit {
     const name = s?.partnerStatus?.courier || (booked ? this.courierName(booked.provider) : null) || this.drs()?.coLoaderName;
     return [name, number].filter(Boolean).join(' · ');
   });
-  /** Our steps and the outside courier's scans as one list; null when Shipway does not track the shipment. */
+  /** Every step (with the outside courier's scans) as one list, once Shipway tracks the shipment or it failed a delivery or
+   *  is a return: the fixed steps have room for one try only. Null otherwise. */
   readonly combinedHistory = computed(() => {
-    const t = this.drs()?.courierTracking;
-    if (!t) return null;
+    const tracking = this.drs()?.courierTracking;
+    if (!tracking && !this.statusHistory().some((h) => h.step)) return null;
+    const t = tracking ?? { withCourier: false, scans: [] };
     const branch = (id: string | null | undefined) => (id && this.branchOptions().find((o) => o.value === id)?.label) || null;
     return courierHistory(this.statusHistory(), t, this.drs()?.deliveryPerson ?? this.shipment()?.partnerStatus?.courier ?? null, branch);
   });
