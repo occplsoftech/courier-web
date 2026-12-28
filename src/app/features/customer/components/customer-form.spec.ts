@@ -129,6 +129,15 @@ describe('CustomerForm — the customer code can be changed on edit', () => {
     expect(emitted()!['customerCode']).toBe('ACME01');
   });
 
+  it('sends the From pincode for booking, and blank to go back to the billing pincode', () => {
+    form().form.patchValue({ fromPincode: ' 411019 ' });
+    expect(emitted()).toBeUndefined(); // spaces are not a pincode
+    form().form.patchValue({ fromPincode: '411019' });
+    expect(emitted()!['fromPincode']).toBe('411019');
+    form().form.patchValue({ fromPincode: '' });
+    expect(emitted()!['fromPincode']).toBe('');
+  });
+
   it('a cleared code is sent as null, which keeps the current code', () => {
     form().form.patchValue({ customerCode: '' });
     expect(emitted()!['customerCode']).toBeNull();

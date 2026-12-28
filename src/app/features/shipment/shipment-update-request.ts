@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { CustomerResponse } from '@core/models/customer.model';
 import { ShipmentCharge, ShipmentEditForm, ShipmentResponse, UpdateShipmentRequest } from '@core/models/shipment.model';
 import { toUpdateRequest } from './shipment-edit-context';
@@ -53,7 +54,7 @@ export function senderFrom(c: CustomerResponse): Partial<GridFields> {
   const text = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
   const pickups = c.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
   const a = pickups.find((x) => x.isDefaultPickup) ?? pickups[0];
-  const pincode = c.billingPincode ?? '';
+  const pincode = bookingFromPincode(c);
   return {
     senderName: c.companyName || c.displayName,
     senderContact: (c.mobile ?? '').replace(/\D/g, '').slice(-10),

@@ -668,6 +668,15 @@ describe('DomesticCashBooking', () => {
       });
     });
 
+    it("starts from the client's From pincode, else the billing pincode", () => {
+      const c = makeCredit();
+      const cust = { id: 'cust-9', displayName: 'Sai Pharma', mobile: '9890011122', billingPincode: '411001', addresses: [] };
+      c['fillClientSide']({ ...cust, fromPincode: '411019' });
+      expect(c['fromPincode']()).toBe('411019');
+      c['fillClientSide']({ ...cust, fromPincode: null });
+      expect(c['fromPincode']()).toBe('411001');
+    });
+
     it('books for the client, To Be Billed', () => {
       const c = makeCredit();
       c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });

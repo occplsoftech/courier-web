@@ -152,6 +152,12 @@ function upperPattern(pattern: RegExp) {
         </div>
       </app-card>
 
+      <app-card title="Booking" subtitle="Where this customer's shipments start. Leave blank to use the billing pincode.">
+        <div class="grid">
+          <app-input [control]="c('fromPincode')" label="From Pincode" [maxLength]="6" [placeholder]="c('billingPincode').value || '411001'" />
+        </div>
+      </app-card>
+
       <app-card title="Communication Preferences" subtitle="Which channels this customer may be notified on — off by request, on by default.">
         <div class="cform__prefs">
           <mat-checkbox [formControl]="c('whatsappEnabled')">WhatsApp</mat-checkbox>
@@ -268,7 +274,8 @@ export class CustomerForm {
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
       gstPercentage: cust.gstPercentage ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
-      billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
+      billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? '',
+      fromPincode: cust.fromPincode ?? ''
     }, { emitEvent: true });
     this.typeValue.set(cust.customerType);
     this.form.markAsPristine();
@@ -301,7 +308,8 @@ export class CustomerForm {
       billingAddressLine2: ['', Validators.maxLength(255)],
       billingCity: ['', Validators.maxLength(100)],
       billingState: ['', Validators.maxLength(100)],
-      billingPincode: ['', Validators.pattern(PINCODE)]
+      billingPincode: ['', Validators.pattern(PINCODE)],
+      fromPincode: ['', Validators.pattern(PINCODE)]
     });
   }
 
@@ -327,7 +335,8 @@ export class CustomerForm {
       billingFrequency: v.billingFrequency as BillingFrequency,
       gstPercentage: v.gstPercentage == null || v.gstPercentage === '' ? null : Number(v.gstPercentage),
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
-      billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode)
+      billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode),
+      fromPincode: (v.fromPincode ?? '').trim()
     };
 
     if (this.isBusiness()) this.zoneTypePicked.emit(this.zoneType());

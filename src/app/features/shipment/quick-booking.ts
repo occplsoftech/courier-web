@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
@@ -658,7 +659,7 @@ export class QuickBooking {
         if (this.v().clientId !== id) return;
         this.client.set(c);
         if (!fill) return;
-        const pin = c.billingPincode ?? '';
+        const pin = bookingFromPincode(c);
         this.v.update((s) => ({ ...s, consignorName: c.contactPerson || c.displayName || s.consignorName, fromPincode: pin || s.fromPincode }));
         if (pin) this.lookup('from', pin);
       },
