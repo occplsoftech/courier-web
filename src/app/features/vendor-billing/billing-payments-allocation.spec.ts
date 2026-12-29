@@ -32,6 +32,10 @@ describe('Allocation register', () => {
   const m = (over: Record<string, unknown>) => ({ id: 'm1', manifestNumber: 'MF-001', coLoaderId: 'c1', vendorBranchId: null, ...over }) as unknown as Manifest;
   const sh = { shipmentNumber: 'LR-1', senderName: 'HDFC', toCity: 'Mumbai', numberOfPackages: 2, chargeableWeight: 18, status: 'IN_TRANSIT' } as unknown as Shipment;
   it('writes a status in words', () => { expect(statusText('IN_TRANSIT')).toBe('In transit'); });
+  it('shows the destination city without its area', () => {
+    const rows = allocationRows([{ manifest: m({}), shipments: [{ ...sh, toCity: 'Hatte Galli, Latur' }] }], [], []);
+    expect(rows[0].destination).toBe('Latur');
+  });
   it('names the co-loader and the vendor of each LR, and skips manifests with neither', () => {
     const rows = allocationRows([
       { manifest: m({}), shipments: [sh] }, { manifest: m({ id: 'm2', manifestNumber: 'MF-002', coLoaderId: null, vendorBranchId: 'vb1' }), shipments: [sh] },

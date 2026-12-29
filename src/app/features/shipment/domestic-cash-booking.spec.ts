@@ -23,6 +23,29 @@ describe('DomesticCashBooking', () => {
     expect(volumetricKg(rows)).toBeCloseTo(3.6);
   });
 
+  it('offers Laptop when the company has that package type, and books it on it, weighed like a parcel', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const types = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll('[aria-label="Type"] [role="radio"]')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+    f.detectChanges();
+    expect(types().some((t) => t.includes('Laptop'))).toBe(false);
+    c['packageTypeOptions'].set([{ value: 'd', label: 'Document (DOC)' }, { value: 'l', label: 'Laptop (LAPTOP)' }, { value: 'nd', label: 'Non Document (NONDOC)' }]);
+    f.detectChanges();
+    expect(types().filter((t) => t.includes('Laptop')).length).toBe(1);
+
+    c['setItemType']('LAPTOP');
+    c['rows'].set([{ length: 40, width: 40, height: 20, weightGrams: 2300, pieces: 1 }]);
+    expect(c['weightsFor'](null)).toMatchObject({ actual: 2.3, volumetric: 6.4, chargeable: 7 });
+    const body = c['buildRequest']();
+    expect(body.packageTypeId).toBe('l');
+    expect(body.items[0]).toMatchObject({ itemName: 'Laptop', lengthCm: 40, weight: 2.3 });
+    c['view'].set('single');
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Volumetric');
+    c['setItemType']('PARCEL');
+    expect(c['buildRequest']().packageTypeId).toBe('nd');
+  });
+
   it('divides L×W×H by each service type\'s own divisor, 5000 when it has none', () => {
     const rows = [{ length: 40, width: 40, height: 40, weightGrams: 2000, pieces: 1 }];
     expect(volumetricKg(rows, 4000)).toBeCloseTo(16);
@@ -225,7 +248,7 @@ describe('DomesticCashBooking', () => {
 
   it('adds FOV only when ticked: 0.2% of the package value, at least ₹100, with GST, and books it', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['d'].update((d: any) => ({ ...d, packageValue: '125000' }));
     const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
     expect(c['totalOf'](m)).toBe(1180);
@@ -239,7 +262,7 @@ describe('DomesticCashBooking', () => {
 
   it('ODA, FOV and fuel: filled in by the system, typed amounts replace them (with GST) and are booked; empty goes back', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['d'].update((d: any) => ({ ...d, packageValue: '5000' }));
     const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
     c['modes'].set([m]); c['modeId'].set('air');
@@ -270,7 +293,7 @@ describe('DomesticCashBooking', () => {
 
   it('COD: asks for the collection amount, adds 2% (min ₹100) with GST, and books the amount', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     expect(c['stepError'](4)).toBe('Enter the COD collection amount.');
@@ -291,7 +314,7 @@ describe('DomesticCashBooking', () => {
 
   it('Charges Master: ticked charges (typed amounts kept), COD from the master and untickable, all with GST, and booked', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     c['codAmount'].set('8000');
@@ -317,7 +340,7 @@ describe('DomesticCashBooking', () => {
 
   it('a charge not set in the Charges Master is offered at 0; typed, it is charged with GST and booked (COD too)', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     c['codAmount'].set('8000');
@@ -348,7 +371,7 @@ describe('DomesticCashBooking', () => {
 
   it('a credit client\'s own CFT, FOV and fuel (V195) price the booking', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['itemType'].set('PARCEL');
     c['rows'].set([{ length: 50, width: 40, height: 30, weightGrams: 8000, pieces: 1 }]);
     c['divisors'].set(new Map([['srf', 4000], ['air', 5000]]));
@@ -367,6 +390,31 @@ describe('DomesticCashBooking', () => {
     c['modeId'].set('srf');
     expect(c['fuel']()).toBe(222); // 20% of (1000 + 110)
     expect(c['totalOf'](m)).toBe(Math.round(1180 + 110 + 222 + (110 + 222) * 0.18));
+  });
+
+  it('a credit client\'s minimum weight per mode: raises a light parcel only, not a document nor a partner carrier', () => {
+    const c = make();
+    const s = { fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+      cftSurface: null, cftAir: null, codSlabs: null };
+    c['itemType'].set('PARCEL');
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 2300, pieces: 1 }]);
+    c['clientSettings'].set({ ...s, minChargeableWeight: 5 });
+    c['modeClientSettings'].set(new Map([['crg', { ...s, minChargeableWeight: 20 }], ['prm', { ...s, minChargeableWeight: 0 }]]));
+    expect(c['weightsFor']('crg')).toEqual({ actual: 2.3, volumetric: 0, chargeable: 20 });
+    expect(c['weightsFor']('prm').chargeable).toBe(3);   // 0 = no minimum on this mode
+    expect(c['weightsFor']('air').chargeable).toBe(5);   // its settings did not load: All Modes
+    c['modeId'].set('crg');
+    expect(c['minimumRaised']()).toBe(true);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 25500, pieces: 1 }]);
+    expect(c['weightsFor']('crg').chargeable).toBe(26);
+    expect(c['minimumRaised']()).toBe(false);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 2300, pieces: 1 }]);
+    c['carrierKey'].set('x');
+    expect(c['weightsFor']('crg').chargeable).toBe(3);
+    c['carrierKey'].set(null);
+    c['itemType'].set('DOCUMENT');
+    c['docWeightGrams'].set(250);
+    expect(c['weightsFor']('crg').chargeable).toBe(0.25);
   });
 
   describe("a client's CFT per mode", () => {
@@ -397,6 +445,23 @@ describe('DomesticCashBooking', () => {
       answer(http);
       expect(c['weightsFor']('svc-srf').chargeable).toBe(47);
       expect(c['weightsFor']('svc-prm').chargeable).toBe(25);
+    });
+
+    it('loads the client\'s settings and charges for the package type booked, again when it changes', () => {
+      const { f, c, http } = open();
+      const quote = vi.spyOn(c['chargeMaster'], 'quote');
+      c['packageTypeOptions'].set([{ value: 'doc', label: 'Document' }, { value: 'nondoc', label: 'Non Document' }]);
+      f.detectChanges();
+      const asked = () => http.match(settingsUrl('cust-1')).filter((r) => !r.cancelled).map((r) => new URLSearchParams(r.request.urlWithParams.split('?')[1]).get('packageTypeId'));
+      expect(asked()).toEqual(['nondoc', 'nondoc', 'nondoc']);
+      c['itemType'].set('DOCUMENT');
+      f.detectChanges();
+      expect(asked()).toEqual(['doc', 'doc', 'doc']);
+      c['loadChargeLines']({ serviceTypeId: 'svc-srf', freight: 100, chargeable: 1 });
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ packageTypeId: 'doc' }));
+      c['itemType'].set('PARCEL');
+      c['loadChargeLines']({ serviceTypeId: 'svc-srf', freight: 100, chargeable: 1 });
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ packageTypeId: 'nondoc' }));
     });
 
     it('falls back to the All Modes CFT for a mode whose settings did not load', () => {
@@ -648,6 +713,26 @@ describe('DomesticCashBooking', () => {
           senderName: 'Ravi', receiverName: 'Sai Pharma' });
       });
 
+      it('asks for the reverse pickup price, and the normal one once switched off', () => {
+        const c = makeReverse();
+        const sent: any[] = [];
+        c['freight'].calculate = (r: any) => { sent.push(r); return of({ baseFreight: 550, totalFreight: 550 }); };
+        c['serviceOptions'].set([{ value: 'svc-srf', label: 'Surface' }]);
+        c['pickedBranchId'].set('br-1');
+        c['client'].set(cust);
+        c['fromPincode'].set('490006');
+        c['toPincode'].set('411019');
+        c['toInfo'].set({ state: 'ok', areaId: 'area-1' });
+        c['loadRates']();
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.every((r) => r.reversePickup === true && r.originPincode === '490006')).toBe(true);
+        sent.length = 0;
+        c['reverse'].set(false);
+        c['loadRates']();
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.every((r) => r.reversePickup === false)).toBe(true);
+      });
+
       it('switching it off moves the client back to the sender and clears the receiver', () => {
         const c = makeReverse();
         c['client'].set(cust);
@@ -740,7 +825,7 @@ describe('DomesticCashBooking', () => {
       const mode = { serviceTypeId: 'svc-air', freight: 1800, chargeable: 5 };
       c['loadChargeLines'](mode);
       expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ returnPickup: false }));
-      c['edit'] = { form: { chargeLines: [{ code: 'REVERSE_PICKUP', amount: 300 }, { code: 'PICKUP', amount: 50 }] } };
+      c['edit'] = { shipment: { packageTypeId: 'pkg-1' }, form: { chargeLines: [{ code: 'REVERSE_PICKUP', amount: 300 }, { code: 'PICKUP', amount: 50 }] } };
       expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['PICKUP']);
       c['reverse'].set(true);
       expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['REVERSE_PICKUP', 'PICKUP']);
@@ -960,7 +1045,7 @@ describe('DomesticCashBooking', () => {
     const c = make();
     c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 400, oda: 0, extras: 23.73, gst: 76.27, days: 1, estimate: 500, chargeable: 0.5 }]);
     c['modeId'].set('svc-air');
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     expect(c['systemAmount']()).toBe(500);
     expect(c['amountMin']()).toBe(450);   // 10% below by default
     expect(c['amountMax']()).toBe(750);   // 50% above by default

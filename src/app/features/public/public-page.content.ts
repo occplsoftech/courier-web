@@ -6,8 +6,8 @@
  *  review before relying on them as binding legal text. */
 
 export const BUSINESS = {
-  brandName: 'OCCPL Logistics',
-  legalName: 'OCCPL Logistics Pvt. Ltd.',
+  brandName: 'OCCPL Logistics Pvt Ltd',
+  legalName: 'OCCPL Logistics Pvt Ltd',
   supportEmail: 'info@occpllogistics.com',
   supportPhone: '+91 93703 21219',
   /** Confirmed by the owner, 2026-12-22. Left out of the pages when empty. */

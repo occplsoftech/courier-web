@@ -3,16 +3,17 @@ import { Page, PageQuery } from '@core/models/page.model';
 import { exportAllRows } from './all-pages.util';
 
 describe('exportAllRows', () => {
-  const run = (total: number, query: PageQuery, tie = 'code', defaultSort?: string) => {
+  const run = (total: number, query: PageQuery, tie = 'code', defaultSort?: string, size?: number, most = 1000) => {
     const asked: PageQuery[] = [];
     const list = (q: PageQuery) => {
       asked.push(q);
-      const from = q.page! * q.size!;
-      const content = Array.from({ length: Math.max(0, Math.min(q.size!, total - from)) }, (_, i) => ({ id: `r${from + i}` }));
-      return of({ content, page: q.page, totalPages: Math.ceil(total / q.size!) } as Page<{ id: string }>);
+      const given = Math.min(q.size!, most);
+      const from = q.page! * given;
+      const content = Array.from({ length: Math.max(0, Math.min(given, total - from)) }, (_, i) => ({ id: `r${from + i}` }));
+      return of({ content, page: q.page, totalPages: Math.ceil(total / given) } as Page<{ id: string }>);
     };
     let rows: { id: string }[] = [];
-    exportAllRows(list, query, tie, defaultSort).subscribe((r) => (rows = r));
+    exportAllRows(list, query, tie, defaultSort, size).subscribe((r) => (rows = r));
     return { asked, rows };
   };
 
@@ -22,6 +23,13 @@ describe('exportAllRows', () => {
     expect(rows[1233].id).toBe('r1233');
     expect(asked.map((q) => q.page)).toEqual(Array.from({ length: 13 }, (_, i) => i));
     expect(asked.every((q) => q['branchId'] === 'b1' && q.size === 100 && q.sort === 'status,code,desc')).toBe(true);
+  });
+
+  it('reads bigger pages, and still every row from a server that stops at 100 a page', () => {
+    const big = run(1234, {}, 'code', undefined, 500);
+    expect([big.asked.length, big.rows.length]).toEqual([3, 1234]);
+    const old = run(1234, {}, 'code', undefined, 500, 100);
+    expect([old.asked.length, old.rows.length, old.rows[1233].id]).toEqual([13, 1234, 'r1233']);
   });
 
   it('asks once for a short or empty list', () => {

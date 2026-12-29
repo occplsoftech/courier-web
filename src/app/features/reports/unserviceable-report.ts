@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injectable, OnInit, computed, inject, signal } from '@angular/core';
+import { loadAllRows } from '@shared/utils/all-pages.util';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -12,6 +13,10 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { PincodeDemand } from './pincode-demand';
+import { ReportFilters, ReportStat, ReportStats } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 export interface UnserviceableRow {
   id: string; pincode: string; areaId: string | null; areaName: string | null; cityName: string | null;
@@ -27,7 +32,6 @@ export class UnserviceableService {
   list(q: UnserviceableQuery): Observable<Page<UnserviceableRow>> {
     return this.api.get<Page<UnserviceableRow>>('/serviceability/unserviceable', q as Record<string, unknown>);
   }
-  export(q: UnserviceableQuery): Observable<Blob> { return this.api.getBlob('/serviceability/unserviceable/export', q as Record<string, unknown>); }
   turnOn(id: string): Observable<UnserviceableRow> { return this.api.post<UnserviceableRow>(`/serviceability/unserviceable/${id}/turn-on`, {}); }
 }
 
@@ -43,7 +47,7 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
   selector: 'app-unserviceable-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiButton, UiSearch, DatePipe, PincodeDemand],
+  imports: [UiButton, UiSearch, DatePipe, PincodeDemand, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -56,25 +60,25 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
       </header>
 
       @if (view() === 'month') { <app-pincode-demand /> } @else {
-      <div class="filters">
-        <app-button variant="stroked" icon="download" [disabled]="exporting()" (pressed)="download()">{{ exporting() ? 'Preparing…' : 'Download Excel' }}</app-button>
+      <app-report-filters [dirty]="q().open !== true || !!q().since || !!q().search || grid.filterCount() > 0" (cleared)="reset()">
         <div class="seg" role="tablist" aria-label="Status">
           <button type="button" role="tab" [class.on]="q().open === true" (click)="set({ open: true })">Still unavailable</button>
           <button type="button" role="tab" [class.on]="q().open === false" (click)="set({ open: false })">Switched on</button>
           <button type="button" role="tab" [class.on]="q().open === undefined" (click)="set({ open: undefined })">All</button>
         </div>
-        <label>Asked since <input type="date" [value]="q().since ?? ''" (change)="set({ since: $any($event.target).value || undefined })" /></label>
-        <app-search placeholder="Pincode, area or city…" (changed)="set({ search: $event || undefined })" />
-      </div>
+        <label class="since">Asked since <input class="clay-inset" type="date" [value]="q().since ?? ''" (change)="set({ since: $any($event.target).value || undefined })" /></label>
+        @for (n of [resets()]; track n) {
+          <app-search placeholder="Pincode, area or city…" (changed)="set({ search: $event || undefined })" />
+        }
+        <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
+      </app-report-filters>
 
-      <div class="wrap">
-        <table class="tbl">
-          <thead><tr><th>Pincode</th><th>Area</th><th class="num">Times asked</th><th>First / last asked</th><th>Last branch</th><th>Why</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            @if (loading()) { <tr><td colspan="8" class="muted">Loading…</td></tr> }
-            @else if (!page().content.length) { <tr><td colspan="8" class="muted">No unserviceable requests here.</td></tr> }
-            @for (r of page().content; track r.id) {
-              <tr>
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Unserviceable Requests" noun="pincode / area(s)"
+                        emptyTitle="No unserviceable requests here" emptyHint="Nothing matches these filters.">
+        <ng-template #row let-r>
                 <td class="cs">{{ r.pincode }}</td>
                 <td>{{ r.areaName || 'Whole pincode' }}@if (r.cityName) { <div class="text-caption">{{ r.cityName }}</div> }</td>
                 <td class="num"><b>{{ r.total }}</b>
@@ -91,45 +95,24 @@ const REASON: Record<UnserviceableRow['reason'], string> = {
                     <span class="text-caption">Add it in Masters → Pincode</span>
                   }
                 </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-
-      <footer class="pager">
-        <span class="text-caption">{{ page().totalElements }} pincode / area(s) · {{ totalAsked() }} request(s) on this page</span>
-        <div>
-          <app-button variant="stroked" [disabled]="page().page === 0 || loading()" (pressed)="go(page().page - 1)">Previous</app-button>
-          <span class="text-caption">Page {{ page().page + 1 }} of {{ page().totalPages || 1 }}</span>
-          <app-button variant="stroked" [disabled]="!page().hasNext || loading()" (pressed)="go(page().page + 1)">Next</app-button>
-        </div>
-      </footer>
+        </ng-template>
+      </app-report-table>
       }
     </div>
   `,
   styles: [`
+    .since { display:flex; flex-direction:column; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); }
+    .since input { height:44px; padding:0 12px; border:0; font:500 15px var(--font-sans); color:var(--content-fg); }
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
-    .filters { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin:6px 0 12px; }
-    .filters label { display:flex; flex-direction:column; gap:4px; font:600 16px var(--font-sans); }
-    .filters input[type=date] { height:38px; border:1px solid var(--surface-border); border-radius:8px; padding:0 10px;
-      background:var(--surface-card, #fff); color:var(--content-fg); font:400 17px var(--font-sans); }
     .seg { display:inline-flex; border:1px solid var(--surface-border); border-radius:999px; overflow:hidden; }
     .seg button { border:0; background:transparent; padding:8px 14px; font:500 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
     .seg button.on { background:var(--brand-700); color:#fff; }
-    .wrap { overflow-x:auto; border-radius:12px; }
-    .tbl { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); background:var(--surface-card, #fff); min-width:900px; }
-    .tbl th { text-align:left; font:600 15px var(--font-sans); text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); padding:10px 12px; }
-    .tbl td { padding:10px 12px; border-top:1px solid var(--surface-border); vertical-align:top; }
     .num { text-align:right; white-space:nowrap; }
-    .muted { color:var(--content-muted); text-align:center; padding:24px; }
     .cs { font:600 17px var(--font-sans); font-variant-numeric:tabular-nums; }
     .pill { display:inline-block; padding:2px 8px; border-radius:999px; font:600 15px var(--font-sans); }
     .pill.ok { background:var(--success-bg, #dcfce7); color:var(--success, #15803d); }
     .pill.off { background:var(--danger-bg, #fee2e2); color:var(--danger, #b91c1c); }
     .act { text-align:right; white-space:nowrap; }
-    .pager { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap; }
-    .pager div { display:flex; gap:10px; align-items:center; }
   `]
 })
 export class UnserviceableReportPage implements OnInit {
@@ -140,14 +123,35 @@ export class UnserviceableReportPage implements OnInit {
   private readonly masters = inject(MasterDataService);
 
   readonly view = signal<'month' | 'all'>('month');
-  readonly q = signal<UnserviceableQuery>({ open: true, page: 0, size: 25 });
-  readonly page = signal<Page<UnserviceableRow>>({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 } as unknown as Page<UnserviceableRow>);
-  readonly loading = signal(true);
-  readonly exporting = signal(false);
+  readonly q = signal<UnserviceableQuery>({ open: true });
+  /** Goes up with every Reset, which empties the search box. */
+  protected readonly resets = signal(0);
+  readonly data = new ReportRows<UnserviceableRow>();
   readonly busy = signal<string | null>(null);
   readonly branches = signal<Map<string, string>>(new Map());
   readonly isAdmin = computed(() => this.perms.hasRole(AppRole.COMPANY_ADMIN) || this.perms.hasRole(AppRole.SUPER_ADMIN));
-  readonly totalAsked = computed(() => this.page().content.reduce((s, r) => s + r.total, 0));
+
+  protected readonly columns: ReportColumn<UnserviceableRow>[] = [
+    { key: 'pincode', header: 'Pincode' },
+    { key: 'areaName', header: 'Area', value: (r) => [r.areaName || 'Whole pincode', r.cityName].filter(Boolean).join(', ') },
+    { key: 'total', header: 'Times asked', type: 'int', total: true },
+    { key: 'staffCount', header: 'Asked by staff', type: 'int', total: true, exportOnly: true },
+    { key: 'portalCount', header: 'Asked on portal', type: 'int', total: true, exportOnly: true },
+    { key: 'firstRequestedAt', header: 'First asked', type: 'datetime', exportOnly: true },
+    { key: 'lastRequestedAt', header: 'First / last asked', type: 'datetime' },
+    { key: 'lastBranchId', header: 'Last branch', value: (r) => this.branch(r.lastBranchId) },
+    { key: 'reason', header: 'Why', value: (r) => this.reason(r.reason) },
+    { key: 'serviceableNow', header: 'Status', value: (r) => r.serviceableNow ? 'Serviceable now' : 'Still unavailable' },
+    { key: 'turnedOnAt', header: 'Switched on', type: 'datetime', exportOnly: true },
+    { key: 'turnOn', header: '', actions: true }
+  ];
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows());
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'location_off', label: 'Pincodes / areas', value: String(this.grid.shown().length) },
+    { icon: 'help', label: 'Times asked', value: String(this.grid.sum('total')) },
+    { icon: 'storefront', label: 'Asked by staff', value: String(this.grid.sum('staffCount')) },
+    { icon: 'language', label: 'Asked on portal', value: String(this.grid.sum('portalCount')) }
+  ]);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Unserviceable Requests' }]);
@@ -164,44 +168,32 @@ export class UnserviceableReportPage implements OnInit {
   }
 
   private load(): void {
-    this.loading.set(true);
-    this.svc.list(this.q()).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
-    });
+    const filter = this.q();
+    this.data.load(loadAllRows((p) => this.svc.list({ ...filter, page: p.page, size: p.size }), {}, 'id'));
   }
 
-  set(change: Partial<UnserviceableQuery>): void { this.q.update((q) => ({ ...q, ...change, page: 0 })); this.load(); }
-  go(page: number): void { this.q.update((q) => ({ ...q, page })); this.load(); }
+  set(change: Partial<UnserviceableQuery>): void { this.q.update((q) => ({ ...q, ...change })); this.load(); }
+
+  reset(): void {
+    this.q.set({ open: true });
+    this.resets.update((n) => n + 1);
+    this.grid.clearFilters();
+    this.load();
+  }
 
   turnOn(r: UnserviceableRow): void {
     this.busy.set(r.id);
     this.svc.turnOn(r.id).subscribe({
       next: (u) => {
         this.busy.set(null);
-        this.page.update((p) => ({ ...p, content: p.content.map((x) => (x.id === u.id ? u : x)) }));
+        this.data.rows.update((rows) => rows.map((x) => (x.id === u.id ? u : x)));
         this.notify.success(`${u.areaName ? u.areaName + ', ' : ''}${u.pincode} is serviceable now.`);
       },
       error: (e: HttpErrorResponse) => { this.busy.set(null); this.notify.error(e.error?.message ?? 'Could not switch it on.'); }
     });
   }
 
-  download(): void {
-    this.exporting.set(true);
-    const { page: _p, size: _s, ...filter } = this.q();
-    this.svc.export(filter).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `unserviceable-requests-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
-        this.exporting.set(false);
-      },
-      error: () => this.exporting.set(false)
-    });
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('unserviceable-requests')} row(s).`); }
 
   reason(r: UnserviceableRow['reason']): string { return REASON[r]; }
   branch(id: string | null): string { return id ? (this.branches().get(id) ?? '—') : '—'; }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
@@ -7,16 +7,16 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { RechargeAttempt, RechargeAttemptStatus, RechargeMode, formatMoney } from '@core/models/wallet.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
-import { exportAllRows } from '@shared/utils/all-pages.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { loadAllRows } from '@shared/utils/all-pages.util';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
+import { ReportDates, ReportFilters, ReportStat, ReportStats, rupees } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 const VIEWERS = [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.BRANCH_MANAGER];
 /** Same gate as the Recharge button on Branch Wallet. */
@@ -42,25 +42,24 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
   selector: 'app-wallet-recharge-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
+  imports: [DatePipe, UiSearch, UiButton, StatusBadge, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
           <h1 class="text-h1">Wallet Recharge Report</h1>
-          <p class="text-caption">Every recharge by outcome — {{ page().totalElements }} entries. Pending online ones are re-checked with the gateway every 2 minutes; bank settlement is checked every 3 hours.</p>
+          <p class="text-caption">Every recharge by outcome — pending, success or failed. Pending online ones are re-checked with the gateway every 2 minutes; bank settlement is checked every 3 hours.</p>
         </div>
         <div class="page__actions">
-          <app-search placeholder="Search transaction no, order or payment id…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="refresh" (pressed)="reload()">Refresh</app-button>
           @if (canRecharge) {
             <app-button icon="add_card" [loading]="opening()" (pressed)="recharge()">Recharge</app-button>
           }
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
-      <div class="toolbar">
+      <app-report-filters [dates]="dates" dateLabel="Started" [dirty]="!!mode() || !!status() || !!search() || grid.filterCount() > 0" (changed)="load()" (cleared)="reset()">
         <div class="tabs" role="tablist">
           @for (t of modeTabs; track t.label) {
             <button type="button" role="tab" [attr.aria-selected]="mode() === t.value"
@@ -73,16 +72,16 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
                     [class.tab--active]="status() === t.value" (click)="onStatus(t.value)">{{ t.label }}</button>
           }
         </div>
-        <label class="dt"><span class="dt__l">From</span>
-          <input class="dt__i" type="date" [value]="fromDate()" (change)="onFrom($event)" /></label>
-        <label class="dt"><span class="dt__l">To</span>
-          <input class="dt__i" type="date" [value]="toDate()" (change)="onTo($event)" /></label>
-      </div>
+        @for (n of [resets()]; track n) {
+          <app-search placeholder="Search transaction no, order or payment id…" (changed)="onSearch($event)" />
+        }
+      </app-report-filters>
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
-                 [startIndex]="page().page * page().size"
-                 emptyTitle="No recharge attempts" emptyHint="An online recharge started from Branch Wallet will appear here."
-                 (sortChange)="onSort($event)">
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Wallet Recharge Report" noun="recharge(s)" [caption]="'Started: ' + dates.label()"
+                        emptyTitle="No recharge attempts" emptyHint="A recharge started from Branch Wallet will appear here.">
         <ng-template #row let-a>
           <td><div class="tc">{{ a.createdAt | date:'dd MMM y' }}</div>
               <div class="tc__sub">{{ a.createdAt | date:'HH:mm:ss' }}</div></td>
@@ -124,21 +123,14 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
             }
           </td>
         </ng-template>
-      </app-table>
-
-      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      </app-report-table>
     </div>
   `,
   styles: [`
-    .toolbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:4px 0 16px; }
     .tabs { display:inline-flex; background:var(--surface-muted); border-radius:var(--r-pill); padding:3px; gap:2px; }
     .tabs button { border:0; background:transparent; padding:7px 16px; border-radius:var(--r-pill);
       font:600 16px var(--font-sans); color:var(--content-muted); cursor:pointer; }
     .tab--active { background:var(--surface); color:var(--content-fg); box-shadow:var(--shadow-clay); }
-    .dt { display:flex; align-items:center; gap:6px; }
-    .dt__l { font:500 16px var(--font-sans); color:var(--content-muted); }
-    .dt__i { height:36px; padding:0 10px; background:var(--surface); border:1px solid var(--surface-border);
-      border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
     .tc { font:600 16px var(--font-sans); }
     .tc__sub { font:400 15px var(--font-sans); color:var(--content-muted); }
     .mono { font:600 15px var(--font-mono, ui-monospace); color:var(--content-fg); word-break:break-all; }
@@ -158,34 +150,49 @@ export class WalletRechargeReport implements OnInit {
   readonly tabs = STATUS_TABS;
   readonly modeTabs = MODE_TABS;
   readonly mode = signal<RechargeMode | null>(null);
-  readonly loading = signal(true);
-  readonly exporting = signal(false);
   readonly checkingId = signal<string | null>(null);
   readonly opening = signal(false);
   protected readonly canRecharge = this.perms.canAccess({ roles: RECHARGERS, permissions: ['WALLET_RECHARGE'] });
-  readonly page = signal<Page<RechargeAttempt>>(emptyPage<RechargeAttempt>());
-  readonly sort = signal<SortState | null>({ active: 'createdAt', direction: 'desc' });
   readonly status = signal<RechargeAttemptStatus | null>(null);
-  readonly fromDate = signal<string>('');
-  readonly toDate = signal<string>('');
+  readonly search = signal('');
+  /** Goes up with every Reset, which empties the search box. */
+  protected readonly resets = signal(0);
+  protected readonly dates = new ReportDates('all');
+  protected readonly data = new ReportRows<RechargeAttempt>();
 
-  private query: PageQuery = { page: 0, size: 20, sort: 'createdAt,desc' };
-
-  readonly columns: TableColumn<RechargeAttempt>[] = [
-    { key: 'createdAt', header: 'Started', sortable: true },
-    { key: 'branchName', header: 'Branch' },
-    { key: 'transactionNo', header: 'Transaction No', sortable: true },
-    { key: 'mode', header: 'Mode', width: '110px' },
-    { key: 'amount', header: 'Amount', sortable: true, align: 'left' },
-    { key: 'status', header: 'Status', sortable: true, width: '110px' },
-    { key: 'failureReason', header: 'Reason / Remarks' },
+  readonly columns: ReportColumn<RechargeAttempt>[] = [
+    { key: 'createdAt', header: 'Started', type: 'datetime' },
+    { key: 'branchCode', header: 'Branch Code', exportOnly: true },
+    { key: 'branchName', header: 'Branch', value: (a) => a.branchName || (a.customerId ? 'Customer wallet' : '') },
+    { key: 'transactionNo', header: 'Transaction No' },
+    { key: 'mode', header: 'Mode', value: (a) => a.mode === 'ONLINE' ? 'Razorpay' : 'Manual' },
+    { key: 'amount', header: 'Amount', type: 'money', total: true },
+    { key: 'status', header: 'Status', value: (a) => this.label(a.status) },
+    { key: 'failureReason', header: 'Reason / Remarks', value: (a) => a.failureReason || a.remarks || (a.status === 'PENDING' ? 'Waiting for the gateway' : '') },
     { key: 'gatewayOrderId', header: 'Gateway Order' },
     { key: 'gatewayPaymentId', header: 'Payment Id' },
     { key: 'recordedByName', header: 'Recorded By' },
-    { key: 'settledAt', header: 'Settled / Checked' },
-    { key: 'bankSettlementStatus', header: 'Bank Settlement', width: '170px' },
-    { key: 'status', header: '', width: '150px' }
+    { key: 'settledAt', header: 'Settled / Checked', type: 'datetime', value: (a) => a.settledAt || a.lastCheckedAt },
+    { key: 'bankSettlementStatus', header: 'Bank Settlement',
+      value: (a) => a.bankSettlementStatus === 'SETTLED' ? 'Settled to bank' : a.bankSettlementStatus === 'AWAITING' ? 'Awaiting settlement' : '' },
+    { key: 'bankSettledAt', header: 'Bank Settled On', type: 'datetime', exportOnly: true },
+    { key: 'bankSettlementId', header: 'Bank Settlement Id', exportOnly: true },
+    { key: 'bankSettlementUtr', header: 'Bank UTR', exportOnly: true },
+    { key: 'check', header: '', actions: true, width: '150px' }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows(), { sort: { key: 'createdAt', direction: 'desc' } });
+  protected readonly stats = computed<ReportStat[]>(() => {
+    const of = (s: RechargeAttemptStatus) => {
+      const rows = this.grid.shown().filter((a) => a.status === s);
+      return `${rows.length} · ${rupees(rows.reduce((t, a) => t + Number(a.amount), 0))}`;
+    };
+    return [
+      { icon: 'receipt_long', label: 'Recharges', value: String(this.grid.shown().length) },
+      { icon: 'check_circle', label: 'Success', value: of('SUCCESS') },
+      { icon: 'pending_actions', label: 'Pending', value: of('PENDING') },
+      { icon: 'error_outline', label: 'Failed', value: of('FAILED') }
+    ];
+  });
 
   ngOnInit(): void {
     if (!this.perms.canAccess({ roles: VIEWERS, permissions: ['WALLET_READ', 'WALLET_SEARCH'] })) {
@@ -196,22 +203,20 @@ export class WalletRechargeReport implements OnInit {
     this.load();
   }
 
-  private buildQuery(): PageQuery {
-    return {
-      ...this.query,
-      ...(this.status() ? { status: this.status()! } : {}),
-      ...(this.mode() ? { mode: this.mode()! } : {}),
-      ...(this.fromDate() ? { fromDate: this.fromDate() } : {}),
-      ...(this.toDate() ? { toDate: this.toDate() } : {})
-    };
+  load(): void {
+    this.data.load(loadAllRows((q) => this.service.rechargeAttempts(q), {
+      sort: 'createdAt,desc', status: this.status() ?? undefined, mode: this.mode() ?? undefined, search: this.search() || undefined,
+      fromDate: this.dates.from() || undefined, toDate: this.dates.to() || undefined
+    }, 'createdDate'));
   }
 
-  private load(): void {
-    this.loading.set(true);
-    this.service.rechargeAttempts(this.buildQuery()).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
-    });
+  reset(): void {
+    this.status.set(null);
+    this.mode.set(null);
+    this.search.set('');
+    this.resets.update((n) => n + 1);
+    this.grid.clearFilters();
+    this.load();
   }
 
   reload() { this.load(); }
@@ -243,7 +248,7 @@ export class WalletRechargeReport implements OnInit {
     this.service.checkRechargeAttempt(a.id).subscribe({
       next: (r) => {
         this.checkingId.set(null);
-        this.page.update((p) => ({ ...p, content: p.content.map((x) => (x.id === r.id ? r : x)) }));
+        this.data.rows.update((rows) => rows.map((x) => (x.id === r.id ? r : x)));
         if (a.status === 'SUCCESS') {
           if (r.bankSettlementStatus === 'SETTLED') this.notify.success(`Settled to bank — UTR ${r.bankSettlementUtr ?? 'not reported'}.`);
           else this.notify.info('Not settled yet — Razorpay has not paid this out to the bank.');
@@ -254,36 +259,12 @@ export class WalletRechargeReport implements OnInit {
       error: (e) => { this.checkingId.set(null); this.notify.error(e?.error?.message ?? 'Could not check the payment.'); }
     });
   }
-  onSearch(t: string) { this.query = { ...this.query, search: t || undefined, page: 0 }; this.load(); }
-  onPage(i: number) { this.query = { ...this.query, page: i }; this.load(); }
-  onSort(s: SortState) { this.sort.set(s); this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 }; this.load(); }
-  onMode(m: RechargeMode | null) { this.mode.set(m); this.query = { ...this.query, page: 0 }; this.load(); }
-  onStatus(s: RechargeAttemptStatus | null) { this.status.set(s); this.query = { ...this.query, page: 0 }; this.load(); }
-  onFrom(e: Event) { this.fromDate.set((e.target as HTMLInputElement).value); this.query = { ...this.query, page: 0 }; this.load(); }
-  onTo(e: Event) { this.toDate.set((e.target as HTMLInputElement).value); this.query = { ...this.query, page: 0 }; this.load(); }
+  onSearch(t: string) { this.search.set(t); this.load(); }
+  onMode(m: RechargeMode | null) { this.mode.set(m); this.load(); }
+  onStatus(s: RechargeAttemptStatus | null) { this.status.set(s); this.load(); }
 
   label(s: RechargeAttemptStatus): string { return s.charAt(0) + s.slice(1).toLowerCase(); }
   money(n: number): string { return formatMoney(n); }
 
-  exportCsv(): void {
-    this.exporting.set(true);
-    exportAllRows((q) => this.service.rechargeAttempts(q), this.buildQuery(), 'createdDate').subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
-    });
-  }
-
-  private download(rows: RechargeAttempt[]): void {
-    const header = ['createdAt', 'branchCode', 'branchName', 'transactionNo', 'mode', 'amount', 'status',
-      'failureReason', 'gatewayOrderId', 'gatewayPaymentId', 'settledAt', 'lastCheckedAt', 'recordedBy',
-      'bankSettlementStatus', 'bankSettlementId', 'bankSettlementUtr', 'bankSettledAt'];
-    const lines = rows.map((a) => [
-      a.createdAt, a.branchCode ?? '', a.branchName ?? '', a.transactionNo, a.mode, a.amount, a.status,
-      a.failureReason ?? '', a.gatewayOrderId ?? '', a.gatewayPaymentId ?? '', a.settledAt ?? '', a.lastCheckedAt ?? '', a.recordedByName ?? '',
-      a.bankSettlementStatus ?? '', a.bankSettlementId ?? '', a.bankSettlementUtr ?? '', a.bankSettledAt ?? ''
-    ]);
-    // amount is column index 5.
-    downloadCsv(`wallet-recharge-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [5]);
-    this.notify.info(`Exported ${rows.length} attempt(s).`);
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('wallet-recharge-report')} attempt(s).`); }
 }

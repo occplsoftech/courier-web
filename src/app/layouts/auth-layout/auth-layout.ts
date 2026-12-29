@@ -25,7 +25,7 @@ const SHORT_LABELS: Record<string, string> = {
       <app-runaway-truck [name]="occpl ? 'OCCPL' : ''" />
       <header class="auth__top">
         @if (occpl) {
-          <img class="auth__logo" src="assets/images/occpl-logistics-logo.jpg" alt="OCCPL Logistics Pvt. Ltd." width="360" height="185" />
+          <img class="auth__logo" src="assets/images/occpl-logistics-logo.jpg" alt="OCCPL Logistics Pvt Ltd" width="360" height="185" />
         }
         <a class="auth__track" routerLink="/track-shipment">Track a shipment</a>
       </header>
@@ -66,7 +66,7 @@ const SHORT_LABELS: Record<string, string> = {
         <nav class="auth__links" aria-label="Public pages">
           @for (link of links; track link.key) { <a [routerLink]="'/' + link.key">{{ link.label }}</a> }
         </nav>
-        <span>© {{ year }}{{ occpl ? ' OCCPL Logistics' : '' }}</span>
+        <span>© {{ year }}{{ occpl ? ' OCCPL Logistics Pvt Ltd' : '' }}</span>
       </footer>
     </div>
   `,

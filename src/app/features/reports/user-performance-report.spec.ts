@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { UserPerformanceReport, todayIst } from './user-performance-report';
+import { todayIst } from './today-ist';
+import { UserPerformanceReport } from './user-performance-report';
 import { CashHandover, UserPerformanceRow, UserPerformanceResult } from './user-performance.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 
@@ -218,7 +219,7 @@ describe('UserPerformanceReport', () => {
     const { fixture, http, el } = create([AppRole.BRANCH_MANAGER]);
     flushReport(http, report({ rows: [row({ expenses: 150 })], total: row({ userId: null, userName: 'Branch total', expenses: 150 }) }));
     fixture.detectChanges();
-    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Expenses');
+    expect(Array.from(el.querySelectorAll('th .sort')).map((t) => t.textContent!.trim())).toContain('Expenses');
     expect(el.textContent).toContain('₹150.00');
     expect(el.textContent).toContain('Add expense');
   });
@@ -234,7 +235,7 @@ describe('UserPerformanceReport', () => {
     flushReport(http, report({ rows: [row({ cashTaken: 750 })], total: row({ userId: null, userName: 'Branch total', cashTaken: 750 }) }));
     fixture.detectChanges();
     expect(el.querySelector('[data-take-cash]')).not.toBeNull();
-    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Debited by admin');
+    expect(Array.from(el.querySelectorAll('th .sort')).map((t) => t.textContent!.trim())).toContain('Debited by admin');
     expect(el.textContent).toContain('₹750.00');
   });
 
@@ -249,7 +250,7 @@ describe('UserPerformanceReport', () => {
     flushReport(http, report({ rows: [row({ cashGiven: 2000 })], total: row({ userId: null, userName: 'Branch total', cashGiven: 2000 }) }));
     fixture.detectChanges();
     expect(el.querySelector('[data-give-cash]')).not.toBeNull();
-    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim())).toContain('Sent by admin');
+    expect(Array.from(el.querySelectorAll('th .sort')).map((t) => t.textContent!.trim())).toContain('Sent by admin');
     expect(el.textContent).toContain('₹2,000.00');
   });
 

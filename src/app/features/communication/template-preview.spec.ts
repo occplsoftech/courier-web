@@ -12,8 +12,8 @@ describe('template preview helpers', () => {
 
   it('uses the real company name when given, a sample otherwise', () => {
     expect(sampleValues('Skra Tech')['companyName']).toBe('Skra Tech');
-    expect(sampleValues(null)['companyName']).toBe('Amazing Logistics');
-    expect(sampleValues('  ')['companyName']).toBe('Amazing Logistics');
+    expect(sampleValues(null)['companyName']).toBe('OCCPL Logistics Pvt Ltd');
+    expect(sampleValues('  ')['companyName']).toBe('OCCPL Logistics Pvt Ltd');
   });
 
   it('does not treat a prototype key as a variable', () => {

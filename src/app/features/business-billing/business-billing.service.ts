@@ -21,6 +21,10 @@ export class BusinessBillingService {
   generate(customerId: string, asOf?: string | null, from?: string | null) {
     return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null, from: from || null });
   }
+  /** One proforma for exactly these shipments of the customer. */
+  generateFor(customerId: string, from: string, asOf: string, shipmentIds: string[]) {
+    return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf, from, shipmentIds });
+  }
   runCycle() { return this.api.post<{ invoicesIssued: number }>(`${API.customerInvoices}/run-cycle`, {}); }
   pay(id: string, body: RecordPaymentRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/payments`, body); }
   markPaid(id: string, body: MarkPaidRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/mark-paid`, body); }

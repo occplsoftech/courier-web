@@ -24,6 +24,8 @@ export interface ShipmentEditContext {
   readonly charge: ShipmentCharge | null;
   /** The saved package type is Document. */
   readonly document: boolean;
+  /** The saved package type is Laptop. */
+  readonly laptop?: boolean;
   /** Edited above the booking screen: the branch, and for screens without their own field the date and the remarks. */
   readonly branchId: Signal<string>;
   readonly bookingDate: Signal<string>;

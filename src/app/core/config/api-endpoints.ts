@@ -53,6 +53,8 @@ export const API = {
   charges: '/charges',
   /** Charges Master (V192): booking charges per company and per business customer, and a booking's quote. */
   bookingCharges: '/booking-charges',
+  /** ODA charges by distance and weight, per company or business customer and service. */
+  odaRates: '/oda-rates',
   chargeSettings: (chargeId: string) => `/charges/${chargeId}/settings`,
   shipments: '/shipments',
   /** Public (no-login) Track Shipment — reached from the login screen. Redacted

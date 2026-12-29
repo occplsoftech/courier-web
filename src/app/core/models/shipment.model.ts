@@ -134,6 +134,8 @@ export interface Shipment {
   forwardAwb?: string | null;
   /** The partner carrier's service it was booked for (we do not serve its PIN code); null for our own network. */
   partnerCarrier?: string | null;
+  /** Who delivered it: delivery boy, co-loader, vendor or courier partner (GET /shipments only); null until delivered. */
+  deliveredBy?: string | null;
   /** Box sizes (GET /shipments only); absent when no size was entered. */
   boxes?: { quantity: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }[] | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */
@@ -209,6 +211,8 @@ export interface ShipmentResponse {
   actualWeight: number;
   volumetricWeight: number;
   chargeableWeight: number;
+  /** The customer's minimum weight that raised `chargeableWeight`; missing or null when none did. */
+  minWeightApplied?: number | null;
   declaredValue?: number | null;
   numberOfPackages: number;
   status: ShipmentStatus;
@@ -842,6 +846,8 @@ export interface AddShipmentDocumentRequest {
  * wizard's Step 3. Mirrors backend `PricingRequest`/`PricingResponse` one-to-one.
  */
 export interface PricingRequest {
+  /** The business customer the booking is for: priced at their GST %. */
+  businessCustomerId?: string | null;
   bookingBranchId: string;
   /** No longer resolved or sent by Shipment Booking — a destination pincode has no
    *  delivery branch at booking any more (Load Sheet is where one gets assigned).

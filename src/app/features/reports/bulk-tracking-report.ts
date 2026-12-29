@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,12 +7,13 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { BulkTrackRow, Shipment } from '@core/models/shipment.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
-import { TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { ReportStat, ReportStats, kilos, rupees } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportTable } from '@features/reports/report-table';
 
 const MAX_NUMBERS = 200;
 
@@ -26,7 +27,7 @@ const MAX_NUMBERS = 200;
   selector: 'app-bulk-tracking-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, FormsModule, UiTable, UiButton, ShipmentStatusBadge],
+  imports: [DecimalPipe, DatePipe, FormsModule, UiButton, ShipmentStatusBadge, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -46,24 +47,21 @@ const MAX_NUMBERS = 200;
         </div>
       </div>
 
-      @if (results(); as rows) {
-        <div class="stats">
-          <div class="stat"><span class="stat__l">Searched</span><span class="stat__v">{{ rows.length }}</span></div>
-          <div class="stat"><span class="stat__l">Found</span><span class="stat__v">{{ foundCount() }}</span></div>
-          <div class="stat"><span class="stat__l">Not Found</span><span class="stat__v">{{ rows.length - foundCount() }}</span></div>
-        </div>
+      @if (results()) {
+        <app-report-stats [stats]="stats()" [loading]="loading()" />
 
         <div class="results-head">
-          <app-button variant="stroked" icon="download" [disabled]="!rows.length" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
 
-        <app-table [pageSize]="20" [columns]="columns" [rows]="rows" [loading]="loading()" [idKey]="'number'"
-                   emptyTitle="No results" emptyHint="Track some numbers to see results here." (rowClick)="view($event)">
+        <app-report-table [grid]="grid" [loading]="loading()"
+                        label="Bulk Shipment Tracking" noun="number(s)"
+                        emptyTitle="No results" emptyHint="Track some numbers to see results here." [clickable]="true" (rowClick)="view($event)">
           <ng-template #row let-r>
             <td><span class="mono">{{ r.number }}</span></td>
             @if (r.found) {
               <td><span class="mono">{{ r.shipment.shipmentNumber }}</span></td>
-              <td>{{ r.shipment.bookingDate }}</td>
+              <td>{{ r.shipment.bookingDate | date: 'dd-MM-yyyy' }}</td>
               <td>{{ branchLabel(r.shipment.bookingBranchId) }}</td>
               <td>{{ r.bookedBy || '—' }}</td>
               <td>{{ currentBranch(r.shipment) || '—' }}</td>
@@ -82,7 +80,7 @@ const MAX_NUMBERS = 200;
               <td colspan="16" class="not-found">Not Found</td>
             }
           </ng-template>
-        </app-table>
+        </app-report-table>
       }
     </div>
   `,
@@ -94,11 +92,6 @@ const MAX_NUMBERS = 200;
     .input-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
     .input-actions__buttons { display:flex; gap:8px; }
     .over { color:var(--danger-600, #d33); font-weight:600; }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
-    .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:120px;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .stat__l { font:500 15px var(--font-sans); color:var(--content-muted); }
-    .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
     .results-head { display:flex; justify-content:flex-end; margin-bottom:10px; }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
@@ -120,25 +113,38 @@ export class BulkTrackingReport implements OnInit {
   protected readonly results = signal<BulkTrackRow[] | null>(null);
   protected rawInput = '';
 
-  protected readonly columns: TableColumn<BulkTrackRow>[] = [
+  protected readonly columns: ReportColumn<BulkTrackRow>[] = [
     { key: 'number', header: 'Entered Number' },
-    { key: 'shipmentNumber', header: 'Shipment No.' },
-    { key: 'bookingDate', header: 'Booking Date' },
-    { key: 'bookingBranchId', header: 'Booking Branch' },
+    { key: 'found', header: 'Found', value: (r) => r.found, exportOnly: true },
+    { key: 'shipmentNumber', header: 'Shipment No.', value: (r) => r.shipment?.shipmentNumber },
+    { key: 'bookingDate', header: 'Booking Date', type: 'date', value: (r) => r.shipment?.bookingDate },
+    { key: 'bookingBranchId', header: 'Booking Branch', value: (r) => r.shipment && this.branchLabel(r.shipment.bookingBranchId) },
     { key: 'bookedBy', header: 'Booked By' },
-    { key: 'currentLocationId', header: 'Current Branch' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'toCity', header: 'Destination' },
-    { key: 'deliveryState', header: 'Destination State' },
+    { key: 'currentLocationId', header: 'Current Branch', value: (r) => r.shipment && this.currentBranch(r.shipment) },
+    { key: 'deliveryBranchId', header: 'Delivery Branch', value: (r) => r.shipment && this.branchLabel(r.shipment.deliveryBranchId) },
+    { key: 'toCity', header: 'Destination', value: (r) => r.shipment && reportCity(r.shipment) },
+    { key: 'deliveryState', header: 'Destination State', value: (r) => r.shipment?.deliveryState },
     { key: 'deliveredBy', header: 'Delivered By' },
-    { key: 'senderName', header: 'Sender' },
-    { key: 'receiverName', header: 'Receiver' },
-    { key: 'chargeableWeight', header: 'Chargeable Wt.', align: 'right' as const },
-    { key: 'netAmount', header: 'Amount', align: 'right' as const },
-    { key: 'receivedAt', header: 'Received Date' },
-    { key: 'deliveredAt', header: 'Delivery Date' },
-    { key: 'status', header: 'Status', width: '160px' }
+    { key: 'senderName', header: 'Sender', value: (r) => r.shipment?.senderName },
+    { key: 'receiverName', header: 'Receiver', value: (r) => r.shipment?.receiverName },
+    { key: 'chargeableWeight', header: 'Chargeable Wt.', type: 'number', value: (r) => r.shipment?.chargeableWeight, total: true },
+    { key: 'netAmount', header: 'Amount', type: 'money', value: (r) => r.shipment?.netAmount, total: true },
+    { key: 'receivedAt', header: 'Received Date', type: 'datetime', value: (r) => r.shipment?.receivedAt },
+    { key: 'deliveredAt', header: 'Delivery Date', type: 'datetime', value: (r) => r.shipment?.deliveredAt },
+    { key: 'status', header: 'Status', shipmentStatus: true, value: (r) => r.shipment?.status }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.results() ?? []);
+  protected readonly stats = computed<ReportStat[]>(() => {
+    const rows = this.grid.shown();
+    const found = rows.filter((r) => r.found).length;
+    return [
+      { icon: 'search', label: 'Searched', value: String(rows.length) },
+      { icon: 'check_circle', label: 'Found', value: String(found) },
+      { icon: 'help', label: 'Not Found', value: String(rows.length - found) },
+      { icon: 'scale', label: 'Chargeable weight', value: kilos(this.grid.sum('chargeableWeight')) },
+      { icon: 'currency_rupee', label: 'Amount', value: rupees(this.grid.sum('netAmount')) }
+    ];
+  });
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Bulk Shipment Tracking' }]);
@@ -155,16 +161,15 @@ export class BulkTrackingReport implements OnInit {
   }
 
   protected parsedCount(): number { return this.parsedNumbers().length; }
-  protected foundCount(): number { return (this.results() ?? []).filter((r) => r.found).length; }
 
-  clear(): void { this.rawInput = ''; this.results.set(null); }
+  clear(): void { this.rawInput = ''; this.results.set(null); this.grid.clearFilters(); }
 
   track(): void {
     const numbers = this.parsedNumbers();
     if (!numbers.length || numbers.length > MAX_NUMBERS) return;
     this.loading.set(true);
     this.service.bulkTrack(numbers).subscribe({
-      next: (res) => { this.results.set(res.results); this.loading.set(false); },
+      next: (res) => { this.grid.clearFilters(); this.results.set(res.results); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Bulk tracking failed.'); }
     });
   }
@@ -183,25 +188,5 @@ export class BulkTrackingReport implements OnInit {
     if (r.found && r.shipment) window.open(this.router.serializeUrl(this.router.createUrlTree(['/shipments', r.shipment.id])), '_blank');
   }
 
-  exportCsv(): void {
-    const rows = this.results() ?? [];
-    const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
-      'bookingBranch', 'bookedBy', 'currentBranch', 'deliveryBranch', 'destination', 'destinationState', 'deliveredBy', 'sender', 'receiver', 'chargeableWeight',
-      'netAmount', 'receivedDate', 'deliveryDate', 'status'];
-    const lines = rows.map((r) => [
-      r.number, r.found ? 'Yes' : 'No',
-      r.shipment?.shipmentNumber ?? '', r.shipment?.bookingDate ?? '',
-      r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '',
-      r.bookedBy ?? '',
-      r.shipment ? this.currentBranch(r.shipment) : '',
-      r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
-      reportCity(r.shipment), r.shipment?.deliveryState ?? '',
-      r.deliveredBy ?? '',
-      r.shipment?.senderName ?? '', r.shipment?.receiverName ?? '',
-      r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',
-      r.shipment?.receivedAt ?? '', r.shipment?.deliveredAt ?? '', r.shipment?.status ?? ''
-    ]);
-    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [13, 14]);
-    this.notify.info(`Exported ${rows.length} row(s).`);
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('bulk-shipment-tracking')} row(s).`); }
 }

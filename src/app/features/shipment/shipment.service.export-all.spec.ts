@@ -13,10 +13,10 @@ describe('ShipmentService.exportAll', () => {
       .subscribe((l) => (got = l));
     const flush = (page: number, totalPages: number, ids: string[]) => {
       const req = http.expectOne((r) => r.params.get('page') === String(page));
-      expect(req.request.params.get('size')).toBe('100');
+      expect(req.request.params.get('size')).toBe('500');
       expect(req.request.params.get('sort')).toBe('bookingDate,shipmentNumber,desc');
       expect(req.request.params.get('bookingDateFrom')).toBe('2026-12-01');
-      req.flush({ data: { content: ids.map((id) => ({ id })), page, size: 100, totalElements: 0, totalPages } });
+      req.flush({ data: { content: ids.map((id) => ({ id })), page, size: 500, totalElements: 0, totalPages } });
     };
     return { http, flush, ids: () => got?.map((s) => s.id) };
   };

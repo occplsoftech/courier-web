@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
+import { map } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { WalletSummary } from '@core/models/wallet.model';
-import { TableColumn } from '@shared/components/ui-table/ui-table';
-import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchWalletService } from '@features/branch-wallet/branch-wallet.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { ReportStat, ReportStats, rupees } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 /**
  * Finance Report — a branch-scoped caller (has `myBranchId`) sees their own wallet's
@@ -21,7 +23,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
   selector: 'app-finance-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiTable, UiButton],
+  imports: [DecimalPipe, UiButton, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -30,27 +32,17 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
         <div class="page__actions">
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
           @if (!myBranchId) {
-            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+            <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
           }
         </div>
       </header>
 
-      <div class="stats">
-        <div class="stat"><span class="stat__l">{{ myBranchId ? 'Balance' : 'Total Balance' }}</span>
-          <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().balance | number: '1.2-2')) }}</span></div>
-        <div class="stat"><span class="stat__l">Today's Credit</span>
-          <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().todayCredit | number: '1.2-2')) }}</span></div>
-        <div class="stat"><span class="stat__l">Today's Debit</span>
-          <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().todayDebit | number: '1.2-2')) }}</span></div>
-        <div class="stat"><span class="stat__l">Lifetime Credit</span>
-          <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().totalCredit | number: '1.2-2')) }}</span></div>
-        <div class="stat"><span class="stat__l">Lifetime Debit</span>
-          <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().totalDebit | number: '1.2-2')) }}</span></div>
-      </div>
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
 
       @if (!myBranchId) {
-        <app-table [pageSize]="20" [columns]="columns" [rows]="rows()" [loading]="loading()"
-                   emptyTitle="No branches" emptyHint="No active branch has a wallet yet." (rowClick)="view($event)">
+        <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Finance Report" noun="branch(es)"
+                        emptyTitle="No branches" emptyHint="No active branch has a wallet yet." [clickable]="true" (rowClick)="view($event)">
           <ng-template #row let-w>
             <td>{{ w.branchName || '—' }}</td>
             <td class="mono">{{ w.branchCode || '—' }}</td>
@@ -61,7 +53,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
             <td class="num">₹{{ w.totalDebit | number: '1.2-2' }}</td>
             <td class="num">{{ w.transactionCount }}</td>
           </ng-template>
-        </app-table>
+        </app-report-table>
       } @else {
         <p class="text-caption hint">Full ledger and recharge live on
           <a (click)="router.navigate(['/finance/branch-wallet'])">Branch Wallet</a>.</p>
@@ -71,11 +63,6 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
-    .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:150px;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .stat__l { font:500 15px var(--font-sans); color:var(--content-muted); }
-    .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .num { text-align:right; }
     .hint { margin-top:12px; }
@@ -91,36 +78,26 @@ export class FinanceReport implements OnInit {
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
-  protected readonly loading = signal(true);
-  protected readonly exporting = signal(false);
-  protected readonly rows = signal<WalletSummary[]>([]);
+  protected readonly data = new ReportRows<WalletSummary>();
 
-  protected readonly columns: TableColumn<WalletSummary>[] = [
+  protected readonly columns: ReportColumn<WalletSummary>[] = [
     { key: 'branchName', header: 'Branch' },
     { key: 'branchCode', header: 'Code' },
-    { key: 'availableBalance', header: 'Balance', align: 'right' },
-    { key: 'todayCredit', header: "Today's Credit", align: 'right' },
-    { key: 'todayDebit', header: "Today's Debit", align: 'right' },
-    { key: 'totalCredit', header: 'Lifetime Credit', align: 'right' },
-    { key: 'totalDebit', header: 'Lifetime Debit', align: 'right' },
-    { key: 'transactionCount', header: 'Entries', align: 'right' }
+    { key: 'availableBalance', header: 'Balance', type: 'money', total: true },
+    { key: 'todayCredit', header: "Today's Credit", type: 'money', total: true },
+    { key: 'todayDebit', header: "Today's Debit", type: 'money', total: true },
+    { key: 'totalCredit', header: 'Lifetime Credit', type: 'money', total: true },
+    { key: 'totalDebit', header: 'Lifetime Debit', type: 'money', total: true },
+    { key: 'transactionCount', header: 'Entries', type: 'int', total: true }
   ];
-
-  protected readonly totals = computed(() => {
-    const rows = this.rows();
-    if (this.myBranchId) {
-      const r = rows[0];
-      return {
-        balance: r?.availableBalance ?? 0, todayCredit: r?.todayCredit ?? 0, todayDebit: r?.todayDebit ?? 0,
-        totalCredit: r?.totalCredit ?? 0, totalDebit: r?.totalDebit ?? 0
-      };
-    }
-    return rows.reduce((t, r) => ({
-      balance: t.balance + r.availableBalance, todayCredit: t.todayCredit + r.todayCredit,
-      todayDebit: t.todayDebit + r.todayDebit, totalCredit: t.totalCredit + r.totalCredit,
-      totalDebit: t.totalDebit + r.totalDebit
-    }), { balance: 0, todayCredit: 0, todayDebit: 0, totalCredit: 0, totalDebit: 0 });
-  });
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows(), { footer: true });
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'account_balance_wallet', label: this.myBranchId ? 'Balance' : 'Total Balance', value: rupees(this.grid.sum('availableBalance')) },
+    { icon: 'south_west', label: "Today's Credit", value: rupees(this.grid.sum('todayCredit')) },
+    { icon: 'north_east', label: "Today's Debit", value: rupees(this.grid.sum('todayDebit')) },
+    { icon: 'savings', label: 'Lifetime Credit', value: rupees(this.grid.sum('totalCredit')) },
+    { icon: 'payments', label: 'Lifetime Debit', value: rupees(this.grid.sum('totalDebit')) }
+  ]);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Finance Report' }]);
@@ -128,38 +105,12 @@ export class FinanceReport implements OnInit {
   }
 
   load(): void {
-    this.loading.set(true);
-    if (this.myBranchId) {
-      this.service.summary(this.myBranchId).subscribe({
-        next: (s) => { this.rows.set([s]); this.loading.set(false); },
-        error: () => this.loading.set(false)
-      });
-    } else {
-      this.service.companySummary().subscribe({
-        next: (rows) => { this.rows.set(rows); this.loading.set(false); },
-        error: () => this.loading.set(false)
-      });
-    }
+    this.data.load(this.myBranchId ? this.service.summary(this.myBranchId).pipe(map((s) => [s])) : this.service.companySummary());
   }
 
   view(w: WalletSummary): void {
     if (!this.myBranchId) this.router.navigate(['/finance/branch-wallet'], { queryParams: { branchId: w.branchId } });
   }
 
-  exportCsv(): void {
-    this.exporting.set(true);
-    this.service.companySummary().subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
-    });
-  }
-
-  private download(rows: WalletSummary[]): void {
-    const header = ['branch', 'branchCode', 'availableBalance', 'todayCredit', 'todayDebit',
-      'totalCredit', 'totalDebit', 'transactionCount'];
-    const lines = rows.map((r) => [r.branchName, r.branchCode, r.availableBalance, r.todayCredit,
-      r.todayDebit, r.totalCredit, r.totalDebit, r.transactionCount]);
-    downloadCsv(`finance-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [2, 3, 4, 5, 6, 7]);
-    this.notify.info(`Exported ${rows.length} branch row(s).`);
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('finance-report')} branch row(s).`); }
 }

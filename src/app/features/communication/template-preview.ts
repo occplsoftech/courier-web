@@ -31,7 +31,7 @@ export function variablesFor(eventType: string): string[] {
 export function sampleValues(companyName?: string | null): Record<string, string> {
   return {
     customerName: 'Rahul Sharma',
-    companyName: companyName?.trim() || 'Amazing Logistics',
+    companyName: companyName?.trim() || 'OCCPL Logistics Pvt Ltd',
     shipmentNumber: 'SHP-000123',
     trackingNumber: 'SHP-000123',   // messages show the shipment number
     pickupLocation: 'Pune Hub',

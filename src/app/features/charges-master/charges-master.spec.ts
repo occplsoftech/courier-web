@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { environment } from '@env/environment';
 import { ChargesMaster } from './charges-master';
 import { customerFov, customerFuel, describeRate, NO_SETTINGS } from './booking-charge.service';
@@ -20,7 +22,7 @@ describe('Charges Master', () => {
       rate('HANDLING', 'PER_KG', 5, 50, true), rate('COD', 'PERCENT_OF_COD', 2, 100, true)] });
     http.expectOne((r) => r.url === `${API}/customers`).flush({ success: true, data: { content: [
       { id: 'cust1', displayName: 'Chandukaka', customerCode: 'C1' }] } });
-    return { http, c: f.componentInstance as unknown as Record<string, any> };
+    return { http, f, c: f.componentInstance as unknown as Record<string, any> };
   };
 
   it('describes a charge in words', () => {
@@ -32,7 +34,7 @@ describe('Charges Master', () => {
   it('edits a company charge and saves it (COD always as % of the COD amount)', () => {
     const { http, c } = setup();
     expect(c['company']().length).toBe(2);
-    c['edit'](c['company']()[0], false);
+    c['edit'](c['company']()[0]);
     c['patch']({ calc: 'FIXED', value: '60', min: '' });
     c['save']();
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/booking-charges/HANDLING`);
@@ -40,34 +42,39 @@ describe('Charges Master', () => {
     put.flush({ success: true, data: {} });
     http.expectOne((r) => r.method === 'GET' && r.url === `${API}/booking-charges`).flush({ success: true, data: [] });
 
-    c['edit'](rate('COD', 'PERCENT_OF_COD', 2, 100, true), false);
+    c['edit'](rate('COD', 'PERCENT_OF_COD', 2, 100, true));
     c['patch']({ value: '2.5' });
     c['save']();
     expect(http.expectOne((r) => r.url === `${API}/booking-charges/COD`).request.body)
       .toEqual({ calc: 'PERCENT_OF_COD', value: 2.5, minAmount: 100, active: true });
   });
 
-  it('overrides a charge for a business customer and resets it', () => {
-    const { http, c } = setup();
+  it('shows the picked customer as a sheet, and asks before leaving unsaved changes', () => {
+    const { http, c, f } = setup();
+    const answers = new Subject<boolean>();
+    const confirm = vi.spyOn(TestBed.inject(DialogService), 'confirm').mockReturnValue(answers);
     c['setTab']('customer');
     c['customerCtl'].setValue('cust1');
-    http.expectOne(`${API}/booking-charges/customers/cust1`).flush({ success: true, data: [
-      { code: 'AWB', name: 'AWB Charges', company: rate('AWB', 'FIXED', 50, null, true), override: null }] });
-    c['edit'](c['customerRows']()[0].company, true);
-    c['patch']({ value: '0' });
-    c['save']();
-    const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/booking-charges/customers/cust1/AWB`);
-    expect(put.request.body.value).toBe(0);
-    put.flush({ success: true, data: {} });
-    http.expectOne(`${API}/booking-charges/customers/cust1`).flush({ success: true, data: [] });
-
-    c['reset']({ code: 'AWB', name: 'AWB Charges' });
-    expect(http.expectOne((r) => r.method === 'DELETE').request.url).toBe(`${API}/booking-charges/customers/cust1/AWB`);
+    f.detectChanges();
+    http.expectOne(`${API}/booking-charges/customers?customerId=cust1`).flush({ success: true, data: [] });
+    f.detectChanges();
+    const cell = f.nativeElement.querySelector('input[aria-label="AWB, All Modes, All package types"]') as HTMLInputElement;
+    cell.value = '50';
+    cell.dispatchEvent(new Event('input'));
+    c['customerCtl'].setValue('cust2');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    answers.next(false);
+    expect(c['customerCtl'].value).toBe('cust1');
+    expect(c['shownCustomer']()).toBe('cust1');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    c['setTab']('company');
+    answers.next(true);
+    expect(c['tab']()).toBe('company');
   });
 
   it('refuses a negative value', () => {
     const { http, c } = setup();
-    c['edit'](c['company']()[0], false);
+    c['edit'](c['company']()[0]);
     c['patch']({ value: '-5' });
     c['save']();
     http.expectNone((r) => r.method === 'PUT');
@@ -81,27 +88,5 @@ describe('Charges Master', () => {
     expect(customerFuel({ ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'TOTAL' }, 1000, 2710)).toBe(542);
     expect(customerFuel({ ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'FREIGHT' }, 1000, 2710)).toBe(200);
     expect(customerFuel(null, 1000, 2710)).toBe(0);
-  });
-
-  it('saves a customer\'s automatic settings for one service type (blank = not set)', () => {
-    const { http, c } = setup();
-    c['setTab']('customer');
-    c['customerCtl'].setValue('cust1');
-    http.expectOne(`${API}/booking-charges/customers/cust1`).flush({ success: true, data: [] });
-    http.expectOne(`${API}/booking-charges/customers/cust1/settings`).flush({ success: true, data: { own: NO_SETTINGS, effective: NO_SETTINGS } });
-    c['setServiceType']('prm');
-    http.expectOne(`${API}/booking-charges/customers/cust1?serviceTypeId=prm`).flush({ success: true, data: [] });
-    http.expectOne(`${API}/booking-charges/customers/cust1/settings?serviceTypeId=prm`).flush({ success: true, data: { own: NO_SETTINGS, effective: NO_SETTINGS } });
-    c['editSettings']();
-    c['setF']('fuelPercent', { target: { value: '20' } });
-    c['setF']('cftAir', { target: { value: '5000' } });
-    c['addSlab']();
-    c['setSlab'](0, 'from', { target: { value: '1' } });
-    c['setSlab'](0, 'to', { target: { value: '100' } });
-    c['setSlab'](0, 'percent', { target: { value: '10' } });
-    c['saveSettings']();
-    const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/booking-charges/customers/cust1/settings?serviceTypeId=prm`);
-    expect(put.request.body).toEqual({ fuelPercent: 20, fuelOn: 'TOTAL', fovPercent: null, fovValueLimit: null, fovPercentAbove: null,
-      fovMin: null, cftSurface: null, cftAir: 5000, codSlabs: [{ from: 1, to: 100, percent: 10 }] });
   });
 });
