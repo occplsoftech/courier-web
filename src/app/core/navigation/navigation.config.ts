@@ -234,6 +234,7 @@ export const NAVIGATION: NavNode[] = [
   // Pick Up, COD, Other), per company and per business customer. COMPANY_ADMIN only. The earlier distance/slab
   // Charge & Charge Settings screen (/charges) is linked from this page, no longer from the menu.
   { id: 'charges', title: 'Charges Master', icon: 'toll', route: '/charges-master', roles: COMPANY_ONLY, order: 2.9 },
+  { id: 'oda-charges', title: 'ODA Charges', icon: 'add_road', route: '/oda-charges', roles: COMPANY_ONLY, order: 2.95 },
 
   {
     id: 'masters', title: 'Masters', icon: 'inventory_2', order: 3,

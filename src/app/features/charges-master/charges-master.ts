@@ -48,7 +48,7 @@ interface Editing { code: BookingChargeCode; name: string; calc: BookingChargeCa
 
       @if (tab() === 'company') {
         <div class="auto">
-          <div><b>Freight</b>rate card</div><div><b>ODA</b>rate card / pincode</div>
+          <div><b>Freight</b>rate card</div><div><b>ODA</b><a routerLink="/oda-charges">ODA Charges</a>, else the rate card</div>
           <div><b>Fuel Surcharge</b>rate card</div><div><b>FOV</b>0.2% of value, min ₹100</div>
         </div>
       }

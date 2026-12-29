@@ -12,7 +12,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
-import { ChargePart, ChargeRecalculationService, RecalcOutcome, RecalcPreview, RecalcRow, RecalcRun, RecalcRunLine } from './charge-recalculation.service';
+import { ChargePart, ChargeRecalculationService, RecalcOutcome, RecalcPreview, RecalcRow, RecalcRun, RecalcRunLine, RecalcScope } from './charge-recalculation.service';
 
 type Show = 'ALL' | 'CHANGES' | 'SKIPPED';
 
@@ -37,8 +37,10 @@ export function chargeCells(charges: ChargePart[] | null | undefined, cols: { co
   });
 }
 
-/** Filled in as the reason for a round-off run; the user may change it. */
-const ROUND_OFF_REASON = 'Weight rounded up to the next full kg';
+/** Filled in as the reason for a round-off or ODA run; the user may change it. */
+const REASONS: Partial<Record<RecalcScope, string>> = {
+  ROUND_OFF: 'Weight rounded up to the next full kg', ODA: 'ODA charge added from the ODA rates'
+};
 
 function monthStart(): string {
   const d = new Date();
@@ -72,14 +74,20 @@ function monthStart(): string {
         </div>
         <fieldset class="mode">
           <legend>What to change</legend>
-          <label><input type="radio" name="recalc-mode" [checked]="roundOffOnly()" (change)="setMode(true)" data-mode-round />
+          <label><input type="radio" name="recalc-mode" [checked]="scope() === 'ROUND_OFF'" (change)="setMode('ROUND_OFF')" data-mode-round />
             <span><strong>Weight round-off only</strong> — a booking changes only if its weight was rounded up to the next full kg and nothing else in its price changed.</span></label>
-          <label><input type="radio" name="recalc-mode" [checked]="!roundOffOnly()" (change)="setMode(false)" data-mode-all />
+          <label><input type="radio" name="recalc-mode" [checked]="scope() === 'ODA'" (change)="setMode('ODA')" data-mode-oda />
+            <span><strong>ODA only</strong> — the ODA charge and its GST from today's ODA rates. Freight, fuel and every other charge stay as booked.</span></label>
+          <label><input type="radio" name="recalc-mode" [checked]="scope() === 'ALL'" (change)="setMode('ALL')" data-mode-all />
             <span><strong>Everything</strong> — today's rate card, charges and GST too.</span></label>
         </fieldset>
         <ul class="rules">
+          @if (scope() !== 'ODA') {
           <li>Priced as on each booking date: if the rate card starts later than the bookings, set its start date to the date the rate was agreed.</li>
           <li>Freight, ODA, fuel, FOV and the customer's automatic charges are worked out again. Charges typed by hand (Other, Door delivery, Appointment, other ticked charges, an agreed Rate/KG) stay.</li>
+          } @else {
+          <li>Skipped: a booking whose customer and service have no ODA rates, or whose ODA pincode has no distance yet.</li>
+          }
           <li>Not invoiced: changed directly. On a <strong>pending</strong> invoice: that invoice is cancelled and raised again with the same shipments. On an <strong>approved</strong> invoice: not touched — it needs a debit or credit note.</li>
         </ul>
       </app-card>
@@ -282,7 +290,7 @@ export class ChargeRecalculationPage implements OnInit {
   protected readonly reason = new FormControl<string>('', { nonNullable: true });
 
   /** The safer choice first: only what the weight round-off changes. */
-  protected readonly roundOffOnly = signal(true);
+  protected readonly scope = signal<RecalcScope>('ROUND_OFF');
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly customerId = signal('');
   protected readonly preview = signal<RecalcPreview | null>(null);
@@ -348,10 +356,10 @@ export class ChargeRecalculationPage implements OnInit {
     this.runPreview();
   }
 
-  protected setMode(roundOffOnly: boolean): void {
-    if (roundOffOnly === this.roundOffOnly()) return;
-    this.roundOffOnly.set(roundOffOnly);
-    if (this.reason.value === ROUND_OFF_REASON) this.reason.setValue('');
+  protected setMode(scope: RecalcScope): void {
+    if (scope === this.scope()) return;
+    if (this.reason.value === REASONS[this.scope()]) this.reason.setValue('');
+    this.scope.set(scope);
     this.preview.set(null);
   }
 
@@ -392,16 +400,17 @@ export class ChargeRecalculationPage implements OnInit {
   protected runPreview(): void {
     if (!this.customerId()) return;
     this.previewing.set(true);
-    const roundOffOnly = this.roundOffOnly();
-    this.service.preview(this.customerId(), this.from.value, this.to.value, roundOffOnly).subscribe({
+    const scope = this.scope();
+    this.service.preview(this.customerId(), this.from.value, this.to.value, scope).subscribe({
       next: (p) => {
         this.previewing.set(false);
-        if (roundOffOnly !== this.roundOffOnly()) return;   // the choice changed while this was loading
-        if (roundOffOnly && !p.roundOffOnly) {
-          this.notify.error('The server cannot do the round-off only yet. Please try again after it is updated.');
+        if (scope !== this.scope()) return;   // the choice changed while this was loading
+        if (scope === 'ROUND_OFF' && !p.roundOffOnly || scope === 'ODA' && !p.odaOnly) {
+          this.notify.error('The server cannot do this choice yet. Please try again after it is updated.');
           return;
         }
-        if (roundOffOnly && !this.reason.value.trim()) this.reason.setValue(ROUND_OFF_REASON);
+        const why = REASONS[scope];
+        if (why && !this.reason.value.trim()) this.reason.setValue(why);
         this.preview.set(p);
         this.tickAll(true);
         this.show.set('ALL');
@@ -426,7 +435,7 @@ export class ChargeRecalculationPage implements OnInit {
     const pending = this.pendingToReplace();
     const diff = this.tickedDifference();
     this.dialog.confirm({
-      title: `Recalculate ${this.ticked().size} booking(s)${this.roundOffOnly() ? ' for the weight round-off only' : ''}?`,
+      title: `Recalculate ${this.ticked().size} booking(s)${{ ROUND_OFF: ' for the weight round-off only', ODA: ' for ODA only', ALL: '' }[this.scope()]}?`,
       message: `Their charges change by ${diff >= 0 ? '+' : ''}₹${diff.toFixed(2)} in total.`
         + (pending.length ? ` Pending invoice(s) ${pending.join(', ')} will be cancelled and raised again.` : '')
         + ' This is recorded in each shipment\'s history and in the register.',
@@ -435,7 +444,7 @@ export class ChargeRecalculationPage implements OnInit {
       if (!ok) return;
       this.applying.set(true);
       this.service.apply({ customerId: p.customerId, from: p.from, to: p.to, shipmentIds: [...this.ticked()], reason: this.reason.value.trim(),
-        roundOffOnly: this.roundOffOnly() })
+        scope: this.scope() })
         .subscribe({
           next: (run) => {
             this.applying.set(false);

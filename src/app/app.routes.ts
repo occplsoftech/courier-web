@@ -489,6 +489,11 @@ export const routes: Routes = [
         loadComponent: () => import('@features/charges-master/charges-master').then((m) => m.ChargesMaster)
       },
       {
+        // ODA charges by distance and weight, per company or business customer and service.
+        path: 'oda-charges', title: 'ODA Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/oda-charges/oda-charges').then((m) => m.OdaCharges)
+      },
+      {
         path: 'charges', title: 'Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/charges/charge-list').then((m) => m.ChargeList)
       },
