@@ -117,6 +117,11 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
             <app-select [control]="head.controls.totalRounding" label="Round the total" [options]="roundingOpts" />
             <app-input [control]="head.controls.description" label="Description" placeholder="Optional" [maxLength]="255" />
           </div>
+          @if (card()?.customerId) {
+            <label class="rev"><input type="checkbox" [formControl]="head.controls.reversePickup" />
+              <span><strong>Use these rates for reverse pickup too</strong>
+                <small>A pickup from any of this card's to zones, delivered to {{ card()?.fromZoneCode || 'its from zone' }}, gets the same rate. If the customer has a direct rate for that route, the direct rate is used.</small></span></label>
+          }
           @if (canWriteHead()) {
             <div class="bar"><app-button icon="save" [loading]="saving()" (pressed)="saveHead()">{{ isCreate() ? 'Create Rate Card' : 'Save Card' }}</app-button></div>
           }
@@ -334,6 +339,9 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
   styles: [`
     .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 20px; align-items:end; }
     .grid--3 { margin-bottom:12px; }
+    .rev { display:flex; gap:10px; align-items:flex-start; margin-top:16px; font:400 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
+    .rev input { width:18px; height:18px; margin-top:2px; flex:none; accent-color:var(--brand-600); }
+    .rev small { display:block; margin-top:2px; font-size:14px; color:var(--content-muted); }
     .bar { display:flex; justify-content:flex-end; gap:10px; margin-top:12px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:16px; }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); margin-bottom:16px; }
@@ -429,6 +437,7 @@ export class RateCardForm implements OnInit {
     effectiveTo: new FormControl('', { nonNullable: true }),
     gstPercent: new FormControl<number | null>(18),
     volumetricDivisor: new FormControl<number | null>(null),
+    reversePickup: new FormControl(false, { nonNullable: true }),
     totalRounding: new FormControl<string>('NEAREST_RUPEE', { nonNullable: true }),
     description: new FormControl('', { nonNullable: true })
   });
@@ -512,7 +521,7 @@ export class RateCardForm implements OnInit {
       this.head.setValue({
         code: c.code, name: c.name, fromZoneId: c.fromZoneId, effectiveFrom: c.effectiveFrom, effectiveTo: c.effectiveTo ?? '',
         gstPercent: c.gstPercent ?? null, volumetricDivisor: c.volumetricDivisor ?? null,
-        totalRounding: c.totalRounding ?? 'NEAREST_RUPEE', description: c.description ?? ''
+        totalRounding: c.totalRounding ?? 'NEAREST_RUPEE', description: c.description ?? '', reversePickup: !!c.reversePickup
       });
     }
   }
@@ -527,7 +536,8 @@ export class RateCardForm implements OnInit {
       code: v.code.trim(), name: v.name.trim(), fromZoneId: v.fromZoneId, effectiveFrom: v.effectiveFrom,
       effectiveTo: v.effectiveTo || null, gstPercent: v.gstPercent, volumetricDivisor: v.volumetricDivisor || null,
       totalRounding: v.totalRounding as TotalRounding, description: v.description.trim() || null,
-      version: this.card()?.version ?? null
+      version: this.card()?.version ?? null,
+      ...(this.card()?.customerId ? { reversePickup: v.reversePickup } : {})
     };
     this.saving.set(true);
     const fail = (e: HttpErrorResponse) => { this.saving.set(false); this.notify.error(e.error?.message ?? 'Could not save the rate card.'); };
