@@ -811,7 +811,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
       },
       {
-        path: 'shipments/credit', title: 'Credit Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS, credit: true },
+        path: 'shipments/credit', title: 'Credit Shipment', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, orPermissions: ['SHIPMENT_CREATE'], credit: true },
         loadComponent: () => import('@features/shipment/domestic-cash-booking').then((m) => m.DomesticCashBooking)
       },
       // Business Customer Booking: the same booking screen, but the customer is chosen first

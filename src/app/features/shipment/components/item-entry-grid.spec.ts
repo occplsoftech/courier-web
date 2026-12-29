@@ -123,8 +123,40 @@ describe('ItemEntryGrid — weight preview', () => {
     fixture.detectChanges();
     expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 2 });
 
-    fixture.componentRef.setInput('document', true); // a document keeps its grams
+    fixture.componentRef.setInput('document', true); // a document keeps its grams and takes no L×W×H
     fixture.detectChanges();
-    expect(w).toEqual({ actual: 0.5, volumetric: 1.8, chargeable: 1.8 });
+    expect(w).toEqual({ actual: 0.5, volumetric: 0, chargeable: 0.5 });
+  });
+});
+
+describe('ItemEntryGrid — Document and Non Document', () => {
+  const setup = (document: boolean) => {
+    const fx = TestBed.createComponent(ItemEntryGrid);
+    let weight: { actual: number; volumetric: number; chargeable: number } | null = null;
+    let items: unknown[] = [];
+    fx.componentInstance.weightChange.subscribe((w) => (weight = w));
+    fx.componentInstance.itemsChange.subscribe((i) => (items = i));
+    fx.componentRef.setInput('document', document);
+    fx.detectChanges();
+    (fx.componentInstance as unknown as Internals).patch(0, { weight: 1, lengthCm: 40, widthCm: 30, heightCm: 20 });
+    fx.detectChanges();
+    const el = fx.nativeElement as HTMLElement;
+    return { el, dimensions: () => el.querySelectorAll('input[aria-label$="(cm)"]').length, weight: () => weight, items: () => items };
+  };
+
+  it('Non Document shows L, W and H and charges their volumetric weight', () => {
+    const g = setup(false);
+    expect(g.dimensions()).toBe(3);
+    expect(g.el.textContent).toContain('L (cm)');
+    expect(g.weight()).toEqual({ actual: 1, volumetric: 4.8, chargeable: 5 });
+    expect(g.items()[0]).toMatchObject({ lengthCm: 40, widthCm: 30, heightCm: 20 });
+  });
+
+  it('Document hides L, W and H and neither charges nor sends them', () => {
+    const g = setup(true);
+    expect(g.dimensions()).toBe(0);
+    expect(g.el.textContent).not.toContain('(cm)');
+    expect(g.weight()).toEqual({ actual: 1, volumetric: 0, chargeable: 1 });
+    expect(g.items()[0]).toMatchObject({ lengthCm: null, widthCm: null, heightCm: null });
   });
 });

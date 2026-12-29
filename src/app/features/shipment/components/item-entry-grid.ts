@@ -16,7 +16,13 @@ export interface ItemRow {
   declaredValue: number | null;
   fragile: boolean;
   dangerousGoods: boolean;
+  /** The dimensions a saved shipment came with: a document's save sends these back unchanged. */
+  saved?: Dimensions;
 }
+
+type Dimensions = Pick<ItemRow, 'lengthCm' | 'widthCm' | 'heightCm'>;
+
+const NO_DIMENSIONS: Dimensions = { lengthCm: null, widthCm: null, heightCm: null };
 
 /** The default when the service type sets no divisor of its own. */
 export const DEFAULT_VOLUMETRIC_DIVISOR = 5000;
@@ -48,10 +54,11 @@ function emptyRow(): ItemRow {
   imports: [DecimalPipe, MatIconModule],
   template: `
     <div class="ieg">
-      <div class="ieg__table">
+      <div class="ieg__table" [class.ieg__table--doc]="document()">
         <div class="ieg__head">
-          <span>Item</span><span>Qty</span><span>Weight (kg)</span><span>L (cm)</span>
-          <span>W (cm)</span><span>H (cm)</span><span>Value</span><span></span>
+          <span>Item</span><span>Qty</span><span>Weight (kg)</span>
+          @if (!document()) { <span>L (cm)</span><span>W (cm)</span><span>H (cm)</span> }
+          <span>Value</span><span></span>
         </div>
         @for (row of rows(); track $index) {
           <div class="ieg__row">
@@ -59,9 +66,11 @@ function emptyRow(): ItemRow {
             <input class="ieg__i ieg__i--n" type="number" min="1" [value]="row.quantity" (input)="patch($index, { quantity: num($event) || 1 })" />
             <input class="ieg__i ieg__i--n" type="number" step="0.001" min="0.001" [value]="row.weight"
                    (input)="patch($index, { weight: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.lengthCm" (input)="patch($index, { lengthCm: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.widthCm" (input)="patch($index, { widthCm: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.heightCm" (input)="patch($index, { heightCm: num($event) })" />
+            @if (!document()) {
+              <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" aria-label="Length (cm)" [value]="row.lengthCm" (input)="patch($index, { lengthCm: num($event) })" />
+              <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" aria-label="Width (cm)" [value]="row.widthCm" (input)="patch($index, { widthCm: num($event) })" />
+              <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" aria-label="Height (cm)" [value]="row.heightCm" (input)="patch($index, { heightCm: num($event) })" />
+            }
             <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" [value]="row.declaredValue" (input)="patch($index, { declaredValue: num($event) })" />
             <button type="button" class="ieg__del" (click)="remove($index)" [disabled]="rows().length === 1" aria-label="Remove item">
               <mat-icon>delete</mat-icon>
@@ -78,7 +87,7 @@ function emptyRow(): ItemRow {
       <div class="ieg__summary">
         <span>Packages: <strong>{{ totalQuantity() }}</strong></span>
         <span>Actual Weight: <strong>{{ actualWeight() | number: '1.3-3' }} kg</strong></span>
-        <span>Volumetric Weight (÷{{ volumetricDivisor() || 5000 }}): <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span>
+        @if (!document()) { <span>Volumetric Weight (÷{{ volumetricDivisor() || 5000 }}): <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span> }
         <span class="ieg__summary-main">Chargeable Weight: <strong>{{ chargeableWeight() | number: '1.3-3' }} kg</strong></span>
       </div>
     </div>
@@ -89,6 +98,7 @@ function emptyRow(): ItemRow {
     .ieg__head, .ieg__row { display:grid; grid-template-columns:1.6fr .7fr 1fr 1fr 1fr 1fr 1fr 40px; gap:8px; align-items:center; padding:8px 10px; min-width:640px; }
     .ieg__head { background:var(--surface-muted); font:600 15px var(--font-sans); color:var(--content-muted); }
     .ieg__row { border-top:1px solid var(--surface-border); }
+    .ieg__table--doc .ieg__head, .ieg__table--doc .ieg__row { grid-template-columns:1.6fr .7fr 1fr 1fr 40px; min-width:420px; }
     .ieg__i { height:36px; padding:0 8px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:8px; font:400 16px var(--font-sans); color:var(--content-fg); width:100%; min-width:0; }
     .ieg__i--n { text-align:right; }
@@ -114,7 +124,8 @@ export class ItemEntryGrid {
   readonly initial = input<ShipmentItemRequest[] | null>(null);
   /** The chosen service type's volumetric divisor (Air and Surface differ); empty = 5000. */
   readonly volumetricDivisor = input<number | null | undefined>(null);
-  /** A document keeps its grams; anything else is charged on the next full kg. */
+  /** A document has no L×W×H (hidden and counted for nothing; what was typed stays in the row) and keeps its grams;
+   *  anything else is charged on the next full kg. */
   readonly document = input(false);
 
   readonly itemsChange = output<ShipmentItemRequest[]>();
@@ -134,7 +145,7 @@ export class ItemEntryGrid {
     this.rows().reduce((sum, r) => sum + (r.weight ?? 0), 0));
 
   protected readonly volumetricWeight = computed(() =>
-    this.rows().reduce((sum, r) => {
+    this.document() ? 0 : this.rows().reduce((sum, r) => {
       if (!r.lengthCm || !r.widthCm || !r.heightCm) return sum;
       const v = (r.lengthCm * r.widthCm * r.heightCm) / (this.volumetricDivisor() || DEFAULT_VOLUMETRIC_DIVISOR);
       return sum + v * (r.quantity || 1);
@@ -151,7 +162,8 @@ export class ItemEntryGrid {
         this.rows.set(initial.map((i) => ({
           itemName: i.itemName, quantity: i.quantity ?? 1, weight: i.weight,
           lengthCm: i.lengthCm ?? null, widthCm: i.widthCm ?? null, heightCm: i.heightCm ?? null,
-          declaredValue: i.declaredValue ?? null, fragile: !!i.fragile, dangerousGoods: !!i.dangerousGoods
+          declaredValue: i.declaredValue ?? null, fragile: !!i.fragile, dangerousGoods: !!i.dangerousGoods,
+          saved: { lengthCm: i.lengthCm ?? null, widthCm: i.widthCm ?? null, heightCm: i.heightCm ?? null }
         })));
       }
     });
@@ -191,7 +203,7 @@ export class ItemEntryGrid {
       .filter((r) => r.itemName.trim() && r.weight != null && r.weight > 0)
       .map((r) => ({
         itemName: r.itemName.trim(), quantity: r.quantity || 1, weight: r.weight as number,
-        lengthCm: r.lengthCm, widthCm: r.widthCm, heightCm: r.heightCm,
+        ...(this.document() ? r.saved ?? NO_DIMENSIONS : { lengthCm: r.lengthCm, widthCm: r.widthCm, heightCm: r.heightCm }),
         declaredValue: r.declaredValue, fragile: r.fragile, dangerousGoods: r.dangerousGoods
       }));
   }
