@@ -25,6 +25,7 @@ const SUPER_ADMIN = [AppRole.SUPER_ADMIN];
         <div><h1 class="text-h1">Support Dashboard</h1><p class="text-caption">Ticket volume, status and SLA performance snapshot.</p></div>
       </header>
 
+      <div class="summary">
       <section class="grid">
         <app-statistic-card label="Total Tickets" icon="confirmation_number" tone="brand" [loading]="loading()" [value]="stats()?.totalTickets ?? '—'" />
         <app-statistic-card label="Open" icon="inbox" tone="info" [loading]="loading()" [value]="stats()?.openTickets ?? '—'" />
@@ -38,6 +39,7 @@ const SUPER_ADMIN = [AppRole.SUPER_ADMIN];
           [value]="avgResolutionLabel()" />
         <app-statistic-card label="SLA Breached" icon="report_problem" tone="danger" [loading]="loading()" [value]="stats()?.slaBreached ?? '—'" />
       </section>
+      </div>
 
       <section class="charts">
         <app-chart-card title="Tickets by Status" type="bar" [colorKeys]="['brand']" [loading]="loading()" [data]="byStatusSeries()" />
@@ -54,7 +56,18 @@ const SUPER_ADMIN = [AppRole.SUPER_ADMIN];
     </div>
   `,
   styles: [`
-    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin:20px 0; }
+    /* Summary cards: 4 + 4 + 2 on wide screens, fewer columns as the content area narrows. */
+    .summary { container-type:inline-size; }
+    .grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); grid-auto-rows:1fr; gap:16px; margin:20px 0; }
+    @container (max-width: 799px) { .grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    @container (max-width: 439px) { .grid { grid-template-columns:minmax(0, 1fr); } }
+    /* Card sizing and alignment for this page only; the shared card is used by other dashboards. */
+    .grid > app-statistic-card { display:flex; flex-direction:column; min-width:0; }
+    .grid ::ng-deep .stat { flex:1; align-items:flex-start; min-width:0; box-sizing:border-box; padding:20px; }
+    .grid ::ng-deep .stat__body { display:flex; flex:1; flex-direction:column; align-self:stretch; min-width:0; }
+    .grid ::ng-deep .stat__body .text-caption { margin:0; line-height:1.4; overflow-wrap:anywhere; }
+    .grid ::ng-deep .stat__value { margin:auto 0 0; padding-top:4px; overflow-wrap:anywhere; }
+    .grid ::ng-deep .stat__skeleton { max-width:100%; height:30px; flex-shrink:0; margin-top:auto; }
     .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:20px; }
   `]
 })
