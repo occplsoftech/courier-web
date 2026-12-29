@@ -100,6 +100,8 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
           <td>{{ s.deliveryBranchId ? branchLabel(s.deliveryBranchId) : '—' }}</td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
           <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd-MM-yyyy h:mm a') : '—' }}</td>
+          <td data-operator>{{ s.deliveredBy || '—' }}</td>
+          <td data-current-branch>{{ branchNow(s) || '—' }}</td>
           <td>
             <div class="acts">
               <app-button variant="stroked" icon="receipt" [loading]="busy() === s.id + ':challan'" data-delivery-challan
@@ -196,6 +198,8 @@ export class ShipmentBookingReport implements OnInit {
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
     { key: 'status', header: 'Status' },
     { key: 'deliveredAt', header: 'Delivered On' },
+    { key: 'deliveredBy', header: 'Delivery Operator' },
+    { key: 'currentLocationId', header: 'Current Branch' },
     { key: 'id', header: 'Print' }
   ];
 
@@ -249,6 +253,20 @@ export class ShipmentBookingReport implements OnInit {
   protected sizes(s: Shipment): string { return boxSizes(s); }
   protected branchLabel(id: string | null | undefined): string {
     return this.branchOptions().find((o) => o.value === id)?.label ?? '—';
+  }
+
+  /** Where the shipment is now; once delivered, the last branch that had it. Blank when cancelled or not known. */
+  protected branchNow(s: Shipment): string {
+    const at = s.currentLocationId ?? (s.status === 'BOOKED' ? s.bookingBranchId : null);
+    const here = at ? this.branchLabel(at) : '';
+    switch (s.status) {
+      case 'CANCELLED': return '';
+      case 'DELIVERED': case 'RETURNED': return here && `Last branch: ${here}`;
+      case 'FORWARDED': return here && `With courier, sent from ${here}`;
+      case 'OUT_FOR_DELIVERY': return here && `Out for delivery from ${here}`;
+      case 'DISPATCHED': return s.nextLocationId ? `In transit to ${this.branchLabel(s.nextLocationId)}` : here && `In transit from ${here}`;
+      default: return here;
+    }
   }
 
   /** Paid bookings, for booking staff (the payment modes are loaded only for them). */
@@ -322,13 +340,13 @@ export class ShipmentBookingReport implements OnInit {
   private download(rows: Shipment[]): void {
     const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
       'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
-      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Destination State', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
+      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Destination State', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On', 'Delivery Operator', 'Current Branch'];
     const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
       this.branchLabel(r.bookingBranchId), r.numberOfPackages,
       // Plain characters: Excel garbles × and – in a CSV.
       boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
       r.receiverName, r.receiverContact, fullAddress(r), reportCity(r), r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
-      r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
+      r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '', r.deliveredBy ?? '', this.branchNow(r)]);
     downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }

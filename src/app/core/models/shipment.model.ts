@@ -134,6 +134,8 @@ export interface Shipment {
   forwardAwb?: string | null;
   /** The partner carrier's service it was booked for (we do not serve its PIN code); null for our own network. */
   partnerCarrier?: string | null;
+  /** Who delivered it: delivery boy, co-loader, vendor or courier partner (GET /shipments only); null until delivered. */
+  deliveredBy?: string | null;
   /** Box sizes (GET /shipments only); absent when no size was entered. */
   boxes?: { quantity: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }[] | null;
   /** Service (Surface, Premium…): the manifest print's Mode column. */

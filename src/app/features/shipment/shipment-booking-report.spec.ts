@@ -73,6 +73,24 @@ describe('Shipment Booking report', () => {
     expect(printer.printLabels).toHaveBeenCalledWith('s1');
   });
 
+  it('shows the current branch, and once delivered the delivery operator and the last branch', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: MasterDataService, useValue: { options: () => of([{ value: 'b1', label: 'HO PUNE' }, { value: 'b2', label: 'LATUR' }]) } }] });
+    const f = TestBed.createComponent(ShipmentBookingReport);
+    f.detectChanges();
+    const row = (status: string, more = {}) => ({ id: status, shipmentNumber: status, bookingDate: '2026-12-20', bookingBranchId: 'b1', currentLocationId: 'b1', status, ...more });
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url.includes('/shipments')).flush({ data: { content: [
+      row('BOOKED', { currentLocationId: null }), row('IN_SCAN', { currentLocationId: 'b2' }), row('DISPATCHED', { nextLocationId: 'b2' }),
+      row('OUT_FOR_DELIVERY', { currentLocationId: 'b2' }), row('DELIVERED', { currentLocationId: 'b2', deliveredBy: 'Ravi Patil' }), row('CANCELLED'), row('FORWARDED')
+    ], page: 0, size: 20, totalElements: 7, totalPages: 1 } });
+    f.detectChanges();
+    const cells = (attr: string) => Array.from((f.nativeElement as HTMLElement).querySelectorAll(`tbody [${attr}]`)).map((e) => e.textContent!.trim());
+    expect(cells('data-current-branch')).toEqual(['HO PUNE', 'LATUR', 'In transit to LATUR', 'Out for delivery from LATUR', 'Last branch: LATUR', '—', 'With courier, sent from HO PUNE']);
+    expect(cells('data-operator')).toEqual(['—', '—', '—', '—', 'Ravi Patil', '—', '—']);
+    const heads = Array.from((f.nativeElement as HTMLElement).querySelectorAll('thead th')).map((h) => h.textContent!.trim());
+    expect(heads.findIndex((h) => h.startsWith('Current Branch'))).toBe(heads.findIndex((h) => h.startsWith('Delivery Operator')) + 1);
+  });
+
   it('ticks cash bookings only, keeps them while paging, and opens one bill for them; the payment mode filter is sent', () => {
     const printer = { openCashBill: vi.fn() };
     const notify = { error: vi.fn(), info: vi.fn() };
