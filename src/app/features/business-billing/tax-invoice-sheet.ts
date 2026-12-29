@@ -1,3 +1,4 @@
+import { reportCity } from '@shared/utils/report-city';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -273,9 +274,8 @@ export class TaxInvoiceSheet {
    * printed whole: its pincode is a foreign ZIP or the country (a 6-digit ZIP, as in Singapore, reads as Indian: country only).
    */
   protected destination(l: InvoiceLine): string {
-    const saved = (l.destinationCity ?? '').trim();
-    const city = /^\d{6}$/.test(l.destinationPincode ?? '') ? saved.slice(saved.lastIndexOf(',') + 1).trim() : saved;
-    return city || saved || l.destinationPincode || '';
+    const international = !/^\d{6}$/.test(l.destinationPincode ?? '');
+    return reportCity({ toCity: l.destinationCity, international }) || l.destinationPincode || '';
   }
 
   /** The freight charge before GST on a line; derived for invoices raised before it was stored. */
