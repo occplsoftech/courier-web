@@ -5,6 +5,9 @@ import { API } from '@core/config/api-endpoints';
 /** CHANGES = would change (preview); CHANGED = changed (a run); UNCHANGED; SKIPPED (see message). */
 export type RecalcOutcome = 'CHANGES' | 'CHANGED' | 'UNCHANGED' | 'SKIPPED';
 
+/** What a run may change: the weight round-off alone, the ODA charge alone, or everything on file today. */
+export type RecalcScope = 'ROUND_OFF' | 'ODA' | 'ALL';
+
 /** One charge as booked (before) and as priced again (after; null when the booking is not priced again). */
 export interface ChargePart { code: string; label: string; before: number; after: number | null; }
 
@@ -21,7 +24,7 @@ export interface RecalcPreview {
   customerId: string; from: string; to: string; shipments: number; changes: number; skipped: number;
   previousTotal: number; newTotal: number; difference: number; pendingInvoices: string[]; rows: RecalcRow[];
   /** What the server priced for; missing from a server that only knows "everything". */
-  roundOffOnly?: boolean;
+  roundOffOnly?: boolean; odaOnly?: boolean;
 }
 
 export interface RecalcRunLine {
@@ -37,17 +40,19 @@ export interface RecalcRun {
   runAt: string; runBy: string | null; lines: RecalcRunLine[] | null;
 }
 
+const flags = (scope: RecalcScope) => ({ roundOffOnly: scope === 'ROUND_OFF', odaOnly: scope === 'ODA' });
+
 /** Business Customer → Recalculate charges — mirrors the backend endpoints one-to-one. */
 @Injectable({ providedIn: 'root' })
 export class ChargeRecalculationService {
   private readonly api = inject(ApiService);
 
-  /** `roundOffOnly`: only what rounding the weight up to the next full kg changes. */
-  preview(customerId: string, from: string, to: string, roundOffOnly: boolean) {
-    return this.api.get<RecalcPreview>(`${API.chargeRecalculations}/preview`, { customerId, from, to, roundOffOnly });
+  preview(customerId: string, from: string, to: string, scope: RecalcScope) {
+    return this.api.get<RecalcPreview>(`${API.chargeRecalculations}/preview`, { customerId, from, to, ...flags(scope) });
   }
-  apply(body: { customerId: string; from: string; to: string; shipmentIds: string[]; reason: string; roundOffOnly: boolean }) {
-    return this.api.post<RecalcRun>(API.chargeRecalculations, body);
+  apply(body: { customerId: string; from: string; to: string; shipmentIds: string[]; reason: string; scope: RecalcScope }) {
+    const { scope, ...rest } = body;
+    return this.api.post<RecalcRun>(API.chargeRecalculations, { ...rest, ...flags(scope) });
   }
   runs(customerId: string) { return this.api.get<RecalcRun[]>(API.chargeRecalculations, { customerId }); }
   run(id: string) { return this.api.get<RecalcRun>(`${API.chargeRecalculations}/${id}`); }

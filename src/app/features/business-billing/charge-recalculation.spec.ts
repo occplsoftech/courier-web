@@ -22,7 +22,7 @@ function setUp(confirm = true) {
   http.expectOne((r) => r.url === `${API}/customers`).flush({ success: true, data: { content: [
     { id: 'aex', displayName: 'Aexonic', customerCode: 'OCCPL0013' }] } });
   const c = f.componentInstance as unknown as Record<string, any>;
-  c['setMode'](false);   // Everything
+  c['setMode']('ALL');
   c['customer'].setValue('aex');
   http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'GET').flush({ success: true, data: [] });
   return { http, f, c };
@@ -59,7 +59,7 @@ describe('Recalculate Charges', () => {
     c['reason'].setValue('Rate card set up late');
     c['apply']();
     const req = http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'POST');
-    expect(req.request.body).toEqual({ customerId: 'aex', from: '2026-12-01', to: '2026-12-15', shipmentIds: ['s2'], reason: 'Rate card set up late', roundOffOnly: false });
+    expect(req.request.body).toEqual({ customerId: 'aex', from: '2026-12-01', to: '2026-12-15', shipmentIds: ['s2'], reason: 'Rate card set up late', roundOffOnly: false, odaOnly: false });
     req.flush({ success: true, data: { id: 'run1', shipmentsChanged: 1, newInvoices: 'BI3' } });
     expect(c['preview']()).toBeNull();
     http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'GET').flush({ success: true, data: [] });
@@ -112,8 +112,29 @@ describe('Recalculate Charges', () => {
     expect(c['reason'].value).toBe('Weight rounded up to the next full kg');
     c['apply']();
     expect(http.expectOne((r) => r.method === 'POST').request.body).toMatchObject({ shipmentIds: ['s1'], roundOffOnly: true });
-    c['setMode'](false);
+    c['setMode']('ALL');
     expect([c['preview'](), c['reason'].value]).toEqual([null, '']);
+  });
+
+  it('ODA only: asked for in the preview and when applied, with its own reason; an older server applies nothing', () => {
+    const { http, f, c } = opened({ from: '2026-12-02', to: '2026-12-02' });
+    const el = f.nativeElement as HTMLElement;
+    el.querySelector<HTMLInputElement>('[data-mode-oda]')!.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(el.querySelector('.rules')!.textContent).toContain('no ODA rates');
+    c['customer'].setValue('aex');
+    const ask = () => { c['runPreview'](); return http.expectOne((r) => r.url === `${API}/charge-recalculations/preview`); };
+    const old = ask();
+    old.flush(answer([row('s1', 'CHANGES', 100, 400)]));   // knows the round-off only
+    expect(c['preview']()).toBeNull();
+    const req = ask();
+    expect([String(req.request.params.get('roundOffOnly')), String(req.request.params.get('odaOnly'))]).toEqual(['false', 'true']);
+    const known = answer([row('s1', 'CHANGES', 100, 400)]);
+    req.flush({ ...known, data: { ...known.data, roundOffOnly: false, odaOnly: true } });
+    expect(c['reason'].value).toBe('ODA charge added from the ODA rates');
+    c['apply']();
+    expect(http.expectOne((r) => r.method === 'POST').request.body).toEqual({ customerId: 'aex', from: '2026-12-02', to: '2026-12-02',
+      shipmentIds: ['s1'], reason: 'ODA charge added from the ODA rates', roundOffOnly: false, odaOnly: true });
   });
 
   it('a server that does not know round-off only: nothing is shown to apply', () => {
