@@ -18,6 +18,8 @@ export interface AllRateRow {
   source: string | null; basis: string | null; chargeableWeight: number | null;
   freight: number | null; otherCharges: number | null; gst: number | null; total: number | null;
   deliveryDays: number | null; tatHours: number | null; error: string | null;
+  /** The customer's own charges (pick up, delivery, FOV, fuel...), already inside otherCharges. */
+  customerCharges?: { name: string; amount: number }[];
 }
 export interface AllRateResult {
   fromPincode: string; toPincode: string; weightKg: number; packageTypeId: string; packageTypeName: string;
@@ -164,7 +166,8 @@ type Lookup = { state: 'idle' } | { state: 'ok'; text: string } | { state: 'bad'
                 <table>
                   <tbody>
                     <tr><td>Freight <span class="why">{{ o.basis }}</span></td><td class="amt">{{ o.freight | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
-                    @if (o.otherCharges) { <tr><td>Other charges</td><td class="amt">{{ o.otherCharges | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr> }
+                    @for (c of o.customerCharges ?? []; track c.name) { <tr><td>{{ c.name }}</td><td class="amt">{{ c.amount | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr> }
+                    @if (cardCharges(o); as rest) { <tr><td>Other charges</td><td class="amt">{{ rest | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr> }
                     <tr><td>GST {{ allResult()!.gstPercent | number: '1.0-2' }}%</td><td class="amt">{{ o.gst | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
                     <tr class="sum"><td>Total</td><td class="amt">{{ o.total | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
                   </tbody>
@@ -514,6 +517,12 @@ export class TariffQuote implements OnInit {
       next: (r) => { this.loading.set(false); this.allResult.set(r); },
       error: (e: HttpErrorResponse) => { this.loading.set(false); this.allResult.set(null); this.error.set(e.error?.message ?? 'Rates could not be checked right now. Please try again.'); }
     });
+  }
+
+  /** Other charges without the customer's own ones, which have lines of their own. */
+  protected cardCharges(o: AllRateRow): number {
+    const own = (o.customerCharges ?? []).reduce((sum, c) => sum + Number(c.amount), 0);
+    return Math.round((Number(o.otherCharges ?? 0) - own) * 100) / 100;
   }
 
   /** Opens Shipment Booking with this service, the package and the weight filled in. */

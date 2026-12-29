@@ -49,7 +49,7 @@ describe('reverse pickup tick', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/tariff-rate-cards/c1')).flush({ success: true, data: {
       id: 'c1', code: 'CUST-A-PUNE', name: 'A rates', fromZoneId: 'z1', fromZoneCode: 'PUNE', effectiveFrom: '2025-04-01', gstPercent: 18,
-      totalRounding: 'NEAREST_RUPEE', status: 'ACTIVE', laneCount: 0, chargeCount: 0, lanes: [], charges: [], version: 3, customerId } });
+      totalRounding: 'NEAREST_RUPEE', status: 'ACTIVE', laneCount: 0, chargeCount: 0, lanes: [], charges: [], version: 3, customerId, reversePickup: !!customerId } });
     f.detectChanges();
     return { f, http, el: f.nativeElement as HTMLElement };
   };
@@ -58,12 +58,12 @@ describe('reverse pickup tick', () => {
     return http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/tariff-rate-cards/c1')).request.body;
   };
 
-  it("is offered on a customer's card and saved with it", () => {
+  it("is on for a customer's card and can be switched off", () => {
     const { f, http, el } = open('cu1');
     const box = el.querySelector<HTMLInputElement>('.rev input')!;
-    expect(box.checked).toBe(false);
+    expect(box.checked).toBe(true);
     box.click();
-    expect(save(f, http)).toMatchObject({ reversePickup: true, version: 3 });
+    expect(save(f, http)).toMatchObject({ reversePickup: false, version: 3 });
   });
 
   it("is not on the company's own card", () => {

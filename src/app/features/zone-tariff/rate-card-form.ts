@@ -120,7 +120,7 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
           @if (card()?.customerId) {
             <label class="rev"><input type="checkbox" [formControl]="head.controls.reversePickup" />
               <span><strong>Use these rates for reverse pickup too</strong>
-                <small>A pickup from any of this card's to zones, delivered to {{ card()?.fromZoneCode || 'its from zone' }}, gets the same rate. If the customer has a direct rate for that route, the direct rate is used.</small></span></label>
+                <small>A pickup from any of this card's to zones, delivered to {{ card()?.fromZoneCode || 'its from zone' }}, gets the same rate. If the customer has a direct rate for that route, the direct rate is used. On for every customer; untick to stop it for this one.</small></span></label>
           }
           @if (canWriteHead()) {
             <div class="bar"><app-button icon="save" [loading]="saving()" (pressed)="saveHead()">{{ isCreate() ? 'Create Rate Card' : 'Save Card' }}</app-button></div>
