@@ -1468,10 +1468,13 @@ export class DomesticCashBooking implements OnInit {
     const parcels = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : this.rows().map((r) => [r.length, r.width, r.height, r.weightGrams, r.pieces]);
     return JSON.stringify([this.branchId, this.edit.bookingDate(), this.fromPincode(), this.toPincode(), area,
       this.itemType(), this.numPieces(), parcels, this.modeId(), this.paymentModeId(), this.client()?.id, this.fovOn(), this.isCod(), this.codAmount(),
-      this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits(), this.typedOda()]);
+      this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits(),
+      this.savedOda === null ? this.typedOda() : this.typedOda() === this.savedOda ? null : this.typedOda() ?? 'system']);
   });
   private readonly chargeAmountEdits = signal(0);
   private savedPriceInputs = '';
+  /** An edit: the ODA typed at booking, once the rates show it is not the system's. It is part of the saved price, not a change. */
+  private savedOda: string | null = null;
   /** Why the typed final amount cannot be booked, or null. */
   protected amountError(): string | null {
     if (!this.amountEdited() || this.amountAsSaved()) return null;
@@ -2140,6 +2143,12 @@ export class DomesticCashBooking implements OnInit {
     if (!this.edit) return rates;
     const { form: f, shipment: s } = this.edit;
     this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.serviceTypeId === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
+    const own = rates.find((r) => r.serviceTypeId === s.serviceTypeId && r.total !== null);
+    if (own && f.odaCharge != null && this.savedOda === null && !this.lock('charges') && this.priceInputs() === this.savedPriceInputs
+      && Math.abs(f.odaCharge - own.oda) >= 0.005) {
+      this.savedOda = String(f.odaCharge);
+      this.typedOda.set(this.savedOda);
+    }
     return rates.map((r) => {
       if (r.total === null) return r;
       const freight = r.serviceTypeId === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * r.chargeable * 100) / 100 : r.freight;

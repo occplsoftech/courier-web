@@ -10,7 +10,7 @@ import { ShipmentEditForm, ShipmentResponse } from '@core/models/shipment.model'
 import { DomesticCashBooking } from './domestic-cash-booking';
 import { QuickBooking, readLocked } from './quick-booking';
 import { ShipmentCreate, changedEwayBill, savedItems } from './shipment-create';
-import { ShipmentEdit } from './shipment-edit';
+import { ShipmentEdit, editScreen } from './shipment-edit';
 import { EditSave, SHIPMENT_EDIT, ShipmentEditContext } from './shipment-edit-context';
 
 const shipment = (over: Partial<ShipmentResponse> = {}) => ({
@@ -75,6 +75,20 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     expect([other.freight, other.extras]).toEqual([90, 50]);
   });
 
+  it('keeps an ODA charge typed at booking, without clearing the agreed final amount', () => {
+    const { c, fx } = make(shipment(), form({ odaCharge: 75, systemNetAmount: 320, finalAmountReason: 'Agreed' }));
+    const rate = { serviceTypeId: 'svc', label: 'svc', total: 90, freight: 90, oda: 0, extras: 0, gst: 0, estimate: 90, days: null, chargeable: 1.5 };
+    c['modes'].set(c['withSavedPrice']([rate]));
+    fx.detectChanges();
+    expect(c['typedOda']()).toBe('75');
+    expect(c['buildEdit']().odaCharge).toBe(75);
+    expect(c['editedAmount']()).toBe(300);
+    c['typedOda'].set(null);
+    fx.detectChanges();
+    expect(c['editedAmount']()).toBeNull();
+    expect(c['buildEdit']().odaCharge).toBeNull();
+  });
+
   it('shows a kept price on every service without asking for rates', () => {
     const { c } = make(shipment(), form({ priceKept: true, locks: { charges: 'Imported from the old software: its price is kept.' } }));
     c['serviceOptions'].set([{ value: 'svc', label: 'Surface (S)' }, { value: 'air', label: 'Air (A)' }]);
@@ -134,7 +148,7 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
 describe('Quick Booking editing a saved shipment', () => {
   it('fills the fields, leaves the batch locks of this tab alone and keeps the sender as saved', () => {
     sessionStorage.clear();
-    const s = shipment({ items: [{ itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 10, fragile: false, dangerousGoods: false }], remarks: 'Quick Booking' });
+    const s = shipment({ items: [{ itemName: 'Parcel', quantity: 2, weight: 1.5, lengthCm: 10, widthCm: 12, heightCm: 14, fragile: false, dangerousGoods: false }], remarks: 'Quick Booking' });
     const { ctx, saved } = context(s, form({ screen: 'QUICK' }));
     TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: ctx }] });
     const fx = TestBed.createComponent(QuickBooking);
@@ -152,7 +166,7 @@ describe('Quick Booking editing a saved shipment', () => {
     c['generate']();
     expect(c['error']()).toBeNull();
     expect(saved[0].body).toMatchObject({ receiverName: 'Anita K', senderAddress: 'FC Road', senderContact: '+91 98220 12345', paymentModeId: 'tbb', remarks: 'Call first' });
-    expect(saved[0].body.items![0]).toMatchObject({ itemName: 'Parcel', lengthCm: 10, weight: 1.5, quantity: 2 });
+    expect(saved[0].body.items![0]).toMatchObject({ itemName: 'Parcel', lengthCm: 10, widthCm: 12, heightCm: 14, weight: 1.5, quantity: 2 });
     sessionStorage.clear();
   });
 });
@@ -202,6 +216,8 @@ describe('ShipmentEdit', () => {
     const flush = (end: string, data: unknown) => http.match((r) => r.url.endsWith(end)).forEach((r) => r.flush({ success: true, data }));
     const open = async () => {
       flush('/shipments/s1', s); flush('/edit-form', f); flush('/charges', null);
+      http.match((r) => r.url.includes('payment-modes')).forEach((r) => r.flush({ success: true,
+        data: { content: [{ id: 'tbb', name: 'To Be Billed', code: 'TBB' }], totalPages: 1, totalElements: 1 } }));
       http.match((r) => r.url.includes('package-types')).forEach((r) => r.flush({ success: true, data: { content: [], totalPages: 1, totalElements: 0 } }));
       await vi.waitFor(() => expect(c['loading']()).toBe(false));
       fx.detectChanges();
@@ -210,12 +226,30 @@ describe('ShipmentEdit', () => {
     return { fx, el: fx.nativeElement as HTMLElement, http, c, open };
   };
 
-  it.each([['QUICK', 'app-quick-booking'], ['CASH', 'app-domestic-cash-booking'], ['CREDIT', 'app-domestic-cash-booking'],
-    ['SHIPMENT_BOOKING', 'app-shipment-create'], ['BUSINESS_BOOKING', 'app-shipment-create'], ['MSRTC', 'app-shipment-create']] as const)('opens %s on its own booking screen', async (screen, tag) => {
-    const { el } = await setup(shipment(), form({ screen }));
+  it.each(['QUICK', 'CREDIT', 'SHIPMENT_BOOKING', 'BUSINESS_BOOKING', 'MSRTC', 'CASH'] as const)('opens a shipment billed to a client, booked on %s, on Credit Shipment', async (screen) => {
+    const { el, c } = await setup(shipment(), form({ screen }));
     expect(el.querySelector('h1')!.textContent).toContain('Editing shipment');
     expect(el.querySelector('[data-edit-number]')!.textContent).toBe('PUN-1');
-    expect(el.querySelector(tag)).not.toBeNull();
+    expect(el.querySelector('app-domestic-cash-booking.credit')).not.toBeNull();
+    expect(c['form']().screen).toBe('CREDIT');
+  });
+
+  it('a paid or walk-in shipment gets the same page with its payment section, never billed to a client', () => {
+    expect(editScreen(form({ screen: 'CASH', businessCustomerId: null }), 'Paid (PAID)')).toBe('CASH');
+    expect(editScreen(form({ screen: 'SHIPMENT_BOOKING', businessCustomerId: null }), 'To Pay (TOPAY)')).toBe('CASH');
+    expect(editScreen(form({ screen: 'BUSINESS_BOOKING' }), 'Paid (PAID)')).toBe('CASH');
+    expect(editScreen(form({ screen: 'BUSINESS_BOOKING' }), 'To Be Billed (TBB)')).toBe('CREDIT');
+  });
+
+  it('a shipment booked on Shipment Booking can still be opened there; one from Quick Booking has no such button', async () => {
+    const { el, c, open } = await setup(shipment(), form({ screen: 'SHIPMENT_BOOKING' }));
+    expect(el.querySelector('[data-edit-full]')!.textContent).toContain('Open in Shipment Booking');
+    c['openFull']();
+    await open();
+    expect(el.querySelector('app-shipment-create')).not.toBeNull();
+    expect(el.querySelector('[data-edit-full]')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await setup(shipment(), form({ screen: 'QUICK' }))).el.querySelector('[data-edit-full]')).toBeNull();
   });
 
   it('updates the shipment with its version, never books a new one, and opens it', async () => {
