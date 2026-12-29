@@ -52,6 +52,19 @@ describe('Invoice settings', () => {
     req.flush({ success: true, data: settings() });
   });
 
+  it('saves the company GST no. in capitals and refuses a wrong one', () => {
+    const { http, c } = setUp(settings({ gstNumber: '27AAAAA0000A1Z5' }));
+    expect(c['c'].gstNumber.value).toBe('27AAAAA0000A1Z5');
+    c['c'].gstNumber.setValue('27AAAAA');
+    c['save']();
+    http.expectNone((r) => r.method === 'PUT');
+    c['c'].gstNumber.setValue('27bbbbb1111b1z5');
+    c['save']();
+    const req = http.expectOne((r) => r.url === `${API}/customer-invoices/settings` && r.method === 'PUT');
+    expect(req.request.body.gstNumber).toBe('27BBBBB1111B1Z5');
+    req.flush({ success: true, data: settings() });
+  });
+
   it('IS017: uploads the stamp and shows it; remove clears it', () => {
     const { http, f, el, c } = setUp(settings());
     expect(el.textContent).toContain('No stamp uploaded');
