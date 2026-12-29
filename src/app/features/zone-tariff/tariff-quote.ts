@@ -110,6 +110,9 @@ type Lookup = { state: 'idle' } | { state: 'ok'; text: string } | { state: 'bad'
                 @for (c of customerOpts(); track c.id) { <option [value]="c.id" [selected]="c.id === customerId()">{{ c.label }}</option> }
               </select>
             </label>
+            @if (customerId()) {
+              <button class="opt" type="button" data-reverse (click)="toggleReverse()" [attr.aria-pressed]="reversePickup()"><mat-icon>{{ reversePickup() ? 'check_circle' : 'add' }}</mat-icon> Reverse pickup</button>
+            }
           } @else {
           <button class="opt" type="button" (click)="dims.set(!dims())" [attr.aria-expanded]="dims()"><mat-icon>{{ dims() ? 'close' : 'add' }}</mat-icon> Dimensions</button>
           <button class="opt opt--warm" type="button" (click)="cod.set(!cod())" [attr.aria-pressed]="cod()"><mat-icon>{{ cod() ? 'check_circle' : 'add' }}</mat-icon> {{ cod() ? 'Cash on delivery' : 'Cash on delivery?' }}</button>
@@ -484,6 +487,13 @@ export class TariffQuote implements OnInit {
     this.recheckAll();
   }
 
+  /** Adds the customer's reverse pick up and packing charges, as on a Reverse Shipment. */
+  protected readonly reversePickup = signal(false);
+  protected toggleReverse(): void {
+    this.reversePickup.update((v) => !v);
+    this.recheckAll();
+  }
+
   protected setPackage(id: string): void {
     if (id === this.packageId()) return;
     this.packageId.set(id);
@@ -512,7 +522,8 @@ export class TariffQuote implements OnInit {
     this.loading.set(true);
     this.allRequest = this.api.post<AllRateResult>('/rate-calculator', {
       fromPincode: v.originPincode.trim(), toPincode: v.destinationPincode.trim(), weightKg: Number(v.actualWeightKg),
-      packageTypeId: this.packageId() || null, customerId: this.customerId() || null, declaredValue: v.declaredValue || null
+      packageTypeId: this.packageId() || null, customerId: this.customerId() || null, declaredValue: v.declaredValue || null,
+      reversePickup: !!this.customerId() && this.reversePickup()
     }).subscribe({
       next: (r) => { this.loading.set(false); this.allResult.set(r); },
       error: (e: HttpErrorResponse) => { this.loading.set(false); this.allResult.set(null); this.error.set(e.error?.message ?? 'Rates could not be checked right now. Please try again.'); }

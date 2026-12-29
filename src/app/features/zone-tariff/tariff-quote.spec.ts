@@ -75,4 +75,17 @@ describe('TariffQuote — All to All, changing the business customer', () => {
     expect(lines.some((l) => l.startsWith('Delivery Charges') && l.includes('350.00'))).toBe(true);
     expect(lines.some((l) => l.startsWith('Other charges') && l.includes('30.10'))).toBe(true);
   });
+
+  it('sends the reverse pickup tick only with a customer, and re-prices when it changes', () => {
+    const { f, c, http, el } = setup();
+    expect(el.querySelector('[data-reverse]')).toBeNull();
+    c['setCustomer']('cust-a');
+    c['check']();
+    const first = calc(http);
+    expect(first.request.body.reversePickup).toBe(false);
+    first.flush({ success: true, data: result('Customer A rate', 100) });
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-reverse]')!.click();
+    expect(calc(http).request.body.reversePickup).toBe(true);
+  });
 });

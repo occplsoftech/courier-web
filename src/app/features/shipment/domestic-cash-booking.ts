@@ -1254,11 +1254,12 @@ export class DomesticCashBooking implements OnInit {
     const customerId = this.client()?.id ?? null;
     const cod = this.isCod() ? Number(this.codAmount()) || null : null;
     const pieces = this.numPieces() || 1;
-    const key = [m.serviceTypeId, m.freight, m.chargeable, pieces, cod, customerId].join('|');
+    const key = [m.serviceTypeId, m.freight, m.chargeable, pieces, cod, customerId, this.reverse()].join('|');
     if (key === this.chargeKey) return;
     this.chargeKey = key;
     const seq = ++this.chargeSeq;
-    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod }).subscribe({
+    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod,
+      returnPickup: this.reverse() }).subscribe({
       next: (q) => {
         if (seq !== this.chargeSeq) return;
         // An older server answered a bare list; the current one {lines, settings}.
@@ -1285,7 +1286,9 @@ export class DomesticCashBooking implements OnInit {
         return next;
       });
     }
-    return [...lines, ...saved.filter((x) => x.code !== 'COD' && !lines.some((l) => l.code === x.code)).map((x): ChargeQuoteLine => ({
+    return [...lines, ...saved.filter((x) => x.code !== 'COD' && !lines.some((l) => l.code === x.code)
+      // Off a customer's booking that is not a reverse pickup, as the server does.
+      && !(this.client() && !this.reverse() && (x.code === 'REVERSE_PICKUP' || x.code === 'REVERSE_PACKING'))).map((x): ChargeQuoteLine => ({
       code: x.code as BookingChargeCode, name: x.code.charAt(0) + x.code.slice(1).toLowerCase().replace(/_/g, ' '), calc: 'FIXED', value: x.amount,
       minAmount: null, amount: x.amount, customerRate: false }))];
   }
