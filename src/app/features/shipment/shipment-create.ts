@@ -882,7 +882,7 @@ export class ShipmentCreate implements OnInit {
   protected readonly serviceTypeOptions = signal<SelectOption[]>([]);
   protected readonly packageTypeOptions = signal<SelectOption[]>([]);
   private readonly chosenPackageTypeId = signal<string | null>(null);
-  /** The chosen package type is Document: charged in grams, not on the next full kg. */
+  /** The chosen package type is Document: no L×W×H, and charged in grams, not on the next full kg. */
   protected readonly documentPackage = computed(() =>
     isDocumentLabel(this.packageTypeOptions().find((o) => o.value === this.chosenPackageTypeId())?.label));
   /** Freight of every service type for the current destination, weight and package type (zone tariff, else District Level
