@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { bookingGst } from './booking-gst';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -234,7 +235,7 @@ function readDone(): BookingRow[] {
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates && !r.pending) {
                         <strong class="svc__price" data-svc-price>₹{{ r.estimate | number: '1.0-0' }}</strong>
-                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.@if (raised(r)) { · charged on {{ r.chargeable | number: '1.0-3' }} kg }</small>
+                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }{{ gstNote() }} incl.@if (raised(r)) { · charged on {{ r.chargeable | number: '1.0-3' }} kg }</small>
                       } @else if (r.days != null) {
                         <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
                       }
@@ -513,8 +514,12 @@ export class QuickBooking {
   /** The weights on the service picked (on the usual divisor until one is); null until a weight is typed. */
   protected readonly weights = computed(() => Number(this.v().weightGrams) > 0 ? this.weightsFor(this.v().serviceTypeId || null) : null);
   private readonly serviceDays = signal<Map<string, number | null>>(new Map());
-  /** The GST rate every booking charges (Settings → Finance), added to the cards' prices as Credit Booking does. */
-  protected readonly gst = signal(18);
+  private readonly companyGst = signal(18);
+  /** The customer's GST, as the server books it, added to the cards' prices as Credit Booking does. */
+  private readonly bookingGst = bookingGst(() => this.v().clientId, this.companyGst);
+  protected readonly gst = this.bookingGst.percent;
+  /** "IGST 18%", or "CGST 9% + SGST 9%" within the state. */
+  protected readonly gstNote = computed(() => this.bookingGst.lines(0).map((l) => l.label).join(' + '));
   /** Every service priced for this parcel (null until the client, destination, pieces and weight are in). */
   protected readonly rates = signal<QbRate[] | null>(null);
   protected readonly ratesLoading = signal(false);
@@ -543,8 +548,8 @@ export class QuickBooking {
     const pkg = this.packageTypeId();
     const edited = this.edit ? [this.edit.branchId(), this.edit.bookingDate()] : [];
     if (!s.clientId || to.state !== 'ok' || this.sizeError() || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
-      || !this.services().length) return null;
-    return JSON.stringify([s.clientId, s.fromPincode, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length,
+      || !this.services().length || !this.bookingGst.ready()) return null;
+    return JSON.stringify([s.clientId, s.fromPincode, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length, this.gst(),
       this.services().map((o) => this.weightsFor(String(o.value)).chargeable), ...edited]);
   });
   private rateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -592,7 +597,7 @@ export class QuickBooking {
     this.settings.get().subscribe({
       next: (d) => {
         const pct = (d as { finance?: { gstPercentage?: number } })?.finance?.gstPercentage;
-        if (pct != null) this.gst.set(Number(pct));
+        if (pct != null) this.companyGst.set(Number(pct));
       },
       error: () => undefined
     });

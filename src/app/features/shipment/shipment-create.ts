@@ -1,5 +1,6 @@
 import { daysFor } from './delivery-days';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { bookingGst } from './booking-gst';
 import { MatIconModule } from '@angular/material/icon';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -474,7 +475,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                               <tr><td>Freight @if (r.basis) { <span class="why">{{ r.basis }}</span> }</td><td class="amt">₹{{ r.freight | number: '1.2-2' }}</td></tr>
                               @if (r.oda) { <tr><td>ODA</td><td class="amt">₹{{ r.oda | number: '1.2-2' }}</td></tr> }
                               @if (r.extras) { <tr><td>Other charges</td><td class="amt">₹{{ r.extras | number: '1.2-2' }}</td></tr> }
-                              <tr><td>GST {{ gstPercentage() }}%</td><td class="amt">₹{{ r.gst | number: '1.2-2' }}</td></tr>
+                              @for (g of gst.lines(r.gst ?? 0); track g.label) { <tr><td>{{ g.label }}</td><td class="amt">₹{{ g.amount | number: '1.2-2' }}</td></tr> }
                               @if (r.roundOff) { <tr><td>Round off</td><td class="amt">₹{{ r.roundOff | number: '1.2-2' }}</td></tr> }
                               <tr class="tot"><td>Total</td><td class="amt">₹{{ r.estimate | number: '1.2-2' }}</td></tr>
                             </tbody></table>
@@ -595,9 +596,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   insuranceCharge: finalInsuranceCharge(),
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
-                  gstAmount: p.chargeBreakup.gstAmount + gstOnOtherCharges() + gstOnOdaChargeDelta() + gstOnFreightDelta()
-                    + gstOnInsuranceChargeDelta() + gstOnDoorDeliveryCharge() + gstOnToPayCharge() + gstOnCodCharge()
-                    + gstOnClientExtras(),
+                  gstAmount: gstTotal(p), gstLines: gst.lines(gstTotal(p)),
                   discountAmount: p.chargeBreakup.discount, roundOff: computedRoundOff(),
                   otherCharges: otherCharges(),
                   appointmentDeliveryCharge: c('appointmentDelivery').value ? appointmentDeliveryCharge() : undefined,
@@ -1073,7 +1072,10 @@ export class ShipmentCreate implements OnInit {
    *  the Pricing Engine never sees, so GST on it is computed here (mirroring
    *  `ShipmentServiceImpl.copyCharge`) purely so the live preview's total matches what
    *  actually gets persisted at booking. */
-  protected readonly gstPercentage = signal<number>(18);
+  private readonly companyGst = signal<number>(18);
+  /** The business customer's GST, as the server books it; the company's rate without a customer. */
+  protected readonly gst = bookingGst(() => this.selectedBusinessCustomer(), this.companyGst);
+  protected readonly gstPercentage = this.gst.percent;
 
   /** Company Settings → Shipment → default chargeable weight, fed to `ItemEntryGrid`.
    *  Null until the settings call resolves — the grid falls back to its own constant
@@ -1193,6 +1195,14 @@ export class ShipmentCreate implements OnInit {
   protected readonly crossingBranchOptions = computed(() => this.branchOptions());
 
   constructor() {
+    // The customer sets the GST %: another customer, or their rate arriving, prices the booking again.
+    let gstOf = `${this.selectedBusinessCustomer()}|${this.gstPercentage()}`;
+    effect(() => {
+      const next = `${this.selectedBusinessCustomer()}|${this.gstPercentage()}`;
+      if (next === gstOf) return;
+      gstOf = next;
+      untracked(() => { this.scheduleFreightCalc(); this.schedulePricing(); });
+    });
     effect((onCleanup) => {
       const customerId = this.selectedBusinessCustomer();
       const serviceTypeId = this.chosenServiceTypeId();
@@ -1352,8 +1362,8 @@ export class ShipmentCreate implements OnInit {
       } })?.finance;
       this.upiId.set(finance?.upiId || null);
       this.upiPayee.set(finance?.upiPayeeName || null);
-      // The one GST rate every booking charges (Settings → Finance), the same the server books with.
-      if (finance?.gstPercentage != null) this.gstPercentage.set(Number(finance.gstPercentage));
+      // GST of a booking without a business customer (Settings → Finance).
+      if (finance?.gstPercentage != null) this.companyGst.set(Number(finance.gstPercentage));
       if (finance?.roundOffRule) {
         this.companyRoundOffRule.set(finance.roundOffRule);
       }
@@ -1957,6 +1967,12 @@ export class ShipmentCreate implements OnInit {
   protected clientExtras(): number {
     return this.clientChargesTotal() + this.clientFuel();
   }
+  /** The booking's whole GST: the engine's, plus the GST on what is added on top of it. */
+  protected gstTotal(p: PricingResponse): number {
+    return p.chargeBreakup.gstAmount + this.gstOnOtherCharges() + this.gstOnOdaChargeDelta() + this.gstOnFreightDelta()
+      + this.gstOnInsuranceChargeDelta() + this.gstOnDoorDeliveryCharge() + this.gstOnToPayCharge() + this.gstOnCodCharge()
+      + this.gstOnClientExtras();
+  }
   protected gstOnClientExtras(): number {
     return (this.clientExtras() * this.gstPercentage()) / 100;
   }
@@ -2286,7 +2302,7 @@ export class ShipmentCreate implements OnInit {
     // The rates strip does not depend on the chosen service, so picking one does not re-price every service.
     const v = this.form.getRawValue();
     this.serviceRatesTrigger$.next([v.bookingBranchId, v.deliveryPincode, v.destinationAreaId, this.weight().chargeable, v.packageTypeId,
-      this.selectedBusinessCustomer(), v.declaredValue, v.numberOfPackages, v.bookingDate].join('|'));
+      this.selectedBusinessCustomer(), this.gstPercentage(), v.declaredValue, v.numberOfPackages, v.bookingDate].join('|'));
   }
 
   /** A service other than the chosen one has a rate for this destination. */
@@ -2380,7 +2396,7 @@ export class ShipmentCreate implements OnInit {
       actualWeight: this.weight().chargeable, totalActualWeight: this.weight().actual,
       declaredValue: v.declaredValue || null,
       bookingDate: v.bookingDate || null, freightFactorOverride: this.freightFactorOverride(),
-      numberOfPackages: v.numberOfPackages || 1
+      numberOfPackages: v.numberOfPackages || 1, businessCustomerId: this.selectedBusinessCustomer() || null
     }).pipe(
       switchMap((data) => of({ ok: true, data }) as Observable<PriceOutcome>),
       catchError((e: HttpErrorResponse) =>

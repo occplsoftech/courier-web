@@ -846,6 +846,8 @@ export interface AddShipmentDocumentRequest {
  * wizard's Step 3. Mirrors backend `PricingRequest`/`PricingResponse` one-to-one.
  */
 export interface PricingRequest {
+  /** The business customer the booking is for: priced at their GST %. */
+  businessCustomerId?: string | null;
   bookingBranchId: string;
   /** No longer resolved or sent by Shipment Booking — a destination pincode has no
    *  delivery branch at booking any more (Load Sheet is where one gets assigned).
