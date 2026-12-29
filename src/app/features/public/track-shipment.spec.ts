@@ -28,6 +28,18 @@ describe('TrackShipment', () => {
     expect(text).toContain('Reference');
   });
 
+  it('shows each failed attempt with its reason, and Undelivered as the status', () => {
+    const fixture = create();
+    fixture.componentInstance.result.set({ ...base, status: 'IN_SCAN', currentStep: 'UNDELIVERED', currentTitle: 'Undelivered (attempt 1)',
+      currentReason: 'Premises closed', timeline: [...base.timeline,
+        { status: 'IN_SCAN', changedAt: '2026-11-06T05:00:00Z', step: 'UNDELIVERED', title: 'Undelivered (attempt 1)', reason: 'Premises closed' }] });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.track__result-head app-status-badge')!.textContent).toContain('Undelivered (attempt 1)');
+    expect(el.querySelector('.track__timeline-bad')!.textContent).toContain('Undelivered (attempt 1): Premises closed');
+    expect(el.textContent).not.toContain('Arrived at branch');
+  });
+
   it('tells people they can track by Forwarder No. too', () => {
     const fixture = create();
     fixture.detectChanges();

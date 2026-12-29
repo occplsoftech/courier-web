@@ -12,7 +12,11 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BUSINESS, PUBLIC_PAGE_LINKS } from './public-page.content';
 
-interface PublicTrackEvent { status: string; changedAt: string | null; }
+interface PublicTrackEvent {
+  status: string; changedAt: string | null;
+  /** A failed attempt, a new try or part of a return, in words, with the fixed reason; null for an ordinary step. */
+  step?: string | null; title?: string | null; reason?: string | null;
+}
 interface PublicTrackResult {
   trackingNumber: string;
   shipmentNumber: string;
@@ -32,6 +36,10 @@ interface PublicTrackResult {
   companyLogo?: string | null;
   /** The branch the shipment is at now (name, city). */
   currentLocation?: string | null;
+  /** "Undelivered (attempt 2)" or "Returning to sender (RTO)" while that is what is happening; else null. */
+  currentStep?: string | null;
+  currentTitle?: string | null;
+  currentReason?: string | null;
 }
 
 /** Status codes in the words a customer reads. */
@@ -129,8 +137,9 @@ export interface PublicTrackDetail {
                 <p class="text-caption">{{ r.carrier ? 'Tracking No.' : 'Shipment No.' }}</p>
                 <p class="track__number">{{ r.carrier ? r.trackingNumber : (r.shipmentNumber || r.trackingNumber) }}</p>
               </div>
-              <app-status-badge [value]="r.status" [label]="label(r.status)" />
+              <app-status-badge [value]="r.status" [label]="r.currentTitle || label(r.status)" [tone]="r.currentTitle ? 'danger' : null" />
             </div>
+            @if (r.currentReason) { <p class="track__latest"><span class="text-caption">Why it was not delivered</span> {{ r.currentReason }}</p> }
             <div class="track__grid">
               @if (r.carrier) {
                 <div><p class="text-caption">Reference</p><p>{{ r.shipmentNumber || '—' }}</p></div>
@@ -156,7 +165,7 @@ export interface PublicTrackDetail {
                 <p class="text-caption">Timeline</p>
                 <ul>
                   @for (event of r.timeline; track $index) {
-                    <li><span class="track__timeline-status">{{ label(event.status) }}</span>
+                    <li [class.track__timeline-bad]="event.step === 'UNDELIVERED'"><span class="track__timeline-status">{{ event.title || label(event.status) }}{{ event.reason ? ': ' + event.reason : '' }}</span>
                         <span class="track__timeline-date">{{ event.changedAt ? (event.changedAt | date: 'medium') : '' }}</span></li>
                   }
                 </ul>
@@ -258,6 +267,7 @@ export interface PublicTrackDetail {
     .track__timeline li { display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
       background:var(--surface-muted); border-radius:10px; }
     .track__timeline-status { font:700 16px var(--font-sans); color:var(--content-fg); }
+    .track__timeline-bad .track__timeline-status { color:var(--danger); }
     .track__timeline-date { font:500 15px var(--font-sans); color:var(--content-muted); }
     .pod.track__grid { display:grid; }
     .pod { margin-top:24px; padding-top:20px; border-top:1px solid var(--surface-border); display:flex; flex-direction:column; gap:12px; }

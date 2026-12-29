@@ -1,7 +1,7 @@
-import { CourierTracking, ShipmentStatusHistoryEntry } from '@core/models/shipment.model';
+import { CourierTracking, JourneyStep, ShipmentStatusHistoryEntry } from '@core/models/shipment.model';
 
 /** One line of the combined history. `at` is as sent: a courier's time that could not be read stays plain text. */
-export interface HistoryLine { at: string; readable: boolean; title: string; note: string | null; courier: boolean; status: string | null; }
+export interface HistoryLine { at: string; readable: boolean; title: string; note: string | null; courier: boolean; status: string | null; step: JourneyStep | null; }
 
 const TITLES: Record<string, string> = {
   BOOKED: 'Booked', READY_FOR_MANIFEST: 'Ready for dispatch', MANIFEST_CREATED: 'Manifest created', DISPATCHED: 'Dispatched',
@@ -24,12 +24,13 @@ export function courierHistory(history: ShipmentStatusHistoryEntry[], tracking: 
   const own = history.filter((h) => !(courierDelivered && h.status === 'DELIVERED'));
   const handed = own.map((h) => h.status).lastIndexOf('OUT_FOR_DELIVERY');
   const ours = own.map((h, i): HistoryLine => ({
-    at: h.changedAt, readable: readable(h.changedAt), courier: false, status: h.status,
-    title: i === handed && holder ? `Handed to ${holder}` : TITLES[h.status] ?? h.status,
+    at: h.changedAt, readable: readable(h.changedAt), courier: false, status: h.status, step: h.step ?? null,
+    // "Out for delivery again (attempt 2)" keeps its words and names the holder after them.
+    title: i === handed && holder ? (h.title ? `${h.title} · ${holder}` : `Handed to ${holder}`) : h.title || (TITLES[h.status] ?? h.status),
     note: [branch(h.branchId), h.remarks].filter(Boolean).join(' · ') || null
   }));
   const scans = tracking.scans.map((s): HistoryLine => ({
-    at: s.at ?? '', readable: readable(s.at), courier: true, status: null, title: s.status || 'Scanned', note: s.location ?? null
+    at: s.at ?? '', readable: readable(s.at), courier: true, status: null, step: null, title: s.status || 'Scanned', note: s.location ?? null
   })).reverse(); // oldest first, like ours
   const all = [...ours.slice(0, handed + 1), ...scans, ...ours.slice(handed + 1)];
   // A time that cannot be read cannot be placed by time: the scans then stay between the hand-over and what follows it.

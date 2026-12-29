@@ -434,7 +434,13 @@ export interface ShipmentStatusHistoryEntry {
   vehicleId?: string | null;
   changedBy?: string | null;
   changedAt: string;
+  /** A failed attempt, a new try or part of a return; null for an ordinary step (or an older server). */
+  step?: JourneyStep | null;
+  /** The step in words, e.g. "Undelivered (attempt 1)". */
+  title?: string | null;
 }
+
+export type JourneyStep = 'UNDELIVERED' | 'REATTEMPT' | 'RTO_STARTED' | 'RTO_MOVING' | 'RTO_RECEIVED' | 'RETURNED';
 
 /** GET /shipments/{id}/delivery-run — mirrors `ShipmentDrsResponse`. */
 export interface ShipmentDrs {

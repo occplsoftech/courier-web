@@ -37,8 +37,16 @@ const LABEL: Partial<Record<ShipmentStatus, string>> = {
 })
 export class ShipmentStatusBadge {
   readonly status = input.required<ShipmentStatus>();
-  protected readonly tone = computed(() => TONE[this.status()]);
+  /** The last failed delivery attempt: while it is open the pill reads "Undelivered", not "In Scan". */
+  readonly undelivered = input<{ open: boolean; attempts: number } | null | undefined>(null);
+  /** On its way back to the sender: the pill says so until it is handed back. */
+  readonly returning = input(false);
+  private readonly failed = computed(() => this.status() === 'IN_SCAN' && !!this.undelivered()?.open);
+  private readonly goingBack = computed(() => this.returning() && !['RETURNED', 'DELIVERED', 'CANCELLED'].includes(this.status()));
+  protected readonly tone = computed(() => (this.failed() || this.goingBack() ? 'danger' : TONE[this.status()]));
   protected pretty(): string {
+    if (this.goingBack()) return 'Returning to sender (RTO)';
+    if (this.failed()) return `Undelivered (attempt ${this.undelivered()!.attempts})`;
     return LABEL[this.status()]
       ?? this.status().split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
   }

@@ -26,6 +26,14 @@ describe('courierHistory', () => {
     expect(lines.map((l) => l.title)).toEqual(['Delivered', 'Arrived', 'Picked up', 'Handed to Blue Dart', 'Booked']);
   });
 
+  it('names failed attempts, new tries and the return as the server words them', () => {
+    const lines = run([step('OUT_FOR_DELIVERY', '2026-12-23T07:00:00Z'),
+      step('IN_SCAN', '2026-12-23T09:00:00Z', { step: 'UNDELIVERED', title: 'Undelivered (attempt 1)', remarks: 'Delivery attempt 1 failed: Premises closed' }),
+      step('OUT_FOR_DELIVERY', '2026-12-24T07:00:00Z', { step: 'REATTEMPT', title: 'Out for delivery again (attempt 2)' })], track());
+    expect(lines.map((l) => [l.title, l.step])).toEqual([
+      ['Out for delivery again (attempt 2) · Blue Dart', 'REATTEMPT'], ['Undelivered (attempt 1)', 'UNDELIVERED'], ['Out for delivery', null]]);
+  });
+
   it('shows our own steps alone before the first scan', () => {
     expect(run(own, track()).map((l) => l.title)).toEqual(['Handed to Blue Dart', 'Booked']);
   });
