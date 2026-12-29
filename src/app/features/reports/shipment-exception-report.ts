@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { loadAllRows } from '@shared/utils/all-pages.util';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -120,7 +119,7 @@ export class ShipmentExceptionReport implements OnInit {
       sort: 'bookingDate,desc', status: [...EXCEPTION_STATUSES] as unknown as string, bookingBranchId: this.myBranchId ?? undefined,
       bookingDateFrom: this.dates.from() || undefined, bookingDateTo: this.dates.to() || undefined
     };
-    this.data.load(loadAllRows((q) => this.service.list(q), query, 'shipmentNumber'));
+    this.data.load(this.service.loadAll(query));
   }
 
   reset(): void { this.grid.clearFilters(); this.load(); }

@@ -8,7 +8,6 @@ import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
 import { PageQuery } from '@core/models/page.model';
-import { loadAllRows } from '@shared/utils/all-pages.util';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
@@ -237,7 +236,7 @@ export class ShipmentBookingReport implements OnInit {
       paymentModeId: f.paymentModeId, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
       ...(search ? { search } : {})
     };
-    this.data.load(loadAllRows((q) => this.service.list(q), query, 'shipmentNumber'));
+    this.data.load(this.service.loadAll(query));
   }
 
   onFilter(f: ShipmentSearchRequest): void { this.filters.set(f); this.filterOpen.set(false); this.load(); }

@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { NotificationService } from '@core/services/notification.service';
-import { loadAllRows } from '@shared/utils/all-pages.util';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -114,10 +113,10 @@ export class CommissionBranchDetail implements OnInit {
 
   private load(): void {
     const { from, to } = monthRange(this.month());
-    this.data.load(loadAllRows((q) => this.service.list(q), {
+    this.data.load(this.service.loadAll({
       sort: 'bookingDate,desc', status: excludingCancelled(undefined) as unknown as string,
       bookingBranchId: this.branchId, bookingDateFrom: from, bookingDateTo: to
-    }, 'shipmentNumber'));
+    }));
   }
 
   protected exportCsv(): void { this.notify.info(`Exported ${this.grid.export(`commission-${this.month()}`)} shipment(s).`); }

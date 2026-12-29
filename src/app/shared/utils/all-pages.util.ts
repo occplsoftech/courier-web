@@ -5,6 +5,12 @@ import { Page, PageQuery } from '@core/models/page.model';
 export const EXPORT_PAGE_SIZE = 100;
 
 /**
+ * The most shipments the server gives on one page. A server that still stops at 100 answers with 100 and its own number
+ * of pages, so every row is read either way.
+ */
+export const SHIPMENT_PAGE_SIZE = 500;
+
+/**
  * Every row of a paged list, with no upper limit: the first page, then the rest four at a time. Pages arrive in any order
  * and a row added meanwhile pushes another onto the next page, so rows come out in page order and each one once.
  */
@@ -26,10 +32,11 @@ export function allPages<T>(
  * `defaultSort` is the list's own order when the screen sends none.
  */
 export function exportAllRows<T extends { id: string }>(
-  list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`
+  list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`,
+  size = EXPORT_PAGE_SIZE
 ): Observable<T[]> {
   const sort = settledSort(query.sort ?? defaultSort, tieBreak);
-  return allPages((page) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE }), (row) => row.id);
+  return allPages((page) => list({ ...query, sort, page, size }), (row) => row.id);
 }
 
 /** The sort with the tie-break fields added after the chosen ones. */
@@ -48,10 +55,11 @@ export interface RowsSoFar<T> { rows: T[]; loaded: number; total: number; done: 
  * report never passes off part of its rows as all of them.
  */
 export function loadAllRows<T extends { id: string }>(
-  list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`
+  list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`,
+  size = EXPORT_PAGE_SIZE
 ): Observable<RowsSoFar<T>> {
   const sort = settledSort(query.sort ?? defaultSort, tieBreak);
-  return loadAllPages((page) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE }), (row) => row.id);
+  return loadAllPages((page) => list({ ...query, sort, page, size }), (row) => row.id);
 }
 
 /** {@link loadAllRows} for a list that has its own query and an order of its own that no two rows share. */

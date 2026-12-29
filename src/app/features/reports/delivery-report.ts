@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { loadAllRows } from '@shared/utils/all-pages.util';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -165,7 +164,7 @@ export class DeliveryReport implements OnInit {
   }
 
   load(): void {
-    this.data.load(loadAllRows((q) => this.service.list(q), this.query(), 'shipmentNumber'));
+    this.data.load(this.service.loadAll(this.query()));
   }
 
   onFilter(f: ShipmentSearchRequest): void {
