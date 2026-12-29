@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -75,6 +75,7 @@ function monthStart(): string {
       </app-card>
 
       @if (preview(); as p) {
+        @if (!only()) {
         <div class="sums">
           <div class="sum"><span>Bookings</span><strong>{{ p.shipments }}</strong></div>
           <div class="sum"><span>Will change</span><strong>{{ p.changes }}</strong></div>
@@ -84,8 +85,14 @@ function monthStart(): string {
           <div class="sum" [class.sum--up]="p.difference > 0" [class.sum--down]="p.difference < 0"><span>Difference</span>
             <strong>{{ p.difference > 0 ? '+' : '' }}₹{{ p.difference | number: '1.2-2' }}</strong></div>
         </div>
+        }
 
         <app-card title="2. Check each booking">
+          @if (only(); as id) {
+            <p class="note" data-only>{{ onlyRow() ? 'Showing only shipment ' + onlyRow()!.shipmentNumber + '.'
+              : 'The shipment you came from is not a credit booking of this customer, so it cannot be recalculated here.' }}
+              <button type="button" class="link" (click)="showEveryBooking()">Show all bookings of {{ p.from | date: 'dd MMM' }} – {{ p.to | date: 'dd MMM yyyy' }}</button></p>
+          }
           <div class="bar">
             <div class="tabs">
               @for (s of shows; track s.value) {
@@ -251,6 +258,7 @@ export class ChargeRecalculationPage implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(DialogService);
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
 
   protected readonly shows: { value: Show; label: string }[] = [
     { value: 'ALL', label: 'All' }, { value: 'CHANGES', label: 'Will change' }, { value: 'SKIPPED', label: 'Skipped' }];
@@ -273,12 +281,18 @@ export class ChargeRecalculationPage implements OnInit {
   /** The register run being looked at. */
   protected readonly runOpen = signal<RecalcRun | null>(null);
 
+  /** The one shipment the page was opened for (from the shipment page); null = every booking of the period. */
+  protected readonly only = signal<string | null>(null);
+  protected readonly onlyRow = computed(() => this.preview()?.rows.find((r) => r.shipmentId === this.only()) ?? null);
+
   protected readonly visible = computed(() => {
-    const rows = this.preview()?.rows ?? [];
+    const only = this.only();
+    const rows = (this.preview()?.rows ?? []).filter((r) => !only || r.shipmentId === only);
     const s = this.show();
     return s === 'ALL' ? rows : rows.filter((r) => r.outcome === s);
   });
-  private readonly changeable = computed(() => (this.preview()?.rows ?? []).filter((r) => r.outcome === 'CHANGES'));
+  private readonly changeable = computed(() => (this.preview()?.rows ?? [])
+    .filter((r) => r.outcome === 'CHANGES' && (!this.only() || r.shipmentId === this.only())));
   protected readonly allTicked = computed(() => this.changeable().length > 0 && this.changeable().every((r) => this.ticked().has(r.shipmentId)));
   protected readonly tickedDifference = computed(() =>
     this.changeable().filter((r) => this.ticked().has(r.shipmentId)).reduce((a, r) => a + (r.difference ?? 0), 0));
@@ -288,16 +302,40 @@ export class ChargeRecalculationPage implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Recalculate Charges' }]);
-    this.customers.businessCustomers().subscribe((p) =>
-      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+    this.customers.businessCustomers().subscribe((p) => {
+      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` })));
+      this.openFromLink();
+    });
     this.customer.valueChanges.subscribe((raw) => {
       const id = this.customerOpts().some((o) => o.value === raw) ? raw : '';
       if (id === this.customerId()) return;
+      if (this.customerId()) this.only.set(null);   // another customer picked by hand
       this.customerId.set(id);
       this.preview.set(null);
       this.loadRuns();
     });
-    [this.from, this.to].forEach((c) => c.valueChanges.subscribe(() => this.preview.set(null)));
+    [this.from, this.to].forEach((c) => c.valueChanges.subscribe(() => { this.only.set(null); this.preview.set(null); }));
+  }
+
+  /** Opened from an MIS report or a shipment: its customer and dates are filled in and the preview runs at once. */
+  private openFromLink(): void {
+    const day = (k: string) => { const v = this.query.get(k); return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; };
+    const from = day('from'), to = day('to'), customer = this.query.get('customerId');
+    if (from) this.from.setValue(from);
+    if (to) this.to.setValue(to);
+    if (!customer) return;
+    if (!this.customerOpts().some((o) => o.value === customer)) {
+      this.notify.error('This customer is not an active business customer.');
+      return;
+    }
+    this.only.set(this.query.get('shipmentId'));
+    this.customer.setValue(customer);
+    this.runPreview();
+  }
+
+  protected showEveryBooking(): void {
+    this.only.set(null);
+    this.tickAll(true);
   }
 
   protected label(o: RecalcOutcome): string { return OUTCOME_LABELS[o]; }
@@ -336,7 +374,7 @@ export class ChargeRecalculationPage implements OnInit {
       next: (p) => {
         this.previewing.set(false);
         this.preview.set(p);
-        this.ticked.set(new Set(p.rows.filter((r) => r.outcome === 'CHANGES').map((r) => r.shipmentId)));
+        this.tickAll(true);
         this.show.set('ALL');
       },
       error: (e) => { this.previewing.set(false); this.notify.error(e?.error?.message ?? 'Could not work out the preview.'); }

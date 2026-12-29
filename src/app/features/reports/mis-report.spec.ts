@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,20 @@ describe('MisReport', () => {
     http.expectOne((r) => r.url.endsWith('/mis-reports/mis')).flush({ success: true, data: table() });
     fixture.detectChanges();
     expect(el.querySelector('[data-mis-branch]')).toBeNull();
+  });
+
+  it('Recalculate charges opens with this report\'s dates and customer; it is not shown to others', () => {
+    const { c, http, el, fixture } = setup(true);
+    http.expectOne((r) => r.url.endsWith('/mis-reports/mis')).flush({ success: true, data: table() });
+    c.customerCtrl.setValue('c1');
+    http.expectOne((r) => r.url.endsWith('/mis-reports/mis')).flush({ success: true, data: table() });
+    fixture.detectChanges();
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    (el.querySelector('[data-mis-recalculate] button') as HTMLButtonElement).click();
+    expect(go).toHaveBeenCalledWith(['/business-customer/recalculate-charges'],
+      { queryParams: { customerId: 'c1', from: c.from(), to: c.to() } });
+    TestBed.resetTestingModule();
+    expect(setup(false).el.querySelector('[data-mis-recalculate]')).toBeNull();
   });
 
   it('date presets cover the right days', () => {
