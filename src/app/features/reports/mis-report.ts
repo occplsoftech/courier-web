@@ -41,8 +41,7 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: 'last7', label: 'Last 7 days' },
   { id: 'month', label: 'This month' }, { id: 'lastMonth', label: 'Last month' }
 ];
-/** Unbilled shipments may be old: that report also offers, and opens on, the longest range the server takes. */
-const UNBILLED_PRESETS: { id: Preset; label: string }[] = [...PRESETS, { id: 'year', label: 'Last 12 months' }];
+const YEAR: { id: Preset; label: string } = { id: 'year', label: 'Last 12 months' };
 
 /** First day of the current month (IST), yyyy-MM-dd. */
 export function monthStartIst(now: Date = new Date()): string {
@@ -99,7 +98,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
 
       <section class="app-card filters" aria-label="Filters">
         <div class="presets">
-          @for (p of presets; track p.id) {
+          @for (p of presetChoices; track p.id) {
             <button type="button" class="chip" [class.chip--on]="preset() === p.id" (click)="applyPreset(p.id)">{{ p.label }}</button>
           }
         </div>
@@ -287,6 +286,7 @@ export class MisReport implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly route = inject(ActivatedRoute);
+  protected readonly presets = PRESETS;
   protected readonly sizes = [25, 50, 100, 200];
   protected readonly skeleton = [0, 1, 2, 3, 4, 5];
   protected readonly today = todayIst();
@@ -302,7 +302,8 @@ export class MisReport implements OnInit {
   protected readonly unbilled = this.kind() === 'UNBILLED';
   protected readonly canBill = this.unbilled && inject(PermissionService)
     .canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_CREATE'] });
-  protected readonly presets = this.unbilled ? UNBILLED_PRESETS : PRESETS;
+  /** Unbilled shipments may be old: that report also offers, and opens on, the longest range the server takes. */
+  protected readonly presetChoices = this.unbilled ? [...this.presets, YEAR] : this.presets;
   private readonly firstPreset: Preset = this.unbilled ? 'year' : 'month';
   /** Every shipment the filters leave that can be billed (all pages), and the ones ticked. */
   readonly billable = signal<Billable[]>([]);
@@ -419,16 +420,6 @@ export class MisReport implements OnInit {
   onSize(e: Event): void { this.size.set(Number((e.target as HTMLSelectElement).value)); this.reload(); }
   go(page: number): void { this.page.set(page); this.load(false); }
 
-  reset(): void {
-    this.includeCancelled.set(false);
-    this.branchCtrl.setValue(null, { emitEvent: false });
-    this.customerCtrl.setValue(null, { emitEvent: false });
-    this.branchId.set(null);
-    this.customerId.set(null);
-    this.columnFilters.set({});
-    this.applyPreset(this.firstPreset);
-  }
-
   canTick(r: MisTable['rows'][number]): boolean { return this.billableIds().has(String(r['shipmentId'])); }
   isTicked(r: MisTable['rows'][number]): boolean { return this.ticked().has(String(r['shipmentId'])); }
   tick(r: MisTable['rows'][number], e: Event): void { this.setTicked([String(r['shipmentId'])], (e.target as HTMLInputElement).checked); }
@@ -437,6 +428,16 @@ export class MisReport implements OnInit {
     const next = new Set(this.ticked());
     ids.forEach((id) => on ? next.add(id) : next.delete(id));
     this.ticked.set(next);
+  }
+
+  reset(): void {
+    this.includeCancelled.set(false);
+    this.branchCtrl.setValue(null, { emitEvent: false });
+    this.customerCtrl.setValue(null, { emitEvent: false });
+    this.branchId.set(null);
+    this.customerId.set(null);
+    this.columnFilters.set({});
+    this.applyPreset(this.firstPreset);
   }
 
   private reload(): void { this.page.set(0); this.load(); }
