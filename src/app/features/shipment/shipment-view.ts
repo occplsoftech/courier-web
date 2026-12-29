@@ -163,6 +163,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <mat-icon>event_repeat</mat-icon> Create Follow-up</a>
           <span class="sv__spacer"></span>
           <app-button variant="stroked" icon="label" (pressed)="printLabels()">Print Labels</app-button>
+          <app-button variant="stroked" icon="receipt" [loading]="challanBusy()" (pressed)="printChallan()" data-delivery-challan>Delivery Challan</app-button>
           <app-button variant="stroked" icon="receipt_long" [loading]="dlc2Busy()" (pressed)="printDlc2()" data-dlc2>Delivery Challan (DLC 2)</app-button>
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="print3(c)">Booking Receipt</app-button>
@@ -1370,6 +1371,18 @@ export class ShipmentView implements OnInit {
   /** One label per package (`numberOfPackages`), all under this shipment's single AWB. */
   printLabels(): void {
     this.printer.labelData(this.shipment()!, this.printLabelNames()).subscribe((data) => this.printer.openLabels(data));
+  }
+
+  readonly challanBusy = signal(false);
+
+  /** The Delivery Challan with the goods' value, as on the Shipment Booking report. */
+  printChallan(): void {
+    const s = this.shipment()!;
+    this.challanBusy.set(true);
+    this.printer.printChallan(s.id).subscribe({
+      next: () => this.challanBusy.set(false),
+      error: () => { this.challanBusy.set(false); this.notify.error(`Could not print the delivery challan of ${s.shipmentNumber}.`); }
+    });
   }
 
   readonly dlc2Busy = signal(false);
