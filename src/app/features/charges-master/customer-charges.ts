@@ -10,7 +10,7 @@ import { clientPager } from '@shared/utils/client-pager';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BookingChargeService, CustomerChargeRow, NO_SETTINGS } from './booking-charge.service';
-import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, rowInput } from './customer-charge-cells';
+import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, fuelOnText, inheritedCell, rowInput, withCell } from './customer-charge-cells';
 
 interface Row {
   id: string;
@@ -20,10 +20,6 @@ interface Row {
   message: string | null;
 }
 type Show = 'all' | 'set' | 'none' | 'changed';
-
-/** What applies to an All Modes row's empty cell, where it is one fixed rule. */
-const SYSTEM: Partial<Cells> = { fovPercent: '0.2', fovMin: '100' };
-const FOV_KEYS: CellKey[] = ['fovPercent', 'fovValueLimit', 'fovPercentAbove', 'fovMin'];
 
 const rowId = (customerId: string, serviceTypeId: string | null, packageTypeId: string | null) =>
   `${customerId}|${serviceTypeId ?? ''}|${packageTypeId ?? ''}`;
@@ -235,15 +231,8 @@ export class CustomerCharges implements OnInit {
   protected changed(r: Row, key: CellKey): boolean { return r.original[key].trim() !== r.value[key].trim(); }
   protected changeCount(r: Row): number { return changedKeys(r).length; }
 
-  /** What applies while the cell is empty. The four FOV cells are one rule: none is taken over once this row has its own FOV %. */
   protected inherited(r: Row, key: CellKey): string {
-    if (FOV_KEYS.includes(key) && r.value.fovPercent.trim()) return '';
-    const wider = this.wider(r);
-    if (FOV_KEYS.includes(key)) {
-      const rule = wider.find((v) => v.fovPercent.trim());
-      return (rule ? rule[key] : SYSTEM[key]) ?? '';
-    }
-    return wider.find((v) => v[key].trim())?.[key] ?? '';
+    return inheritedCell(r.value, this.wider(r), key);
   }
   /** The customer's less exact rows, in the order a booking looks at them: the mode, the package type, then All Modes. */
   private wider(r: Row): Cells[] {
@@ -285,12 +274,7 @@ export class CustomerCharges implements OnInit {
 
   protected set(id: string, key: CellKey, e: Event): void {
     const text = (e.target as HTMLInputElement | HTMLSelectElement).value;
-    this.patch(id, (r) => {
-      const value = { ...r.value, [key]: text };
-      // "Fuel on" means nothing without a fuel %, so it follows it.
-      if (key === 'fuelPercent') value.fuelOn = text.trim() ? value.fuelOn || r.original.fuelOn || 'TOTAL' : '';
-      return { ...r, value, state: 'idle', message: null };
-    });
+    this.patch(id, (r) => ({ ...r, value: withCell(r.value, r.original, key, text), state: 'idle', message: null }));
   }
   private patch(id: string, f: (r: Row) => Row): void { this.rows.update((rows) => rows.map((r) => r.id === id ? f(r) : r)); }
 
@@ -332,9 +316,8 @@ export class CustomerCharges implements OnInit {
 
   /** The rows shown, as saved. */
   protected exportCsv(): void {
-    const fuelOn = (v: string) => v === 'FREIGHT' ? 'Freight only' : v ? 'Freight + all charges' : '';
     downloadCsv('customer-charges.csv', ['Customer', 'Code', 'Mode', 'Package type', ...COLUMNS.map((c) => c.label)],
       this.filtered().map((r) => [r.name, r.code, this.modeName(r.serviceTypeId), this.packageName(r.packageTypeId),
-        ...COLUMNS.map((c) => c.key === 'fuelOn' ? fuelOn(r.original.fuelOn) : r.original[c.key])]), null);
+        ...COLUMNS.map((c) => c.key === 'fuelOn' ? fuelOnText(r.original.fuelOn) : r.original[c.key])]), null);
   }
 }
