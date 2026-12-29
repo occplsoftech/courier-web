@@ -20,6 +20,8 @@ export interface RecalcRow {
 export interface RecalcPreview {
   customerId: string; from: string; to: string; shipments: number; changes: number; skipped: number;
   previousTotal: number; newTotal: number; difference: number; pendingInvoices: string[]; rows: RecalcRow[];
+  /** What the server priced for; missing from a server that only knows "everything". */
+  roundOffOnly?: boolean;
 }
 
 export interface RecalcRunLine {
@@ -40,10 +42,11 @@ export interface RecalcRun {
 export class ChargeRecalculationService {
   private readonly api = inject(ApiService);
 
-  preview(customerId: string, from: string, to: string) {
-    return this.api.get<RecalcPreview>(`${API.chargeRecalculations}/preview`, { customerId, from, to });
+  /** `roundOffOnly`: only what rounding the weight up to the next full kg changes. */
+  preview(customerId: string, from: string, to: string, roundOffOnly: boolean) {
+    return this.api.get<RecalcPreview>(`${API.chargeRecalculations}/preview`, { customerId, from, to, roundOffOnly });
   }
-  apply(body: { customerId: string; from: string; to: string; shipmentIds: string[]; reason: string }) {
+  apply(body: { customerId: string; from: string; to: string; shipmentIds: string[]; reason: string; roundOffOnly: boolean }) {
     return this.api.post<RecalcRun>(API.chargeRecalculations, body);
   }
   runs(customerId: string) { return this.api.get<RecalcRun[]>(API.chargeRecalculations, { customerId }); }

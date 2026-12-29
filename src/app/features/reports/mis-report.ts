@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -91,6 +91,9 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
           <p class="text-caption">{{ current().hint }} Shipments booked {{ companyWide ? 'across the company' : 'at your branch' }}.</p>
         </div>
         <div class="page__actions">
+          @if (canRecalculate) {
+            <app-button variant="stroked" icon="price_change" (pressed)="recalculate()" data-mis-recalculate>Recalculate charges</app-button>
+          }
           <app-button icon="download" [loading]="exporting()" [disabled]="!table()?.totalElements" (pressed)="download()">
             Export to Excel</app-button>
         </div>
@@ -286,12 +289,16 @@ export class MisReport implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly presets = PRESETS;
   protected readonly sizes = [25, 50, 100, 200];
   protected readonly skeleton = [0, 1, 2, 3, 4, 5];
   protected readonly today = todayIst();
   /** The company admin and finance pick any branch (as on User Performance); everyone else is held to their own branch by the backend. */
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
+
+  /** Pricing credit bookings again is the company admin's (the server refuses anyone else). */
+  protected readonly canRecalculate = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
 
   readonly branchCtrl = new FormControl<string | null>(null);
   readonly customerCtrl = new FormControl<string | null>(null);
@@ -438,6 +445,12 @@ export class MisReport implements OnInit {
     this.customerId.set(null);
     this.columnFilters.set({});
     this.applyPreset(this.firstPreset);
+  }
+
+  /** Recalculate Charges with this report's dates, and its customer when one is chosen. */
+  protected recalculate(): void {
+    this.router.navigate(['/business-customer/recalculate-charges'],
+      { queryParams: { customerId: this.customerId() || null, from: this.from(), to: this.to() } });
   }
 
   private reload(): void { this.page.set(0); this.load(); }
