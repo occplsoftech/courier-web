@@ -48,7 +48,7 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     expect(el.querySelector('h1')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('[data-awb]')!.value).toBe('PUN-1');
     expect(el.textContent).toContain('Save Changes');
-    expect(el.textContent).not.toContain('Book Shipment');
+    expect(el.querySelector('[data-book-print]')).toBeNull();
     c['toInfo'].set({ state: 'ok', areaId: 'a2' });
     const b = c['buildEdit']();
     expect(b).toMatchObject({ bookingBranchId: 'b9', senderContact: '+91 98220 12345', remarks: 'Ref: R-9 · Call first', numberOfPackages: 3, businessCustomerId: 'c1',

@@ -11,7 +11,6 @@ import { AuthService } from '@core/auth/auth.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { CompanyProfileService } from '@features/company/company-profile.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -46,8 +45,7 @@ import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { PickupService } from '@features/pdp/pickup.service';
 import { FreightCalculationService } from './freight-calculation.service';
-import { companyAddressLine } from './consignment-print.util';
-import { itemsText, printConsignmentNote } from './consignment-note-print.util';
+import { ShipmentPrintService } from './shipment-print.service';
 import { parseVoiceBooking } from './voice-booking.util';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
@@ -649,13 +647,16 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <p class="err">{{ reason }}</p>
             }
             <div class="sum__cta">
-              <app-button [icon]="edit ? 'save' : 'check'" [loading]="submitting() || !!edit?.saving()"
-                [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
+              @let cannotBook = !pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
                   || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
                   || !c('declaredValue').value || (isMsrtc && !msrtcDeliveryBranchId()) || busCrossingIncomplete()
                   || areaService().state === 'off' || areaService().state === 'checking'
-                  || (isPaidMode() && payMethod() === 'UPI_QR' && !upiId() && edit?.form?.paymentMethod !== 'UPI_QR')"
-                (pressed)="book()">{{ edit ? edit.saveLabel() : 'Book Shipment' }}</app-button>
+                  || (isPaidMode() && payMethod() === 'UPI_QR' && !upiId() && edit?.form?.paymentMethod !== 'UPI_QR');
+              @if (!edit) {
+                <app-button variant="stroked" icon="print" [loading]="submitting()" [disabled]="cannotBook" (pressed)="book(true)" data-book-print>Book &amp; Print</app-button>
+              }
+              <app-button [icon]="edit ? 'save' : 'check'" [loading]="submitting() || !!edit?.saving()" [disabled]="cannotBook"
+                (pressed)="book()">{{ edit ? edit.saveLabel() : 'Book' }}</app-button>
             </div>
           </div>
           }
@@ -729,7 +730,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .factor-input:focus { outline:0; border-color:var(--brand-500); }
     .fld__i--hint { display:block; line-height:24px; font:400 16px var(--font-sans); color:var(--content-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .sum__paymode { margin-top:12px; }
-    .sum__cta { margin-top:10px; }
+    .sum__cta { margin-top:10px; display:flex; flex-direction:column; gap:10px; }
     .sum__cta app-button, .sum__cta ::ng-deep .app-btn { width:100%; }
     .hint { font:400 16px var(--font-sans); color:var(--content-muted); margin:0; }
     .err { font:500 16px var(--font-sans); color:var(--danger); padding:10px 12px; background:var(--danger-bg); border-radius:var(--r-field); margin:0; }
@@ -820,7 +821,7 @@ export class ShipmentCreate implements OnInit {
   private readonly customers = inject(CustomerService);
   private readonly businessCustomerService = inject(BusinessCustomerService);
   private readonly masters = inject(MasterDataService);
-  private readonly companyProfile = inject(CompanyProfileService);
+  private readonly printer = inject(ShipmentPrintService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
@@ -2158,7 +2159,7 @@ export class ShipmentCreate implements OnInit {
    * incomplete voice command leaves the rest of the form exactly as it was, never
    * clears anything. Nothing books itself: the existing pricing debounce and the
    * Booking Summary sidebar pick up the filled fields the same way manual typing does,
-   * and the user still has to review and click Book Shipment.
+   * and the user still has to review and click Book.
    */
   protected onVoiceTranscript(transcript: string): void {
     const fields = parseVoiceBooking(transcript);
@@ -2204,7 +2205,7 @@ export class ShipmentCreate implements OnInit {
     }
 
     if (applied.length) {
-      this.voiceSummary.set(`Voice filled: ${applied.join(', ')}. Review and click Book Shipment.`);
+      this.voiceSummary.set(`Voice filled: ${applied.join(', ')}. Review and click Book.`);
       this.notify.success(`Voice booking filled ${applied.length} field${applied.length > 1 ? 's' : ''} from what you said.`);
     } else {
       this.voiceSummary.set(null);
@@ -2399,7 +2400,8 @@ export class ShipmentCreate implements OnInit {
     });
   }
 
-  protected book(): void {
+  /** Books the shipment; with `print` (Book & Print) its Shipment Copy and DLC 2 are printed too. */
+  protected book(print = false): void {
     const p = this.pricing();
     const f = this.freightCalc();
     if (!p || !f || this.form.invalid || this.edit?.saving() || this.ewayBillReason() !== null) return;
@@ -2489,79 +2491,6 @@ export class ShipmentCreate implements OnInit {
             error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the pickup request could not be linked to it.`)
           });
         }
-        const printBill = () => forkJoin({
-          company: this.companyProfile.get().pipe(catchError(() => of(null))),
-          bookingGeo: v.pickupPincode
-            ? this.masters.pincodeGeo(v.pickupPincode).pipe(catchError(() => of(null)))
-            : of(null),
-          deliveryGeo: v.deliveryPincode
-            ? this.masters.pincodeGeo(v.deliveryPincode).pipe(catchError(() => of(null)))
-            : of(null)
-        }).subscribe(({ company, bookingGeo, deliveryGeo }) => {
-          printConsignmentNote({
-            companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
-            companyLogo: company?.logo ?? this.auth.companyLogo(),
-            companyAddress: companyAddressLine(company),
-            companyGst: company?.gstNumber ?? null,
-            companyContact: company?.mobile ?? null,
-            companyWebsite: company?.website ?? null,
-            companyEmail: company?.email ?? null,
-            originLabel: this.myBranchCity() ?? null,
-            destinationLabel: f.destinationCityName ?? null,
-            contents: itemsText(this.items().map((i) => i.itemName)),
-            shipmentNumber: s.shipmentNumber, trackingNumber: s.trackingNumber, bookingDate: s.bookingDate,
-            expectedDeliveryDate: s.expectedDeliveryDate ?? null,
-            bookingBranchLabel: this.myBranchCity() ?? this.myBranchLabel(),
-            deliveryBranchLabel: f.destinationCityName ?? '—',
-            bookingPincode: v.pickupPincode || null,
-            bookingDistrict: bookingGeo?.districtName ?? null,
-            bookingArea: bookingGeo?.areaName ?? null,
-            deliveryPincode: v.deliveryPincode || null,
-            deliveryDistrict: deliveryGeo?.districtName ?? null,
-            deliveryArea: deliveryGeo?.areaName ?? null,
-            senderName: v.senderName, senderAddress: v.senderAddress, senderContact: v.senderContact,
-            receiverName: v.receiverName, receiverAddress: v.receiverAddress, receiverContact: v.receiverContact,
-            serviceTypeLabel: this.labelOf(this.serviceTypeOptions(), v.serviceTypeId),
-            packageTypeLabel: v.packageTypeId ? this.labelOf(this.packageTypeOptions(), v.packageTypeId) : '—',
-            paymentModeLabel: this.labelOf(this.paymentModeOptions(), v.paymentModeId),
-            deliveryType: v.deliveryType,
-            numberOfPackages: v.numberOfPackages || 1, chargeableWeight: this.weight().chargeable,
-            declaredValue: v.declaredValue || null,
-            charges: {
-              ...p.chargeBreakup,
-              freight: this.effectiveBaseFreight(),
-              odaCharge: this.odaChargeOverride() ?? f.odaCharge,
-              insuranceCharge: this.finalInsuranceCharge(),
-              gstAmount: p.chargeBreakup.gstAmount + this.gstOnOtherCharges() + this.gstOnOdaChargeDelta()
-                + this.gstOnFreightDelta() + this.gstOnInsuranceChargeDelta() + this.gstOnDoorDeliveryCharge()
-                + this.gstOnToPayCharge() + this.gstOnCodCharge(),
-              // `roundOff`/`netAmount` deliberately exclude raw otherCharges/appointmentDeliveryCharge/
-              // doorDeliveryCharge here (unlike the sidebar preview) — this file's own `total`
-              // (performa-bill-print.util.ts `sheet()`) adds those three back on top of
-              // `charges.netAmount` itself, so including them here would double-count them on the
-              // printed bill. Only the round-off delta is folded in, so the printed total still lands
-              // on the company's own rounding rule once Other Charges/ODA/Freight/Insurance are edited.
-              roundOff: this.computedRoundOff(),
-              netAmount: p.chargeBreakup.netAmount + this.gstOnOtherCharges()
-                + this.odaChargeDelta() + this.gstOnOdaChargeDelta() + this.freightDelta() + this.gstOnFreightDelta()
-                + this.insuranceChargeDelta() + this.gstOnInsuranceChargeDelta() + this.gstOnDoorDeliveryCharge()
-                + this.gstOnToPayCharge() + this.gstOnCodCharge()
-                + (this.computedRoundOff() - p.chargeBreakup.roundOff)
-            },
-            otherCharges: this.otherCharges(),
-            appointmentDeliveryCharge: v.appointmentDelivery ? this.appointmentDeliveryCharge() : undefined,
-            appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,
-            appointmentTimeSlot: v.appointmentDelivery ? v.appointmentTimeSlot : null,
-            doorDeliveryCharge: v.deliveryType === 'DOOR' ? this.doorDeliveryCharge() : undefined,
-            toPayCharge: this.toPayCharge(),
-            codCharge: this.codFee(),
-            collectAmount: this.collectAmount(),
-            remarks: v.remarks || null,
-            createdByName: s.createdByName ?? null,
-            invoiceValue: v.invoiceValue || null,
-            items: this.items().map((i) => ({ weight: i.weight, lengthCm: i.lengthCm, widthCm: i.widthCm, heightCm: i.heightCm }))
-          });
-        });
         const image = this.selectedImageFile();
         if (image) {
           this.service.uploadImage(s.id, image).subscribe({
@@ -2569,18 +2498,18 @@ export class ShipmentCreate implements OnInit {
           });
         }
         if (!razorpay) {
-          printBill();
+          if (print) this.printer.printBooked(s);
           this.router.navigate(['/shipments', s.id]);
           return;
         }
         // Razorpay: the QR for the final amount; once Razorpay has the payment the booking carries on by
-        // itself (bill printed, shipment opened, payment Paid). Closed unpaid: the payment stays pending.
+        // itself (printed if asked, shipment opened, payment Paid). Closed unpaid: the payment stays pending.
         this.dialog.open<RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult>(RazorpayQrDialog,
           { data: { shipmentId: s.id, shipmentNumber: s.shipmentNumber }, disableClose: true, autoFocus: false })
           .afterClosed().subscribe((result) => {
             if (result === 'PAID') {
               this.notify.success(`Payment received. Shipment ${s.shipmentNumber} is paid.`);
-              printBill();
+              if (print) this.printer.printBooked(s);
             } else {
               this.notify.info(`Shipment ${s.shipmentNumber} booked; the Razorpay payment is pending. Take it later from the shipment (Pay with Razorpay).`);
             }

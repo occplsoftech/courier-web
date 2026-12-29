@@ -21,6 +21,7 @@ import { collectionAmountError } from './collection-amount';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
 import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
+import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
 
 /** The fields of a Quick Booking, as typed (weight in grams, as the desk is used to). */
@@ -101,7 +102,7 @@ function readDone(): BookingRow[] {
  * Quick Booking — the earlier portal's one-screen credit-client booking ("Quick Inscan" there), laid out as a Batch (client, consignor, sender
  * pincode, parcel type: locked for every parcel) and This parcel (pieces, weight, AWB, value, consignee). Every field has a
  * lock; locked fields keep their value for the next parcel. Once the destination and weight are in, every service is priced
- * for the client and shown as a card (as on Credit Booking), the cheapest selected by default; Book Shipment books it To Be Billed on the service picked,
+ * for the client and shown as a card (as on Credit Booking), the cheapest selected by default; Book books it To Be Billed on the service picked,
  * then clears the unlocked fields. With {@link SHIPMENT_EDIT} it shows a saved shipment instead and saves the changes to it:
  * no field locks and no session list.
  */
@@ -235,8 +236,11 @@ function readDone(): BookingRow[] {
           </div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="actions">
-            <span class="text-caption">Enter → next field · Ctrl+Enter → {{ edit ? 'Save' : 'Generate' }}</span>
-            <app-button [icon]="edit ? 'save' : 'bolt'" [loading]="busy() || !!edit?.saving()" (pressed)="generate()">{{ edit ? edit.saveLabel() : 'Book Shipment' }}</app-button>
+            <span class="text-caption">Enter → next field · Ctrl+Enter → {{ edit ? 'Save' : 'Book' }}</span>
+            @if (!edit) {
+              <app-button variant="stroked" icon="print" [loading]="busy()" (pressed)="generate(true)" data-book-print>Book &amp; Print</app-button>
+            }
+            <app-button [icon]="edit ? 'save' : 'bolt'" [loading]="busy() || !!edit?.saving()" (pressed)="generate()">{{ edit ? edit.saveLabel() : 'Book' }}</app-button>
           </div>
         </section>
       </div>
@@ -385,6 +389,7 @@ function readDone(): BookingRow[] {
     .svc__off { font: 400 13px var(--font-sans); color: var(--content-muted); }
     .svc__why { margin: 4px 0 0; padding-left: 18px; font: 400 13px var(--font-sans); color: var(--content-fg); }
     .svc__why li { margin: 2px 0; }
+    .actions [data-book-print] { margin-left: auto; }
     .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
     .err { margin: 0; color: var(--danger); font: 500 16px var(--font-sans); }
     .muted { color: var(--content-muted); font: 400 16px var(--font-sans); margin: 0; }
@@ -421,6 +426,7 @@ export class QuickBooking {
   private readonly zoneTariff = inject(ZoneTariffService);
   private readonly freight = inject(FreightCalculationService);
   private readonly shipments = inject(ShipmentService);
+  private readonly printer = inject(ShipmentPrintService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly settings = inject(SettingsService);
   private readonly branchId = inject(AuthService).user()?.branchId ?? null;
@@ -934,8 +940,9 @@ export class QuickBooking {
     return 'local_shipping';
   }
 
-  /** Books the parcel To Be Billed to the client, on the service picked from the cards. */
-  protected generate(): void {
+  /** Books the parcel To Be Billed to the client, on the service picked from the cards; with `print` (Book & Print) its
+   *  Shipment Copy and DLC 2 are printed too. */
+  protected generate(print = false): void {
     if (this.busy()) return;
     const miss = this.missing();
     if (miss) { this.error.set(miss); return; }
@@ -955,6 +962,7 @@ export class QuickBooking {
         this.done.update((d) => [{ awb, id: created.id, consignee: s.consigneeName.trim(), to: `${this.to().city ?? ''} ${s.toPincode}`.trim(),
           pieces: Number(s.pieces), kg, at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), service }, ...d]);
         this.success.set(awb);
+        if (print) this.printer.printBooked(created);
         setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-qi-close] button')?.focus());
       },
       error: (e: HttpErrorResponse | Error) => {

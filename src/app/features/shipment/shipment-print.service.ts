@@ -3,13 +3,15 @@ import { MatDialog } from '@angular/material/dialog';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
+import { NotificationService } from '@core/services/notification.service';
 import { ShipmentCharge, ShipmentResponse } from '@core/models/shipment.model';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
-import { itemsText, printConsignmentNote } from './consignment-note-print.util';
+import { itemsText, printConsignmentNote, renderConsignmentNoteHtml } from './consignment-note-print.util';
 import { ShipmentLabelData } from './shipment-label-print.util';
-import { DeliveryChallanData, printDeliveryChallan, printDlc2 } from './delivery-challan-print.util';
+import { DeliveryChallanData, printDeliveryChallan, printDlc2, printHtml, renderDlc2Html } from './delivery-challan-print.util';
+import { joinPrintPages } from './print-together.util';
 import { ShipmentLabelsDialog } from './shipment-labels-dialog';
 import { CashBillDialog, CashBillDialogData } from './cash-bill-dialog';
 import { ShipmentService } from './shipment.service';
@@ -33,6 +35,7 @@ export class ShipmentPrintService {
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly auth = inject(AuthService);
   private readonly matDialog = inject(MatDialog);
+  private readonly notify = inject(NotificationService);
 
   /** Shipment Copy of a shipment, by id. */
   printCopy(id: string): Observable<void> {
@@ -53,6 +56,20 @@ export class ShipmentPrintService {
   /** DLC 2 (the delivery person's challan with the U Code) of a shipment, by id. */
   printDlc2(id: string): Observable<void> {
     return this.shipments.get(id).pipe(switchMap((s) => this.challanData(s)), map((data) => printDlc2(data)));
+  }
+
+  /**
+   * Book & Print: the Shipment Copy and DLC 2 of the shipment just booked, as one print job. The booking is already saved,
+   * so a print that fails only says so.
+   */
+  printBooked(booked: { id: string; shipmentNumber: string }): void {
+    forkJoin({ s: this.shipments.get(booked.id), c: this.shipments.charges(booked.id), l: this.labels() }).pipe(
+      switchMap(({ s, c, l }) => forkJoin({ copy: this.copyData(s, c, l), challan: this.challanData(s) })),
+      map(({ copy, challan }) => printHtml(joinPrintPages(`Shipment ${booked.shipmentNumber}`,
+        [renderConsignmentNoteHtml(copy, false), renderDlc2Html(challan, false)])))
+    ).subscribe({
+      error: () => this.notify.error(`Shipment ${booked.shipmentNumber} is booked, but it could not be printed. Print it from the shipment.`)
+    });
   }
 
   /**
