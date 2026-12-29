@@ -35,8 +35,20 @@ function loadScreen(screen: BookingScreen): Promise<Type<unknown>> {
 }
 
 /**
- * Edit Shipment — opens the shipment on the screen it was booked on (Shipment Booking, Business Customer Booking, MSRTC,
- * Quick, Cash or Credit), filled with what is saved, and saves what that screen would book as a change to this shipment.
+ * The screen a shipment is edited on: Credit Shipment (owner, 2026-12-29). One not billed to a business customer (paid, to pay,
+ * COD) gets the same page with its payment section, since Credit Shipment needs a client and would bill it to them.
+ */
+export function editScreen(f: ShipmentEditForm, paymentLabel: string | null | undefined): 'CASH' | 'CREDIT' {
+  if (f.screen === 'QUICK' || f.screen === 'CREDIT') return 'CREDIT';
+  return f.businessCustomerId && /\(TBB\)$|credit|to be billed/i.test(paymentLabel ?? '') ? 'CREDIT' : 'CASH';
+}
+
+/** Shipment Booking alone shows the e-way bill, crossing route, appointment and bus details. */
+const FULL_SCREENS: readonly BookingScreen[] = ['SHIPMENT_BOOKING', 'BUSINESS_BOOKING', 'MSRTC'];
+
+/**
+ * Edit Shipment — opens the shipment on Credit Shipment, whichever screen booked it (see {@link editScreen}; one booked on
+ * Shipment Booking can be moved there for its extra details), filled with what is saved, and saves what that screen would book as a change to this shipment.
  * This page loads it, shows what no booking screen has (booking branch, and the date and remarks where the screen lacks
  * them), the fields that stay locked and the warnings, and does the saving: `version`, the edit queue and the manifest return.
  */
@@ -55,7 +67,13 @@ function loadScreen(screen: BookingScreen): Promise<Type<unknown>> {
               {{ f.priceKept ? 'Its price is kept.' : 'Saving works out the charges again.' }}</p>
           }
         </div>
-        <app-button variant="stroked" icon="close" (pressed)="cancel()">Cancel</app-button>
+        <div class="queue__acts">
+          @if (fullScreen(); as name) {
+            <app-button variant="stroked" icon="open_in_full" data-edit-full (pressed)="openFull()"
+                        title="For the e-way bill, crossing route, appointment or bus details. Changes not saved here are lost.">Open in {{ name }}</app-button>
+          }
+          <app-button variant="stroked" icon="close" (pressed)="cancel()">Cancel</app-button>
+        </div>
       </header>
       @if (queue(); as q) {
         <div class="queue" role="status">
@@ -175,6 +193,15 @@ export class ShipmentEdit implements OnInit {
       && (this.auth.hasAnyRole(['COMPANY_ADMIN']) || !['CREDIT', 'QUICK'].includes(f.screen));
   });
 
+  /** The screen it was booked on, and whether it was asked for ("Open in Shipment Booking"). */
+  private readonly bookedOn = signal<BookingScreen | null>(null);
+  private readonly full = signal(false);
+  protected readonly fullScreen = computed(() => {
+    const on = this.bookedOn();
+    return on && !this.full() && this.form() && FULL_SCREENS.includes(on) ? SCREEN_NAMES[on] : null;
+  });
+  protected openFull(): void { this.full.set(true); this.load(); }
+
   private id = '';
   private loadSub?: Subscription;
 
@@ -190,6 +217,7 @@ export class ShipmentEdit implements OnInit {
       const id = p.get('id') ?? '';
       if (id === this.id && this.shipment()) return;
       this.id = id;
+      this.full.set(false);
       this.queue.set(this.editQueue.position(id));
       this.load();
     });
@@ -205,8 +233,13 @@ export class ShipmentEdit implements OnInit {
     this.loadSub = forkJoin({
       s: this.service.get(this.id), f: this.service.editForm(this.id),
       charge: this.service.charges(this.id).pipe(catchError(() => of(null))),
-      packageTypes: this.masters.options('package-types').pipe(catchError(() => of([] as SelectOption[])))
-    }).pipe(switchMap((r) => from(loadScreen(r.f.screen)).pipe(map((screen) => ({ ...r, screen }))))).subscribe({
+      packageTypes: this.masters.options('package-types').pipe(catchError(() => of([] as SelectOption[]))),
+      paymentModes: this.masters.options('payment-modes').pipe(catchError(() => of([] as SelectOption[])))
+    }).pipe(map((r) => {
+      this.bookedOn.set(r.f.screen);
+      if (this.full()) return r;
+      return { ...r, f: { ...r.f, screen: editScreen(r.f, r.paymentModes.find((o) => o.value === r.s.paymentModeId)?.label) } };
+    }), switchMap((r) => from(loadScreen(r.f.screen)).pipe(map((screen) => ({ ...r, screen }))))).subscribe({
       next: ({ s, f, charge, packageTypes, screen }) => {
         this.loading.set(false);
         if (s.status === 'CANCELLED' || (s.status !== 'BOOKED' && !this.auth.hasAnyRole(['COMPANY_ADMIN']))) {
