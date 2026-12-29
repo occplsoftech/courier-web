@@ -22,6 +22,7 @@ function setUp(confirm = true) {
   http.expectOne((r) => r.url === `${API}/customers`).flush({ success: true, data: { content: [
     { id: 'aex', displayName: 'Aexonic', customerCode: 'OCCPL0013' }] } });
   const c = f.componentInstance as unknown as Record<string, any>;
+  c['setMode'](false);   // Everything
   c['customer'].setValue('aex');
   http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'GET').flush({ success: true, data: [] });
   return { http, f, c };
@@ -58,7 +59,7 @@ describe('Recalculate Charges', () => {
     c['reason'].setValue('Rate card set up late');
     c['apply']();
     const req = http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'POST');
-    expect(req.request.body).toEqual({ customerId: 'aex', from: '2026-12-01', to: '2026-12-15', shipmentIds: ['s2'], reason: 'Rate card set up late' });
+    expect(req.request.body).toEqual({ customerId: 'aex', from: '2026-12-01', to: '2026-12-15', shipmentIds: ['s2'], reason: 'Rate card set up late', roundOffOnly: false });
     req.flush({ success: true, data: { id: 'run1', shipmentsChanged: 1, newInvoices: 'BI3' } });
     expect(c['preview']()).toBeNull();
     http.expectOne((r) => r.url === `${API}/charge-recalculations` && r.method === 'GET').flush({ success: true, data: [] });
@@ -75,7 +76,7 @@ describe('Recalculate Charges', () => {
       { id: 'aex', displayName: 'Aexonic', customerCode: 'OCCPL0013' }] } });
     return { http, f, c: f.componentInstance as unknown as Record<string, any> };
   }
-  const answer = (rows: unknown[]) => ({ success: true, data: { customerId: 'aex', from: '2026-12-02', to: '2026-12-02', shipments: rows.length,
+  const answer = (rows: unknown[]) => ({ success: true, data: { roundOffOnly: true, customerId: 'aex', from: '2026-12-02', to: '2026-12-02', shipments: rows.length,
     changes: 2, skipped: 0, previousTotal: 200, newTotal: 430, difference: 230, pendingInvoices: [], rows } });
 
   it('opened from a shipment: previews its day at once and ticks that shipment only', () => {
@@ -101,6 +102,26 @@ describe('Recalculate Charges', () => {
     f.detectChanges();
     expect(c['ticked']().size).toBe(0);
     expect((f.nativeElement as HTMLElement).querySelector('[data-only]')!.textContent).toContain('not a credit booking');
+  });
+
+  it('changes the weight round-off only by default: asked for in the preview and when applied', () => {
+    const { http, c } = opened({ customerId: 'aex', from: '2026-12-02', to: '2026-12-02' });
+    const req = http.expectOne((r) => r.url === `${API}/charge-recalculations/preview`);
+    expect(String(req.request.params.get('roundOffOnly'))).toBe('true');
+    req.flush(answer([row('s1', 'CHANGES', 100, 110)]));
+    expect(c['reason'].value).toBe('Weight rounded up to the next full kg');
+    c['apply']();
+    expect(http.expectOne((r) => r.method === 'POST').request.body).toMatchObject({ shipmentIds: ['s1'], roundOffOnly: true });
+    c['setMode'](false);
+    expect([c['preview'](), c['reason'].value]).toEqual([null, '']);
+  });
+
+  it('a server that does not know round-off only: nothing is shown to apply', () => {
+    const { http, c } = opened({ customerId: 'aex', from: '2026-12-02', to: '2026-12-02' });
+    http.expectOne((r) => r.url === `${API}/charge-recalculations/preview`).flush(
+      { success: true, data: { customerId: 'aex', from: '2026-12-02', to: '2026-12-02', pendingInvoices: [], rows: [row('s1', 'CHANGES', 100, 250)] } });
+    expect(c['preview']()).toBeNull();
+    expect(c['ticked']().size).toBe(0);
   });
 
   it('opened from MIS without a customer: only the dates are filled in', () => {

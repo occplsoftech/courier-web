@@ -37,6 +37,9 @@ export function chargeCells(charges: ChargePart[] | null | undefined, cols: { co
   });
 }
 
+/** Filled in as the reason for a round-off run; the user may change it. */
+const ROUND_OFF_REASON = 'Weight rounded up to the next full kg';
+
 function monthStart(): string {
   const d = new Date();
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1)).toISOString().slice(0, 10);
@@ -67,6 +70,13 @@ function monthStart(): string {
           <app-input [control]="to" label="Booked to" type="date" />
           <app-button icon="calculate" [disabled]="!customerId()" [loading]="previewing()" (pressed)="runPreview()">Preview</app-button>
         </div>
+        <fieldset class="mode">
+          <legend>What to change</legend>
+          <label><input type="radio" name="recalc-mode" [checked]="roundOffOnly()" (change)="setMode(true)" data-mode-round />
+            <span><strong>Weight round-off only</strong> — a booking changes only if its weight was rounded up to the next full kg and nothing else in its price changed.</span></label>
+          <label><input type="radio" name="recalc-mode" [checked]="!roundOffOnly()" (change)="setMode(false)" data-mode-all />
+            <span><strong>Everything</strong> — today's rate card, charges and GST too.</span></label>
+        </fieldset>
         <ul class="rules">
           <li>Priced as on each booking date: if the rate card starts later than the bookings, set its start date to the date the rate was agreed.</li>
           <li>Freight, ODA, fuel, FOV and the customer's automatic charges are worked out again. Charges typed by hand (Other, Door delivery, Appointment, other ticked charges, an agreed Rate/KG) stay.</li>
@@ -221,6 +231,9 @@ function monthStart(): string {
   styles: [`
     app-card { display:block; margin-bottom:16px; }
     .pick { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto; gap:16px; align-items:end; }
+    .mode { margin:16px 0 0; padding:0; border:0; display:grid; gap:8px; font:400 16px var(--font-sans); }
+    .mode legend { font:600 15px var(--font-sans); padding:0; margin-bottom:6px; }
+    .mode label { display:flex; gap:10px; align-items:flex-start; cursor:pointer; } .mode input { margin-top:4px; }
     .rules { margin:12px 0 0; padding-left:20px; font:400 15px var(--font-sans); color:var(--content-muted); display:grid; gap:4px; }
     .sums { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     .sum { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); padding:12px 14px; display:flex; flex-direction:column; gap:4px; }
@@ -268,6 +281,8 @@ export class ChargeRecalculationPage implements OnInit {
   protected readonly to = new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true });
   protected readonly reason = new FormControl<string>('', { nonNullable: true });
 
+  /** The safer choice first: only what the weight round-off changes. */
+  protected readonly roundOffOnly = signal(true);
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly customerId = signal('');
   protected readonly preview = signal<RecalcPreview | null>(null);
@@ -333,6 +348,13 @@ export class ChargeRecalculationPage implements OnInit {
     this.runPreview();
   }
 
+  protected setMode(roundOffOnly: boolean): void {
+    if (roundOffOnly === this.roundOffOnly()) return;
+    this.roundOffOnly.set(roundOffOnly);
+    if (this.reason.value === ROUND_OFF_REASON) this.reason.setValue('');
+    this.preview.set(null);
+  }
+
   protected showEveryBooking(): void {
     this.only.set(null);
     this.tickAll(true);
@@ -370,9 +392,16 @@ export class ChargeRecalculationPage implements OnInit {
   protected runPreview(): void {
     if (!this.customerId()) return;
     this.previewing.set(true);
-    this.service.preview(this.customerId(), this.from.value, this.to.value).subscribe({
+    const roundOffOnly = this.roundOffOnly();
+    this.service.preview(this.customerId(), this.from.value, this.to.value, roundOffOnly).subscribe({
       next: (p) => {
         this.previewing.set(false);
+        if (roundOffOnly !== this.roundOffOnly()) return;   // the choice changed while this was loading
+        if (roundOffOnly && !p.roundOffOnly) {
+          this.notify.error('The server cannot do the round-off only yet. Please try again after it is updated.');
+          return;
+        }
+        if (roundOffOnly && !this.reason.value.trim()) this.reason.setValue(ROUND_OFF_REASON);
         this.preview.set(p);
         this.tickAll(true);
         this.show.set('ALL');
@@ -397,7 +426,7 @@ export class ChargeRecalculationPage implements OnInit {
     const pending = this.pendingToReplace();
     const diff = this.tickedDifference();
     this.dialog.confirm({
-      title: `Recalculate ${this.ticked().size} booking(s)?`,
+      title: `Recalculate ${this.ticked().size} booking(s)${this.roundOffOnly() ? ' for the weight round-off only' : ''}?`,
       message: `Their charges change by ${diff >= 0 ? '+' : ''}₹${diff.toFixed(2)} in total.`
         + (pending.length ? ` Pending invoice(s) ${pending.join(', ')} will be cancelled and raised again.` : '')
         + ' This is recorded in each shipment\'s history and in the register.',
@@ -405,7 +434,8 @@ export class ChargeRecalculationPage implements OnInit {
     }).subscribe((ok) => {
       if (!ok) return;
       this.applying.set(true);
-      this.service.apply({ customerId: p.customerId, from: p.from, to: p.to, shipmentIds: [...this.ticked()], reason: this.reason.value.trim() })
+      this.service.apply({ customerId: p.customerId, from: p.from, to: p.to, shipmentIds: [...this.ticked()], reason: this.reason.value.trim(),
+        roundOffOnly: this.roundOffOnly() })
         .subscribe({
           next: (run) => {
             this.applying.set(false);
