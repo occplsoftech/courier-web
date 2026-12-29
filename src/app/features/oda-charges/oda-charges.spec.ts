@@ -132,4 +132,15 @@ describe('ODA Charges page', () => {
     http.expectOne(URL).flush({ success: true, data: [] });
     expect(c.upload()).toBeNull();
   });
+
+  it('an Excel that changes nothing has no Save, and the template is its own download', () => {
+    const { f, c, el } = open([]);
+    c.choose(new File(['x'], 'oda.xlsx'));
+    http.expectOne(URL + '/excel?apply=false').flush({ success: true, data: { saved: false, companyCards: 0, customers: 0, customerCards: 0, errors: [] } });
+    f.detectChanges();
+    expect(el.textContent).toContain('Nothing to save');
+    expect(el.textContent).not.toContain('Save these rates');
+    c.download(true);
+    http.expectOne(URL + '/excel?template=true');
+  });
 });

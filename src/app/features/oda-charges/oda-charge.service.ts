@@ -36,7 +36,8 @@ export class OdaChargeService {
   check(body: { customerId: string | null; serviceTypeId: string | null; pincode: string; weightKg: number }): Observable<OdaCheck> {
     return this.api.post<OdaCheck>(`${API.odaRates}/check`, body);
   }
-  excel(): Observable<Blob> { return this.api.getBlob(`${API.odaRates}/excel`); }
+  /** All rates and customers; {@code template}: the same sheet without amounts. */
+  excel(template = false): Observable<Blob> { return this.api.getBlob(`${API.odaRates}/excel${template ? '?template=true' : ''}`); }
   upload(file: File, apply: boolean): Observable<OdaImport> {
     const form = new FormData();
     form.append('file', file);

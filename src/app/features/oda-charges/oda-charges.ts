@@ -35,7 +35,8 @@ type Choice = OdaMode | 'INHERIT';
         <div><h1 class="text-h1">ODA Charges</h1>
           <p class="text-caption">Added to new parcel bookings to ODA pincodes, by the pincode's distance and the chargeable weight. Documents are not charged. GST is added on top.</p></div>
         <div class="page__actions">
-          <app-button variant="stroked" icon="download" [loading]="downloading()" (pressed)="download()">Download Excel</app-button>
+          <app-button variant="stroked" icon="description" [disabled]="downloading()" (pressed)="download(true)">Download template</app-button>
+          <app-button variant="stroked" icon="download" [loading]="downloading()" (pressed)="download()">Download current rates</app-button>
           <app-button variant="stroked" icon="upload" [loading]="uploading()" (pressed)="file.click()">Upload Excel</app-button>
           <input #file type="file" accept=".xlsx,.xls" hidden aria-label="ODA charges Excel file" (change)="choose(file.files?.[0]); file.value = ''" />
         </div>
@@ -47,12 +48,14 @@ type Choice = OdaMode | 'INHERIT';
           @if (u.result.errors.length) {
             <p>Nothing was saved. Correct these and upload again:</p>
             <ul>@for (e of u.result.errors; track $index) { <li>{{ e }}</li> }</ul>
+          } @else if (!u.result.companyCards && !u.result.customerCards) {
+            <p>Nothing to save: the file says what is already set.</p>
           } @else {
-            <p>Ready to save: {{ u.result.companyCards }} company rate(s) and {{ u.result.customerCards }} rate(s) of {{ u.result.customers }} customer(s). They replace what those have now; the others stay.</p>
+            <p>Ready to save: {{ u.result.companyCards }} company rate(s) and {{ u.result.customerCards }} rate(s) of {{ u.result.customers }} customer(s). They replace what those have now; everything else stays.</p>
           }
           <div class="acts">
-            <app-button variant="stroked" (pressed)="upload.set(null)">{{ u.result.errors.length ? 'Close' : 'Cancel' }}</app-button>
-            @if (!u.result.errors.length) { <app-button icon="save" [loading]="uploading()" (pressed)="applyUpload()">Save these rates</app-button> }
+            <app-button variant="stroked" (pressed)="upload.set(null)">{{ canApply(u.result) ? 'Cancel' : 'Close' }}</app-button>
+            @if (canApply(u.result)) { <app-button icon="save" [loading]="uploading()" (pressed)="applyUpload()">Save these rates</app-button> }
           </div>
         </section>
       }
@@ -388,15 +391,16 @@ export class OdaCharges implements OnInit {
     });
   }
 
-  protected download(): void {
+  protected download(template = false): void {
     this.downloading.set(true);
-    this.service.excel().subscribe({
-      next: (b) => { saveBlob(b, 'oda-charges.xlsx'); this.downloading.set(false); },
+    this.service.excel(template).subscribe({
+      next: (b) => { saveBlob(b, template ? 'oda-charges-template.xlsx' : 'oda-charges.xlsx'); this.downloading.set(false); },
       error: async (e) => { this.downloading.set(false); this.notify.error(await blobErrorMessage(e, 'Could not download the Excel.')); }
     });
   }
 
   protected choose(file: File | undefined): void { if (file) this.send(file, false); }
+  protected canApply(r: OdaImport): boolean { return !r.errors.length && r.companyCards + r.customerCards > 0; }
   protected applyUpload(): void { const u = this.upload(); if (u) this.send(u.file, true); }
   private send(file: File, apply: boolean): void {
     this.uploading.set(true);
