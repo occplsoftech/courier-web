@@ -166,6 +166,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                     <button type="button" class="dcw__save" [disabled]="savingGst() || gstPercentageInput() == null"
                             (click)="saveGstPercentage()">{{ savingGst() ? 'Saving…' : 'Save' }}</button>
                   </div>
+                  <span class="text-caption">Charged on bookings without a business customer (walk-in).</span>
                 </div>
                 <div class="dcw">
                   <label class="text-caption" for="customer-gst-input">Credit customer GST %</label>
@@ -175,7 +176,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                     <button type="button" class="dcw__save" [disabled]="savingCustomerGst() || customerGstPercentageInput() == null"
                             (click)="saveCustomerGstPercentage()">{{ savingCustomerGst() ? 'Saving…' : 'Save' }}</button>
                   </div>
-                  <span class="text-caption">Added on credit-customer invoices. Shipment prices are not changed.</span>
+                  <span class="text-caption">Charged when a business customer's shipment is booked, unless the customer has their own GST %. Invoices bill the GST of the bookings and add none on top.</span>
                 </div>
                 <div class="rzp">
                   <div class="rzp__head">

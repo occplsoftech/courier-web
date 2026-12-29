@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
@@ -245,6 +245,19 @@ describe('QuickBooking', () => {
     c['pickService']('air');
     c['priceServices'](c['rateSeq']);                                        // re-priced (e.g. weight changed): the pick stays
     expect(c['v']().serviceTypeId).toBe('air');
+  });
+
+  it('prices with the client\'s own GST %, and says IGST or CGST + SGST', () => {
+    const { f, c } = make();
+    ready(c);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.match((r) => r.url.includes('/customer-gst/')).forEach((r) => r.flush({ success: true, data: { gstPercent: 12, intraState: true } }));
+    c['services'].set([{ value: 'sfc', label: 'SURFACE' }]);
+    c['freight'].calculate = () => of({ baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100 });
+    c['priceServices'](c['rateSeq']);
+    expect(c['rates']()[0].estimate).toBe(112);
+    expect(c['gstNote']()).toBe('CGST 6% + SGST 6%');
   });
 
   it('tags the service priced at the default rate, not the others, and it can still be booked', () => {

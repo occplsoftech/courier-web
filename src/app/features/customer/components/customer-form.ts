@@ -120,7 +120,7 @@ function upperPattern(pattern: RegExp) {
           <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" />
           @if (isBusiness()) {
             <div class="code-edit">
-              <app-input [control]="c('gstPercentage')" label="GST % on invoices" type="number" [min]="0" [max]="100" [step]="0.01"
+              <app-input [control]="c('gstPercentage')" label="GST % (bookings and invoices)" type="number" [min]="0" [max]="100" [step]="0.01"
                          placeholder="Company rate" errorMessage="Enter 0 to 100, with at most 2 decimals" />
               <span class="cform__hint">{{ canSetGst ? 'Leave blank to use the company rate (Company Settings → Credit customer GST %).'
                 : 'Only a company admin can change this. Blank means the company rate.' }}</span>

@@ -225,7 +225,7 @@ describe('DomesticCashBooking', () => {
 
   it('adds FOV only when ticked: 0.2% of the package value, at least ₹100, with GST, and books it', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['d'].update((d: any) => ({ ...d, packageValue: '125000' }));
     const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
     expect(c['totalOf'](m)).toBe(1180);
@@ -239,7 +239,7 @@ describe('DomesticCashBooking', () => {
 
   it('ODA, FOV and fuel: filled in by the system, typed amounts replace them (with GST) and are booked; empty goes back', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['d'].update((d: any) => ({ ...d, packageValue: '5000' }));
     const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
     c['modes'].set([m]); c['modeId'].set('air');
@@ -270,7 +270,7 @@ describe('DomesticCashBooking', () => {
 
   it('COD: asks for the collection amount, adds 2% (min ₹100) with GST, and books the amount', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     expect(c['stepError'](4)).toBe('Enter the COD collection amount.');
@@ -291,7 +291,7 @@ describe('DomesticCashBooking', () => {
 
   it('Charges Master: ticked charges (typed amounts kept), COD from the master and untickable, all with GST, and booked', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     c['codAmount'].set('8000');
@@ -317,7 +317,7 @@ describe('DomesticCashBooking', () => {
 
   it('a charge not set in the Charges Master is offered at 0; typed, it is charged with GST and booked (COD too)', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['paymentOptions'].set([{ value: 'pm-paid', label: 'Paid (PAID)' }, { value: 'pm-cod', label: 'Cash on Delivery (COD)' }]);
     c['paymentModeId'].set('pm-cod');
     c['codAmount'].set('8000');
@@ -348,7 +348,7 @@ describe('DomesticCashBooking', () => {
 
   it('a credit client\'s own CFT, FOV and fuel (V195) price the booking', () => {
     const c = make();
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     c['itemType'].set('PARCEL');
     c['rows'].set([{ length: 50, width: 40, height: 30, weightGrams: 8000, pieces: 1 }]);
     c['divisors'].set(new Map([['srf', 4000], ['air', 5000]]));
@@ -960,7 +960,7 @@ describe('DomesticCashBooking', () => {
     const c = make();
     c['modes'].set([{ serviceTypeId: 'svc-air', label: 'AIR', total: 500, freight: 400, oda: 0, extras: 23.73, gst: 76.27, days: 1, estimate: 500, chargeable: 0.5 }]);
     c['modeId'].set('svc-air');
-    c['gstPercent'].set(18);
+    c['companyGst'].set(18);
     expect(c['systemAmount']()).toBe(500);
     expect(c['amountMin']()).toBe(450);   // 10% below by default
     expect(c['amountMax']()).toBe(750);   // 50% above by default

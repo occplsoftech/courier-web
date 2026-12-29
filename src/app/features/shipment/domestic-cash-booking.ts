@@ -2,6 +2,7 @@ import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { daysFor } from './delivery-days';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
+import { bookingGst } from './booking-gst';
 import { DecimalPipe, NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -301,7 +302,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
-                <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ gstOf(m) + fovGst() | number: '1.2-2' }}</span></div>
+                @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <div class="sum__row" data-gst-row><span>{{ g.label }}</span><span>₹{{ g.amount | number: '1.2-2' }}</span></div> }
                 }
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>To collect from the receiver</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
@@ -739,7 +740,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
                   @if (fuel()) { <tr><td>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</td><td>₹ {{ fuel() | number: '1.2-2' }}</td></tr> }
-                  <tr><td>GST {{ gstPercent() }}%</td><td>₹ {{ gstOf(m) + fovGst() | number: '1.2-2' }}</td></tr>
+                  @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <tr><td>{{ g.label }}</td><td>₹ {{ g.amount | number: '1.2-2' }}</td></tr> }
                   @if (amountEdited()) {
                     <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
                     <tr class="inv__total"><td>Final Amount</td><td>₹ {{ finalAmount() | number: '1.0-2' }}</td></tr>
@@ -1052,7 +1053,10 @@ export class DomesticCashBooking implements OnInit {
   private readonly deliveryDays = signal<Map<string, number | null>>(new Map());
   private readonly packageTypeOptions = signal<SelectOption[]>([]);
   /** Settings → Finance → GST %, loaded on start; 0 until then (and if it cannot load), never a guessed 18%. */
-  protected readonly gstPercent = signal(0);
+  private readonly companyGst = signal(0);
+  /** The business customer's GST, as the server books it; the company's rate without a customer. */
+  protected readonly gst = bookingGst(() => this.client()?.id, this.companyGst);
+  protected readonly gstPercent = this.gst.percent;
   protected readonly modes = signal<ModeRate[]>([]);
   protected readonly ratesLoading = signal(false);
   protected readonly modeId = signal<string | null>(null);
@@ -1498,6 +1502,14 @@ export class DomesticCashBooking implements OnInit {
         onCleanup(() => sub.unsubscribe());
       });
     });
+    // Step by step has no automatic re-pricing: modes already priced used the GST % before this one.
+    let gstUsed = this.gstPercent();
+    effect(() => {
+      const pct = this.gstPercent();
+      if (pct === gstUsed) return;
+      gstUsed = pct;
+      untracked(() => { if (this.view() === 'steps' && !this.edit && this.active() >= 2) this.loadRates(); });
+    });
     // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
     effect(() => {
       const m = this.chosen();
@@ -1521,7 +1533,7 @@ export class DomesticCashBooking implements OnInit {
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       if (this.view() !== 'single' && !this.edit) return;
-      const ready = !this.stepError(0) && !this.stepError(1);
+      const ready = !this.stepError(0) && !this.stepError(1) && this.gst.ready();
       const key = this.ratesKeyNow(ready);
       if (!ready || key === this.ratesKey) return;
       clearTimeout(timer);
@@ -1598,7 +1610,7 @@ export class DomesticCashBooking implements OnInit {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
     return [ready, this.branchId, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
-      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.serviceOptions().map((o) => this.divisorFor(String(o.value))).join(),
+      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.gstPercent(), this.serviceOptions().map((o) => this.divisorFor(String(o.value))).join(),
       ...(this.edit ? [this.edit.bookingDate()] : [])].join('|');
   }
   private ratesSeq = 0;
@@ -1649,13 +1661,13 @@ export class DomesticCashBooking implements OnInit {
         : o.find((opt) => /\(PAID\)$/i.test(opt.label)) ?? o.find((opt) => /cash/i.test(opt.label));
       if (paid && !this.paymentModeId()) this.paymentModeId.set(String(paid.value));
     });
-    // GST: the company's one rate (Settings → Finance), the same the server books with — not the branch's.
+    // GST without a business customer: the company's one rate (Settings → Finance), not the branch's.
     this.settings.get().subscribe({
       next: (d) => {
         const finance = (d as { finance?: { gstPercentage?: number; upiId?: string | null; upiPayeeName?: string | null;
           netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number } })?.finance;
         const gst = finance?.gstPercentage;
-        if (gst != null) this.gstPercent.set(Number(gst));
+        if (gst != null) this.companyGst.set(Number(gst));
         if (finance?.netAmountMaxDecreasePercent != null) this.amountMaxDown.set(Number(finance.netAmountMaxDecreasePercent));
         if (finance?.netAmountMaxIncreasePercent != null) this.amountMaxUp.set(Number(finance.netAmountMaxIncreasePercent));
         this.upiId.set(finance?.upiId || null);
