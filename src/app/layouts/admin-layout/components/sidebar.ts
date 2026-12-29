@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { AuthService } from '@core/auth/auth.service';
+import { environment } from '@env/environment';
 import { NavigationService } from '@core/navigation/navigation.service';
 
 /**
@@ -21,8 +23,8 @@ import { NavigationService } from '@core/navigation/navigation.service';
     <nav class="sb app-scroll" [class.sb--collapsed]="nav.collapsed()" [class.sb--open]="mobileOpen()"
          aria-label="Primary">
       <div class="sb__brand">
-        <div class="sb__logo"><span>CS</span></div>
-        @if (!nav.collapsed()) { <span class="sb__brand-name">Courier SaaS</span> }
+        <div class="sb__logo"><span>{{ initials() }}</span></div>
+        @if (!nav.collapsed()) { <span class="sb__brand-name">{{ company() }}</span> }
       </div>
 
       <ul class="sb__list" role="list">
@@ -85,7 +87,7 @@ import { NavigationService } from '@core/navigation/navigation.service';
     .sb__brand { display:flex; align-items:center; gap:12px; padding:4px 6px 18px; }
     .sb__logo { width:38px; height:38px; border-radius:50%; background:#fff; color:var(--brand-700);
       display:grid; place-items:center; font:800 16px var(--font-display); flex-shrink:0; }
-    .sb__brand-name { color:var(--sidebar-fg-strong); font:700 19px var(--font-display); }
+    .sb__brand-name { color:var(--sidebar-fg-strong); font:700 17px/1.25 var(--font-display); }
     .sb__list, .sb__children { list-style:none; margin:0; padding:0; }
     .sb__item { display:flex; align-items:center; gap:12px; min-height:42px; padding:0 14px; border-radius:999px;
       color:var(--sidebar-fg); text-decoration:none; font:600 17px var(--font-sans); transition:background .12s, color .12s; margin:2px 0;
@@ -121,6 +123,10 @@ import { NavigationService } from '@core/navigation/navigation.service';
   `]
 })
 export class Sidebar {
+  private readonly auth = inject(AuthService);
+  /** The signed-in company; the platform's own screens show the app's name. */
+  protected readonly company = computed(() => this.auth.companyName() || environment.appName);
+  protected readonly initials = computed(() => this.company().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join(''));
   protected readonly nav = inject(NavigationService);
   readonly mobileOpen = input(false);
   /** Emitted on a navigation click so the shell can close the mobile drawer. */
