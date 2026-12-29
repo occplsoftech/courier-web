@@ -18,6 +18,7 @@ import { RateTable, RatePerms, RateAction } from './components/rate-table';
 import { RateFilter } from './components/rate-filter';
 import { RateCalculatorDialog } from './components/rate-calculator-dialog';
 import { RateService } from './rate.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
@@ -114,10 +115,10 @@ export class RateList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       routeId: f.routeId as unknown as string | undefined,
       serviceTypeId: f.serviceTypeId as unknown as string | undefined,
       packageTypeId: f.packageTypeId as unknown as string | undefined,
@@ -163,8 +164,8 @@ export class RateList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'rateCode').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

@@ -15,6 +15,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PlanTable, PlanPerms, PlanAction } from './components/plan-table';
 import { PlanFilter } from './components/plan-filter';
 import { SubscriptionPlanService } from './subscription-plan.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
 const WRITERS = [AppRole.SUPER_ADMIN];
@@ -90,10 +91,10 @@ export class PlanList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       planType: f.planType, isActive: f.isActive, currency: f.currency,
       minPrice: f.minPrice, maxPrice: f.maxPrice
     };
@@ -155,8 +156,8 @@ export class PlanList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'planCode').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

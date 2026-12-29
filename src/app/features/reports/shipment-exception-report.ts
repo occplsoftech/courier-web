@@ -140,10 +140,10 @@ export class ShipmentExceptionReport implements OnInit {
     };
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filterRequest();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       status: f.status as unknown as string, bookingBranchId: f.bookingBranchId,
       bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo
     };
@@ -172,8 +172,8 @@ export class ShipmentExceptionReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    this.service.exportAll(this.buildQuery()).subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

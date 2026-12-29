@@ -1,9 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, forkJoin, map, mergeMap, of, range, switchMap, toArray } from 'rxjs';
+import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { HttpContext } from '@angular/common/http';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { PodFile } from '@core/models/pod.model';
 import { CarrierOptions, CarrierQuoteQuery,
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
@@ -63,15 +64,7 @@ export class ShipmentService {
    * shipment number, or rows sharing a booking date could be repeated on one page and missing from another.
    */
   exportAll(query: PageQuery): Observable<Shipment[]> {
-    const [by, direction] = (query.sort ?? 'bookingDate,desc').split(',');
-    const pageOf = (page: number) => this.list({ ...query, sort: `${by},shipmentNumber,${direction}`, page, size: 100 });
-    return pageOf(0).pipe(switchMap((first) => range(1, Math.max(0, first.totalPages - 1)).pipe(
-      mergeMap(pageOf, 4),
-      toArray(),
-      // Pages arrive in any order; a booking made meanwhile pushes a row onto the next page, so keep each one once.
-      map((rest) => [...new Map([first, ...rest].sort((a, b) => a.page - b.page)
-        .flatMap((p) => p.content).map((s) => [s.id, s])).values()])
-    )));
+    return exportAllRows((q) => this.list(q), query, 'shipmentNumber', 'bookingDate,desc');
   }
   /** Unpaged aggregates for the Booking/Delivery Report summary row — same filters as
    *  `list`, minus paging. */

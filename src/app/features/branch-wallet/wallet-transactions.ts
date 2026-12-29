@@ -18,6 +18,7 @@ import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { TransactionTable } from './components/transaction-table';
@@ -116,10 +117,10 @@ export class WalletTransactions implements OnInit {
       { label: 'Transactions' }]);
   }
 
-  private buildQuery(branchId: string | null, size?: number): PageQuery {
+  private buildQuery(branchId: string | null): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       ...(branchId ? { branchId } : {}),
       transactionType: f.transactionType as unknown as string | undefined,
       subTransactionType: f.subTransactionType as unknown as string | undefined,
@@ -149,8 +150,8 @@ export class WalletTransactions implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.transactions(this.buildQuery(this.branchId(), 200)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.transactions(q), this.buildQuery(this.branchId()), 'transactionNo').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

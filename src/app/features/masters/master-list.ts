@@ -13,6 +13,7 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from './master-data.service';
 import { MasterFilter } from './components/master-filter';
@@ -163,8 +164,8 @@ export class MasterList {
     });
   }
 
-  private buildQuery(size?: number): PageQuery {
-    return { ...this.query, ...this.filters(), ...(size ? { size, page: 0 } : {}) } as PageQuery;
+  private buildQuery(): PageQuery {
+    return { ...this.query, ...this.filters() } as PageQuery;
   }
 
   private load(): void {
@@ -271,8 +272,8 @@ export class MasterList {
   exportCsv(): void {
     const def = this.def()!;
     this.exporting.set(true);
-    this.service.list(def, this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(def, p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(def, q), this.buildQuery(), 'code', 'displayOrder,name,asc').subscribe({
+      next: (rows) => { this.download(def, rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

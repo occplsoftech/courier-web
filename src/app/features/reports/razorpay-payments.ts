@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '@core/auth/auth.service';
@@ -12,6 +13,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { EXPORT_PAGE_SIZE, allPages } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
@@ -85,7 +87,7 @@ const PAGE_SIZE = 50;
           @if (filterCount()) {
             <app-button variant="stroked" icon="filter_alt_off" (pressed)="clearColumnFilters()">Clear {{ filterCount() }} column filter{{ filterCount() > 1 ? 's' : '' }}</app-button>
           }
-          <app-button variant="stroked" icon="download" [disabled]="!rows().length" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [disabled]="!rows().length" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
 
@@ -203,6 +205,7 @@ export class RazorpayPayments implements OnInit {
   protected readonly columns = COLUMNS;
   protected readonly columnFilters = signal<Partial<Record<string, MisColumnFilter>>>({});
   protected readonly filterCount = computed(() => Object.keys(this.columnFilters()).length);
+  protected readonly exporting = signal(false);
   protected readonly checking = signal<string | null>(null);
   protected readonly result = signal<RazorpayPaymentResult | null>(null);
   protected readonly rows = computed(() => this.result()?.content ?? []);
@@ -296,10 +299,22 @@ export class RazorpayPayments implements OnInit {
       });
   }
 
+  /** Every payment the filters leave, not only the page on screen. */
   protected exportCsv(): void {
+    this.exporting.set(true);
+    allPages((page) => this.service.search({ ...this.query(), page, size: EXPORT_PAGE_SIZE })
+      .pipe(map((r) => ({ content: r.content, totalPages: Math.ceil(r.totalElements / r.size) }))), (r) => r.paymentId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => { this.download(rows); this.exporting.set(false); },
+        error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      });
+  }
+
+  private download(rows: RazorpayPaymentRow[]): void {
     const head = ['Booking Date', 'Shipment No', 'Branch', 'Booked by', 'Sender', 'Sender Contact', 'Receiver', 'To City', 'Amount',
       'Payment', 'Razorpay Status', 'Razorpay Payment ID', 'Razorpay Order ID', 'Paid Amount', 'Paid At', 'Shipment Status'];
-    const body = this.rows().map((r) => [r.bookingDate, r.shipmentNumber, r.branchName, r.bookedBy, r.senderName, r.senderContact,
+    const body = rows.map((r) => [r.bookingDate, r.shipmentNumber, r.branchName, r.bookedBy, r.senderName, r.senderContact,
       r.receiverName, r.toCity, r.amount, r.status, this.label(r), r.gatewayPaymentId, r.gatewayOrderId, r.paidAmount, r.paidAt,
       r.shipmentStatus]);
     downloadCsv(`razorpay-payments-${this.from()}-to-${this.to()}.csv`, head, body);

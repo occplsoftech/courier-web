@@ -26,6 +26,7 @@ import { ChangePartnerDialog } from './components/change-partner-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
 import { PartnerLink, PartnerUserService, partnerText } from './partner-user.service';
 import { Lookup, UserService } from './user.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
 const ADMIN = [AppRole.COMPANY_ADMIN];
@@ -165,10 +166,10 @@ export class UserList implements OnInit {
     this.partnerUsers.list().subscribe({ next: (l) => this.partnerLinks.set(l ?? []), error: () => {} });
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       status: f.status as unknown as string | undefined, locked: f.locked, branchId: f.branchId, hubId: f.hubId,
       department: f.department, designation: f.designation, roleCode: f.roleCode,
       joinedFrom: f.joinedFrom, joinedTo: f.joinedTo,
@@ -315,8 +316,8 @@ export class UserList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'username,createdDate').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
