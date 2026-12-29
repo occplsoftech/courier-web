@@ -1,3 +1,4 @@
+import { reportCity } from '@shared/utils/report-city';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -147,7 +148,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           @for (l of i.lines; track l.id; let n = $index) {
             <tr>
               <td>{{ n + 1 }}</td>
-              <td>{{ l.bookingDate | date: 'dd-MM-yyyy' }}</td>
+              <td class="ti-date">{{ l.bookingDate | date: 'dd-MM-yyyy' }}</td>
               <td>
                 @if (editable()) {
                   <a class="ti-link" [routerLink]="['/shipments', l.shipmentId, 'edit']" [queryParams]="{ returnUrl: returnUrl() }"
@@ -155,7 +156,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
                 } @else { {{ l.shipmentNumber }} }
               </td>
               <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
-              <td>{{ l.destinationCity || l.destinationPincode || '' }}</td>
+              <td>{{ destination(l) }}</td>
               <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
               <td>{{ l.mode || '' }}</td>
               @for (c of chargeCols(); track c.key) {
@@ -219,6 +220,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-auth { display:flex; flex-direction:column; justify-content:space-between; min-height:108px; }
     .ti-lines { font-size:11.5px; } .ti-lines__head th { font-size:14px; padding:8px !important; }
     .ti-lines tfoot td { font-weight:700; border-top:2px solid #222; }
+    .ti-date { white-space:nowrap; }
     .ti-note { font-size:10.5px; color:#555; }
     .ti-lines--wide { font-size:10px; } .ti-lines--wide td, .ti-lines--wide th { padding:4px 4px; }
     .ti-stamp { display:block; margin:6px auto; max-width:140px; max-height:80px; object-fit:contain; }
@@ -265,6 +267,15 @@ export class TaxInvoiceSheet {
 
   protected chargeTotal(key: keyof InvoiceLineCharges): number {
     return round2(this.invoice().lines.reduce((s, l) => s + this.charge(l, key), 0));
+  }
+
+  /**
+   * The city alone: a booking saves "area, city" ("HATTE GALLI, LATUR"). An international one saves "city, country" and is
+   * printed whole: its pincode is a foreign ZIP or the country (a 6-digit ZIP, as in Singapore, reads as Indian: country only).
+   */
+  protected destination(l: InvoiceLine): string {
+    const international = !/^\d{6}$/.test(l.destinationPincode ?? '');
+    return reportCity({ toCity: l.destinationCity, international }) || l.destinationPincode || '';
   }
 
   /** The freight charge before GST on a line; derived for invoices raised before it was stored. */

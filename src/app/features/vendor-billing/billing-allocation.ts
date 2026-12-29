@@ -3,6 +3,7 @@ import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { reportCity } from '@shared/utils/report-city';
 import { CoLoaderService } from '../manifest/co-loader.service';
 import { ManifestService } from '../manifest/manifest.service';
 import { BillingPartner } from './vendor-billing.model';
@@ -31,7 +32,7 @@ export function allocationRows(
   const coName = new Map(coLoaders.map((c) => [c.id, c.name]));
   return manifests.filter((m) => m.manifest.coLoaderId || m.manifest.vendorBranchId).flatMap((m) =>
     m.shipments.map((s) => ({
-      lr: s.shipmentNumber, client: s.senderName, destination: s.toCity ?? '', boxes: s.numberOfPackages ?? null,
+      lr: s.shipmentNumber, client: s.senderName, destination: reportCity(s), boxes: s.numberOfPackages ?? null,
       weight: s.chargeableWeight, deliveryPartner: m.manifest.vendorBranchId ? vendor.get(m.manifest.vendorBranchId) ?? 'Vendor' : '—',
       deliveryService: m.manifest.vendorBranchId ? 'Forward Delivery' : '—', manifest: m.manifest.manifestNumber,
       coLoader: m.manifest.coLoaderId ? coName.get(m.manifest.coLoaderId) ?? 'Co-loader' : '—', status: statusText(s.status)

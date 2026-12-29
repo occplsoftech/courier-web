@@ -29,6 +29,12 @@ describe('cash bill print', () => {
     expect(h).toContain('Two hundred and twenty five rupees only');
   });
 
+  it('prints the destination city without its area', () => {
+    const h = html({ shipments: [{ ...ship('708540', 190), toCity: 'Hatte Galli, Latur' }] });
+    expect(h).toContain('<td>Latur</td>');
+    expect(h).not.toContain('Hatte Galli');
+  });
+
   it('prints IGST for another state', () => {
     const h = html({ cgstAmount: 0, sgstAmount: 0, igstAmount: 34.2 });
     expect(h).toContain('IGST @ 18%');
