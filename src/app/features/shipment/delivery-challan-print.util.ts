@@ -195,11 +195,18 @@ export function printDeliveryChallan(d: DeliveryChallanData): void {
   printHtml(renderDeliveryChallanHtml(d));
 }
 
-function printHtml(html: string): void {
+/** Prints a whole HTML page through a hidden iframe; the keyboard focus goes back to where it was afterwards. */
+export function printHtml(html: string): void {
+  const focused = document.activeElement as HTMLElement | null;
   const iframe = document.createElement('iframe');
   Object.assign(iframe.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });
   document.body.appendChild(iframe);
-  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  const cleanup = () => {
+    if (!iframe.parentNode) return;
+    const hadFocus = document.activeElement === iframe;
+    iframe.parentNode.removeChild(iframe);
+    if (hadFocus && focused?.isConnected) focused.focus();
+  };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);
   const doc = iframe.contentWindow?.document;

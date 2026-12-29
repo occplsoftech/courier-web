@@ -21,6 +21,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CarrierOption, CarrierOptions, CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
 import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
+import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -249,7 +250,10 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
           <div class="nav">
             <app-button data-nav-skip variant="text" icon="arrow_back" [disabled]="active() === 0 || busy()" (pressed)="back()">Back</app-button>
             <span class="nav__sp"></span>
-            <app-button [loading]="busy() || !!edit?.saving()" (pressed)="next()">{{ active() === steps.length - 1 ? (edit ? edit.saveLabel() : credit ? 'Book Shipment' : 'Finish and Preview') : 'Next' }}</app-button>
+            @if (credit && !edit && active() === steps.length - 1) {
+              <app-button variant="stroked" icon="print" [loading]="busy()" (pressed)="next(true)" data-book-print>Book &amp; Print</app-button>
+            }
+            <app-button [loading]="busy() || !!edit?.saving()" (pressed)="next()">{{ active() === steps.length - 1 ? (edit ? edit.saveLabel() : credit ? 'Book' : 'Finish and Preview') : 'Next' }}</app-button>
           </div>
         </section>
       </div>
@@ -332,7 +336,12 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <ng-container [ngTemplateOutlet]="tPay" />
             </section>
           }
-          <app-button [icon]="edit ? 'save' : 'check'" [loading]="busy() || !!edit?.saving()" (pressed)="previewAll()">{{ edit ? edit.saveLabel() : credit ? 'Book Shipment' : 'Preview & Book' }}</app-button>
+          <div class="acts">
+            @if (credit && !edit) {
+              <app-button variant="stroked" icon="print" [loading]="busy()" (pressed)="previewAll(true)" data-book-print>Book &amp; Print</app-button>
+            }
+            <app-button [icon]="edit ? 'save' : 'check'" [loading]="busy() || !!edit?.saving()" (pressed)="previewAll()">{{ edit ? edit.saveLabel() : credit ? 'Book' : 'Preview & Book' }}</app-button>
+          </div>
         </aside>
       </div>
       }
@@ -746,7 +755,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             <div class="nav">
               <app-button data-nav-skip variant="text" [disabled]="busy()" (pressed)="previewOpen.set(false)">Close</app-button>
               <span class="nav__sp"></span>
-              <app-button data-autofocus icon="check" [loading]="busy()" [disabled]="!!amountError()" (pressed)="confirm()">Confirm</app-button>
+              <app-button variant="stroked" icon="print" [loading]="busy()" [disabled]="!!amountError()" (pressed)="confirm(true)" data-book-print>Book &amp; Print</app-button>
+              <app-button data-autofocus icon="check" [loading]="busy()" [disabled]="!!amountError()" (pressed)="confirm()">Book</app-button>
             </div>
           </div>
         </div>
@@ -755,6 +765,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
   `,
   styles: [`
     .client { margin-bottom: 4px; gap: 10px; }
+    .acts { display: flex; flex-wrap: wrap; gap: 10px; }
     .client--set { border-color: var(--occpl-color-success); }
     .rev__addr { margin-top: 10px; }
     .client__meta { margin: 0; font: 400 16px var(--font-sans); color: var(--content-muted); }
@@ -877,7 +888,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .party__title { font: 600 18px var(--font-sans); margin: 8px 0 4px; color: var(--content-fg); }
     .parties > div { display: flex; flex-direction: column; gap: 12px; }
     .muted { color: var(--content-muted); font: 400 17px var(--font-sans); }
-    .nav { display: flex; align-items: center; padding-top: 8px; }
+    .nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 8px; }
     .nav__sp { flex: 1; }
     .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: grid; place-items: center; z-index: 1000; padding: 16px; }
     .inv { background: var(--surface); border-radius: 12px; padding: 24px; width: min(640px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
@@ -942,6 +953,7 @@ export class DomesticCashBooking implements OnInit {
   private readonly masters = inject(MasterDataService);
   private readonly zoneTariff = inject(ZoneTariffService);
   private readonly shipments = inject(ShipmentService);
+  private readonly printer = inject(ShipmentPrintService);
   private readonly freight = inject(FreightCalculationService);
   private readonly router = inject(Router);
 
@@ -1932,7 +1944,7 @@ export class DomesticCashBooking implements OnInit {
     });
   }
 
-  protected next(): void {
+  protected next(print = false): void {
     const error = this.stepError(this.active());
     if (error) { this.notify.error(error); if (error === this.amountError()) this.focusAmountProblem(); return; }
     switch (this.active()) {
@@ -1957,7 +1969,7 @@ export class DomesticCashBooking implements OnInit {
         this.focusLater('[data-autofocus]');
         return;
       default:
-        if (this.active() === this.steps.length - 1) { this.finish(); return; }
+        if (this.active() === this.steps.length - 1) { this.finish(print); return; }
         this.goTo(this.active() + 1);
     }
   }
@@ -2203,7 +2215,7 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** Single page: check every section, then the AWB number, then open the invoice preview. */
-  protected previewAll(): void {
+  protected previewAll(print = false): void {
     const names = ['Serviceability', 'Packages', 'Mode of Dispatch', 'Pickup & Delivery', this.credit ? 'Billing' : 'Payment'];
     for (let i = 0; i < names.length; i++) {
       const error = this.stepError(i);
@@ -2212,7 +2224,7 @@ export class DomesticCashBooking implements OnInit {
     if (this.carriersExpired()) return;
     if (this.ratesLoading()) { this.notify.error('Rates are still updating — try again in a moment.'); return; }
     const awb = this.awbNumber().trim();
-    if (!awb) { this.finish(); return; }
+    if (!awb) { this.finish(print); return; }
     this.busy.set(true);
     this.shipments.list({ page: 0, size: 5, search: awb }).pipe(catchError(() => of(null))).subscribe((page) => {
       this.busy.set(false);
@@ -2220,16 +2232,16 @@ export class DomesticCashBooking implements OnInit {
         this.notify.error('Shipment No already exists. Please use a different Shipment No.');
         return;
       }
-      this.finish();
+      this.finish(print);
     });
   }
 
   /** Cash: the invoice preview, then Confirm. Credit: book straight away, as the earlier portal's Book Shipment did. */
-  private finish(): void {
+  private finish(print = false): void {
     if (this.credit || this.edit) {
       const error = this.stepError(4);
       if (error) { this.notify.error(error); return; }
-      this.confirm();
+      this.confirm(print);
     } else {
       this.openPreview();
     }
@@ -2378,18 +2390,22 @@ export class DomesticCashBooking implements OnInit {
     if (b) this.router.navigate(['/shipments', b.id]);
   }
 
-  /** Razorpay: the QR for the final amount; once paid the booking carries on by itself (status Paid). */
-  private collectByRazorpay(id: string, shipmentNumber: string): void {
+  /** Razorpay: the QR for the final amount; once paid the booking carries on by itself (status Paid), printed only then. */
+  private collectByRazorpay(booked: ShipmentResponse, print: boolean): void {
+    const { id, shipmentNumber } = booked;
     this.dialog.open<RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult>(RazorpayQrDialog,
       { data: { shipmentId: id, shipmentNumber }, disableClose: true, autoFocus: false })
       .afterClosed().subscribe((result) => {
-        if (result === 'PAID') this.notify.success(`Payment received. Shipment ${shipmentNumber} is paid.`);
-        else this.notify.info(`Shipment ${shipmentNumber} booked; the Razorpay payment is pending. Take it later from the shipment (Pay with Razorpay).`);
+        if (result === 'PAID') {
+          this.notify.success(`Payment received. Shipment ${shipmentNumber} is paid.`);
+          if (print) this.printer.printBooked(booked);
+        } else this.notify.info(`Shipment ${shipmentNumber} booked; the Razorpay payment is pending. Take it later from the shipment (Pay with Razorpay).`);
         this.router.navigate(['/shipments', id]);
       });
   }
 
-  protected confirm(): void {
+  /** Books the shipment; with `print` (Book & Print) its Shipment Copy and DLC 2 are printed too. */
+  protected confirm(print = false): void {
     // The last gate before booking: every step again, the final amount included (it may have been changed since).
     for (let i = 0; i < this.steps.length; i++) {
       const error = this.stepError(i);
@@ -2412,14 +2428,16 @@ export class DomesticCashBooking implements OnInit {
         this.previewOpen.set(false);
         if (this.credit) {
           this.booked.set({ id: s.id, number: s.shipmentNumber });
+          if (print) this.printer.printBooked(s);
           this.focusLater('[data-autofocus]');
           return;
         }
         if (this.isPaidMode() && this.payMethod() === 'RAZORPAY') {
-          this.collectByRazorpay(s.id, s.shipmentNumber);
+          this.collectByRazorpay(s, print);
           return;
         }
         this.notify.success(`Shipment booked. Shipment No: ${s.shipmentNumber}`);
+        if (print) this.printer.printBooked(s);
         this.router.navigate(['/shipments', s.id]);
       },
       error: (err: HttpErrorResponse) => {
