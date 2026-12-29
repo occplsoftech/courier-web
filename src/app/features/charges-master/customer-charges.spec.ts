@@ -112,10 +112,35 @@ describe('Customer Charges', () => {
     const alpha = c['rows']()[0];
     expect(c['freeModes'](alpha)).toEqual([{ value: 'air', label: 'AIR' }]);
     c['addMode'](alpha, { target: { value: 'air' } });
-    expect(c['rows']().map((r: { id: string }) => r.id)).toEqual(['a|', 'a|train', 'a|air', 'b|']);
+    expect(c['rows']().map((r: { id: string }) => r.id)).toEqual(['a||', 'a|train|', 'a|air|', 'b||']);
     c['show'].set('none');
-    expect(c['filtered']().map((r: { id: string }) => r.id)).toEqual(['a|air', 'b|']);
+    expect(c['filtered']().map((r: { id: string }) => r.id)).toEqual(['a|air|', 'b||']);
     c['show'].set('all'); c['search'].set('c2');
     expect(c['filtered']().length).toBe(1);
+  });
+
+  it('a package type gets its own row under its mode: grey text from the mode, then the package type, then All Modes; saved to its own scope', () => {
+    const { http, c, f, el, type } = setup();
+    c['packageOpts'].set([{ value: 'doc', label: 'Document' }, { value: 'nondoc', label: 'Non Document' }]);
+    c['addPackage'](c['rows']()[1], { target: { value: 'doc' } });
+    c['addPackage'](c['rows']()[0], { target: { value: 'doc' } });
+    f.detectChanges();
+    expect(c['rows']().map((r: { id: string }) => r.id)).toEqual(['a||', 'a||doc', 'a|train|', 'a|train|doc', 'b||']);
+    expect(c['freePackages'](c['rows']()[2])).toEqual([{ value: 'nondoc', label: 'Non Document' }]);
+    const grey = (l: string) => el.querySelector<HTMLInputElement>(`[aria-label="${l}"]`)!.placeholder;
+    expect(grey('Pick up Alpha TRAIN Document')).toBe('1500');
+    expect(grey('Fuel % Alpha TRAIN Document')).toBe('20');
+    type('Fuel % Alpha All Modes Document', '12');
+    expect(grey('Fuel % Alpha TRAIN Document')).toBe('12');
+    expect(grey('Fuel % Alpha TRAIN')).toBe('20');
+
+    type('Pick up Alpha TRAIN Document', '900');
+    c['saveAll']();
+    http.expectOne(`${API}/booking-charges/customers/a/row?packageTypeId=doc`).flush({ success: true, data: {
+      customerId: 'a', customerCode: 'C1', customerName: 'Alpha', serviceTypeId: null, packageTypeId: 'doc', settings: { ...NO_SETTINGS, fuelPercent: 12, fuelOn: 'TOTAL' }, charges: [] } });
+    const put = http.expectOne(`${API}/booking-charges/customers/a/row?serviceTypeId=train&packageTypeId=doc`);
+    expect(put.request.body).toEqual({ charges: { PICKUP: { calc: 'FIXED', value: 900, minAmount: null, active: true } } });
+    c['pack'].set('ALL');
+    expect(c['filtered']().map((r: { id: string }) => r.id)).toEqual(['a||', 'a|train|', 'b||']);
   });
 });

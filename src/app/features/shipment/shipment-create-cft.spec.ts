@@ -37,6 +37,10 @@ describe("ShipmentCreate: a business customer's CFT", () => {
     answer(5000);
     expect(c['volumetricDivisor']()).toBe(6000);
 
+    c['chosenPackageTypeId'].set('doc');
+    TestBed.tick();
+    expect(http.match((r) => r.urlWithParams.endsWith('/customers/cust-1/settings?serviceTypeId=air&packageTypeId=doc')).length).toBe(1);
+
     c['selectedBusinessCustomer'].set('');
     TestBed.tick();
     expect(c['volumetricDivisor']()).toBe(5000);

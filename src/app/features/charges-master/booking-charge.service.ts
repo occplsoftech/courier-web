@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
+import { map } from 'rxjs';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 
@@ -10,7 +11,6 @@ export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_F
 export interface BookingChargeRate {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean;
 }
-export interface CustomerChargeRate { code: BookingChargeCode; name: string; company: BookingChargeRate; override: BookingChargeRate | null; }
 export interface ChargeRateInput { calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean; }
 export interface ChargeQuoteLine {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; amount: number; customerRate: boolean;
@@ -18,7 +18,7 @@ export interface ChargeQuoteLine {
   active?: boolean;
 }
 export interface ChargeQuoteRequest {
-  customerId: string | null; serviceTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
+  customerId: string | null; serviceTypeId?: string | null; packageTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
   /** Booked as a Reverse Shipment: only then the reverse pick up and packing charges are offered to a customer. */
   returnPickup?: boolean;
 }
@@ -35,9 +35,10 @@ export const NO_SETTINGS: CustomerChargeSettings = {
   fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
   cftSurface: null, cftAir: null, codSlabs: null, minChargeableWeight: null
 };
-/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type. */
+/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type, for every
+ *  package type (`packageTypeId` null or, from an older server, absent) or one. */
 export interface CustomerChargeRow {
-  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null;
+  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null; packageTypeId?: string | null;
   settings: CustomerChargeSettings; charges: BookingChargeRate[];
 }
 /** `settings` left out = unchanged; `charges` holds only the changed ones, null removes the customer's own charge. */
@@ -81,7 +82,11 @@ export function describeRate(r: { calc: BookingChargeCalc; value: number; minAmo
   return r.minAmount ? `${main}, min ₹${r.minAmount}` : main;
 }
 
-const scope = (serviceTypeId: string | null) => serviceTypeId ? `?serviceTypeId=${serviceTypeId}` : '';
+/** Where a customer's value is set: one service type (null = All Modes) and one package type (null = every one). */
+const scope = (serviceTypeId: string | null, packageTypeId: string | null) => {
+  const parts = [serviceTypeId && `serviceTypeId=${serviceTypeId}`, packageTypeId && `packageTypeId=${packageTypeId}`].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
 
 @Injectable({ providedIn: 'root' })
 export class BookingChargeService {
@@ -91,31 +96,27 @@ export class BookingChargeService {
   saveCompany(code: BookingChargeCode, body: ChargeRateInput) { return this.api.put<BookingChargeRate>(`${API.bookingCharges}/${code}`, body); }
   /** Every active business customer's own charges (company admin). */
   customerRows() { return this.api.get<CustomerChargeRow[]>(`${API.bookingCharges}/customers`); }
+  /** One customer's own charges; an older server answers with every customer's. */
+  customerRowsOf(customerId: string) {
+    return this.api.get<CustomerChargeRow[]>(`${API.bookingCharges}/customers`, { customerId })
+      .pipe(map((rows) => (rows ?? []).filter((r) => r.customerId === customerId)));
+  }
+  /** The charge sheet as an Excel file, and the cell text of a filled-in one. */
+  sheetFile(rows: string[][], notes: string[]) { return this.api.postBlob(`${API.bookingCharges}/sheet`, { rows, notes }); }
+  readSheet(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return this.api.post<string[][]>(`${API.bookingCharges}/sheet/read`, form);
+  }
   /** Saves one line, all or nothing. */
-  saveCustomerRow(customerId: string, serviceTypeId: string | null, body: CustomerChargeRowInput) {
-    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId)}`, body);
-  }
-  /** `serviceTypeId` null = All Modes. */
-  customer(customerId: string, serviceTypeId: string | null = null) {
-    return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId)}`);
-  }
-  saveCustomer(customerId: string, code: BookingChargeCode, body: ChargeRateInput, serviceTypeId: string | null = null) {
-    return this.api.put<BookingChargeRate>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`, body);
-  }
-  resetCustomer(customerId: string, code: BookingChargeCode, serviceTypeId: string | null = null) {
-    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`);
+  saveCustomerRow(customerId: string, serviceTypeId: string | null, packageTypeId: string | null, body: CustomerChargeRowInput) {
+    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId, packageTypeId)}`, body);
   }
   /** This scope's own settings and the effective ones a booking uses. */
-  settings(customerId: string, serviceTypeId: string | null = null, opts: { silent?: boolean } = {}) {
+  settings(customerId: string, serviceTypeId: string | null = null, packageTypeId: string | null = null, opts: { silent?: boolean } = {}) {
     return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
-      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, undefined,
+      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId, packageTypeId)}`, undefined,
       opts.silent ? new HttpContext().set(SILENT_ERRORS, true) : undefined);
-  }
-  saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null) {
-    return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, body);
-  }
-  resetSettings(customerId: string, serviceTypeId: string | null = null) {
-    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
   }
   /** Silent: an older server without the Charges Master just means no extra charges (COD as before). */
   quote(body: ChargeQuoteRequest) {
