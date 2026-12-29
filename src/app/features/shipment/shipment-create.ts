@@ -1196,9 +1196,10 @@ export class ShipmentCreate implements OnInit {
     effect((onCleanup) => {
       const customerId = this.selectedBusinessCustomer();
       const serviceTypeId = this.chosenServiceTypeId();
+      const packageTypeId = this.chosenPackageTypeId();
       untracked(() => this.customerModeSettings.set(null));
       if (!customerId || !serviceTypeId) return;
-      const sub = this.chargeMaster.settings(customerId, serviceTypeId, { silent: true })
+      const sub = this.chargeMaster.settings(customerId, serviceTypeId, packageTypeId, { silent: true })
         .subscribe({ next: (r) => this.customerModeSettings.set(r?.effective ?? null), error: () => {} });
       onCleanup(() => sub.unsubscribe());
     });
@@ -1973,11 +1974,12 @@ export class ShipmentCreate implements OnInit {
     const chargeable = this.weight().chargeable;
     const pieces = Number(this.c('numberOfPackages').value) || 1;
     const cod = this.collectAmount();
-    const key = [customerId, serviceTypeId, freight, chargeable, pieces, cod].join('|');
+    const packageTypeId = (this.c('packageTypeId').value as string | null) || null;
+    const key = [customerId, serviceTypeId, packageTypeId, freight, chargeable, pieces, cod].join('|');
     if (key === this.clientKey) return;
     this.clientKey = key;
     const seq = ++this.clientSeq;
-    this.chargeMaster.quote({ customerId, serviceTypeId, freight, chargeableWeight: chargeable, pieces, codAmount: cod }).subscribe({
+    this.chargeMaster.quote({ customerId, serviceTypeId, packageTypeId, freight, chargeableWeight: chargeable, pieces, codAmount: cod }).subscribe({
       next: (q) => {
         if (seq !== this.clientSeq) return;
         this.clientLines.set(Array.isArray(q) ? q as unknown as ChargeQuoteLine[] : q?.lines ?? []);

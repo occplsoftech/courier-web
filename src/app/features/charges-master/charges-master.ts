@@ -64,13 +64,19 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
               <option value="" [selected]="!serviceTypeId()">All Modes</option>
               @for (o of serviceOpts(); track o.value) { <option [value]="o.value" [selected]="o.value === serviceTypeId()">{{ o.label }}</option> }
             </select></label>
+          <label class="f"><span>Package type</span>
+            <select class="i" [value]="packageTypeId() ?? ''" (change)="setPackageType($any($event.target).value)" aria-label="Package type">
+              <option value="" [selected]="!packageTypeId()">All package types</option>
+              @for (o of packageOpts(); track o.value) { <option [value]="o.value" [selected]="o.value === packageTypeId()">{{ o.label }}</option> }
+            </select></label>
         </div>
+        <p class="hint order">A booking uses the most exact setting: service type with package type, then service type, then package type, then All Modes.</p>
       }
 
       @if (setForm(); as f) {
         <section class="card edit">
           <h2 class="text-h3">Automatic settings — {{ customerName() }} · {{ scopeName() }}</h2>
-          <p class="hint">Leave a field empty to use {{ serviceTypeId() ? 'All Modes' : 'the system rule' }}. A parcel lighter than the minimum chargeable weight is charged on the minimum{{ serviceTypeId() ? '; type 0 for no minimum on this service type' : '' }}. Documents have no minimum.</p>
+          <p class="hint">Leave a field empty to use {{ scoped() ? "this customer's wider setting" : 'the system rule' }}. A parcel lighter than the minimum chargeable weight is charged on the minimum{{ serviceTypeId() ? '; type 0 for no minimum on this service type' : '' }}. Documents have no minimum.</p>
           <div class="grid">
             <label class="f"><span>Fuel surcharge %</span><input class="i" inputmode="decimal" [value]="f.fuelPercent" (input)="setF('fuelPercent', $event)" /></label>
             <label class="f"><span>Fuel on</span>
@@ -154,11 +160,11 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
         } @else if (customerCtl.value) {
           <h3 class="cap">Automatic on every booking</h3>
           <table class="t">
-            <thead><tr><th>Setting</th><th>{{ serviceTypeId() ? 'Without an override here' : 'System' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
+            <thead><tr><th>Setting</th><th>{{ scoped() ? 'Without an override here' : 'System' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
             <tbody>
               @for (r of autoRows(); track r.name) {
                 <tr><td><strong>{{ r.name }}</strong></td><td class="mut">{{ r.base }}</td>
-                  <td>@if (r.own) { <span class="ov">Override</span> {{ r.own }} } @else { <span class="mut">uses {{ serviceTypeId() ? 'All Modes' : 'default' }}</span> }</td>
+                  <td>@if (r.own) { <span class="ov">Override</span> {{ r.own }} } @else { <span class="mut">{{ scoped() ? 'not set here' : 'uses default' }}</span> }</td>
                   <td></td></tr>
               }
             </tbody>
@@ -169,14 +175,14 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
           }
           <h3 class="cap">Clerk ticks on the booking</h3>
           <table class="t">
-            <thead><tr><th>Charge</th><th>{{ serviceTypeId() ? 'Without an override here' : 'Company default' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
+            <thead><tr><th>Charge</th><th>{{ scoped() ? 'Without an override here' : 'Company default' }}</th><th>This customer · {{ scopeName() }}</th><th></th></tr></thead>
             <tbody>
               @for (r of customerRowsPager.rows(); track r.code) {
                 <tr>
                   <td><strong>{{ r.name }}</strong></td>
                   <td class="mut">{{ r.company.active ? describe(r.company) : 'Inactive' }}</td>
                   <td>@if (r.override; as o) { <span class="ov">Override</span> {{ o.active ? describe(o) : 'Not offered' }} }
-                      @else { <span class="mut">uses {{ serviceTypeId() ? 'All Modes' : 'default' }}</span> }</td>
+                      @else { <span class="mut">{{ scoped() ? 'not set here' : 'uses default' }}</span> }</td>
                   <td class="a">@if (canWrite()) {
                     <button class="lnk" (click)="edit(r.override ?? r.company, true)">{{ r.override ? 'Edit' : 'Override' }}</button>
                     @if (r.override) { <button class="lnk" (click)="reset(r)">Reset</button> }
@@ -200,7 +206,8 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
     .auto { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
     .auto div { background:var(--surface-muted); border:1px solid var(--surface-border); border-radius:10px; padding:10px 12px; font:400 14px var(--font-sans); color:var(--content-muted); }
     .auto b { display:block; color:var(--content-fg); font:600 15px var(--font-sans); }
-    .pick { display:grid; grid-template-columns:minmax(0,420px) minmax(0,260px); gap:16px; align-items:end; margin:0 0 16px; }
+    .order { margin:-6px 0 16px; }
+    .pick { display:grid; grid-template-columns:minmax(0,420px) minmax(0,260px) minmax(0,260px); gap:16px; align-items:end; margin:0 0 16px; }
     .cap { margin:0; padding:12px 14px 8px; font:700 13px var(--font-sans); text-transform:uppercase; letter-spacing:.04em; color:var(--content-muted); }
     .acts { padding:6px 8px 10px; text-align:right; }
     .sub { margin:14px 0 8px; font:600 15px var(--font-sans); }
@@ -221,7 +228,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
     .ov { display:inline-block; padding:1px 8px; border-radius:999px; background:var(--brand-50); color:var(--brand-700); font:600 13px var(--font-sans); margin-right:4px; }
     .empty { padding:24px; color:var(--content-muted); margin:0; }
     .old { color:var(--content-muted); font:400 14px var(--font-sans); }
-    @media (max-width: 760px) { .auto, .grid { grid-template-columns:1fr 1fr; } }
+    @media (max-width: 760px) { .auto, .grid { grid-template-columns:1fr 1fr; } .pick { grid-template-columns:1fr; } }
   `]
 })
 export class ChargesMaster implements OnInit {
@@ -247,7 +254,14 @@ export class ChargesMaster implements OnInit {
   protected readonly editing = signal<Editing | null>(null);
   protected readonly serviceOpts = signal<SelectOption[]>([]);
   protected readonly serviceTypeId = signal<string | null>(null);
-  protected readonly scopeName = computed(() => this.serviceOpts().find((o) => o.value === this.serviceTypeId())?.label ?? 'All Modes');
+  protected readonly packageOpts = signal<SelectOption[]>([]);
+  protected readonly packageTypeId = signal<string | null>(null);
+  protected readonly scoped = computed(() => !!(this.serviceTypeId() || this.packageTypeId()));
+  protected readonly scopeName = computed(() => {
+    const mode = this.serviceOpts().find((o) => o.value === this.serviceTypeId())?.label ?? 'All Modes';
+    const pkg = this.packageOpts().find((o) => o.value === this.packageTypeId())?.label;
+    return pkg ? `${mode} · ${pkg}` : mode;
+  });
   /** This scope's own settings row, and the effective ones (what applies here). */
   protected readonly ownSettings = signal<CustomerChargeSettings>(NO_SETTINGS);
   protected readonly effectiveSettings = signal<CustomerChargeSettings>(NO_SETTINGS);
@@ -257,7 +271,7 @@ export class ChargesMaster implements OnInit {
   protected readonly autoRows = computed(() => {
     const own = this.ownSettings();
     const eff = this.effectiveSettings();
-    const inherited = this.serviceTypeId() ? (k: keyof CustomerChargeSettings) => own[k] == null ? eff : null : () => null;
+    const inherited = this.scoped() ? (k: keyof CustomerChargeSettings) => own[k] == null ? eff : null : () => null;
     const fuel = (s: CustomerChargeSettings) => s.fuelPercent == null ? null : `${s.fuelPercent}% of ${s.fuelOn === 'FREIGHT' ? 'freight' : 'freight + all charges'}`;
     const fov = (s: CustomerChargeSettings) => s.fovPercent == null ? null : (s.fovValueLimit
       ? `${s.fovPercent}% up to ₹${s.fovValueLimit} · ${s.fovPercentAbove ?? s.fovPercent}% above` : `${s.fovPercent}% of value`)
@@ -290,6 +304,7 @@ export class ChargesMaster implements OnInit {
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
     this.customerCtl.valueChanges.subscribe(() => { this.editing.set(null); this.setForm.set(null); this.loadCustomer(); });
     this.masters.options('service-types').subscribe((o) => this.serviceOpts.set(o.map((x) => ({ value: String(x.value), label: x.label }))));
+    this.masters.options('package-types').subscribe((o) => this.packageOpts.set(o.map((x) => ({ value: String(x.value), label: x.label }))));
   }
 
   protected setTab(t: 'company' | 'customer'): void { this.tab.set(t); this.editing.set(null); this.setForm.set(null); }
@@ -299,14 +314,18 @@ export class ChargesMaster implements OnInit {
     const id = this.customerCtl.value;
     if (!id) { this.customerRows.set([]); return; }
     const st = this.serviceTypeId();
-    this.service.customer(id, st).subscribe((r) => this.customerRows.set(r ?? []));
-    this.service.settings(id, st).subscribe((r) => {
+    const pt = this.packageTypeId();
+    this.service.customer(id, st, pt).subscribe((r) => this.customerRows.set(r ?? []));
+    this.service.settings(id, st, pt).subscribe((r) => {
       this.ownSettings.set({ ...NO_SETTINGS, ...(r?.own ?? {}) });
       this.effectiveSettings.set({ ...NO_SETTINGS, ...(r?.effective ?? {}) });
     });
   }
   protected setServiceType(v: string): void {
     this.serviceTypeId.set(v || null); this.editing.set(null); this.setForm.set(null); this.loadCustomer();
+  }
+  protected setPackageType(v: string): void {
+    this.packageTypeId.set(v || null); this.editing.set(null); this.setForm.set(null); this.loadCustomer();
   }
 
   protected editSettings(): void {
@@ -347,14 +366,14 @@ export class ChargesMaster implements OnInit {
     const body = ChargesMaster.toSettings(f);
     if (!body) { this.notify.error('Enter numbers only.'); return; }
     this.saving.set(true);
-    this.service.saveSettings(this.customerCtl.value, body, this.serviceTypeId()).subscribe({
+    this.service.saveSettings(this.customerCtl.value, body, this.serviceTypeId(), this.packageTypeId()).subscribe({
       next: () => { this.saving.set(false); this.setForm.set(null); this.notify.success('Automatic settings saved.'); this.loadCustomer(); },
       error: (err: HttpErrorResponse) => { this.saving.set(false); this.notify.error(err.error?.message ?? 'Could not save the settings.'); }
     });
   }
   protected resetSettings(): void {
-    this.service.resetSettings(this.customerCtl.value, this.serviceTypeId()).subscribe({
-      next: () => { this.notify.success(`Automatic settings: back to ${this.serviceTypeId() ? 'All Modes' : 'the system rules'}.`); this.loadCustomer(); },
+    this.service.resetSettings(this.customerCtl.value, this.serviceTypeId(), this.packageTypeId()).subscribe({
+      next: () => { this.notify.success(`Automatic settings: back to ${this.scoped() ? "the customer's wider setting" : 'the system rules'}.`); this.loadCustomer(); },
       error: (err: HttpErrorResponse) => this.notify.error(err.error?.message ?? 'Could not reset the settings.')
     });
   }
@@ -375,7 +394,7 @@ export class ChargesMaster implements OnInit {
       return;
     }
     const body = { calc: e.code === 'COD' ? 'PERCENT_OF_COD' as const : e.calc, value, minAmount: min, active: e.active };
-    const call = e.customer ? this.service.saveCustomer(this.customerCtl.value, e.code, body, this.serviceTypeId()) : this.service.saveCompany(e.code, body);
+    const call = e.customer ? this.service.saveCustomer(this.customerCtl.value, e.code, body, this.serviceTypeId(), this.packageTypeId()) : this.service.saveCompany(e.code, body);
     this.saving.set(true);
     call.subscribe({
       next: () => {
@@ -387,8 +406,8 @@ export class ChargesMaster implements OnInit {
   }
 
   protected reset(r: CustomerChargeRate): void {
-    this.service.resetCustomer(this.customerCtl.value, r.code, this.serviceTypeId()).subscribe({
-      next: () => { this.notify.success(`${r.name}: back to the company default.`); this.loadCustomer(); },
+    this.service.resetCustomer(this.customerCtl.value, r.code, this.serviceTypeId(), this.packageTypeId()).subscribe({
+      next: () => { this.notify.success(`${r.name}: back to ${this.scoped() ? "the customer's wider setting" : 'the company default'}.`); this.loadCustomer(); },
       error: (err: HttpErrorResponse) => this.notify.error(err.error?.message ?? 'Could not reset the charge.')
     });
   }

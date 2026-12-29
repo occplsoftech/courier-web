@@ -65,6 +65,24 @@ describe('Charges Master', () => {
     expect(http.expectOne((r) => r.method === 'DELETE').request.url).toBe(`${API}/booking-charges/customers/cust1/AWB`);
   });
 
+  it('overrides a charge for one service type and package type only', () => {
+    const { http, c } = setup();
+    c['setTab']('customer');
+    c['serviceOpts'].set([{ value: 'air', label: 'AIR' }]);
+    c['packageOpts'].set([{ value: 'doc', label: 'Document' }]);
+    c['customerCtl'].setValue('cust1');
+    c['setPackageType']('doc');
+    http.expectOne(`${API}/booking-charges/customers/cust1?packageTypeId=doc`);
+    http.expectOne(`${API}/booking-charges/customers/cust1/settings?packageTypeId=doc`);
+    c['setServiceType']('air');
+    expect(c['scopeName']()).toBe('AIR · Document');
+    http.expectOne(`${API}/booking-charges/customers/cust1?serviceTypeId=air&packageTypeId=doc`);
+    c['edit'](rate('AWB', 'FIXED', 50, null, true), true);
+    c['patch']({ value: '15' });
+    c['save']();
+    expect(http.expectOne(`${API}/booking-charges/customers/cust1/AWB?serviceTypeId=air&packageTypeId=doc`).request.body.value).toBe(15);
+  });
+
   it('refuses a negative value', () => {
     const { http, c } = setup();
     c['edit'](c['company']()[0], false);

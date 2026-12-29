@@ -18,7 +18,7 @@ export interface ChargeQuoteLine {
   active?: boolean;
 }
 export interface ChargeQuoteRequest {
-  customerId: string | null; serviceTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
+  customerId: string | null; serviceTypeId?: string | null; packageTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
   /** Booked as a Reverse Shipment: only then the reverse pick up and packing charges are offered to a customer. */
   returnPickup?: boolean;
 }
@@ -35,9 +35,10 @@ export const NO_SETTINGS: CustomerChargeSettings = {
   fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
   cftSurface: null, cftAir: null, codSlabs: null, minChargeableWeight: null
 };
-/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type. */
+/** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type, for every
+ *  package type (`packageTypeId` null or, from an older server, absent) or one. */
 export interface CustomerChargeRow {
-  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null;
+  customerId: string; customerCode: string; customerName: string; serviceTypeId: string | null; packageTypeId?: string | null;
   settings: CustomerChargeSettings; charges: BookingChargeRate[];
 }
 /** `settings` left out = unchanged; `charges` holds only the changed ones, null removes the customer's own charge. */
@@ -81,7 +82,11 @@ export function describeRate(r: { calc: BookingChargeCalc; value: number; minAmo
   return r.minAmount ? `${main}, min ₹${r.minAmount}` : main;
 }
 
-const scope = (serviceTypeId: string | null) => serviceTypeId ? `?serviceTypeId=${serviceTypeId}` : '';
+/** Where a customer's value is set: one service type (null = All Modes) and one package type (null = every one). */
+const scope = (serviceTypeId: string | null, packageTypeId: string | null) => {
+  const parts = [serviceTypeId && `serviceTypeId=${serviceTypeId}`, packageTypeId && `packageTypeId=${packageTypeId}`].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
 
 @Injectable({ providedIn: 'root' })
 export class BookingChargeService {
@@ -92,30 +97,30 @@ export class BookingChargeService {
   /** Every active business customer's own charges (company admin). */
   customerRows() { return this.api.get<CustomerChargeRow[]>(`${API.bookingCharges}/customers`); }
   /** Saves one line, all or nothing. */
-  saveCustomerRow(customerId: string, serviceTypeId: string | null, body: CustomerChargeRowInput) {
-    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId)}`, body);
+  saveCustomerRow(customerId: string, serviceTypeId: string | null, packageTypeId: string | null, body: CustomerChargeRowInput) {
+    return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId, packageTypeId)}`, body);
   }
-  /** `serviceTypeId` null = All Modes. */
-  customer(customerId: string, serviceTypeId: string | null = null) {
-    return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId)}`);
+  /** `serviceTypeId` null = All Modes; `packageTypeId` null = every package type. */
+  customer(customerId: string, serviceTypeId: string | null = null, packageTypeId: string | null = null) {
+    return this.api.get<CustomerChargeRate[]>(`${API.bookingCharges}/customers/${customerId}${scope(serviceTypeId, packageTypeId)}`);
   }
-  saveCustomer(customerId: string, code: BookingChargeCode, body: ChargeRateInput, serviceTypeId: string | null = null) {
-    return this.api.put<BookingChargeRate>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`, body);
+  saveCustomer(customerId: string, code: BookingChargeCode, body: ChargeRateInput, serviceTypeId: string | null = null, packageTypeId: string | null = null) {
+    return this.api.put<BookingChargeRate>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId, packageTypeId)}`, body);
   }
-  resetCustomer(customerId: string, code: BookingChargeCode, serviceTypeId: string | null = null) {
-    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId)}`);
+  resetCustomer(customerId: string, code: BookingChargeCode, serviceTypeId: string | null = null, packageTypeId: string | null = null) {
+    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/${code}${scope(serviceTypeId, packageTypeId)}`);
   }
   /** This scope's own settings and the effective ones a booking uses. */
-  settings(customerId: string, serviceTypeId: string | null = null, opts: { silent?: boolean } = {}) {
+  settings(customerId: string, serviceTypeId: string | null = null, packageTypeId: string | null = null, opts: { silent?: boolean } = {}) {
     return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
-      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, undefined,
+      `${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId, packageTypeId)}`, undefined,
       opts.silent ? new HttpContext().set(SILENT_ERRORS, true) : undefined);
   }
-  saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null) {
-    return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`, body);
+  saveSettings(customerId: string, body: CustomerChargeSettings, serviceTypeId: string | null = null, packageTypeId: string | null = null) {
+    return this.api.put<CustomerChargeSettings>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId, packageTypeId)}`, body);
   }
-  resetSettings(customerId: string, serviceTypeId: string | null = null) {
-    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId)}`);
+  resetSettings(customerId: string, serviceTypeId: string | null = null, packageTypeId: string | null = null) {
+    return this.api.delete<void>(`${API.bookingCharges}/customers/${customerId}/settings${scope(serviceTypeId, packageTypeId)}`);
   }
   /** Silent: an older server without the Charges Master just means no extra charges (COD as before). */
   quote(body: ChargeQuoteRequest) {

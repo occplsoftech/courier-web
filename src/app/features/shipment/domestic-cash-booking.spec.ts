@@ -424,6 +424,23 @@ describe('DomesticCashBooking', () => {
       expect(c['weightsFor']('svc-prm').chargeable).toBe(25);
     });
 
+    it('loads the client\'s settings and charges for the package type booked, again when it changes', () => {
+      const { f, c, http } = open();
+      const quote = vi.spyOn(c['chargeMaster'], 'quote');
+      c['packageTypeOptions'].set([{ value: 'doc', label: 'Document' }, { value: 'nondoc', label: 'Non Document' }]);
+      f.detectChanges();
+      const asked = () => http.match(settingsUrl('cust-1')).filter((r) => !r.cancelled).map((r) => new URLSearchParams(r.request.urlWithParams.split('?')[1]).get('packageTypeId'));
+      expect(asked()).toEqual(['nondoc', 'nondoc', 'nondoc']);
+      c['itemType'].set('DOCUMENT');
+      f.detectChanges();
+      expect(asked()).toEqual(['doc', 'doc', 'doc']);
+      c['loadChargeLines']({ serviceTypeId: 'svc-srf', freight: 100, chargeable: 1 });
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ packageTypeId: 'doc' }));
+      c['itemType'].set('PARCEL');
+      c['loadChargeLines']({ serviceTypeId: 'svc-srf', freight: 100, chargeable: 1 });
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ packageTypeId: 'nondoc' }));
+    });
+
     it('falls back to the All Modes CFT for a mode whose settings did not load', () => {
       const { c, http } = open();
       answer(http, true);

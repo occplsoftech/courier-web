@@ -1279,11 +1279,12 @@ export class DomesticCashBooking implements OnInit {
     const customerId = this.client()?.id ?? null;
     const cod = this.isCod() ? Number(this.codAmount()) || null : null;
     const pieces = this.numPieces() || 1;
-    const key = [m.serviceTypeId, m.freight, m.chargeable, pieces, cod, customerId, this.reverse()].join('|');
+    const packageTypeId = this.packageTypeId();
+    const key = [m.serviceTypeId, packageTypeId, m.freight, m.chargeable, pieces, cod, customerId, this.reverse()].join('|');
     if (key === this.chargeKey) return;
     this.chargeKey = key;
     const seq = ++this.chargeSeq;
-    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod,
+    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, packageTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod,
       returnPickup: this.reverse() }).subscribe({
       next: (q) => {
         if (seq !== this.chargeSeq) return;
@@ -1491,15 +1492,17 @@ export class DomesticCashBooking implements OnInit {
     if (this.edit) this.fillFromSaved();
     // A new destination or mode has its own ODA: a typed one goes back to the system's.
     effect(() => { this.toPincode(); this.modeId(); untracked(() => this.typedOda.set(null)); });
-    // A business client's settings, All Modes and per mode (a mode can have its own CFT); none without a client.
+    // A business client's settings for this package type, All Modes and per mode (a mode can have its own CFT); none without a client.
+    const packageType = computed(() => this.packageTypeId());
     effect((onCleanup) => {
       const id = this.client()?.id ?? null;
       const modeIds = this.serviceOptions().map((o) => String(o.value));
+      const packageTypeId = id ? packageType() : null;
       untracked(() => {
         this.clientSettings.set(null);
         this.modeClientSettings.set(new Map());
         if (!id) return;
-        const load = (modeId: string | null) => this.chargeMaster.settings(id, modeId, { silent: true })
+        const load = (modeId: string | null) => this.chargeMaster.settings(id, modeId, packageTypeId, { silent: true })
           .pipe(map((r) => r?.effective ?? null), catchError(() => of(null)));
         // All together, so the modes are re-priced once. A mode that did not load uses the All Modes settings.
         const sub = forkJoin([load(null), ...modeIds.map(load)]).subscribe(([all, ...own]) => {
@@ -1514,7 +1517,7 @@ export class DomesticCashBooking implements OnInit {
     // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
     effect(() => {
       const m = this.chosen();
-      this.client(); this.isCod(); this.codAmount(); this.numPieces();
+      this.client(); this.isCod(); this.codAmount(); this.numPieces(); packageType();
       untracked(() => this.loadChargeLines(m));
     });
     // A new price (mode, weight, FOV, COD…) clears a final amount typed against the old one.
