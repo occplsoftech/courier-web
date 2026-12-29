@@ -23,13 +23,14 @@ import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { collectionAmountError } from './collection-amount';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
+import { PackageKind, packageTypeOf, savedKind } from '@shared/utils/package-kind';
 import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
 
 /** The fields of a Quick Booking, as typed (weight in grams, as the desk is used to). */
 export interface QuickBookingFields {
-  clientId: string; consignorName: string; fromPincode: string; parcelType: 'DOCUMENT' | 'PARCEL';
+  clientId: string; consignorName: string; fromPincode: string; parcelType: PackageKind;
   pieces: string; weightGrams: string;
   /** Optional size of one piece in cm (every piece the same size): the higher of actual and L x B x H weight is charged. */
   lengthCm: string; widthCm: string; heightCm: string;
@@ -168,9 +169,11 @@ function readDone(): BookingRow[] {
             <div class="row">
               <div class="seg" role="radiogroup" aria-label="Parcel type">
                 @for (t of types; track t.value) {
+                  @if (t.value !== 'LAPTOP' || hasLaptop()) {
                   <button type="button" class="seg__opt" role="radio" data-qi [attr.aria-checked]="v().parcelType === t.value"
                           [class.seg__opt--on]="v().parcelType === t.value" (click)="set('parcelType', t.value)">
                     <mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</button>
+                  }
                 }
               </div>
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'parcelType' }" />
@@ -186,7 +189,7 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: edit ? 'Empty keeps the number' : 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
-            @if (v().parcelType === 'PARCEL') {
+            @if (v().parcelType !== 'DOCUMENT') {
               <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'lengthCm', label: 'Length (cm)', hint: 'Of one piece' }" />
               <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'widthCm', label: 'Breadth (cm)', hint: 'Of one piece' }" />
               <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'heightCm', label: 'Height (cm)', hint: 'Of one piece', err: sizeError() }" />
@@ -461,8 +464,11 @@ export class QuickBooking {
 
   protected readonly types = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
-    { value: 'PARCEL' as const, label: 'Parcel', icon: 'inventory_2' }
+    { value: 'PARCEL' as const, label: 'Parcel', icon: 'inventory_2' },
+    { value: 'LAPTOP' as const, label: 'Laptop', icon: 'laptop' }
   ];
+  /** Offered when the company has a Laptop package type (Masters), which carries the laptop rates. */
+  protected readonly hasLaptop = computed(() => this.v().parcelType === 'LAPTOP' || packageTypeOf('LAPTOP', this.packageTypes()) !== null);
   private readonly saved = this.edit ? { locks: {} as Locks, values: this.savedFields() } : readLocked();
   protected readonly v = signal<QuickBookingFields>({ ...EMPTY, ...this.saved.values });
   protected readonly locks = signal<Locks>(this.saved.locks);
@@ -580,14 +586,15 @@ export class QuickBooking {
       },
       error: () => undefined
     });
-    // The client's own CFT, All Modes and per service, as on Credit Shipment.
+    // The client's own CFT for this package type, All Modes and per service, as on Credit Shipment.
     effect((onCleanup) => {
       const id = this.clientId();
       const ids = this.services().map((o) => String(o.value));
+      const packageTypeId = this.packageTypeId();
       untracked(() => {
         this.cfts.set(new Map());
         if (!id || !ids.length) return;
-        const load = (serviceTypeId: string | null) => this.chargeMaster.settings(id, serviceTypeId, { silent: true })
+        const load = (serviceTypeId: string | null) => this.chargeMaster.settings(id, serviceTypeId, packageTypeId, { silent: true })
           .pipe(map((r) => r?.effective ?? null), catchError(() => of(null)));
         const sub = forkJoin([load(null), ...ids.map(load)]).subscribe((all) =>
           this.cfts.set(new Map(['', ...ids].flatMap((k, i) => all[i] ? [[k, all[i]!] as const] : []))));
@@ -621,11 +628,11 @@ export class QuickBooking {
 
   /** The saved shipment as this screen's fields. */
   private savedFields(): Partial<QuickBookingFields> {
-    const { shipment: s, form: f, document } = this.edit!;
+    const { shipment: s, form: f } = this.edit!;
     const item = s.items[0];
     const size = (n?: number | null) => n ? String(n) : '';
     return {
-      clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: document ? 'DOCUMENT' : 'PARCEL',
+      clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: savedKind(this.edit!),
       pieces: String(item?.quantity ?? s.numberOfPackages), weightGrams: String(Math.round((item?.weight ?? s.actualWeight) * 1000)),
       lengthCm: size(item?.lengthCm), widthCm: size(item?.widthCm), heightCm: size(item?.heightCm),
       awbNumber: s.shipmentNumber, declaredValue: s.declaredValue == null ? '' : String(s.declaredValue), consigneeName: s.receiverName,
@@ -652,12 +659,12 @@ export class QuickBooking {
   private size(): [number, number, number] | null {
     const s = this.v();
     const lbh = SIZE.map((k) => Number(s[k]));
-    return s.parcelType === 'PARCEL' && lbh.every((n) => n > 0) ? lbh as [number, number, number] : null;
+    return s.parcelType !== 'DOCUMENT' && lbh.every((n) => n > 0) ? lbh as [number, number, number] : null;
   }
   /** A size half typed would be charged on the actual weight alone. */
   protected sizeError(): string | null {
     const s = this.v();
-    return s.parcelType === 'PARCEL' && SIZE.some((k) => s[k].trim()) && !this.size() ? 'Enter length, breadth and height, or leave all three empty.' : null;
+    return s.parcelType !== 'DOCUMENT' && SIZE.some((k) => s[k].trim()) && !this.size() ? 'Enter length, breadth and height, or leave all three empty.' : null;
   }
   /** Weights on one service, as the server works them out: the client's CFT for it, else the service type's divisor, else 5000. */
   private weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number; divisor: number } {
@@ -889,10 +896,9 @@ export class QuickBooking {
   }
 
   private packageTypeId(): string | null {
-    const doc = this.v().parcelType === 'DOCUMENT';
-    if (this.edit?.shipment.packageTypeId && doc === this.edit.document) return this.edit.shipment.packageTypeId;
-    const opt = this.packageTypes().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
-    return opt ? String(opt.value) : null;
+    const kind = this.v().parcelType;
+    if (this.edit?.shipment.packageTypeId && kind === savedKind(this.edit)) return this.edit.shipment.packageTypeId;
+    return packageTypeOf(kind, this.packageTypes());
   }
 
   /** The POST /shipments body, To Be Billed to the client, on {@code serviceTypeId}. */
@@ -911,7 +917,7 @@ export class QuickBooking {
       receiverName: s.consigneeName.trim(), receiverAddress: s.consigneeAddress.trim(), receiverContact: s.consigneePhone,
       serviceTypeId, packageTypeId: this.packageTypeId(), paymentModeId: this.tbbModeId!,
       declaredValue: value, numberOfPackages: Number(s.pieces),
-      items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value,
+      items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : s.parcelType === 'LAPTOP' ? 'Laptop' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value,
         ...(lbh ? { lengthCm: lbh[0], widthCm: lbh[1], heightCm: lbh[2] } : {}) }],
       remarks: 'Quick Booking', deliveryType: 'DOOR', businessCustomerId: s.clientId,
       codAmount: Number(s.collectAmount) || null
@@ -932,7 +938,7 @@ export class QuickBooking {
       ...(sameClient ? { senderAddress: s.senderAddress, senderContact: s.senderContact } : {}),
       ...(doc === document ? {} : { shipmentType: doc ? 'DOCUMENT' as const : 'NON_DOCUMENT' as const }),
       ...(extras == null ? {} : { otherCharges: extras || null }),
-      items: [{ ...body.items![0], ...(item ? { itemName: doc === document ? item.itemName : body.items![0].itemName,
+      items: [{ ...body.items![0], ...(item ? { itemName: this.v().parcelType === savedKind(this.edit!) ? item.itemName : body.items![0].itemName,
         fragile: item.fragile, dangerousGoods: item.dangerousGoods } : {}) }]
     };
   }

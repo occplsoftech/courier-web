@@ -1,3 +1,4 @@
+import { isLaptopLabel } from '@shared/utils/package-kind';
 import { ChangeDetectionStrategy, Component, Injector, OnInit, Type, computed, inject, signal } from '@angular/core';
 import { DecimalPipe, NgComponentOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -256,6 +257,7 @@ export class ShipmentEdit implements OnInit {
         this.keptReason.set('');
         const label = packageTypes.find((o) => o.value === s.packageTypeId)?.label ?? '';
         const context: ShipmentEditContext = {
+          laptop: isLaptopLabel(label),
           shipment: s, form: f, charge, document: label ? /^\s*doc/i.test(label) && !/non/i.test(label) : s.shipmentType === 'DOCUMENT',
           branchId: this.branchId, bookingDate: this.bookingDate, remarks: this.remarks, saving: this.saving,
           saveLabel: computed(() => this.queue()?.next ? 'Save & next' : 'Save Changes'), save: (edit) => this.save(edit)

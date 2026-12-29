@@ -23,6 +23,29 @@ describe('DomesticCashBooking', () => {
     expect(volumetricKg(rows)).toBeCloseTo(3.6);
   });
 
+  it('offers Laptop when the company has that package type, and books it on it, weighed like a parcel', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const types = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll('[aria-label="Type"] [role="radio"]')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+    f.detectChanges();
+    expect(types().some((t) => t.includes('Laptop'))).toBe(false);
+    c['packageTypeOptions'].set([{ value: 'd', label: 'Document (DOC)' }, { value: 'l', label: 'Laptop (LAPTOP)' }, { value: 'nd', label: 'Non Document (NONDOC)' }]);
+    f.detectChanges();
+    expect(types().filter((t) => t.includes('Laptop')).length).toBe(1);
+
+    c['setItemType']('LAPTOP');
+    c['rows'].set([{ length: 40, width: 40, height: 20, weightGrams: 2300, pieces: 1 }]);
+    expect(c['weightsFor'](null)).toMatchObject({ actual: 2.3, volumetric: 6.4, chargeable: 7 });
+    const body = c['buildRequest']();
+    expect(body.packageTypeId).toBe('l');
+    expect(body.items[0]).toMatchObject({ itemName: 'Laptop', lengthCm: 40, weight: 2.3 });
+    c['view'].set('single');
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Volumetric');
+    c['setItemType']('PARCEL');
+    expect(c['buildRequest']().packageTypeId).toBe('nd');
+  });
+
   it('divides L×W×H by each service type\'s own divisor, 5000 when it has none', () => {
     const rows = [{ length: 40, width: 40, height: 40, weightGrams: 2000, pieces: 1 }];
     expect(volumetricKg(rows, 4000)).toBeCloseTo(16);
@@ -802,7 +825,7 @@ describe('DomesticCashBooking', () => {
       const mode = { serviceTypeId: 'svc-air', freight: 1800, chargeable: 5 };
       c['loadChargeLines'](mode);
       expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ returnPickup: false }));
-      c['edit'] = { form: { chargeLines: [{ code: 'REVERSE_PICKUP', amount: 300 }, { code: 'PICKUP', amount: 50 }] } };
+      c['edit'] = { shipment: { packageTypeId: 'pkg-1' }, form: { chargeLines: [{ code: 'REVERSE_PICKUP', amount: 300 }, { code: 'PICKUP', amount: 50 }] } };
       expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['PICKUP']);
       c['reverse'].set(true);
       expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['REVERSE_PICKUP', 'PICKUP']);

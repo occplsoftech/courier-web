@@ -56,6 +56,19 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     expect(b.items.map((i: any) => [i.itemName, i.quantity, i.weight, i.declaredValue, i.fragile])).toEqual([['Books', 3, 1, 400, true], ['Pens', 1, 0.5, 100, false]]);
   });
 
+  it('opens a laptop as Laptop, keeps its package type, and changes it with the type', () => {
+    const { ctx } = context(shipment({ packageTypeId: 'l' }), form());
+    TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: { ...ctx, laptop: true } }] });
+    const fx = TestBed.createComponent(DomesticCashBooking);
+    fx.detectChanges();
+    const c = fx.componentInstance as unknown as Record<string, any>;
+    c['packageTypeOptions'].set([{ value: 'd', label: 'Document (DOC)' }, { value: 'l', label: 'Laptop (LAPTOP)' }, { value: 'nd', label: 'Non Document (NONDOC)' }]);
+    expect(c['itemType']()).toBe('LAPTOP');
+    expect(c['buildEdit']().packageTypeId).toBe('l');
+    c['setItemType']('PARCEL');
+    expect(c['buildEdit']().packageTypeId).toBe('nd');
+  });
+
   it('does not let the first price clear a typed final amount, but a change here does', () => {
     const { c, fx } = make(shipment({ paymentModeId: 'paid' }), form({ screen: 'CASH', businessCustomerId: null, systemNetAmount: 320, finalAmountReason: 'Agreed' }));
     c['modes'].set([{ serviceTypeId: 'svc', label: 'Surface', total: 271, freight: 271, oda: 0, extras: 0, gst: 0, estimate: 271, days: 2, chargeable: 1.5 }]);

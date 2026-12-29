@@ -21,6 +21,7 @@ import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CarrierOption, CarrierOptions, CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
+import { PACKAGE_KIND_LABELS, PackageKind, packageTypeOf, savedKind } from '@shared/utils/package-kind';
 import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
@@ -80,7 +81,7 @@ export function unavailableModes(rates: ModeRate[]): ModeRate[] {
  * The plain "no service" line when every mode was refused because its network does not deliver to the pincode (pincode
  * master: Document / Surface / Air … serviceable = No); null for any other case (e.g. no charges set up).
  */
-export function noServiceMessage(rates: ModeRate[], itemType: 'DOCUMENT' | 'PARCEL' | null, pincode: string,
+export function noServiceMessage(rates: ModeRate[], itemType: PackageKind | null, pincode: string,
                                  city: string | null | undefined): string | null {
   if (!rates.length || !rates.every((m) => m.total === null && /service does not deliver to pincode/i.test(m.error ?? ''))) {
     return null;
@@ -289,7 +290,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             <h2 class="sec">Booking Summary</h2>
             <div class="sum">
               <div class="sum__row"><span>Route</span><span>{{ fromInfo().city || fromPincode() || '—' }} → {{ toInfo().city || toPincode() || '—' }}</span></div>
-              <div class="sum__row"><span>Type</span><span>{{ itemType() === 'DOCUMENT' ? 'Document' : itemType() === 'PARCEL' ? 'Non-Document (Parcel)' : '—' }}</span></div>
+              <div class="sum__row"><span>Type</span><span>{{ itemTypeLabel() }}</span></div>
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
               @if (chosen(); as m) {
@@ -351,10 +352,12 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <div class="seg-row">
                 <div class="seg" role="radiogroup" aria-label="Type">
                   @for (t of itemTypes; track t.value) {
+                    @if (t.value !== 'LAPTOP' || hasLaptop()) {
                     <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
                             [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
                       <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
                     </button>
+                    }
                   }
                 </div>
  @if (!edit || credit) {
@@ -423,7 +426,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               }
               <div class="weights">
                 <span>Actual: <strong>{{ weights().actual | number: '1.3-3' }} kg</strong></span>
-                @if (itemType() === 'PARCEL') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
+                @if (itemType() !== 'DOCUMENT') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
                 <span>Chargeable: <strong>{{ weights().chargeable | number: '1.3-3' }} kg</strong>@if (minimumRaised()) { (client's minimum) }</span>
               </div>
       </ng-template>
@@ -722,7 +725,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             </div>
             <table class="inv__t">
               <tbody>
-                <tr><td>Type</td><td>{{ itemType() === 'DOCUMENT' ? 'Document' : 'Non-Document (Parcel)' }}</td></tr>
+                <tr><td>Type</td><td>{{ itemTypeLabel() }}</td></tr>
                 @if (awbNumber()) { <tr><td>Shipment No</td><td>{{ awbNumber() }}</td></tr> }
                 @if (referenceId()) { <tr><td>Reference ID</td><td>{{ referenceId() }}</td></tr> }
                 <tr><td>Pieces</td><td>{{ numPieces() }}</td></tr>
@@ -985,8 +988,12 @@ export class DomesticCashBooking implements OnInit {
   protected readonly booked = signal<{ id: string; number: string } | null>(null);
   protected readonly itemTypes = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
-    { value: 'PARCEL' as const, label: 'Non-Document (Parcel)', icon: 'inventory_2' }
+    { value: 'PARCEL' as const, label: 'Non-Document (Parcel)', icon: 'inventory_2' },
+    { value: 'LAPTOP' as const, label: 'Laptop', icon: 'laptop' }
   ];
+  /** Offered when the company has a Laptop package type (Masters), which carries the laptop rates. */
+  protected readonly hasLaptop = computed(() => this.itemType() === 'LAPTOP' || packageTypeOf('LAPTOP', this.packageTypeOptions()) !== null);
+  protected readonly itemTypeLabel = computed(() => { const t = this.itemType(); return t ? PACKAGE_KIND_LABELS[t] : '—'; });
   protected readonly sides = [
     { key: 'pickup', title: 'Pickup Details' },
     { key: 'delivery', title: 'Delivery Details' }
@@ -1012,7 +1019,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly previewOpen = signal(false);
 
   // Step 1
-  protected readonly itemType = signal<'DOCUMENT' | 'PARCEL' | null>('PARCEL');
+  protected readonly itemType = signal<PackageKind | null>('PARCEL');
   protected readonly awbNumber = signal('');
   protected readonly referenceId = signal('');
   protected readonly fromPincode = signal('');
@@ -1581,10 +1588,10 @@ export class DomesticCashBooking implements OnInit {
 
   /** Fills every field from the saved shipment, without the client's record overwriting the parties. */
   private fillFromSaved(): void {
-    const { shipment: s, form: f, charge, document } = this.edit!;
+    const { shipment: s, form: f, charge } = this.edit!;
     const r = splitRemarks(s.remarks);
     const codes = new Set(f.chargeLines.map((l) => l.code));
-    this.itemType.set(document ? 'DOCUMENT' : 'PARCEL');
+    this.itemType.set(savedKind(this.edit!));
     this.awbNumber.set(s.shipmentNumber);
     this.referenceId.set(r.referenceId);
     this.fromPincode.set(s.pickupPincode ?? '');
@@ -1728,7 +1735,7 @@ export class DomesticCashBooking implements OnInit {
     return i.state === 'loading' ? 'Checking…' : i.state === 'ok' ? (i.city ?? i.district ?? '✓') : '';
   }
 
-  protected setItemType(t: 'DOCUMENT' | 'PARCEL'): void {
+  protected setItemType(t: PackageKind): void {
     this.itemType.set(t);
     this.modes.set([]); this.unavailable.set([]);
     this.modeId.set(null);
@@ -1825,7 +1832,7 @@ export class DomesticCashBooking implements OnInit {
     const n = this.num(e);
     this.numPieces.set(n && n > 0 ? Math.floor(n) : null);
     // One size row covering every piece, as the earlier portal started it.
-    if (this.itemType() === 'PARCEL' && n && n > 0 && this.rows().length === 1) {
+    if (this.itemType() !== 'DOCUMENT' && n && n > 0 && this.rows().length === 1) {
       this.rows.update((rs) => [{ ...rs[0], pieces: Math.floor(n) }]);
     }
   }
@@ -2082,12 +2089,11 @@ export class DomesticCashBooking implements OnInit {
     }
   }
 
-  /** The package type the zone tariff prices by: Document or Non Document. */
+  /** The package type the zone tariff prices by: Document, Non Document or Laptop. */
   private packageTypeId(): string | null {
-    const doc = this.itemType() === 'DOCUMENT';
-    if (this.edit && doc === this.edit.document && (this.kept || this.edit.shipment.packageTypeId)) return this.edit.shipment.packageTypeId ?? null;
-    const opt = this.packageTypeOptions().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
-    return opt ? String(opt.value) : null;
+    const kind = this.itemType();
+    if (this.edit && kind === savedKind(this.edit) && (this.kept || this.edit.shipment.packageTypeId)) return this.edit.shipment.packageTypeId ?? null;
+    return packageTypeOf(kind, this.packageTypeOptions());
   }
 
   /** Every service priced for this destination and weight (one freight call each). */
@@ -2218,7 +2224,7 @@ export class DomesticCashBooking implements OnInit {
     const items: ShipmentItemRequest[] = doc
       ? [{ itemName: d['packageDescription'].trim() || 'Document', quantity: this.numPieces() || 1, weight: round3((this.docWeightGrams() ?? 0) / 1000), declaredValue: value }]
       : this.rows().map((r, i) => ({
-        itemName: d['packageDescription'].trim() || 'Parcel', quantity: r.pieces,
+        itemName: d['packageDescription'].trim() || (this.itemType() === 'LAPTOP' ? 'Laptop' : 'Parcel'), quantity: r.pieces,
         weight: round3(((r.weightGrams ?? 0) * r.pieces) / 1000),
         lengthCm: r.length, widthCm: r.width, heightCm: r.height,
         declaredValue: i === 0 ? value : null

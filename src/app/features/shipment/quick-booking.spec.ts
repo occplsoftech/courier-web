@@ -89,6 +89,21 @@ describe('QuickBooking', () => {
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);
   });
 
+  it('books a laptop on the Laptop package type, offered only when the company has it', () => {
+    const { f, c } = make();
+    const shown = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll('[aria-label="Parcel type"] [role="radio"]')).some((b) => b.textContent!.includes('Laptop'));
+    f.detectChanges();
+    expect(shown()).toBe(false);
+    c['packageTypes'].set([{ value: 'd', label: 'Document (DOC)' }, { value: 'l', label: 'Laptop (LAPTOP)' }, { value: 'nd', label: 'Non Document (NONDOC)' }]);
+    f.detectChanges();
+    expect(shown()).toBe(true);
+    c['set']('parcelType', 'LAPTOP');
+    c['set']('pieces', '1');
+    const body = c['buildRequest']('svc-1');
+    expect(body.packageTypeId).toBe('l');
+    expect(body.items[0].itemName).toBe('Laptop');
+  });
+
   it('the credit client is picked by typing part of the name or code, then arrows and Enter', () => {
     const { f, c } = make();
     c['clients'].set([{ value: 'cust-1', label: 'Sai Pharma (OCCPL0001)' }, { value: 'cust-2', label: 'Schindler India (OCCPL0002)' },
