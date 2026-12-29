@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { addDays, presetRange } from './mis-report';
+import { addDays } from '@features/attendance/attendance.util';
 import { todayIst } from './today-ist';
 
 export type DatePreset = 'all' | 'today' | 'yesterday' | 'last7' | 'last30' | 'month' | 'lastMonth';
@@ -8,6 +8,20 @@ export type DatePreset = 'all' | 'today' | 'yesterday' | 'last7' | 'last30' | 'm
 const LABELS: Record<DatePreset, string> = {
   all: 'All dates', today: 'Today', yesterday: 'Yesterday', last7: 'Last 7 days', last30: 'Last 30 days', month: 'This month', lastMonth: 'Last month'
 };
+
+/** The days a preset stands for, counted from today; '' is no limit. */
+function rangeOf(p: DatePreset, today: string): { from: string; to: string } {
+  const monthStart = today.slice(0, 8) + '01';
+  switch (p) {
+    case 'all': return { from: '', to: '' };
+    case 'today': return { from: today, to: today };
+    case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) };
+    case 'last7': return { from: addDays(today, -6), to: today };
+    case 'last30': return { from: addDays(today, -29), to: today };
+    case 'month': return { from: monthStart, to: today };
+    case 'lastMonth': { const end = addDays(monthStart, -1); return { from: end.slice(0, 8) + '01', to: end }; }
+  }
+}
 
 /** A report's From and To: a preset ("This month") or two dates of the user's own; '' is no limit. */
 export class ReportDates {
@@ -30,8 +44,7 @@ export class ReportDates {
   constructor(private readonly start: DatePreset, private readonly maxDays = 0) { this.apply(start); }
 
   apply(p: DatePreset): void {
-    const range = p === 'all' ? { from: '', to: '' }
-      : p === 'last30' ? { from: addDays(this.today, -29), to: this.today } : presetRange(p, this.today);
+    const range = rangeOf(p, this.today);
     this.preset.set(p);
     this.from.set(range.from);
     this.to.set(range.to);

@@ -29,6 +29,8 @@ import { GiveCashDialog, GiveCashDialogData } from './give-cash-dialog';
 import { todayIst } from './today-ist';
 import { TakeCashDialog, TakeCashDialogData } from './take-cash-dialog';
 
+export { todayIst };
+
 const METRIC_TITLES: Record<PerformanceMetric, string> = {
   BOOKINGS: 'Bookings', COUNTER: 'Counter payments', DELIVERIES: 'Deliveries', WALLET: 'Wallet entries',
   HANDOVERS: 'Cash handovers'
