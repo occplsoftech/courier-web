@@ -205,8 +205,8 @@ describe('AttendanceReport', () => {
     expect(to.value).toBe(addDays(TODAY, -30));
     const branch = el.querySelector('select')!;
     branch.value = 'b1'; branch.dispatchEvent(new Event('change'));
-    answer('/attendance', empty);
-    press('Download Excel');
+    answer('/attendance', { ...empty, rows: { ...empty.rows, content: [{ userId: 'a', date: TODAY, name: 'Asha', status: 'PRESENT', notMarkedOut: false, sessions: 1 }] } });
+    press('Every In and Out');
     const p = http.expectOne((r) => r.url.endsWith('/attendance/export')).request.params;
     expect([p.get('from'), p.get('to'), p.get('branchId'), p.has('search')]).toEqual([addDays(TODAY, -60), addDays(TODAY, -30), 'b1', false]);
   });
@@ -221,7 +221,7 @@ describe('AttendanceReport', () => {
     const row = (name: string, over: object) => ({ userId: name, date: TODAY, name, status: 'PRESENT', notMarkedOut: false, sessions: 1, ...over });
     answer('/attendance', { ...empty, totals: { ...empty.totals, early: 1 },
       rows: { ...empty.rows, content: [row('Asha', { earlyMinutes: 40 }), row('Bela', { overtimeMinutes: 115 })] } });
-    const heads = Array.from(el.querySelectorAll('th')).map((t) => t.textContent!.trim());
+    const heads = Array.from(el.querySelectorAll('th')).map((t) => (t.querySelector('.sort') ?? t).textContent!.trim());
     expect(heads).toContain('Early going');
     expect(heads).toContain('Overtime');
     const rows = Array.from(el.querySelectorAll('tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((d) => d.textContent!.trim()));
@@ -230,39 +230,58 @@ describe('AttendanceReport', () => {
     expect(el.querySelector('.totals')!.textContent).toContain('Left early');
   });
 
+  const people = [
+    { userId: 'a', date: TODAY, name: 'Asha', employeeId: 'E1', branch: 'Pune', status: 'PRESENT', in: `${TODAY}T03:35:00Z`, workedMinutes: 485, notMarkedOut: true, sessions: 1 },
+    { userId: 'b', date: TODAY, name: 'Bela', branch: 'Pune', status: 'PRESENT', in: `${TODAY}T07:35:00Z`, out: `${TODAY}T12:30:00Z`, lateMinutes: 80, notMarkedOut: false, sessions: 1 },
+    { userId: 'c', date: TODAY, name: 'Chetan', branch: 'Nagpur', status: 'ABSENT', notMarkedOut: false, sessions: 0 }];
+
+  function opened() {
+    const t = setup(AttendanceReport, { admin: true });
+    t.http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    t.answer('/attendance', { ...empty, rows: { ...empty.rows, content: people, totalElements: 3 } });
+    const grid = (t.fixture.componentInstance as unknown as Record<string, any>)['grid'];
+    const names = () => Array.from(t.el.querySelectorAll('tbody tr')).map((r) => r.querySelectorAll('td')[1].textContent!.trim());
+    return { ...t, grid, names };
+  }
+
   it('lists only the rows of a card picked, and again everyone on a second click', () => {
-    const { http, el, answer, press, fixture } = setup(AttendanceReport, { admin: true });
-    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
-    answer('/attendance', { ...empty, totals: { ...empty.totals, late: 2 } });
+    const { el, press, names, fixture } = opened();
+    expect(el.querySelector('.totals')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('2Present 1Absent 1Late 0Left early 1Not marked out');
     press('Late');
-    const req = http.expectOne((r) => r.url.endsWith('/attendance'));
-    expect(req.request.params.get('show')).toBe('LATE');
-    req.flush({ success: true, data: { ...empty, totals: { ...empty.totals, late: 2 } } });
     fixture.detectChanges();
     expect(el.querySelector('.totals button.on')!.textContent).toContain('Late');
-    expect(el.textContent).toContain('Clear filters');
+    expect(names()).toEqual(['Bela']);
     press('Late');
-    const again = http.expectOne((r) => r.url.endsWith('/attendance'));
-    expect(again.request.params.has('show')).toBe(false);
+    fixture.detectChanges();
+    expect(names()).toEqual(['Asha', 'Bela', 'Chetan']);
   });
 
-  it('filters by a column like Excel and downloads the same rows', async () => {
-    const { http, el, answer, press, fixture } = setup(AttendanceReport, { admin: true });
-    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
-    answer('/attendance', empty);
-    const att = el.querySelector<HTMLSelectElement>('select[aria-label="Filter attendance"]')!;
-    att.value = 'ABSENT'; att.dispatchEvent(new Event('change'));
-    http.expectOne((r) => r.url.endsWith('/attendance') && r.params.get('status') === 'ABSENT').flush({ success: true, data: empty });
-    const name = el.querySelector<HTMLInputElement>('input[aria-label="Filter name"]')!;
-    name.value = 'gite'; name.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 400));
-    const req = http.expectOne((r) => r.url.endsWith('/attendance'));
-    expect([req.request.params.get('status'), req.request.params.get('name')]).toEqual(['ABSENT', 'gite']);
-    req.flush({ success: true, data: empty });
+  it('filters under every heading, times and hours as they read, and the cards follow', () => {
+    const { el, grid, names, fixture } = opened();
+    expect(el.querySelectorAll('thead app-mis-column-filter')).toHaveLength(el.querySelectorAll('thead th').length - 1);
+    const values = (key: string) => grid.values(grid.columns().find((c: { key: string }) => c.key === key), '').values.map((v: { value: string }) => v.value);
+    expect(values('in')).toEqual(['09:05', '13:05', '']);
+    expect(values('out')).toEqual(['18:00', 'Not marked out', '']);
+    grid.filter('in', { contains: '1:05 PM', values: [], exclude: true });
     fixture.detectChanges();
-    press('Download Excel');
-    const p = http.expectOne((r) => r.url.endsWith('/attendance/export')).request.params;
-    expect([p.get('status'), p.get('name')]).toEqual(['ABSENT', 'gite']);
+    expect(names()).toEqual(['Bela']);
+    grid.filter('in', null);
+    grid.filter('workedMinutes', { contains: '8 h 5 m', values: [], exclude: true });
+    fixture.detectChanges();
+    expect(names()).toEqual(['Asha']);
+    expect(el.querySelector('.totals')!.textContent!.replace(/\s+/g, ' ').trim()).toContain('1Present 0Absent 0Late');
+  });
+
+  it('reads every page before it counts', () => {
+    const { http, el, fixture } = setup(AttendanceReport, { admin: true });
+    http.expectOne((r) => r.url.endsWith('/departments/assignable')).flush({ success: true, data: [] });
+    const page = (n: number, content: object[]) => ({ success: true, data: { ...empty, rows: { ...empty.rows, content, page: n, totalElements: 3, totalPages: 2 } } });
+    http.expectOne((r) => r.url.endsWith('/attendance') && r.params.get('page') === '0').flush(page(0, people.slice(0, 2)));
+    fixture.detectChanges();
+    expect(el.querySelector('.totals')!.textContent).toContain('—');
+    http.expectOne((r) => r.url.endsWith('/attendance') && r.params.get('page') === '1').flush(page(1, people.slice(2)));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-count]')!.textContent).toContain('3 row(s)');
   });
 });
 

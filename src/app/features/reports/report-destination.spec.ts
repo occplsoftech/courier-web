@@ -30,7 +30,7 @@ describe('Shipment reports', () => {
     const cells = Array.from(el.querySelectorAll('tbody tr:first-child td')).map((c) => c.textContent?.trim() ?? '');
     const under = (head: string) => cells[heads.findIndex((h) => h.startsWith(head))];
     expect(heads.length).toBe(cells.length);
-    expect(under('Booking Date')).toBe('2026-11-30');
+    expect(under('Booking Date')).toBe('30-11-2026');
     expect(under('Destination')).toBe('MUMBAI');
     expect(under('Destination State')).toBe('Maharashtra');
   });
