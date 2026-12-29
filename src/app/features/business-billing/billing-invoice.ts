@@ -413,7 +413,7 @@ export class BillingInvoice implements OnInit {
 
   protected cancel(): void {
     this.confirm.confirm({
-      title: 'Cancel this invoice?', message: 'Its bookings become billable again. An invoice with payments recorded cannot be cancelled.',
+      title: 'Cancel this invoice?', message: 'Its bookings become billable again, and a final invoice\'s number is given to the next invoice. An invoice with payments recorded cannot be cancelled.',
       confirmLabel: 'Cancel invoice', danger: true
     }).subscribe((ok) => {
       if (!ok) return;
