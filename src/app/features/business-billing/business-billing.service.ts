@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledShipment, UnbilledSummary, UploadedProof
+  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** Business customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -20,10 +20,6 @@ export class BusinessBillingService {
   }
   generate(customerId: string, asOf?: string | null, from?: string | null) {
     return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null, from: from || null });
-  }
-  /** Every customer's shipments not on an invoice yet, booked between the dates (both optional). */
-  unbilledShipments(from?: string, to?: string) {
-    return this.api.get<UnbilledShipment[]>(`${API.customerInvoices}/unbilled-shipments`, { from, to });
   }
   /** One proforma for exactly these shipments of the customer. */
   generateFor(customerId: string, from: string, asOf: string, shipmentIds: string[]) {

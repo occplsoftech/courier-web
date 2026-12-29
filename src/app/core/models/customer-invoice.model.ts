@@ -139,15 +139,6 @@ export interface UnbilledSummary {
   ratePending?: number;
 }
 
-/** One row of the unbilled shipments report. A `ratePending` one cannot be billed until it has a price. */
-export interface UnbilledShipment {
-  shipmentId: string; shipmentNumber: string; bookingDate: string;
-  customerId: string; customerCode?: string | null; customerName?: string | null;
-  consignee?: string | null; destinationPincode?: string | null; destinationCity?: string | null;
-  mode?: string | null; paymentMode?: string | null; quantity: number; weight: number;
-  taxable: number; gst: number; expense: number; amount: number; ratePending: boolean;
-}
-
 export interface RecordPaymentRequest {
   amount: number; paidOn?: string | null; method: PaymentMethod; reference?: string | null; remarks?: string | null;
   proofUrl?: string | null; proofName?: string | null;
