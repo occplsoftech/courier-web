@@ -39,7 +39,7 @@ import { BUSINESS, PUBLIC_PAGE_CONTENT, PUBLIC_PAGE_LINKS, PublicPageKey } from 
             <a [routerLink]="'/' + link.key">{{ link.label }}</a>
           }
         </nav>
-        <p class="text-caption">© {{ year }} {{ business.legalName }} All rights reserved.@if (business.gstin) { GSTIN {{ business.gstin }}. }</p>
+        <p class="text-caption">© {{ year }} {{ business.legalName }}. All rights reserved.@if (business.gstin) { GSTIN {{ business.gstin }}. }</p>
       </footer>
     </div>
   `,

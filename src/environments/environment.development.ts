@@ -3,7 +3,7 @@
 export const environment = {
   production: false,
   apiBaseUrl: '/api/v1',
-  appName: 'Courier SaaS (dev)',
+  appName: 'OCCPL Logistics Pvt Ltd',
   version: '0.1.0',
   envLabel: 'development',
   accessTokenSkewSeconds: 30,

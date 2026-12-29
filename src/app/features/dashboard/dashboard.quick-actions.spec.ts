@@ -21,7 +21,7 @@ function render(roles: string[], permissions: string[]): HTMLElement {
       { provide: MasterDataService, useValue: { branchDirectory: () => of([]) } },
       { provide: AuthService, useValue: {
         roles: signal(roles), permissions: signal(permissions), user: signal({ userId: 'me', branchId: 'b1', hubId: null }),
-        displayName: signal('Sandhya'), hasRole: (r: string) => roles.includes(r), hasAnyRole: (l: string[]) => l.some((r) => roles.includes(r)) } }
+        displayName: signal('Sandhya'), companyName: signal('OCCPL Logistics Pvt Ltd'), hasRole: (r: string) => roles.includes(r), hasAnyRole: (l: string[]) => l.some((r) => roles.includes(r)) } }
     ]
   });
   const f = TestBed.createComponent(Dashboard);

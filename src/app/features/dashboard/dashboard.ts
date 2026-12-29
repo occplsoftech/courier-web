@@ -258,7 +258,7 @@ export class Dashboard implements OnInit {
   private readonly nav = inject(NavigationService);
 
   readonly now = new Date();
-  readonly companyName = environment.appName;
+  get companyName(): string { return this.auth.companyName() || environment.appName; }
 
   readonly loading = signal(true);
   readonly error = signal(false);

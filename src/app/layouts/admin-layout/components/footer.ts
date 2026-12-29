@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { AuthService } from '@core/auth/auth.service';
 import { environment } from '@env/environment';
 
 /** App footer: copyright, version and build environment. */
@@ -8,7 +9,7 @@ import { environment } from '@env/environment';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="ft">
-      <span class="ft__copy">© {{ year }} Courier SaaS. All rights reserved.</span>
+      <span class="ft__copy">© {{ year }} {{ company() }}. All rights reserved.</span>
       <span class="ft__meta">
         <a href="#">Privacy</a><a href="#">Terms</a><a href="#">Support</a>
         <span class="ft__ver">v{{ version }}</span>
@@ -31,6 +32,9 @@ import { environment } from '@env/environment';
   `]
 })
 export class Footer {
+  private readonly auth = inject(AuthService);
+  /** The signed-in company; the platform's own screens show the app's name. */
+  protected readonly company = computed(() => this.auth.companyName() || environment.appName);
   protected readonly year = new Date().getFullYear();
   protected readonly version = environment.version;
   protected readonly env = environment.envLabel;

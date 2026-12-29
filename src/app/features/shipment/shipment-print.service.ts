@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
+import { environment } from '@env/environment';
 import { AuthService } from '@core/auth/auth.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ShipmentCharge, ShipmentResponse } from '@core/models/shipment.model';
@@ -139,7 +140,7 @@ export class ShipmentPrintService {
         ? this.masters.pincodeGeo(s.deliveryPincode, s.destinationAreaId).pipe(catchError(() => of(null)))
         : of(null)
     }).pipe(map(({ company, bookingGeo, deliveryGeo }): ConsignmentPrintData => ({
-      companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
+      companyName: company?.companyName ?? this.auth.companyName() ?? environment.appName,
       companyLogo: company?.logo ?? this.auth.companyLogo(),
       companyAddress: companyAddressLine(company),
       companyGst: company?.gstNumber ?? null,
@@ -196,7 +197,7 @@ export class ShipmentPrintService {
   labelData(s: ShipmentResponse, l: PrintLabels): Observable<ShipmentLabelData> {
     return this.companyProfile.get().pipe(catchError(() => of(null)), map((company) => {
       const data: ShipmentLabelData = {
-        companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
+        companyName: company?.companyName ?? this.auth.companyName() ?? environment.appName,
         companyLogo: company?.logo ?? this.auth.companyLogo(),
         trackingNumber: s.trackingNumber,
         shipmentNumber: s.shipmentNumber,
