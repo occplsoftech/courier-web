@@ -103,6 +103,8 @@ export interface InvoiceSettings {
   sacCode?: string | null; serviceDescription?: string | null; terms?: string | null;
   /** The company PAN printed on the invoice; empty = the company profile's. */
   panNumber?: string | null;
+  /** The company GSTIN printed on the invoice; empty = the company profile's. */
+  gstNumber?: string | null;
   /** Read-only: what the next final invoice would be numbered today. */
   nextInvoiceNumber?: string | null;
   /** The invoice footer's contact; empty = the company profile's. */

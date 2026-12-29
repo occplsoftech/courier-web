@@ -67,6 +67,15 @@ describe('TaxInvoiceSheet', () => {
     }
   });
 
+  it('prints the company GSTIN under its address and under the bank details, and nowhere when it is not set', () => {
+    const el = render(sample({ issuer: { ...sample().issuer!, gstNumber: '27BBBBB1111B1Z5' } }));
+    expect(el.querySelector('.ti-co .ti-gst')!.textContent).toBe('GSTIN : 27BBBBB1111B1Z5');
+    expect(el.querySelector('.ti-bank .ti-gst')!.textContent).toBe('GSTIN : 27BBBBB1111B1Z5');
+    expect(el.textContent!.split('27BBBBB1111B1Z5').length).toBe(3);
+    TestBed.resetTestingModule();
+    expect(render(sample({ issuer: { ...sample().issuer!, gstNumber: null } })).querySelector('.ti-gst')).toBeNull();
+  });
+
   it('prints IGST for a customer in another state', () => {
     const inv = sample({ tax: { ...sample().tax!, intraState: false, cgstAmount: 0, sgstAmount: 0, igstAmount: 4919.4, supplyState: 'Karnataka' } });
     const text = render(inv).textContent!.replace(/\s+/g, ' ');

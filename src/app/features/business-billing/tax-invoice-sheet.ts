@@ -41,7 +41,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           <td class="ti-co" rowspan="4">
             <strong>{{ co?.name }}</strong>
             @if (co?.address) { <div><b>Address :</b> {{ co?.address }}</div> }
-            @if (co?.gstNumber) { <div><b>GSTIN : {{ co?.gstNumber }}</b></div> }
+            @if (co?.gstNumber) { <div class="ti-gst"><b>GSTIN : {{ co?.gstNumber }}</b></div> }
           </td>
           <th>STATE</th><td>{{ co?.state || '—' }}</td>
         </tr>
@@ -98,6 +98,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
             <div><b>IFSC :</b> {{ co?.bankIfsc || '—' }}</div>
             <div><b>Bank :</b> {{ co?.bankName || '—' }}</div>
             <div><b>Branch :</b> {{ co?.bankBranch || '—' }}</div>
+            @if (co?.gstNumber) { <div class="ti-gst"><b>GSTIN : {{ co?.gstNumber }}</b></div> }
           </td>
           <td class="ti-freight">
             <div class="ti-fc">Final Charges</div>
@@ -118,7 +119,6 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
             <b>Registered Office :</b>
             <div><b>{{ co?.name }}</b></div>
             @if (co?.address) { <div><b>Address</b> {{ co?.address }}</div> }
-            @if (co?.gstNumber) { <div><b>GST NO</b> {{ co?.gstNumber }}</div> }
           </td>
           <td class="ti-c"><b>RECEIVER'S SEAL &amp; SIGNATURE</b></td>
           <td class="ti-c"><div class="ti-auth"><b>For {{ co?.name }} :</b>
@@ -213,6 +213,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .n { text-align:right !important; }
     .ti-c { text-align:center !important; }
     .ti-words { padding:12px 8px !important; }
+    .ti-co .ti-gst, .ti-bank .ti-gst { margin-top:8px; font-size:13px; }
     .ti-sign td { width:33%; height:120px; } .ti-sign .ti-contact { height:auto; padding:12px !important; }
     /* The flex box sits inside the cell: display:flex on the td itself takes it out of the table layout. */
     .ti-auth { display:flex; flex-direction:column; justify-content:space-between; min-height:108px; }

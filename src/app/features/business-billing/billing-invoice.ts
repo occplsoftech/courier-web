@@ -175,10 +175,14 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
     .inv-link { color:var(--brand-700); font-weight:600; } .inv-upload { color:var(--brand-700); font-weight:600; cursor:pointer; }
     .inv-x { border:0; background:transparent; color:var(--content-muted); cursor:pointer; font-size:15px; } .inv-x:hover { color:var(--danger); }
     @media (max-width:960px){ .inv-pay { grid-template-columns:1fr 1fr; } .inv-file { grid-column:1 / -1; } }
+    /* No page margin: the browser then prints no header or footer of its own (date, "Customer Invoice", web address).
+       The margin is the sheet's padding, repeated on every page. */
+    @page { size:A4; margin:0; }
     @media print {
       body * { visibility:hidden !important; }
       .inv-sheet, .inv-sheet * { visibility:visible !important; }
-      .inv-sheet { position:absolute; left:0; top:0; width:100%; border:0; padding:0; }
+      .inv-sheet { position:absolute; left:0; top:0; width:100%; box-sizing:border-box; border:0; border-radius:0; margin:0; padding:10mm; overflow:visible;
+        -webkit-box-decoration-break:clone; box-decoration-break:clone; }
       .inv-noprint { display:none !important; }
     }
   `]

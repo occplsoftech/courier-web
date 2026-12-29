@@ -41,8 +41,10 @@ import { BusinessBillingService } from './business-billing.service';
 
         <app-card>
           <h2 class="h">Printed on the invoice</h2>
-          <p class="note">Printed on proformas and tax invoices. Leave the PAN empty to print the company profile's.</p>
+          <p class="note">Printed on proformas and tax invoices. Leave the GST no. or PAN empty to print the company profile's.</p>
           <div class="g">
+            <app-input [control]="c.gstNumber" label="Company GST no." placeholder="27AAAAA0000A1Z5" [maxLength]="15"
+              errorMessage="15 characters, like 27AAAAA0000A1Z5" />
             <app-input [control]="c.panNumber" label="Company PAN no." placeholder="AAAAA0000A" [maxLength]="10"
               errorMessage="10 characters, like AAAAA0000A" />
             <app-input [control]="c.msmeRegNo" label="MSME reg. no." [maxLength]="50" />
@@ -132,6 +134,7 @@ export class BillingSettings implements OnInit {
   protected readonly c = {
     nextInvoiceNo: new FormControl<number>(1, { nonNullable: true, validators: [Validators.required, Validators.min(1)] }),
     defaultCreditDays: new FormControl<number>(0, { nonNullable: true, validators: [Validators.min(0), Validators.max(365)] }),
+    gstNumber: new FormControl<string>('', { nonNullable: true, validators: [Validators.pattern(/^\s*$|^\s*[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]\s*$/)] }),
     panNumber: new FormControl<string>('', { nonNullable: true, validators: [Validators.pattern(/^\s*$|^\s*[A-Za-z]{5}[0-9]{4}[A-Za-z]\s*$/)] }),
     msmeRegNo: text(), sacCode: text(), serviceDescription: text(), bankAccountNo: text(), bankIfsc: text(),
     bankName: text(), bankBranch: text(), terms: text(),
@@ -154,7 +157,7 @@ export class BillingSettings implements OnInit {
     const blank = (s: string) => (s.trim() ? s.trim() : null);
     const body: InvoiceSettings = {
       nextInvoiceNo: Number(v.nextInvoiceNo), defaultCreditDays: Number(v.defaultCreditDays || 0),
-      panNumber: blank(v.panNumber)?.toUpperCase() ?? null, msmeRegNo: blank(v.msmeRegNo), sacCode: blank(v.sacCode), serviceDescription: blank(v.serviceDescription),
+      gstNumber: blank(v.gstNumber)?.toUpperCase() ?? null, panNumber: blank(v.panNumber)?.toUpperCase() ?? null, msmeRegNo: blank(v.msmeRegNo), sacCode: blank(v.sacCode), serviceDescription: blank(v.serviceDescription),
       bankAccountNo: blank(v.bankAccountNo), bankIfsc: blank(v.bankIfsc)?.toUpperCase() ?? null,
       bankName: blank(v.bankName), bankBranch: blank(v.bankBranch), terms: blank(v.terms),
       invoicePhone: blank(v.invoicePhone), invoiceEmail: blank(v.invoiceEmail), invoiceWebsite: blank(v.invoiceWebsite)
@@ -195,7 +198,7 @@ export class BillingSettings implements OnInit {
     this.stamp.set(s.stampDataUrl ?? null);
     this.form.setValue({
       nextInvoiceNo: s.nextInvoiceNo ?? 1, defaultCreditDays: s.defaultCreditDays ?? 0,
-      panNumber: s.panNumber ?? '', msmeRegNo: s.msmeRegNo ?? '', sacCode: s.sacCode ?? '', serviceDescription: s.serviceDescription ?? '',
+      gstNumber: s.gstNumber ?? '', panNumber: s.panNumber ?? '', msmeRegNo: s.msmeRegNo ?? '', sacCode: s.sacCode ?? '', serviceDescription: s.serviceDescription ?? '',
       bankAccountNo: s.bankAccountNo ?? '', bankIfsc: s.bankIfsc ?? '', bankName: s.bankName ?? '',
       bankBranch: s.bankBranch ?? '', terms: s.terms ?? '',
       invoicePhone: s.invoicePhone ?? '', invoiceEmail: s.invoiceEmail ?? '', invoiceWebsite: s.invoiceWebsite ?? ''
