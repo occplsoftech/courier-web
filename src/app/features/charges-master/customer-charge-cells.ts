@@ -26,6 +26,7 @@ export const CHARGE_COLUMNS: ChargeColumn[] = [
   { key: 'HANDLING', label: 'Handling', kind: 'charge', width: 110 },
   { key: 'INSURANCE', label: 'Insurance', kind: 'charge', width: 110 },
   { key: 'REVERSE_PICKUP', label: 'Reverse pick up', kind: 'charge', width: 110 },
+  { key: 'REVERSE_PACKING', label: 'Reverse packing', kind: 'charge', width: 110 },
   { key: 'TO_PAY', label: 'To-Pay', kind: 'charge', width: 110 },
   { key: 'APPOINTMENT', label: 'Appointment', kind: 'charge', width: 150 },
   { key: 'COD', label: 'COD', kind: 'charge', width: 150 },

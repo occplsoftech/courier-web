@@ -145,6 +145,8 @@ export interface RateCard {
   customerId?: string | null;
   /** The business customer a customer card belongs to (list only). */
   customerName?: string | null;
+  /** A customer card whose lanes also price the way back (reverse pickup). */
+  reversePickup?: boolean;
 }
 
 export interface RateCardRequest {
@@ -158,6 +160,8 @@ export interface RateCardRequest {
   totalRounding: TotalRounding;
   description: string | null;
   version?: number | null;
+  /** Customer cards only; left out = unchanged. */
+  reversePickup?: boolean;
 }
 
 export interface LaneRequest {

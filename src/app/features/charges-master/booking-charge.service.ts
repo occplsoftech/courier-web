@@ -3,7 +3,7 @@ import { HttpContext } from '@angular/common/http';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 
-export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'COD' | 'OTHER'
+export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'REVERSE_PACKING' | 'COD' | 'OTHER'
   | 'INSURANCE' | 'APPOINTMENT' | 'TO_PAY' | 'INSTALLATION';
 export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_FREIGHT' | 'PERCENT_OF_COD';
 
@@ -19,6 +19,8 @@ export interface ChargeQuoteLine {
 }
 export interface ChargeQuoteRequest {
   customerId: string | null; serviceTypeId?: string | null; freight: number; chargeableWeight: number; pieces: number; codAmount: number | null;
+  /** Booked as a Reverse Shipment: only then the reverse pick up and packing charges are offered to a customer. */
+  returnPickup?: boolean;
 }
 export interface CodSlab { from: number; to: number; percent: number; }
 /** A business customer's automatic settings (V195); null fields = not set / the system's rule. */

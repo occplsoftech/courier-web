@@ -733,6 +733,21 @@ describe('DomesticCashBooking', () => {
       expect(c['fov']()).toBe(150);
     });
 
+    it('asks for the reverse charges only on a reverse shipment, and drops old ones from a forward edit', () => {
+      const c = makeCredit();
+      c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+      const quote = vi.spyOn(c['chargeMaster'], 'quote');
+      const mode = { serviceTypeId: 'svc-air', freight: 1800, chargeable: 5 };
+      c['loadChargeLines'](mode);
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ returnPickup: false }));
+      c['edit'] = { form: { chargeLines: [{ code: 'REVERSE_PICKUP', amount: 300 }, { code: 'PICKUP', amount: 50 }] } };
+      expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['PICKUP']);
+      c['reverse'].set(true);
+      expect(c['withSavedCharges']([]).map((l: { code: string }) => l.code)).toEqual(['REVERSE_PICKUP', 'PICKUP']);
+      c['loadChargeLines'](mode);
+      expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ returnPickup: true }));
+    });
+
     it('a branch user types FOV, pickup and delivery: the set charge is filled in, and only ticked ones show a box', () => {
       TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { credit: true } } } });
       const f = TestBed.createComponent(DomesticCashBooking);

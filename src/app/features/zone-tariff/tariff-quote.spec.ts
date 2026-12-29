@@ -60,4 +60,32 @@ describe('TariffQuote — All to All, changing the business customer', () => {
     c['setCustomer']('cust-a');
     http.expectNone((r) => r.url.endsWith('/rate-calculator'));
   });
+
+  it("lists the customer's own charges, and only the rest as Other charges", () => {
+    const { f, c, http, el } = setup();
+    c['setCustomer']('cust-a');
+    c['check']();
+    const data = result('Customer A rate', 2596);
+    Object.assign(data.rows[0], { freight: 1800, otherCharges: 430.1, gst: 396,
+      customerCharges: [{ name: 'Pick up Charges', amount: 50 }, { name: 'Delivery Charges', amount: 350 }] });
+    calc(http).flush({ success: true, data });
+    f.detectChanges();
+    const lines = Array.from(el.querySelectorAll('.rate__breakup tr')).map((r) => r.textContent!.trim());
+    expect(lines.some((l) => l.startsWith('Pick up Charges') && l.includes('50.00'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('Delivery Charges') && l.includes('350.00'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('Other charges') && l.includes('30.10'))).toBe(true);
+  });
+
+  it('sends the reverse pickup tick only with a customer, and re-prices when it changes', () => {
+    const { f, c, http, el } = setup();
+    expect(el.querySelector('[data-reverse]')).toBeNull();
+    c['setCustomer']('cust-a');
+    c['check']();
+    const first = calc(http);
+    expect(first.request.body.reversePickup).toBe(false);
+    first.flush({ success: true, data: result('Customer A rate', 100) });
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-reverse]')!.click();
+    expect(calc(http).request.body.reversePickup).toBe(true);
+  });
 });
