@@ -18,6 +18,7 @@ import { BranchTable, BranchPerms, BranchAction } from './components/branch-tabl
 import { BranchFilter } from './components/branch-filter';
 import { AssignManagerDialog } from './components/assign-manager-dialog';
 import { BranchService, Lookup } from './branch.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
@@ -105,10 +106,10 @@ export class BranchList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       branchType: f.branchType as unknown as string | undefined,
       status: f.status as unknown as string | undefined,
       city: f.city, state: f.state, postalCode: f.postalCode,
@@ -196,8 +197,8 @@ export class BranchList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'branchCode').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

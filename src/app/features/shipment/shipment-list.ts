@@ -154,10 +154,10 @@ export class ShipmentList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       status: excludingCancelled(f.status) as unknown as string,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
       bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId,
@@ -236,8 +236,8 @@ export class ShipmentList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    this.service.exportAll(this.buildQuery()).subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

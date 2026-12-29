@@ -13,6 +13,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
@@ -195,9 +196,9 @@ export class WalletRechargeReport implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       ...(this.status() ? { status: this.status()! } : {}),
       ...(this.mode() ? { mode: this.mode()! } : {}),
       ...(this.fromDate() ? { fromDate: this.fromDate() } : {}),
@@ -266,8 +267,8 @@ export class WalletRechargeReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.rechargeAttempts(this.buildQuery(200)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.rechargeAttempts(q), this.buildQuery(), 'createdDate').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

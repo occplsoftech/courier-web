@@ -15,6 +15,7 @@ import { CustomerTable, CustomerPerms, CustomerAction } from './components/custo
 import { CustomerFilter } from './components/customer-filter';
 import { CustomerService } from './customer.service';
 import { mayChangeStatus } from './customer-access';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MatDialog } from '@angular/material/dialog';
 import { SendSummaryDialog, SendSummaryDialogData, SendSummaryResult } from './components/send-summary-dialog';
@@ -97,10 +98,10 @@ export class CustomerList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       customerType: (this.businessOnly ? ['BUSINESS'] : f.customerType) as unknown as string | undefined,
       status: f.status as unknown as string | undefined,
       paymentMode: f.paymentMode as unknown as string | undefined,
@@ -158,8 +159,8 @@ export class CustomerList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'customerCode').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

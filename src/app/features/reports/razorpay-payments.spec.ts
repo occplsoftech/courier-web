@@ -106,4 +106,23 @@ describe('RazorpayPayments', () => {
     expect(req.request.body.columns.gatewayStatus).toEqual({ contains: '', exclude: false, values: ['QR_EXPIRED'] });
     req.flush({ success: true, data: result([row()]) });
   });
+
+  it('exports every payment the filters leave, not only the page on screen', () => {
+    const { fixture, http } = setup(true);
+    const search = () => http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search'));
+    search().flush({ success: true, data: { ...result([row()]), totalElements: 150 } });
+    const c = fixture.componentInstance as unknown as Record<string, any>;
+    const download = vi.spyOn(c as any, 'download').mockImplementation((() => undefined) as any);
+    c['exportCsv']();
+    const pageOf = (from: number, n: number) => Array.from({ length: n }, (_, i) => row({ paymentId: `p${from + i}` }));
+    const first = search();
+    expect(first.request.body).toMatchObject({ page: 0, size: 100, from: monthStartIst() });
+    first.flush({ success: true, data: { ...result(pageOf(0, 100)), totalElements: 150, size: 100 } });
+    const second = search();
+    expect(second.request.body).toMatchObject({ page: 1, size: 100, from: monthStartIst() });
+    second.flush({ success: true, data: { ...result(pageOf(100, 50)), totalElements: 150, page: 1, size: 100 } });
+    expect((download.mock.calls[0] as unknown[][])[0].length).toBe(150);
+    expect(c['exporting']()).toBe(false);
+    http.verify();
+  });
 });

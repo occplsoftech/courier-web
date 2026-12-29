@@ -13,6 +13,7 @@ import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DistrictFreightTable, DistrictFreightPerms, DistrictFreightAction } from './components/district-freight-table';
@@ -127,9 +128,9 @@ export class DistrictFreightList implements OnInit {
     this.load();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       branchId: this.branchFilter.value ?? undefined,
       districtId: this.districtFilter.value ?? undefined,
       status: this.statusFilter.value ?? undefined
@@ -187,8 +188,8 @@ export class DistrictFreightList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'createdDate').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

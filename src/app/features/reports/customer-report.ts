@@ -14,6 +14,7 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { CustomerFilter } from '../customer/components/customer-filter';
 import { CustomerStatusBadge } from '../customer/components/customer-status-badge';
 import { CustomerService } from '../customer/customer.service';
+import { exportAllRows } from '@shared/utils/all-pages.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 
 /**
@@ -119,10 +120,10 @@ export class CustomerReport implements OnInit {
     this.loadStats();
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     const f = this.filters();
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       customerType: f.customerType as unknown as string | undefined,
       status: f.status as unknown as string | undefined
     };
@@ -168,8 +169,8 @@ export class CustomerReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'customerCode').subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }

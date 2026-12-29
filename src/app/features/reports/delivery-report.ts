@@ -171,9 +171,9 @@ export class DeliveryReport implements OnInit {
     };
   }
 
-  private buildQuery(size?: number): PageQuery {
+  private buildQuery(): PageQuery {
     return {
-      ...this.query, ...(size ? { size, page: 0 } : {}),
+      ...this.query,
       ...this.filterRequest(), status: this.filterRequest().status as unknown as string | undefined
     };
   }
@@ -206,8 +206,8 @@ export class DeliveryReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
-      next: (p) => { this.download(p.content); this.exporting.set(false); },
+    this.service.exportAll(this.buildQuery()).subscribe({
+      next: (rows) => { this.download(rows); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
