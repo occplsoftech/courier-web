@@ -173,6 +173,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
           @if (canEdit()) {
             <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button>
           }
+          @if (canRecalculate()) {
+            <app-button variant="stroked" icon="price_change" [loading]="recalcBusy()" (pressed)="recalculate()" data-recalculate>Recalculate charges</app-button>
+          }
           @if (canForward()) {
             <app-button variant="stroked" icon="local_shipping" (pressed)="forward()">Forward to courier</app-button>
           }
@@ -780,6 +783,12 @@ export class ShipmentView implements OnInit {
     }
     return st === 'BOOKED' || (this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && st !== 'CANCELLED');
   });
+  /** Company admin, as on Recalculate Charges; an international or cancelled booking is never priced again. */
+  readonly canRecalculate = computed(() => {
+    const s = this.shipment();
+    return !!s && !s.international && s.status !== 'CANCELLED' && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
+  });
+  readonly recalcBusy = signal(false);
   /** The package description: every item's name, as the booking screens save it. */
   readonly description = computed(() => [...new Set((this.shipment()?.items ?? []).map((i) => i.itemName))].join(', '));
   /** Edit Description: anyone with edit rights, at any status but cancelled (only the description changes). */
@@ -1326,6 +1335,24 @@ export class ShipmentView implements OnInit {
 
   edit(): void {
     this.router.navigate(this.shipment()?.international ? ['/shipments/international', this.id, 'edit'] : ['/shipments', this.id, 'edit']);
+  }
+
+  /** Opens Recalculate Charges on this one shipment: its amount now and after, before anything is changed. */
+  recalculate(): void {
+    this.recalcBusy.set(true);
+    this.service.editForm(this.id).subscribe({
+      next: (f) => {
+        this.recalcBusy.set(false);
+        if (!f.businessCustomerId) {
+          this.notify.error('Only a business customer\'s credit booking can be recalculated. Use Edit for this one.');
+          return;
+        }
+        const day = this.shipment()!.bookingDate.slice(0, 10);
+        this.router.navigate(['/business-customer/recalculate-charges'],
+          { queryParams: { customerId: f.businessCustomerId, from: day, to: day, shipmentId: this.id } });
+      },
+      error: (e) => { this.recalcBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not open Recalculate Charges.'); }
+    });
   }
 
   private buildPrintData(c: ShipmentCharge) {
