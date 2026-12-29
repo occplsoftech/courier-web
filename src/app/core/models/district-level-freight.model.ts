@@ -122,7 +122,7 @@ export interface FreightCalculationRequest {
   /** Consignor (sender) pincode: a Business Customer's rates are priced from it, not the booking branch's. */
   originPincode?: string | null;
   /** Booked as a Reverse Shipment: the ODA charge goes by originPincode, where it is picked up. Older servers ignore it. */
-  returnPickup?: boolean;
+  reversePickup?: boolean;
 }
 
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own

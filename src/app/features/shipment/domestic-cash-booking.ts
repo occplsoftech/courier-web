@@ -2080,7 +2080,7 @@ export class DomesticCashBooking implements OnInit {
         numberOfPackages: this.numPieces() || 1, bookingDate: this.edit?.bookingDate() ?? null,
         // A credit client's card prices from the sender's pincode, wherever the booking is made.
         originPincode: /^\d{6}$/.test(this.fromPincode()) ? this.fromPincode() : null,
-        ...(this.credit && this.reverse() ? { returnPickup: true } : {})
+        ...(this.credit && this.reverse() ? { reversePickup: true } : {})
       }, { silent: true }).pipe(
         map((r): ModeRate => {
           const freight = Number(r.baseFreight ?? 0);
