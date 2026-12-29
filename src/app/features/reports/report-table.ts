@@ -126,6 +126,8 @@ import { ReportColumn, ReportGrid, readable } from './report-grid';
     .sel { width:44px; text-align:center; }
     .sel input { width:18px; height:18px; cursor:pointer; accent-color:var(--brand-600); }
     tfoot td { position:sticky; bottom:0; z-index:2; background:var(--surface-muted); font-weight:700; border-top:1px solid var(--surface-border); }
+    /* "Total" stays with the first column, or a scrolled total would sit under its heading. */
+    .tbl:not(.tbl--sel) tfoot td:nth-child(2), .tbl--sel tfoot td:nth-child(3) { left:0; z-index:3; box-shadow:1px 0 0 var(--surface-border); }
     .sk__bar { display:block; height:12px; width:60%; border-radius:6px; background:var(--surface-muted); animation:pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity:.4; } }
     .empty { display:flex; flex-direction:column; align-items:center; gap:6px; padding:40px 16px; color:var(--content-muted); }

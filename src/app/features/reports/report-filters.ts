@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { addDays, presetRange } from './mis-report';
-import { todayIst } from './user-performance-report';
+import { todayIst } from './today-ist';
 
 export type DatePreset = 'all' | 'today' | 'yesterday' | 'last7' | 'last30' | 'month' | 'lastMonth';
 
@@ -26,7 +26,8 @@ export class ReportDates {
     return f === t ? day(f) : `${day(f)} to ${day(t)}`;
   });
 
-  constructor(private readonly start: DatePreset) { this.apply(start); }
+  /** `maxDays`: the most days the server answers for at once; such a report always has both dates. */
+  constructor(private readonly start: DatePreset, private readonly maxDays = 0) { this.apply(start); }
 
   apply(p: DatePreset): void {
     const range = p === 'all' ? { from: '', to: '' }
@@ -38,8 +39,12 @@ export class ReportDates {
 
   /** One date of the user's own; the other follows when it would end up on the wrong side. */
   set(which: 'from' | 'to', value: string): void {
+    if (this.maxDays && !value) return;
     this[which].set(value);
     if (this.from() && this.to() && this.from() > this.to()) (which === 'from' ? this.to : this.from).set(value);
+    if (this.maxDays && this.to() > addDays(this.from(), this.maxDays - 1)) {
+      if (which === 'from') this.to.set(addDays(value, this.maxDays - 1)); else this.from.set(addDays(value, 1 - this.maxDays));
+    }
     this.preset.set(!this.from() && !this.to() ? 'all' : null);
   }
 
@@ -112,7 +117,13 @@ export class ReportFilters {
     [...(this.allDates() ? ['all' as const] : []), 'today', 'yesterday', 'last7', 'last30', 'month', 'lastMonth']);
   protected readonly labels = LABELS;
 
-  protected onDate(which: 'from' | 'to', e: Event): void { this.dates()?.set(which, (e.target as HTMLInputElement).value); this.changed.emit(); }
+  protected onDate(which: 'from' | 'to', e: Event): void { 
+    const input = e.target as HTMLInputElement;
+    this.dates()?.set(which, input.value);
+    // An emptied date a report cannot do without comes back.
+    input.value = this.dates()?.[which]() ?? '';
+    this.changed.emit();
+  }
   protected onReset(): void { this.dates()?.reset(); this.cleared.emit(); }
 }
 

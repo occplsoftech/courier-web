@@ -16,6 +16,8 @@ export interface ReportColumn<T> {
   /** What the heading's filter, the sort and the export work on; the row's own `key` when left out. */
   value?: (row: T) => Cell;
   width?: string;
+  /** How a value reads in the cell ("485" as "8 h 5 m"), for its filter and the export; sorting stays on the value. */
+  text?: (value: string) => string;
   /** A shipment status: the filter lists it as the coloured badge. */
   shipmentStatus?: boolean;
   /** A column of buttons: no filter, no sort, not exported. */
@@ -34,6 +36,8 @@ export interface ReportGridOptions<T> {
   footer?: boolean;
   /** Rows that are listed but left out of the totals answer false (a cancelled invoice). */
   counted?: (row: T) => boolean;
+  /** Narrows the rows further than the headings do (a card that was picked); null for all of them. */
+  pick?: () => ((row: T) => boolean) | null;
 }
 
 /**
@@ -48,6 +52,8 @@ export interface ReportGrid<T> {
   readonly size: WritableSignal<number>;
   /** The rows the heading filters leave, sorted: what is on screen, totalled and exported. */
   readonly shown: Signal<T[]>;
+  /** What the heading filters leave, before `pick`: for the counts on the cards one picks from. */
+  readonly matched: Signal<T[]>;
   readonly pager: ClientPager<T>;
   readonly footer: boolean;
   filter(key: string, f: MisColumnFilter | null): void;
@@ -80,8 +86,14 @@ export function reportGrid<T>(
     return tests.length ? rows().filter((r) => tests.every((t) => t(r))) : rows();
   };
 
+  const picked = (list: T[]): T[] => {
+    const wanted = options.pick?.();
+    return wanted ? list.filter(wanted) : list;
+  };
+  const matched = computed(() => passing());
+
   const shown = computed(() => {
-    const list = passing();
+    const list = picked(matched());
     const s = sort();
     const column = s && byKey().get(s.key);
     if (!s || !column) return list;
@@ -100,7 +112,7 @@ export function reportGrid<T>(
 
   return {
     columns: computed(() => allColumns().filter((c) => !c.exportOnly)),
-    filters, sort, size, shown, pager, sum,
+    filters, sort, size, shown, matched, pager, sum,
     filterCount: computed(() => Object.keys(filters()).filter((k) => byKey().has(k)).length),
     footer: !!options.footer,
     filter(key, f) {
@@ -117,7 +129,7 @@ export function reportGrid<T>(
     values(column, contains) {
       const wanted = contains.trim().toLowerCase();
       const found = new Map<string, { value: string; count: number }>();
-      for (const row of passing(column.key)) {
+      for (const row of picked(passing(column.key))) {
         const value = filterText(column, row);
         if (wanted && !matches(column, value, wanted)) continue;
         const seen = found.get(value.toLowerCase());
@@ -172,8 +184,10 @@ function filterText<T>(c: ReportColumn<T>, row: T): string {
   return typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v).trim();
 }
 
+interface Readable { type?: MisColumn['type']; text?: (value: string) => string; }
+
 /** A search finds what is stored and what is read on screen (24-12-2026 as well as 2026-12-24). */
-function matches(c: { type?: MisColumn['type'] }, value: string, wanted: string): boolean {
+function matches(c: Readable, value: string, wanted: string): boolean {
   return value.toLowerCase().includes(wanted) || readable(c, value).toLowerCase().includes(wanted);
 }
 
@@ -187,8 +201,9 @@ function tester<T>(c: ReportColumn<T>, f: MisColumnFilter): (row: T) => boolean 
 }
 
 /** A filter value written as the MIS cells are. */
-export function readable(c: { type?: MisColumn['type'] }, value: string): string {
+export function readable(c: Readable, value: string): string {
   if (!value) return value;
+  if (c.text) return c.text(value);
   switch (c.type) {
     case 'money': return '₹' + Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     case 'number': return Number(value).toLocaleString('en-IN', { maximumFractionDigits: 3 });
@@ -200,6 +215,7 @@ export function readable(c: { type?: MisColumn['type'] }, value: string): string
 function exportCell<T>(c: ReportColumn<T>, row: T): Cell {
   const v = cellOf(c, row);
   if (blank(v)) return '';
+  if (c.text) return c.text(String(v));
   if (c.type === 'datetime') {
     const d = new Date(String(v));
     return isNaN(d.getTime()) ? v : `${localDay(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;

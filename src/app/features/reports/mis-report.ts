@@ -19,7 +19,7 @@ import { BusinessCustomerService } from '@features/business-customer/business-cu
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { MisColumnFilterButton } from './mis-column-filter';
 import { MisColumn, MisColumnFilter, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
-import { todayIst } from './user-performance-report';
+import { todayIst } from './today-ist';
 
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
 

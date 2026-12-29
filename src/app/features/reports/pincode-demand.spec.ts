@@ -47,13 +47,28 @@ describe('PincodeDemand', () => {
 
   it('shows the ranked demand and plans it with the nearest branch', () => {
     const { el, click } = open([row()]);
-    expect(el.textContent).toContain('4 the month before');
-    expect(el.textContent).toContain('5 counter, 2 portal, 2 website');
+    const cells = Array.from(el.querySelectorAll('tbody tr:first-child td')).map((c) => c.textContent!.trim());
+    expect(cells.slice(6, 12)).toEqual(['4', '3', '5', '2', '2', '0']);
     expect(el.textContent).toContain('delivers 411007, same taluka');
     click('Switch on');
     click('Plan it');
     http.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/pincode-demand/411045/switch-on?branchId=b1').flush({ data: {} });
     http.expectOne((r) => r.url === '/api/v1/pincode-demand').flush(report([]));
+  });
+
+  it('reads every page, and a PIN code filters by who could deliver', () => {
+    const f = TestBed.createComponent(PincodeDemand);
+    f.detectChanges();
+    const page = (n: number, rows: DemandRow[]) => { const r = report(rows, n); return { data: { ...r.data, rows: { ...r.data.rows, totalElements: 3, totalPages: 2 } } }; };
+    http.expectOne((r) => r.url === '/api/v1/pincode-demand' && r.params.get('page') === '0').flush(page(0, [row(), row({ pincode: '411046' })]));
+    http.expectOne((r) => r.url === '/api/v1/pincode-demand' && r.params.get('page') === '1').flush(page(1, [row({ pincode: '411047', nearby: null })]));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(3);
+    (f.componentInstance as unknown as Record<string, any>)['grid'].filter('nearby', { contains: '', values: ['Aundh'], exclude: false });
+    f.detectChanges();
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(el.querySelector('app-report-stats')!.textContent).toContain('18');
   });
 
   it('asks before removing a plan', () => {

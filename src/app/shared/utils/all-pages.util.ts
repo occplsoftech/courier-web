@@ -51,7 +51,13 @@ export function loadAllRows<T extends { id: string }>(
   list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`
 ): Observable<RowsSoFar<T>> {
   const sort = settledSort(query.sort ?? defaultSort, tieBreak);
-  const pageOf = (page: number) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE });
+  return loadAllPages((page) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE }), (row) => row.id);
+}
+
+/** {@link loadAllRows} for a list that has its own query and an order of its own that no two rows share. */
+export function loadAllPages<T>(
+  pageOf: (page: number) => Observable<Pick<Page<T>, 'content' | 'totalPages' | 'totalElements'>>, idOf: (row: T) => string
+): Observable<RowsSoFar<T>> {
   return pageOf(0).pipe(switchMap((first) => {
     const total = first.totalElements;
     if (first.totalPages <= 1) return of({ rows: first.content, loaded: first.content.length, total, done: true });
@@ -63,7 +69,7 @@ export function loadAllRows<T extends { id: string }>(
         pages[p.page] = p.content;
         const got = so.got + 1;
         const done = got === first.totalPages;
-        const rows = done ? [...new Map(pages.flat().map((r) => [r.id, r])).values()] : first.content;
+        const rows = done ? [...new Map(pages.flat().map((r) => [idOf(r), r])).values()] : first.content;
         return { got, rows, loaded: done ? rows.length : so.loaded + p.content.length, total, done };
       }, { got: 1, ...start }),
       map(({ rows, loaded, total: t, done }): RowsSoFar<T> => ({ rows, loaded, total: t, done }))

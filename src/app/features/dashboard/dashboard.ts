@@ -30,7 +30,7 @@ import { FollowUpWidget } from './components/follow-up-widget';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CashHandoverDialog, CashHandoverDialogData } from '@features/reports/cash-handover-dialog';
 import { CashHandover, CashHandoverKind } from '@features/reports/user-performance.service';
-import { todayIst } from '@features/reports/user-performance-report';
+import { todayIst } from '@features/reports/today-ist';
 // import { HubSummary } from './components/hub-summary'; // hub module not built yet
 
 const MONEY_KEYS: ReadonlySet<keyof DashboardStatistics> =

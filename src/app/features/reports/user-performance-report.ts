@@ -2,6 +2,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,8 +21,12 @@ import {
   Attribution, CashHandover, PerformanceDetailRow, PerformanceMetric, PerformanceQuery, UserPerformanceResult,
   UserPerformanceRow, UserPerformanceService
 } from './user-performance.service';
+import { ReportDates, ReportFilters, ReportStat, ReportStats, rupees } from './report-filters';
+import { ReportColumn, reportGrid } from './report-grid';
+import { ReportTable } from './report-table';
 import { CashHandoverDialog, CashHandoverDialogData } from './cash-handover-dialog';
 import { GiveCashDialog, GiveCashDialogData } from './give-cash-dialog';
+import { todayIst } from './today-ist';
 import { TakeCashDialog, TakeCashDialogData } from './take-cash-dialog';
 
 const METRIC_TITLES: Record<PerformanceMetric, string> = {
@@ -29,11 +34,21 @@ const METRIC_TITLES: Record<PerformanceMetric, string> = {
   HANDOVERS: 'Cash handovers'
 };
 
-/** Today in India, as yyyy-MM-dd — the backend cuts days at midnight IST. */
-export function todayIst(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(now);
-}
+const count = (key: keyof UserPerformanceRow & string, header: string): ReportColumn<UserPerformanceRow> => ({ key, header, type: 'int', total: true });
+const cash = (key: keyof UserPerformanceRow & string, header: string): ReportColumn<UserPerformanceRow> =>
+  ({ key, header, type: 'money', total: true, value: (r) => Number(r[key] ?? 0) });
+
+const USER_COLUMNS: ReportColumn<UserPerformanceRow>[] = [
+  { key: 'userName', header: 'User' },
+  count('booked', 'Booked'), count('cancelled', 'Cancelled'), cash('bookingValue', 'Booking value'),
+  count('paidCount', 'Paid'), count('toPayCount', 'To-Pay'), count('codCount', 'COD'), count('creditCount', 'Credit'),
+  cash('counterCash', 'Counter cash'), cash('counterOnline', 'Counter UPI / online'), { ...cash('counterPending', 'Counter online pending'), exportOnly: true },
+  count('delivered', 'Delivered'), count('deliveryPending', 'Delivery pending'), { ...count('failedAttempts', 'Failed attempts'), exportOnly: true },
+  { key: 'successRate', header: 'Success', type: 'number', text: (v) => v + '%' }, cash('deliveryCash', 'Delivery collected'),
+  cash('walletDebit', 'Wallet debit'), cash('walletRefund', 'Wallet refund'), cash('walletNet', 'Wallet net'), { ...cash('commission', 'Commission'), exportOnly: true },
+  cash('cashCollected', 'Cash collected'), cash('openingOutstanding', 'Opening'), cash('cashGiven', 'Sent by admin'), cash('cashTaken', 'Debited by admin'),
+  cash('handedOver', 'Handed over'), cash('expenses', 'Expenses'), cash('awaitingApproval', 'Awaiting approval'), cash('closingOutstanding', 'Outstanding')
+];
 
 /**
  * Petty Cash (`finance/petty-cash`, formerly Reports > User Performance). Per user of a branch: bookings, counter cash, deliveries,
@@ -45,7 +60,7 @@ export function todayIst(now: Date = new Date()): string {
   selector: 'app-user-performance-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPagination, DatePipe, MatIconModule, UiButton, UiDrawer],
+  imports: [UiPagination, DatePipe, MatIconModule, UiButton, UiDrawer, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -57,33 +72,35 @@ export function todayIst(now: Date = new Date()): string {
           </p>
         </div>
         <div class="page__actions">
-          @if (companyWide) {
-            <label class="dfld">Branch
-              <select aria-label="Branch" [value]="branchId() ?? ''" (change)="onBranch($event)">
-                @if (!branchId()) { <option value="">Select a branch</option> }
-                @for (b of branchOptions(); track b.value) { <option [value]="b.value">{{ b.label }}</option> }
-              </select>
-            </label>
-          }
-          <label class="dfld">From <input type="date" aria-label="From" [value]="from()" [max]="to()" (change)="onFrom($event)" /></label>
-          <label class="dfld">To <input type="date" aria-label="To" [value]="to()" [min]="from()" (change)="onTo($event)" /></label>
-          @if (teamView()) {
-            <label class="dfld" title="Work done: a debit counts for the user whose booking or delivery caused it. Entered by: whoever was signed in.">Debits by
-              <select aria-label="Debits by" [value]="attribution()" (change)="onAttribution($event)">
-                <option value="WORK">Work done</option>
-                <option value="ENTERED_BY">Entered by</option>
-              </select>
-            </label>
-          }
           <app-button icon="payments" (pressed)="handOver()">Hand over cash</app-button>
           <app-button variant="stroked" icon="receipt_long" (pressed)="addExpense()">Add expense</app-button>
           @if (isAdmin) {
             <app-button variant="stroked" icon="send_to_mobile" (pressed)="giveCash()" data-give-cash>Money sent to user</app-button>
             <app-button variant="stroked" icon="remove_circle" (pressed)="takeCash()" data-take-cash>Debit petty cash</app-button>
           }
-          <app-button variant="stroked" icon="download" [disabled]="!report()" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="!canExport()" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
+
+      <app-report-filters [dates]="dates" dateLabel="Work" [allDates]="false" [dirty]="attribution() !== 'WORK' || grid.filterCount() > 0 || handoverGrid.filterCount() > 0"
+                          (changed)="load()" (cleared)="reset()">
+        @if (companyWide) {
+          <label class="fld">Branch
+            <select class="clay-inset" aria-label="Branch" (change)="onBranch($event)">
+              @if (!branchId()) { <option value="">Select a branch</option> }
+              @for (b of branchOptions(); track b.value) { <option [value]="b.value" [selected]="b.value === branchId()">{{ b.label }}</option> }
+            </select>
+          </label>
+        }
+        @if (teamView()) {
+          <label class="fld" title="Work done: a debit counts for the user whose booking or delivery caused it. Entered by: whoever was signed in.">Debits by
+            <select class="clay-inset" aria-label="Debits by" (change)="onAttribution($event)">
+              <option value="WORK" [selected]="attribution() === 'WORK'">Work done</option>
+              <option value="ENTERED_BY" [selected]="attribution() === 'ENTERED_BY'">Entered by</option>
+            </select>
+          </label>
+        }
+      </app-report-filters>
 
       @if (report()) {
         <nav class="tabs" role="tablist">
@@ -98,103 +115,37 @@ export function todayIst(now: Date = new Date()): string {
       @if (companyWide && !branchId()) {
         <p class="empty">Choose a branch to see its users.</p>
       } @else if (tab() === 'performance') {
-        <div class="stats">
-          <div class="stat"><span class="stat__l">Booked</span><span class="stat__v">{{ dash(total()?.booked) }}</span></div>
-          <div class="stat"><span class="stat__l">Delivered</span>
-            <span class="stat__v">{{ dash(total()?.delivered) }}
-              @if (total()?.successRate != null) { <small>{{ total()!.successRate }}%</small> }</span></div>
-          <div class="stat"><span class="stat__l">Cash collected</span><span class="stat__v">{{ money(total()?.cashCollected) }}</span></div>
-          @if (total()?.cashGiven) {
-            <div class="stat"><span class="stat__l">Sent by admin</span><span class="stat__v">{{ money(total()?.cashGiven) }}</span></div>
-          }
-          @if (total()?.cashTaken) {
-            <div class="stat"><span class="stat__l">Debited by admin</span><span class="stat__v">{{ money(total()?.cashTaken) }}</span></div>
-          }
-          <div class="stat"><span class="stat__l">Handed over</span><span class="stat__v">{{ money(total()?.handedOver) }}</span></div>
-          <div class="stat"><span class="stat__l">Expenses</span><span class="stat__v">{{ money(total()?.expenses ?? 0) }}</span></div>
-          <div class="stat stat--warn"><span class="stat__l">Outstanding</span><span class="stat__v">{{ money(total()?.closingOutstanding) }}</span></div>
-          <div class="stat"><span class="stat__l">Wallet debit</span><span class="stat__v">{{ money(total()?.walletDebit) }}</span></div>
-        </div>
+        <app-report-stats [stats]="stats()" [loading]="loading()" />
 
-        <div class="tbl app-scroll">
-          <table aria-label="User performance">
-            <thead>
-              <tr class="grp">
-                <th rowspan="2" class="sticky">User</th>
-                <th colspan="4">Booking</th>
-                <th colspan="2">Counter</th>
-                <th colspan="4">Delivery</th>
-                <th colspan="3">Branch wallet</th>
-                <th colspan="8">Cash in hand</th>
-              </tr>
-              <tr>
-                <th>Booked</th><th>Cancelled</th><th>Value</th><th>Paid / To-Pay / COD / Credit</th>
-                <th>Cash</th><th>UPI / online</th>
-                <th>Delivered</th><th>Pending</th><th>Success</th><th>Collected</th>
-                <th>Debit</th><th>Refund</th><th>Net</th>
-                <th>Collected</th><th>Opening</th><th title="Money a company admin sent by Google Pay / PhonePe / UPI">Sent by admin</th><th title="Taken off by a company admin, e.g. credited to the wrong user by mistake">Debited by admin</th><th>Handed over</th><th>Expenses</th><th>Awaiting approval</th><th>Outstanding</th>
-              </tr>
-            </thead>
-            <tbody>
-              @if (loading()) {
-                <tr><td [attr.colspan]="colspan()" class="muted center">Loading…</td></tr>
-              } @else if (!rows().length) {
-                <tr><td [attr.colspan]="colspan()" class="muted center">Nothing booked, delivered or collected on these days.</td></tr>
-              }
-              @for (r of rowsPager.rows(); track r.userId ?? 'system') {
-                <tr [class.sys]="r.system">
-                  <td class="sticky name">{{ r.userName }}</td>
-                  <td class="num"><button class="lnk" [disabled]="!r.booked" (click)="drill(r, 'BOOKINGS')">{{ r.booked }}</button></td>
-                  <td class="num">{{ r.cancelled || '—' }}</td>
-                  <td class="num">{{ money(r.bookingValue) }}</td>
-                  <td class="num muted">{{ r.paidCount }} / {{ r.toPayCount }} / {{ r.codCount }} / {{ r.creditCount }}</td>
-                  <td class="num"><button class="lnk" [disabled]="!r.paidCount" (click)="drill(r, 'COUNTER')">{{ money(r.counterCash) }}</button></td>
-                  <td class="num muted">{{ money(r.counterOnline) }}
-                    @if (r.counterPending > 0) { <span class="pend" title="Razorpay QR not paid yet">+{{ money(r.counterPending) }} pending</span> }</td>
-                  <td class="num"><button class="lnk" [disabled]="!r.delivered && !r.deliveryPending" (click)="drill(r, 'DELIVERIES')">{{ r.delivered }}</button></td>
-                  <td class="num">{{ r.deliveryPending || '—' }}
-                    @if (r.failedAttempts) { <span class="pend">{{ r.failedAttempts }} failed</span> }</td>
-                  <td class="num">{{ r.successRate == null ? '—' : r.successRate + '%' }}</td>
-                  <td class="num">{{ money(r.deliveryCash) }}</td>
-                  <td class="num"><button class="lnk" [disabled]="!r.walletDebit && !r.walletRefund && !r.commission" (click)="drill(r, 'WALLET')">{{ money(r.walletDebit) }}</button></td>
-                  <td class="num">{{ money(r.walletRefund) }}</td>
-                  <td class="num strong">{{ money(r.walletNet) }}</td>
-                  <td class="num strong">{{ money(r.cashCollected) }}</td>
-                  <td class="num">{{ money(r.openingOutstanding) }}</td>
-                  <td class="num"><button class="lnk" [disabled]="!r.cashGiven" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashGiven ?? 0) }}</button></td>
-                  <td class="num"><button class="lnk" [disabled]="!r.cashTaken" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashTaken ?? 0) }}</button></td>
-                  <td class="num"><button class="lnk" [disabled]="!r.handedOver && r.system" (click)="drill(r, 'HANDOVERS')">{{ money(r.handedOver) }}</button></td>
-                  <td class="num"><button class="lnk" [disabled]="!r.expenses" (click)="drill(r, 'HANDOVERS')">{{ money(r.expenses ?? 0) }}</button></td>
-                  <td class="num" [class.wait]="r.awaitingApproval > 0">{{ money(r.awaitingApproval) }}</td>
-                  <td class="num strong" [class.due]="r.closingOutstanding > 0">{{ money(r.closingOutstanding) }}</td>
-                </tr>
-              }
-            </tbody>
-            @if (teamView() && total() && rows().length) {
-              <tfoot>
-                <tr>
-                  <td class="sticky name">Branch total</td>
-                  <td class="num">{{ total()!.booked }}</td><td class="num">{{ total()!.cancelled }}</td>
-                  <td class="num">{{ money(total()!.bookingValue) }}</td>
-                  <td class="num muted">{{ total()!.paidCount }} / {{ total()!.toPayCount }} / {{ total()!.codCount }} / {{ total()!.creditCount }}</td>
-                  <td class="num">{{ money(total()!.counterCash) }}</td><td class="num">{{ money(total()!.counterOnline) }}</td>
-                  <td class="num">{{ total()!.delivered }}</td><td class="num">{{ total()!.deliveryPending }}</td>
-                  <td class="num">{{ total()!.successRate == null ? '—' : total()!.successRate + '%' }}</td>
-                  <td class="num">{{ money(total()!.deliveryCash) }}</td>
-                  <td class="num">{{ money(total()!.walletDebit) }}</td><td class="num">{{ money(total()!.walletRefund) }}</td>
-                  <td class="num">{{ money(total()!.walletNet) }}</td>
-                  <td class="num">{{ money(total()!.cashCollected) }}</td><td class="num">{{ money(total()!.openingOutstanding) }}</td>
-                  <td class="num">{{ money(total()!.cashGiven ?? 0) }}</td>
-                  <td class="num">{{ money(total()!.cashTaken ?? 0) }}</td>
-                  <td class="num">{{ money(total()!.handedOver) }}</td><td class="num">{{ money(total()!.expenses ?? 0) }}</td>
-                  <td class="num">{{ money(total()!.awaitingApproval) }}</td>
-                  <td class="num">{{ money(total()!.closingOutstanding) }}</td>
-                </tr>
-              </tfoot>
-            }
-          </table>
-        @if (rowsPager.paged()) { <app-pagination [page]="rowsPager.page()" (pageChange)="rowsPager.go($event)" /> }
-        </div>
+        <app-report-table [grid]="grid" [loading]="loading()" [problem]="problem()" label="User performance" noun="user(s)" [caption]="dates.label()"
+                          emptyTitle="Nothing to show" emptyHint="Nothing booked, delivered or collected on these days.">
+          <ng-template #row let-r>
+            <td class="name" [class.sys]="r.system">{{ r.userName }}</td>
+            <td class="num"><button class="lnk" [disabled]="!r.booked" (click)="drill(r, 'BOOKINGS')">{{ r.booked }}</button></td>
+            <td class="num">{{ r.cancelled || '—' }}</td>
+            <td class="num">{{ money(r.bookingValue) }}</td>
+            <td class="num">{{ r.paidCount }}</td><td class="num">{{ r.toPayCount }}</td><td class="num">{{ r.codCount }}</td><td class="num">{{ r.creditCount }}</td>
+            <td class="num"><button class="lnk" [disabled]="!r.paidCount" (click)="drill(r, 'COUNTER')">{{ money(r.counterCash) }}</button></td>
+            <td class="num">{{ money(r.counterOnline) }}
+              @if (r.counterPending > 0) { <span class="pend" title="Razorpay QR not paid yet">+{{ money(r.counterPending) }} pending</span> }</td>
+            <td class="num"><button class="lnk" [disabled]="!r.delivered && !r.deliveryPending" (click)="drill(r, 'DELIVERIES')">{{ r.delivered }}</button></td>
+            <td class="num">{{ r.deliveryPending || '—' }}
+              @if (r.failedAttempts) { <span class="pend">{{ r.failedAttempts }} failed</span> }</td>
+            <td class="num">{{ r.successRate == null ? '—' : r.successRate + '%' }}</td>
+            <td class="num">{{ money(r.deliveryCash) }}</td>
+            <td class="num"><button class="lnk" [disabled]="!r.walletDebit && !r.walletRefund && !r.commission" (click)="drill(r, 'WALLET')">{{ money(r.walletDebit) }}</button></td>
+            <td class="num">{{ money(r.walletRefund) }}</td>
+            <td class="num strong">{{ money(r.walletNet) }}</td>
+            <td class="num strong">{{ money(r.cashCollected) }}</td>
+            <td class="num">{{ money(r.openingOutstanding) }}</td>
+            <td class="num"><button class="lnk" [disabled]="!r.cashGiven" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashGiven ?? 0) }}</button></td>
+            <td class="num"><button class="lnk" [disabled]="!r.cashTaken" (click)="drill(r, 'HANDOVERS')">{{ money(r.cashTaken ?? 0) }}</button></td>
+            <td class="num"><button class="lnk" [disabled]="!r.handedOver && r.system" (click)="drill(r, 'HANDOVERS')">{{ money(r.handedOver) }}</button></td>
+            <td class="num"><button class="lnk" [disabled]="!r.expenses" (click)="drill(r, 'HANDOVERS')">{{ money(r.expenses ?? 0) }}</button></td>
+            <td class="num" [class.wait]="r.awaitingApproval > 0">{{ money(r.awaitingApproval) }}</td>
+            <td class="num strong" [class.due]="r.closingOutstanding > 0">{{ money(r.closingOutstanding) }}</td>
+          </ng-template>
+        </app-report-table>
 
         @if (report()?.reconciliation; as rc) {
           <section class="rec" aria-label="Branch wallet reconciliation">
@@ -246,33 +197,28 @@ export function todayIst(now: Date = new Date()): string {
           </div>
         </section>
 
-        <h2 class="text-h3 sec__h">Handovers and expenses on these days</h2>
-        <div class="tbl app-scroll">
-          <table aria-label="Cash handovers">
-            <thead><tr><th>Date</th><th>User</th><th>Amount</th><th>Type</th><th>Reference</th><th>Proof</th><th>Status</th><th>Checked by</th><th></th></tr></thead>
-            <tbody>
-              @if (handoversLoading()) { <tr><td colspan="9" class="muted center">Loading…</td></tr> }
-              @else if (!handovers().length) { <tr><td colspan="9" class="muted center">No cash handed over or spent on these days.</td></tr> }
-              @for (h of handovers(); track h.id) {
-                <tr [class.void]="h.status === 'VOIDED' || h.status === 'REJECTED'">
-                  <td>{{ h.handoverDate | date: 'd MMM y' }}</td>
-                  <td>{{ h.userName }}@if (h.toUserName) { <span class="muted">→ {{ h.toUserName }}</span> }</td>
-                  <td class="num strong">{{ money(h.amount) }}</td>
-                  <td>{{ kindLabel(h) }}</td>
-                  <td>@if (h.reference) { {{ h.reference }} }@if (h.remarks) { <span class="muted">{{ h.reference ? ' · ' : '' }}{{ h.remarks }}</span> }@if (!h.reference && !h.remarks) { — }</td>
-                  <td>@if (h.proofImageUrl) { <button class="lnk" (click)="viewProof(h)">View</button> } @else { <span class="muted">No bill</span> }</td>
-                  <td><span [class]="'badge badge--' + h.status.toLowerCase()"
-                            [title]="h.voidReason ?? h.decisionRemarks ?? ''">{{ statusLabel(h.status) }}</span>
-                    @if (h.status === 'REJECTED' && h.decisionRemarks) { <span class="pend">{{ h.decisionRemarks }}</span> }</td>
-                  <td>@if (h.decidedByName) { {{ h.decidedByName }}<span class="muted"> · {{ h.decidedAt | date: 'd MMM, h:mm a' }}</span> } @else { — }</td>
-                  <td>@if (h.status === 'APPROVED' && canVoid(h)) {
-                    <button class="act act--danger" (click)="voidHandover(h)" [attr.aria-label]="'Void handover from ' + h.userName">Void</button>
-                  }</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <h2 class="text-h3">Handovers and expenses on these days</h2>
+        <app-report-stats [stats]="handoverStats()" [loading]="handoversLoading()" />
+        <app-report-table [grid]="handoverGrid" [loading]="handoversLoading()" [problem]="handoversProblem()" label="Cash handovers" noun="entry(s)" [caption]="dates.label()"
+                          emptyTitle="Nothing to show" emptyHint="No cash handed over or spent on these days." [faded]="undone">
+          <ng-template #row let-h>
+            <td>{{ h.handoverDate | date: 'd MMM y' }}</td>
+            <td>{{ h.userName }}</td>
+            <td>{{ h.toUserName || '—' }}</td>
+            <td class="num strong">{{ money(h.amount) }}</td>
+            <td>{{ kindLabel(h) }}</td>
+            <td>{{ h.reference || '—' }}</td>
+            <td>{{ h.remarks || '—' }}</td>
+            <td>@if (h.proofImageUrl) { <button class="lnk" (click)="viewProof(h)">View</button> } @else { <span class="muted">No bill</span> }</td>
+            <td><span [class]="'badge badge--' + h.status.toLowerCase()">{{ statusLabel(h.status) }}</span></td>
+            <td>{{ reasonOf(h) || '—' }}</td>
+            <td>{{ h.decidedByName || '—' }}</td>
+            <td>{{ h.decidedAt ? (h.decidedAt | date: 'd MMM y, h:mm a') : '—' }}</td>
+            <td>@if (h.status === 'APPROVED' && canVoid(h)) {
+              <button class="act act--danger" (click)="voidHandover(h)" [attr.aria-label]="'Void handover from ' + h.userName">Void</button>
+            }</td>
+          </ng-template>
+        </app-report-table>
       }
 
       <app-drawer [open]="!!drawer()" [title]="drawer()?.title ?? ''" [subtitle]="drawer()?.subtitle ?? ''" [width]="760"
@@ -298,39 +244,24 @@ export function todayIst(now: Date = new Date()): string {
     </div>
   `,
   styles: [`
-    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .dfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); }
-    .dfld input, .dfld select { height:38px; padding:0 10px; background:var(--surface); border:1px solid var(--surface-border);
-      border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
-    .tabs { display:flex; gap:4px; border-bottom:1px solid var(--surface-border); margin-bottom:14px; }
+    .fld { display:flex; flex-direction:column; gap:6px; min-width:180px; font:500 16px var(--font-sans); color:var(--content-fg); }
+    .fld select { height:44px; padding:0 12px; border:0; font:500 15px var(--font-sans); color:var(--content-fg); }
+    .tabs { display:flex; gap:4px; border-bottom:1px solid var(--surface-border); }
     .tabs button { border:0; background:transparent; padding:10px 14px; font:600 16px var(--font-sans); color:var(--content-muted);
       border-bottom:2px solid transparent; cursor:pointer; }
     .tabs button.on { color:var(--brand-600); border-bottom-color:var(--brand-600); }
     .empty { padding:32px; text-align:center; color:var(--content-muted); }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
-    .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:140px;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .stat--warn .stat__v { color:var(--warning, #b45309); }
-    .stat__l { font:500 15px var(--font-sans); color:var(--content-muted); }
-    .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
-    .stat__v small { font:600 15px var(--font-sans); color:var(--content-muted); margin-left:6px; }
-    .tbl { overflow:auto; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    table { border-collapse:collapse; width:100%; font:400 15px var(--font-sans); color:var(--content-fg); }
-    th, td { padding:9px 12px; border-bottom:1px solid var(--surface-border); white-space:nowrap; text-align:left; }
-    thead th { font:600 14px var(--font-sans); color:var(--content-muted); background:var(--surface-sunken, var(--surface)); }
-    tr.grp th { text-align:center; border-left:1px solid var(--surface-border); }
-    tfoot td { font-weight:700; background:var(--surface-sunken, var(--surface)); }
-    .sticky { position:sticky; left:0; background:var(--surface); z-index:1; }
+    .det { border-collapse:collapse; width:100%; font:400 14px var(--font-sans); color:var(--content-fg); }
+    .det th, .det td { padding:9px 12px; border-bottom:1px solid var(--surface-border); text-align:left; }
+    .det th { font:600 14px var(--font-sans); color:var(--content-muted); }
     .name { font-weight:600; }
-    tr.sys td { color:var(--content-muted); font-style:italic; }
-    tr.void td { opacity:.55; text-decoration:line-through; }
-    tr.void td:nth-last-child(-n+4) { text-decoration:none; }
+    .sys { color:var(--content-muted); font-style:italic; }
     .wait { color:var(--brand-600); }
     .count { display:inline-block; min-width:20px; margin-left:6px; padding:0 6px; border-radius:999px; background:var(--danger);
       color:#fff; font:700 13px/20px var(--font-sans); text-align:center; }
-    .sec { margin-bottom:18px; }
-    .sec__h { margin:6px 0 10px; }
+    .sec { margin-bottom:0; }
     .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; margin-top:10px; }
     .card { display:flex; gap:12px; padding:12px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .card__proof { flex:0 0 96px; height:96px; padding:0; border:1px solid var(--surface-border); border-radius:8px; overflow:hidden;
@@ -347,7 +278,6 @@ export function todayIst(now: Date = new Date()): string {
     .strong { font-weight:700; }
     .due { color:var(--warning, #b45309); }
     .muted { color:var(--content-muted); }
-    .center { text-align:center; padding:28px; }
     .pend { display:block; font-size:13px; color:var(--content-muted); }
     .lnk { border:0; background:transparent; padding:0; font:inherit; color:var(--brand-600); cursor:pointer; text-decoration:underline dotted; }
     .lnk:disabled { color:inherit; text-decoration:none; cursor:default; }
@@ -355,20 +285,16 @@ export function todayIst(now: Date = new Date()): string {
       font:600 14px var(--font-sans); cursor:pointer; }
     .act--danger { border-color:var(--danger); color:var(--danger); }
     .badge { font:600 13px var(--font-sans); padding:2px 8px; border-radius:999px; background:var(--brand-100); color:var(--brand-700, var(--brand-600)); }
-    .rec { margin-top:16px; padding:16px 18px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); max-width:640px; }
+    .rec { padding:16px 18px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); max-width:640px; }
     .rec__grid { display:grid; grid-template-columns:1fr auto; gap:6px 24px; margin:10px 0; font:400 15px var(--font-sans); }
     .rec__grid strong { text-align:right; font-variant-numeric:tabular-nums; }
     .bad { color:var(--danger); }
-    .det { font-size:14px; }
-    .det td { white-space:normal; }
     .mono { font-family:var(--font-mono, monospace); }
   `]
 })
 export class UserPerformanceReport implements OnInit {
   /** One page of detailRows() at a time (the whole list stays loaded for search, filters and selection). */
   protected readonly detailRowsPager = clientPager(() => this.detailRows());
-  /** One page of rows() at a time (the whole list stays loaded for search, filters and selection). */
-  protected readonly rowsPager = clientPager(() => this.rows());
   private readonly service = inject(UserPerformanceService);
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -386,12 +312,13 @@ export class UserPerformanceReport implements OnInit {
   protected readonly isAdmin = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly branchId = signal<string | null>(this.auth.user()?.branchId ?? null);
-  protected readonly from = signal(todayIst());
-  protected readonly to = signal(todayIst());
+  protected readonly dates = new ReportDates('today');
   protected readonly attribution = signal<Attribution>('WORK');
   protected readonly tab = signal<'performance' | 'handovers'>('performance');
 
   protected readonly loading = signal(false);
+  protected readonly problem = signal<string | null>(null);
+  protected readonly handoversProblem = signal<string | null>(null);
   protected readonly report = signal<UserPerformanceResult | null>(null);
   protected readonly handovers = signal<CashHandover[]>([]);
   protected readonly handoversLoading = signal(false);
@@ -402,9 +329,50 @@ export class UserPerformanceReport implements OnInit {
   protected readonly detailRows = signal<PerformanceDetailRow[]>([]);
 
   protected readonly rows = computed(() => this.report()?.rows ?? []);
-  protected readonly total = computed(() => this.report()?.total ?? null);
+  protected readonly grid = reportGrid(USER_COLUMNS, () => this.rows(), { footer: true });
+  protected readonly stats = computed<ReportStat[]>(() => {
+    const sum = this.grid.sum;
+    const [delivered, given, taken] = [sum('delivered'), sum('cashGiven'), sum('cashTaken')];
+    const assigned = delivered + sum('deliveryPending');
+    return [
+      { icon: 'inventory_2', label: 'Booked', value: String(sum('booked')) },
+      { icon: 'local_shipping', label: 'Delivered', value: assigned ? `${delivered} (${Math.round(delivered * 100 / assigned)}%)` : String(delivered) },
+      { icon: 'payments', label: 'Cash collected', value: rupees(sum('cashCollected')) },
+      ...(given ? [{ icon: 'send_to_mobile', label: 'Sent by admin', value: rupees(given) }] : []),
+      ...(taken ? [{ icon: 'remove_circle', label: 'Debited by admin', value: rupees(taken) }] : []),
+      { icon: 'handshake', label: 'Handed over', value: rupees(sum('handedOver')) },
+      { icon: 'receipt_long', label: 'Expenses', value: rupees(sum('expenses')) },
+      { icon: 'account_balance_wallet', label: 'Outstanding', value: rupees(sum('closingOutstanding')) },
+      { icon: 'trending_down', label: 'Wallet debit', value: rupees(sum('walletDebit')) }
+    ];
+  });
+
+  /** Rejected or voided: listed, but it moved no cash. */
+  protected readonly undone = (h: CashHandover): boolean => h.status === 'REJECTED' || h.status === 'VOIDED';
+  protected readonly handoverGrid = reportGrid<CashHandover>([
+    { key: 'handoverDate', header: 'Date', type: 'date' }, { key: 'userName', header: 'User' }, { key: 'toUserName', header: 'Handed to' },
+    { key: 'amount', header: 'Amount', type: 'money' }, { key: 'kind', header: 'Type', value: (h) => this.kindLabel(h) },
+    { key: 'reference', header: 'Reference' }, { key: 'remarks', header: 'Remarks' },
+    { key: 'proof', header: 'Proof', value: (h) => h.proofImageUrl ? 'Yes' : 'No bill' },
+    { key: 'state', header: 'Status', value: (h) => this.statusLabel(h.status) }, { key: 'reason', header: 'Reason', value: (h) => this.reasonOf(h) },
+    { key: 'decidedByName', header: 'Checked by' }, { key: 'decidedAt', header: 'Checked at', type: 'datetime' },
+    { key: 'actions', header: '', actions: true }
+  ], () => this.handovers());
+  /** Approved cash by what it was, as the Performance tab counts it, and what still waits. */
+  protected readonly handoverStats = computed<ReportStat[]>(() => {
+    const sum = (test: (h: CashHandover) => boolean) => rupees(this.handoverGrid.shown().filter(test).reduce((t, h) => t + h.amount, 0));
+    const approved = (kinds: string[]) => sum((h) => h.status === 'APPROVED' && kinds.includes(h.kind ?? 'HANDOVER'));
+    return [
+      { icon: 'handshake', label: 'Handed over', value: approved(['HANDOVER', 'UPI_BOOKING']) },
+      { icon: 'receipt_long', label: 'Expenses', value: approved(['EXPENSE']) },
+      { icon: 'send_to_mobile', label: 'Sent by admin', value: approved(['CASH_GIVEN']) },
+      { icon: 'remove_circle', label: 'Debited by admin', value: approved(['CASH_TAKEN']) },
+      { icon: 'hourglass_empty', label: 'Awaiting approval', value: sum((h) => h.status === 'PENDING') }
+    ];
+  });
+  protected readonly canExport = computed(() => this.tab() === 'handovers'
+    ? !this.handoversLoading() && !!this.handoverGrid.shown().length : !this.loading() && !!this.grid.shown().length);
   protected readonly teamView = computed(() => this.report()?.teamView ?? false);
-  protected readonly colspan = signal(22);
   protected readonly reconciles = computed(() => {
     const rc = this.report()?.reconciliation;
     if (!rc) return null;
@@ -423,16 +391,22 @@ export class UserPerformanceReport implements OnInit {
     });
   }
 
+  /** A slow earlier answer must not replace a later one. */
+  private reportRequest?: Subscription;
+  private handoversRequest?: Subscription;
+
   private query(): PerformanceQuery {
-    return { branchId: this.companyWide ? this.branchId() : null, from: this.from(), to: this.to(), attribution: this.attribution() };
+    return { branchId: this.companyWide ? this.branchId() : null, from: this.dates.from(), to: this.dates.to(), attribution: this.attribution() };
   }
 
   load(): void {
     if (this.companyWide && !this.branchId()) { this.report.set(null); return; }
     this.loading.set(true);
-    this.service.report(this.query()).subscribe({
+    this.problem.set(null);
+    this.reportRequest?.unsubscribe();
+    this.reportRequest = this.service.report(this.query()).subscribe({
       next: (r) => { this.report.set(r); this.loading.set(false); },
-      error: (e) => { this.loading.set(false); this.notify.error(e?.error?.message ?? 'Could not load the report.'); }
+      error: (e) => { this.report.set(null); this.loading.set(false); this.problem.set(e?.error?.message ?? 'Could not load the report.'); }
     });
     this.loadPending();
     if (this.tab() === 'handovers') this.loadHandovers();
@@ -447,9 +421,11 @@ export class UserPerformanceReport implements OnInit {
 
   private loadHandovers(): void {
     this.handoversLoading.set(true);
-    this.service.listHandovers(this.query()).subscribe({
+    this.handoversProblem.set(null);
+    this.handoversRequest?.unsubscribe();
+    this.handoversRequest = this.service.listHandovers(this.query()).subscribe({
       next: (h) => { this.handovers.set(h); this.handoversLoading.set(false); },
-      error: (e) => { this.handoversLoading.set(false); this.notify.error(e?.error?.message ?? 'Could not load handovers.'); }
+      error: (e) => { this.handovers.set([]); this.handoversLoading.set(false); this.handoversProblem.set(e?.error?.message ?? 'Could not load handovers.'); }
     });
   }
 
@@ -460,8 +436,13 @@ export class UserPerformanceReport implements OnInit {
   }
 
   onBranch(e: Event): void { this.branchId.set((e.target as HTMLSelectElement).value || null); this.load(); }
-  onFrom(e: Event): void { const v = (e.target as HTMLInputElement).value; if (v) { this.from.set(v); if (this.to() < v) this.to.set(v); this.load(); } }
-  onTo(e: Event): void { const v = (e.target as HTMLInputElement).value; if (v) { this.to.set(v); if (this.from() > v) this.from.set(v); this.load(); } }
+  /** The branch stays: it is what the page is about, not a filter on it. */
+  protected reset(): void {
+    this.attribution.set('WORK');
+    this.grid.clearFilters();
+    this.handoverGrid.clearFilters();
+    this.load();
+  }
   onAttribution(e: Event): void { this.attribution.set((e.target as HTMLSelectElement).value as Attribution); this.load(); }
 
   drill(r: UserPerformanceRow, metric: PerformanceMetric): void {
@@ -619,36 +600,28 @@ export class UserPerformanceReport implements OnInit {
   /** Report, pending list and (on this tab) the handover list — load() covers all three. */
   private refreshHandovers(): void { this.load(); }
 
+  /** The table of the open tab. */
   exportCsv(): void {
-    const header = ['user', 'booked', 'cancelled', 'bookingValue', 'paid', 'toPay', 'cod', 'credit', 'counterCash',
-      'counterOnline', 'counterPending', 'delivered', 'deliveryPending', 'failedAttempts', 'successRate', 'deliveryCash',
-      'walletDebit', 'walletRefund', 'walletNet', 'commission', 'cashCollected', 'openingOutstanding', 'cashGiven', 'cashTaken', 'handedOver',
-      'expenses', 'awaitingApproval', 'closingOutstanding'];
-    const lines = this.rows().map((r) => [r.userName, r.booked, r.cancelled, r.bookingValue, r.paidCount, r.toPayCount,
-      r.codCount, r.creditCount, r.counterCash, r.counterOnline, r.counterPending, r.delivered, r.deliveryPending,
-      r.failedAttempts, r.successRate ?? '', r.deliveryCash, r.walletDebit, r.walletRefund, r.walletNet, r.commission,
-      r.cashCollected, r.openingOutstanding, r.cashGiven ?? 0, r.cashTaken ?? 0, r.handedOver, r.expenses ?? 0, r.awaitingApproval, r.closingOutstanding]);
-    downloadCsv(`petty-cash-${this.from()}-to-${this.to()}.csv`, header, lines,
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
-    this.notify.info(`Exported ${lines.length} user row(s).`);
+    const n = this.tab() === 'handovers' ? this.handoverGrid.export('cash-handovers') : this.grid.export('petty-cash');
+    this.notify.info(`Exported ${n} row(s).`);
   }
 
   exportDetails(): void {
     const d = this.drawer();
     if (!d) return;
     const lines = this.detailRows().map((r) => [r.day, r.at ?? '', r.reference, r.type, r.detail, r.status, r.amount]);
-    downloadCsv(`${d.metric.toLowerCase()}-${d.subtitle.split(' · ')[0].replace(/\W+/g, '-')}-${this.from()}.csv`,
+    downloadCsv(`${d.metric.toLowerCase()}-${d.subtitle.split(' · ')[0].replace(/\W+/g, '-')}-${this.dates.from()}.csv`,
       ['day', 'at', 'reference', 'type', 'detail', 'status', 'amount'], lines, [6]);
   }
 
   protected statusLabel(st: string): string {
     return st === 'PENDING' ? 'Awaiting approval' : st === 'APPROVED' ? 'Approved' : st === 'REJECTED' ? 'Rejected' : 'Voided';
   }
+  protected reasonOf(h: CashHandover): string { return (h.status === 'VOIDED' ? h.voidReason : h.decisionRemarks) ?? ''; }
   protected modeLabel(m: string): string { return m === 'BANK_DEPOSIT' ? 'Bank deposit' : m === 'UPI' ? 'UPI' : 'Cash'; }
-  protected dash(v: number | null | undefined): string { return this.loading() || v == null ? '—' : String(v); }
   protected money(v: number | null | undefined): string {
-    if (this.loading() || v == null) return '—';
+    if (v == null) return '—';
     return '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  private rangeLabel(): string { return this.from() === this.to() ? this.from() : `${this.from()} to ${this.to()}`; }
+  private rangeLabel(): string { return this.dates.label(); }
 }

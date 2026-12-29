@@ -15,7 +15,7 @@ import {
   CashHandover, CashHandoverKind, PerformanceDetailRow, PerformanceQuery, UserPerformanceRow, UserPerformanceService
 } from './user-performance.service';
 import { CashHandoverDialog, CashHandoverDialogData } from './cash-handover-dialog';
-import { todayIst } from './user-performance-report';
+import { todayIst } from './today-ist';
 
 export type PettyPeriod = 'today' | 'week' | 'month' | 'custom';
 

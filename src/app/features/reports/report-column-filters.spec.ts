@@ -10,6 +10,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { WalletRechargeReport } from '@features/branch-wallet/wallet-recharge-report';
 import { BillingReports } from '@features/business-billing/billing-reports';
 import { ShipmentBookingReport } from '@features/shipment/shipment-booking-report';
+import { AttendanceReport } from '@features/attendance/attendance-report';
 import { BookingReport } from './booking-report';
 import { BranchReport } from './branch-report';
 import { BulkTrackingReport } from './bulk-tracking-report';
@@ -19,11 +20,14 @@ import { CommissionReport } from './commission-report';
 import { CustomerReport } from './customer-report';
 import { DeliveryReport } from './delivery-report';
 import { DrsReport } from './drs-report';
+import { DrsDetailPage } from './drs-detail';
 import { FinanceReport } from './finance-report';
+import { PincodeDemand } from './pincode-demand';
 import { ShipmentExceptionReport } from './shipment-exception-report';
 import { ShipwayReportPage } from './shipway-report';
 import { ThcReport } from './thc-report';
 import { UnserviceableReportPage } from './unserviceable-report';
+import { UserPerformanceReport } from './user-performance-report';
 import { VendorAuditReport } from './vendor-audit-report';
 
 const REPORTS: [string, Type<unknown>, object, ((c: Record<string, any>) => void)?][] = [
@@ -35,7 +39,11 @@ const REPORTS: [string, Type<unknown>, object, ((c: Record<string, any>) => void
   ['Recharge', WalletRechargeReport, { status: 'PENDING', mode: 'ONLINE', amount: 5 }], ['Shipway', ShipwayReportPage, { state: 'ERROR', outcome: 'NONE' }],
   ['Unserviceable', UnserviceableReportPage, { reason: 'AREA_OFF', canTurnOn: true }, (c) => c['view'].set('all')],
   ['Invoices', BillingReports, { status: 'CANCELLED', invoiceNumber: '1', totalAmount: 5, prepaidAmount: 0, amountPaid: 0 }],
-  ['Bulk tracking', BulkTrackingReport, {}, (c) => c['results'].set([])]
+  ['Bulk tracking', BulkTrackingReport, {}, (c) => c['results'].set([])],
+  ['Attendance', AttendanceReport, { userId: 'u1', date: '2026-12-20', status: 'PRESENT' }], ['PIN codes by month', PincodeDemand, { pincode: '411045', now: 'OFF', missing: [] }],
+  ['DRS Detail', DrsDetailPage, {}, (c) => { c['loading'].set(false); c['detail'].set({ shipments: [{ shipmentId: 's1', status: 'BOOKED' }] }); }],
+  ['Petty Cash', UserPerformanceReport, {}, (c) => { c['branchId'].set('b1'); c['loading'].set(false); c['report'].set({ rows: [{ userId: 'u1', userName: 'Ravi' }] }); }],
+  ['Cash handovers', UserPerformanceReport, {}, (c) => { c['branchId'].set('b1'); c['tab'].set('handovers'); c['report'].set({ rows: [] }); c['handovers'].set([{ id: 'h1', amount: 5, status: 'APPROVED' }]); }]
 ];
 
 describe('Every report', () => {
@@ -48,21 +56,22 @@ describe('Every report', () => {
     f.detectChanges();
     prepare?.(c);
     if (c['results']) { c['results'].set([{ number: '1', found: true, shipment: { status: 'BOOKED' } }]); }
-    else { c['data'].load(of([{ id: 'r1', status: 'BOOKED', ...row }])); }
+    else if (c['data']) { c['data'].load(of([{ id: 'r1', status: 'BOOKED', ...row }])); }
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     const heads = Array.from(el.querySelectorAll('app-report-table thead th'));
     expect(heads.length).toBeGreaterThan(4);
     expect(el.querySelectorAll('app-report-table tbody tr')).toHaveLength(1);
     expect(el.querySelectorAll('app-report-table tbody tr:first-child td')).toHaveLength(heads.length);
-    const plain = c['grid'].columns().filter((x: { actions?: boolean }) => x.actions).length;
+    const grid = c['tab']?.() === 'handovers' ? c['handoverGrid'] : c['grid'];
+    const plain = grid.columns().filter((x: { actions?: boolean }) => x.actions).length;
     const unfiltered = heads.filter((h) => !h.querySelector('app-mis-column-filter')).length;
     expect(unfiltered).toBe(plain + 1 + (el.querySelector('thead .sel') ? 1 : 0));
-    expect(el.querySelector('app-report-stats .stat')).not.toBeNull();
+    expect(el.querySelector('app-report-stats .stat, .totals b')).not.toBeNull();
     expect(el.querySelector('[aria-label="Rows per page"]')).not.toBeNull();
     expect(el.textContent).toContain('Export to Excel');
     // Every column can be read by its filter without failing, whatever is missing from the row.
-    for (const column of c['grid'].columns()) if (!column.actions) expect(c['grid'].values(column, '').values).toHaveLength(1);
+    for (const column of grid.columns()) if (!column.actions) expect(grid.values(column, '').values).toHaveLength(1);
   });
 
   it('filters through the heading as Excel does, and the totals follow', async () => {
