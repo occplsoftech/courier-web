@@ -298,6 +298,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-billing/charge-recalculation').then((m) => m.ChargeRecalculationPage)
       },
       {
+        path: 'business-customer/unbilled-shipments', title: 'Unbilled Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY, misReport: 'UNBILLED' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
         path: 'business-customer/billing/reports', title: 'Invoice Reports', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-billing/billing-reports').then((m) => m.BillingReports)
       },

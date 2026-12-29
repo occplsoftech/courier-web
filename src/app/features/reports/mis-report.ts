@@ -8,6 +8,7 @@ import { ActivatedRoute } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Page } from '@core/models/page.model';
 import { ShipmentStatus } from '@core/models/shipment.model';
@@ -18,7 +19,8 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { MisColumnFilterButton } from './mis-column-filter';
-import { MisColumn, MisColumnFilter, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
+import { UnbilledBillBar } from './unbilled-bill-bar';
+import { Billable, MisColumn, MisColumnFilter, MisQuery, MisReportKind, MisReportService, MisTable } from './mis-report.service';
 import { todayIst } from './user-performance-report';
 
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
@@ -29,14 +31,17 @@ const TABS: ReportTab[] = [
   { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 49,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
   { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 35,
-    hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' }
+    hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' },
+  { kind: 'UNBILLED', label: 'Unbilled Shipments', icon: 'pending_actions', columns: 51,
+    hint: 'The Account MIS of business customers\' shipments that are not on an invoice yet. Tick shipments and generate the proforma.' }
 ];
 
-type Preset = 'today' | 'yesterday' | 'last7' | 'month' | 'lastMonth';
+type Preset = 'today' | 'yesterday' | 'last7' | 'month' | 'lastMonth' | 'year';
 const PRESETS: { id: Preset; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: 'last7', label: 'Last 7 days' },
   { id: 'month', label: 'This month' }, { id: 'lastMonth', label: 'Last month' }
 ];
+const YEAR: { id: Preset; label: string } = { id: 'year', label: 'Last 12 months' };
 
 /** First day of the current month (IST), yyyy-MM-dd. */
 export function monthStartIst(now: Date = new Date()): string {
@@ -57,6 +62,7 @@ export function presetRange(p: Preset, today: string): { from: string; to: strin
     case 'yesterday': { const y = addDays(today, -1); return { from: y, to: y }; }
     case 'last7': return { from: addDays(today, -6), to: today };
     case 'month': return { from: today.slice(0, 8) + '01', to: today };
+    case 'year': return { from: addDays(today, -364), to: today };
     case 'lastMonth': {
       const end = addDays(today.slice(0, 8) + '01', -1);
       return { from: end.slice(0, 8) + '01', to: end };
@@ -76,7 +82,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
   selector: 'app-mis-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MatIconModule, UiButton, UiPagination, UiSelect, ShipmentStatusBadge, MisColumnFilterButton],
+  imports: [DecimalPipe, MatIconModule, UiButton, UiPagination, UiSelect, ShipmentStatusBadge, MisColumnFilterButton, UnbilledBillBar],
   template: `
     <div class="page">
       <header class="page__head">
@@ -92,7 +98,7 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
 
       <section class="app-card filters" aria-label="Filters">
         <div class="presets">
-          @for (p of presets; track p.id) {
+          @for (p of presetChoices; track p.id) {
             <button type="button" class="chip" [class.chip--on]="preset() === p.id" (click)="applyPreset(p.id)">{{ p.label }}</button>
           }
         </div>
@@ -111,10 +117,12 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
             <app-select label="Business customer" [control]="customerCtrl" [options]="customers()" [allowEmpty]="true"
                         emptyLabel="All customers" placeholder="All customers" />
           </div>
-          <label class="toggle">
-            <input type="checkbox" aria-label="Include cancelled" [checked]="includeCancelled()" (change)="onCancelled($event)" />
-            <span>Include cancelled</span>
-          </label>
+          @if (!unbilled) {
+            <label class="toggle">
+              <input type="checkbox" aria-label="Include cancelled" [checked]="includeCancelled()" (change)="onCancelled($event)" />
+              <span>Include cancelled</span>
+            </label>
+          }
           @if (filtered()) {
             <button type="button" class="reset" (click)="reset()"><mat-icon>restart_alt</mat-icon> Reset</button>
           }
@@ -156,10 +164,17 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
           </label>
         </div>
 
+        @if (canBill) {
+          <app-unbilled-bill-bar [billable]="billable()" [ticked]="ticked()" (tickedChange)="ticked.set($event)" (billed)="load()" />
+        }
+
         <div class="tbl app-scroll" [class.tbl--busy]="loading() && rows().length">
           <table [attr.aria-label]="current().label">
             <thead>
-              <tr>@for (c of columns(); track c.key) {
+              <tr>@if (canBill) {
+                <th class="tick"><input type="checkbox" aria-label="Select this page" [checked]="pageTicked()" [disabled]="!pageIds().length"
+                                        (change)="tickPage($event)" /></th>
+              }@for (c of columns(); track c.key) {
                 <th [class.num]="isNum(c)" [class.key]="isKey(c)">{{ c.header }}@if (filterable(c)) {
                   <app-mis-column-filter [column]="c" [filter]="columnFilters()[c.key] ?? null" [load]="valuesOf(c)" [format]="valueText(c)"
                                          (changed)="onColumnFilter(c, $event)" />
@@ -173,7 +188,12 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
                 }
               }
               @for (r of rows(); track $index) {
-                <tr>@for (c of columns(); track c.key) {
+                <tr>@if (canBill) {
+                  <td class="tick">
+                    @if (r['ratePending']) { <span class="pending" title="Add the rate and recalculate before billing">Rate pending</span> }
+                    @else { <input type="checkbox" [attr.aria-label]="'Select ' + r['awb']" [checked]="isTicked(r)" [disabled]="!canTick(r)" (change)="tick(r, $event)" /> }
+                  </td>
+                }@for (c of columns(); track c.key) {
                   <td [class.num]="isNum(c)" [class.key]="isKey(c)" [class.wrap]="isAddress(c)" [class.muted]="r[c.key] == null" [attr.title]="long(r, c)">
                     @if (c.key === 'status' && r[c.key]) { <app-shipment-status-badge [status]="status(r)" /> }
                     @else { {{ cell(r, c) }} }
@@ -244,6 +264,8 @@ const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
     .key { position:sticky; left:0; z-index:1; font:600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:var(--brand-600);
       box-shadow:1px 0 0 var(--surface-border); }
     th.key { z-index:3; font:700 12px var(--font-sans); color:var(--content-muted); }
+    .tick { text-align:center; } .tick input { width:18px; height:18px; accent-color:var(--brand-600); vertical-align:middle; }
+    .pending { font:600 12px var(--font-sans); color:#9a5b00; }
     .num { text-align:right; font-variant-numeric:tabular-nums; }
     .muted { color:var(--content-muted); }
     .sk__bar { display:block; height:12px; width:90px; border-radius:6px; background:var(--surface-muted); animation:pulse 1.2s ease-in-out infinite; }
@@ -276,9 +298,23 @@ export class MisReport implements OnInit {
 
   /** Which sheet this menu entry shows: the route's `misReport` (MIS by default). */
   readonly kind = signal<MisReportKind>((this.route.snapshot.data['misReport'] as MisReportKind) ?? 'MIS');
-  readonly from = signal(monthStartIst());
+  /** Business Customer → Unbilled Shipments: the account sheet, with ticks to bill from. */
+  protected readonly unbilled = this.kind() === 'UNBILLED';
+  protected readonly canBill = this.unbilled && inject(PermissionService)
+    .canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_CREATE'] });
+  /** Unbilled shipments may be old: that report also offers, and opens on, the longest range the server takes. */
+  protected readonly presetChoices = this.unbilled ? [...this.presets, YEAR] : this.presets;
+  private readonly firstPreset: Preset = this.unbilled ? 'year' : 'month';
+  /** Every shipment the filters leave that can be billed (all pages), and the ones ticked. */
+  readonly billable = signal<Billable[]>([]);
+  readonly ticked = signal<ReadonlySet<string>>(new Set());
+  private readonly billableIds = computed(() => new Set(this.billable().map((b) => b.shipmentId)));
+  readonly pageIds = computed(() => this.rows().map((r) => String(r['shipmentId'])).filter((id) => this.billableIds().has(id)));
+  readonly pageTicked = computed(() => this.pageIds().length > 0 && this.pageIds().every((id) => this.ticked().has(id)));
+
+  readonly from = signal(this.unbilled ? presetRange('year', this.today).from : monthStartIst());
   readonly to = signal(this.today);
-  readonly preset = signal<Preset | null>('month');
+  readonly preset = signal<Preset | null>(this.firstPreset);
   readonly branchId = signal<string | null>(null);
   readonly customerId = signal<string | null>(null);
   readonly includeCancelled = signal(false);
@@ -306,7 +342,7 @@ export class MisReport implements OnInit {
   readonly rows = computed(() => this.table()?.rows ?? []);
   readonly sum = computed(() => this.table()?.summary ?? null);
   readonly skeletonCols = computed(() => Array.from({ length: Math.min(this.current().columns, 10) }));
-  readonly filtered = computed(() => !!this.branchId() || !!this.customerId() || this.includeCancelled() || this.preset() !== 'month'
+  readonly filtered = computed(() => !!this.branchId() || !!this.customerId() || this.includeCancelled() || this.preset() !== this.firstPreset
     || this.columnFilterCount() > 0);
   readonly pageInfo = computed<Page<unknown>>(() => {
     const t = this.table();
@@ -316,7 +352,7 @@ export class MisReport implements OnInit {
   });
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'MIS' }, { label: this.current().label }]);
+    this.breadcrumb.set([{ label: this.unbilled ? 'Business Customer' : 'MIS' }, { label: this.current().label }]);
     if (this.companyWide) this.masters.options('branches').subscribe((o) => this.branches.set(o));
     this.businessCustomers.businessCustomers().subscribe({
       next: (p) => this.customers.set(p.content.map((c) => ({ value: c.id, label: c.displayName || c.customerCode }))),
@@ -382,7 +418,17 @@ export class MisReport implements OnInit {
 
   onCancelled(e: Event): void { this.includeCancelled.set((e.target as HTMLInputElement).checked); this.reload(); }
   onSize(e: Event): void { this.size.set(Number((e.target as HTMLSelectElement).value)); this.reload(); }
-  go(page: number): void { this.page.set(page); this.load(); }
+  go(page: number): void { this.page.set(page); this.load(false); }
+
+  canTick(r: MisTable['rows'][number]): boolean { return this.billableIds().has(String(r['shipmentId'])); }
+  isTicked(r: MisTable['rows'][number]): boolean { return this.ticked().has(String(r['shipmentId'])); }
+  tick(r: MisTable['rows'][number], e: Event): void { this.setTicked([String(r['shipmentId'])], (e.target as HTMLInputElement).checked); }
+  tickPage(e: Event): void { this.setTicked(this.pageIds(), (e.target as HTMLInputElement).checked); }
+  private setTicked(ids: string[], on: boolean): void {
+    const next = new Set(this.ticked());
+    ids.forEach((id) => on ? next.add(id) : next.delete(id));
+    this.ticked.set(next);
+  }
 
   reset(): void {
     this.includeCancelled.set(false);
@@ -391,10 +437,23 @@ export class MisReport implements OnInit {
     this.branchId.set(null);
     this.customerId.set(null);
     this.columnFilters.set({});
-    this.applyPreset('month');
+    this.applyPreset(this.firstPreset);
   }
 
   private reload(): void { this.page.set(0); this.load(); }
+
+  private billableRequest = 0;
+
+  /** The ticks go with the list they were made on: a changed filter never leaves a hidden shipment ticked. */
+  private loadBillable(): void {
+    const request = ++this.billableRequest;
+    this.billable.set([]);
+    this.ticked.set(new Set());
+    this.svc.billable(this.query()).subscribe({
+      next: (b) => { if (request === this.billableRequest) this.billable.set(b ?? []); },
+      error: () => { if (request === this.billableRequest) this.notify.error('Could not load which shipments can be billed. Reload the page.'); }
+    });
+  }
 
   private query(): MisQuery {
     return { from: this.from(), to: this.to(), branchId: this.branchId(), businessCustomerId: this.customerId(),
@@ -403,7 +462,8 @@ export class MisReport implements OnInit {
 
   private request = 0;
 
-  private load(): void {
+  protected load(filtersChanged = true): void {
+    if (this.canBill && filtersChanged) this.loadBillable();
     // Only the latest request's answer counts: an earlier, slower one must not replace it.
     const request = ++this.request;
     this.loading.set(true);
