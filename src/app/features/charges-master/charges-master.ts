@@ -24,7 +24,7 @@ const CALCS: BookingChargeCalc[] = ['FIXED', 'PER_KG', 'PER_PIECE', 'PERCENT_OF_
 /** The automatic settings form: text fields as typed. */
 interface SettingsForm {
   fuelPercent: string; fuelOn: string; fovPercent: string; fovValueLimit: string; fovPercentAbove: string; fovMin: string;
-  cftSurface: string; cftAir: string; slabs: { from: string; to: string; percent: string }[];
+  cftSurface: string; cftAir: string; minChargeableWeight: string; slabs: { from: string; to: string; percent: string }[];
 }
 
 /** What is being edited: a company charge, or one customer's override of it. */
@@ -44,7 +44,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Charges Master</h1>
-          <p class="text-caption">Charges the booking clerk can tick. Freight, ODA, Fuel Surcharge and FOV are calculated automatically; a business customer can have their own fuel, FOV, CFT and COD slabs (Customer tab).</p></div>
+          <p class="text-caption">Charges the booking clerk can tick. Freight, ODA, Fuel Surcharge and FOV are calculated automatically; a business customer can have their own fuel, FOV, CFT, minimum weight and COD slabs (Customer tab).</p></div>
         <div class="seg" role="tablist">
           <button role="tab" [class.on]="tab() === 'company'" [attr.aria-selected]="tab() === 'company'" (click)="setTab('company')">Company default</button>
           <button role="tab" [class.on]="tab() === 'customer'" [attr.aria-selected]="tab() === 'customer'" (click)="setTab('customer')">Customer</button>
@@ -70,7 +70,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
       @if (setForm(); as f) {
         <section class="card edit">
           <h2 class="text-h3">Automatic settings — {{ customerName() }} · {{ scopeName() }}</h2>
-          <p class="hint">Leave a field empty to use {{ serviceTypeId() ? 'All Modes' : 'the system rule' }}.</p>
+          <p class="hint">Leave a field empty to use {{ serviceTypeId() ? 'All Modes' : 'the system rule' }}. A parcel lighter than the minimum chargeable weight is charged on the minimum{{ serviceTypeId() ? '; type 0 for no minimum on this service type' : '' }}. Documents have no minimum.</p>
           <div class="grid">
             <label class="f"><span>Fuel surcharge %</span><input class="i" inputmode="decimal" [value]="f.fuelPercent" (input)="setF('fuelPercent', $event)" /></label>
             <label class="f"><span>Fuel on</span>
@@ -80,6 +80,7 @@ interface Editing { code: BookingChargeCode; name: string; customer: boolean; ca
               </select></label>
             <label class="f"><span>CFT surface (÷)</span><input class="i" inputmode="numeric" [value]="f.cftSurface" (input)="setF('cftSurface', $event)" placeholder="2700" /></label>
             <label class="f"><span>CFT air (÷)</span><input class="i" inputmode="numeric" [value]="f.cftAir" (input)="setF('cftAir', $event)" placeholder="5000" /></label>
+            <label class="f"><span>Minimum chargeable weight (kg)</span><input class="i" inputmode="decimal" [value]="f.minChargeableWeight" (input)="setF('minChargeableWeight', $event)" placeholder="e.g. 10" /></label>
             <label class="f"><span>FOV % up to the limit</span><input class="i" inputmode="decimal" [value]="f.fovPercent" (input)="setF('fovPercent', $event)" placeholder="0.2" /></label>
             <label class="f"><span>FOV value limit ₹</span><input class="i" inputmode="decimal" [value]="f.fovValueLimit" (input)="setF('fovValueLimit', $event)" placeholder="50000" /></label>
             <label class="f"><span>FOV % above the limit</span><input class="i" inputmode="decimal" [value]="f.fovPercentAbove" (input)="setF('fovPercentAbove', $event)" /></label>
@@ -263,6 +264,7 @@ export class ChargesMaster implements OnInit {
       + (s.fovMin ? ` · min ₹${s.fovMin}` : '');
     const cft = (s: CustomerChargeSettings) => s.cftSurface == null && s.cftAir == null ? null
       : `Surface ÷${s.cftSurface ?? '—'} · Air ÷${s.cftAir ?? '—'}`;
+    const min = (s: CustomerChargeSettings) => s.minChargeableWeight == null ? null : s.minChargeableWeight > 0 ? `${s.minChargeableWeight} kg` : 'no minimum';
     const cod = (s: CustomerChargeSettings) => s.codSlabs?.length ? s.codSlabs.map((x) => `₹${x.from}–${x.to} ${x.percent}%`).join(' · ') : null;
     const base = (k: keyof CustomerChargeSettings, f: (s: CustomerChargeSettings) => string | null, sys: string) =>
       (inherited(k) && f(inherited(k)!)) || sys;
@@ -270,6 +272,7 @@ export class ChargesMaster implements OnInit {
       { name: 'Fuel Surcharge', own: fuel(own), base: base('fuelPercent', fuel, 'from the rate card') },
       { name: 'FOV', own: fov(own), base: base('fovPercent', fov, '0.2% of value, min ₹100') },
       { name: 'CFT (volumetric)', own: cft(own), base: base('cftSurface', cft, "the service type's divisor") },
+      { name: 'Minimum chargeable weight', own: min(own), base: base('minChargeableWeight', min, 'no minimum') },
       { name: 'COD slabs', own: cod(own), base: base('codSlabs', cod, 'the COD charge row') }
     ];
   });
@@ -312,7 +315,7 @@ export class ChargesMaster implements OnInit {
     this.editing.set(null);
     this.setForm.set({ fuelPercent: t(o.fuelPercent), fuelOn: o.fuelOn ?? 'TOTAL', fovPercent: t(o.fovPercent),
       fovValueLimit: t(o.fovValueLimit), fovPercentAbove: t(o.fovPercentAbove), fovMin: t(o.fovMin),
-      cftSurface: t(o.cftSurface), cftAir: t(o.cftAir),
+      cftSurface: t(o.cftSurface), cftAir: t(o.cftAir), minChargeableWeight: t(o.minChargeableWeight ?? null),
       slabs: (o.codSlabs ?? []).map((x) => ({ from: String(x.from), to: String(x.to), percent: String(x.percent) })) });
   }
   protected setF(key: keyof SettingsForm, e: Event): void {
@@ -330,12 +333,12 @@ export class ChargesMaster implements OnInit {
   /** The form as the API's settings; null when a typed number is not a number. */
   static toSettings(f: SettingsForm): CustomerChargeSettings | null {
     const n = (v: string) => v.trim() === '' ? null : Number(v);
-    const nums = [f.fuelPercent, f.fovPercent, f.fovValueLimit, f.fovPercentAbove, f.fovMin, f.cftSurface, f.cftAir]
+    const nums = [f.fuelPercent, f.fovPercent, f.fovValueLimit, f.fovPercentAbove, f.fovMin, f.cftSurface, f.cftAir, f.minChargeableWeight]
       .concat(f.slabs.flatMap((x) => [x.from, x.to, x.percent])).map(n);
     if (nums.some((v) => v !== null && !Number.isFinite(v))) return null;
     const fuel = n(f.fuelPercent);
     return { fuelPercent: fuel, fuelOn: fuel == null ? null : (f.fuelOn === 'FREIGHT' ? 'FREIGHT' : 'TOTAL'), fovPercent: n(f.fovPercent), fovValueLimit: n(f.fovValueLimit),
-      fovPercentAbove: n(f.fovPercentAbove), fovMin: n(f.fovMin), cftSurface: n(f.cftSurface), cftAir: n(f.cftAir),
+      fovPercentAbove: n(f.fovPercentAbove), fovMin: n(f.fovMin), cftSurface: n(f.cftSurface), cftAir: n(f.cftAir), minChargeableWeight: n(f.minChargeableWeight),
       codSlabs: f.slabs.filter((x) => x.from || x.to || x.percent).map((x) => ({ from: Number(x.from), to: Number(x.to), percent: Number(x.percent) })) };
   }
   protected saveSettings(): void {

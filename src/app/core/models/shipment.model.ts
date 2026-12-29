@@ -209,6 +209,8 @@ export interface ShipmentResponse {
   actualWeight: number;
   volumetricWeight: number;
   chargeableWeight: number;
+  /** The customer's minimum weight that raised `chargeableWeight`; missing or null when none did. */
+  minWeightApplied?: number | null;
   declaredValue?: number | null;
   numberOfPackages: number;
   status: ShipmentStatus;

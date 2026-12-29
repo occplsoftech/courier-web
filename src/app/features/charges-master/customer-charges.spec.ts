@@ -44,6 +44,8 @@ describe('customer charge cells', () => {
       .toEqual({ charges: { AWB: null, PICKUP: { calc: 'FIXED', value: 1500, minAmount: null, active: true } } });
     expect(rowInput(before, { ...before, fovPercent: '0.2' }))
       .toEqual({ settings: { ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'FREIGHT', cftAir: 5000, fovPercent: 0.2 } });
+    expect(rowInput(before, { ...before, minChargeableWeight: '7.5' }))
+      .toEqual({ settings: { ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'FREIGHT', cftAir: 5000, minChargeableWeight: 7.5 } });
     expect(rowInput(before, { ...before, cftAir: 'x' })).toBe('CFT air: enter a number.');
   });
 });

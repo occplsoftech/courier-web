@@ -44,6 +44,8 @@ export interface BookingRow { awb: string; id: string; consignee: string; to: st
 export interface QbRate {
   id: string; label: string; estimate: number | null; freight?: number; oda?: number; extras?: number; gst?: number;
   days?: number | null; error?: string;
+  /** What the server charged on: rounded up, and at least the client's minimum for the service. */
+  chargeable?: number;
   /** Priced at the company's default rates because this customer has no rate of their own for the service. */
   defaultRate?: boolean;
   /** No rate is set up, but the company allows the booking: priced later. {@code estimate} is null. */
@@ -213,7 +215,7 @@ function readDone(): BookingRow[] {
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates && !r.pending) {
                         <strong class="svc__price" data-svc-price>₹{{ r.estimate | number: '1.0-0' }}</strong>
-                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
+                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.@if (raised(r)) { · charged on {{ r.chargeable | number: '1.0-3' }} kg }</small>
                       } @else if (r.days != null) {
                         <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
                       }
@@ -863,18 +865,23 @@ export class QuickBooking {
       const agreed = r.id === s.serviceTypeId && f.ratePerKgOverride != null;   // an admin's Rate/KG is its price
       if (r.pending && !agreed) return { ...r, extras: this.typedOther! };
       if (r.estimate == null && !r.pending) return r;
-      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg() * 100) / 100 : r.freight!;
+      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * (r.chargeable ?? this.chargeableKg()) * 100) / 100 : r.freight!;
       const extras = r.extras! + this.typedOther!;
       const gst = Math.round((freight + r.oda! + extras) * this.gst()) / 100;
       return { ...r, pending: undefined, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
     });
   }
 
+  /** Whether this service charges more kilos than the typed weight rounded up. */
+  protected raised(r: QbRate): boolean { return (r.chargeable ?? 0) > Math.ceil(Number(this.v().weightGrams) / 1000); }
+
   /** The weight typed; on an edit of an unchanged parcel the saved chargeable weight (its size may make it higher). */
   private chargeableKg(): number {
     const kg = Math.round(Number(this.v().weightGrams)) / 1000;
     const s = this.edit?.shipment;
-    return s && kg === s.items[0]?.weight && Number(this.v().pieces) === s.items[0]?.quantity ? s.chargeableWeight : kg;
+    if (!s || kg !== s.items[0]?.weight || Number(this.v().pieces) !== s.items[0]?.quantity) return kg;
+    // Raised by the client's minimum: the parcel's own weight, and the server adds the minimum of each service.
+    return s.minWeightApplied ? Math.max(kg, Number(s.volumetricWeight) || 0) : s.chargeableWeight;
   }
 
   /** Prices every service for this parcel, one freight call each; a service without a rate says why. */
@@ -893,7 +900,7 @@ export class QuickBooking {
         const gst = Math.round((freight + oda + extras) * this.gst()) / 100;
         const total = Number(d.totalFreight ?? 0);
         return { id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: total > 0 ? Math.round(freight + oda + extras + gst) : null,
-          freight, oda, extras, gst, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
+          freight, oda, extras, gst, chargeable: Number(d.chargeableWeight) || undefined, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
           pending: (total <= 0 && d.ratePending === true) || undefined,
           error: total > 0 ? undefined : d.ratePendingReason ?? 'No rate for this destination and weight.' };
       }),

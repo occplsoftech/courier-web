@@ -1,4 +1,4 @@
-import { chargeableKg } from '@shared/utils/chargeable-weight';
+import { atLeastKg, chargeableKg } from '@shared/utils/chargeable-weight';
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
@@ -79,7 +79,7 @@ function emptyRow(): ItemRow {
         <span>Packages: <strong>{{ totalQuantity() }}</strong></span>
         <span>Actual Weight: <strong>{{ actualWeight() | number: '1.3-3' }} kg</strong></span>
         <span>Volumetric Weight (÷{{ volumetricDivisor() || 5000 }}): <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span>
-        <span class="ieg__summary-main">Chargeable Weight: <strong>{{ chargeableWeight() | number: '1.3-3' }} kg</strong></span>
+        <span class="ieg__summary-main">Chargeable Weight: <strong>{{ chargeableWeight() | number: '1.3-3' }} kg</strong>@if (chargeableWeight() > ownWeight()) { (customer's minimum) }</span>
       </div>
     </div>
   `,
@@ -116,6 +116,8 @@ export class ItemEntryGrid {
   readonly volumetricDivisor = input<number | null | undefined>(null);
   /** A document keeps its grams; anything else is charged on the next full kg. */
   readonly document = input(false);
+  /** The business customer's minimum chargeable weight on the service type, in kg; empty = none. */
+  readonly minimumKg = input<number | null | undefined>(null);
 
   readonly itemsChange = output<ShipmentItemRequest[]>();
   readonly weightChange = output<{ actual: number; volumetric: number; chargeable: number }>();
@@ -142,7 +144,9 @@ export class ItemEntryGrid {
 
   // Whichever is higher, actual or volumetric (L×W×H) — the backend prices the same way,
   // with no company-wide minimum.
-  protected readonly chargeableWeight = computed(() => chargeableKg(this.document(), this.actualWeight(), this.volumetricWeight()));
+  // A business customer can have a minimum for the service type.
+  protected readonly ownWeight = computed(() => chargeableKg(this.document(), this.actualWeight(), this.volumetricWeight()));
+  protected readonly chargeableWeight = computed(() => atLeastKg(this.document(), this.ownWeight(), this.minimumKg()));
 
   constructor() {
     effect(() => {

@@ -1,4 +1,4 @@
-import { chargeableKg } from '@shared/utils/chargeable-weight';
+import { atLeastKg, chargeableKg } from '@shared/utils/chargeable-weight';
 import { daysFor } from './delivery-days';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -423,7 +423,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <div class="weights">
                 <span>Actual: <strong>{{ weights().actual | number: '1.3-3' }} kg</strong></span>
                 @if (itemType() === 'PARCEL') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
-                <span>Chargeable: <strong>{{ weights().chargeable | number: '1.3-3' }} kg</strong></span>
+                <span>Chargeable: <strong>{{ weights().chargeable | number: '1.3-3' }} kg</strong>@if (minimumRaised()) { (client's minimum) }</span>
               </div>
       </ng-template>
 
@@ -1027,6 +1027,12 @@ export class DomesticCashBooking implements OnInit {
   /** Weights with the chosen mode's volumetric divisor (5000 until a mode is chosen). */
   protected readonly weights = computed(() => this.weightsFor(this.modeId()));
 
+  /** The client's minimum weight, not the parcel's own, is what is charged on the chosen mode. */
+  protected readonly minimumRaised = computed(() => {
+    const w = this.weights();
+    return w.chargeable > chargeableKg(this.itemType() === 'DOCUMENT', w.actual, w.volumetric);
+  });
+
   /** Service Type id -> its volumetric divisor (null = 5000). */
   private readonly divisors = signal<Map<string, number | null>>(new Map());
   /** Service Type id -> whether a customer's air CFT applies (Air / Air Cargo networks). */
@@ -1039,12 +1045,19 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** Chargeable weight on one service: whichever is higher, actual or volumetric
-   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg. */
+   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg and at least the credit client's minimum for
+   *  that service. A partner carrier is charged on the parcel's own weight. */
   weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number } {
     const doc = this.itemType() === 'DOCUMENT';
     const actual = doc ? (this.docWeightGrams() ?? 0) / 1000 : actualKg(this.rows());
     const volumetric = doc ? 0 : volumetricKg(this.rows(), this.divisorFor(serviceTypeId));
-    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: chargeableKg(doc, actual, volumetric) };
+    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: atLeastKg(doc, chargeableKg(doc, actual, volumetric), this.minimumKg(serviceTypeId)) };
+  }
+  private minimumKg(serviceTypeId: string | null): number | null {
+    // A price kept as booked keeps its weight too: today's minimum does not apply to it.
+    if (this.kept) return this.edit!.shipment.minWeightApplied ?? null;
+    if (!serviceTypeId || this.carrierKey()) return null;
+    return (this.modeClientSettings().get(serviceTypeId) ?? this.clientSettings())?.minChargeableWeight ?? null;
   }
 
   // Step 3

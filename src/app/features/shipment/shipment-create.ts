@@ -197,7 +197,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
           </app-card>
 
           <app-card title="Items" subtitle="Add every package on this shipment; weight and dimensions drive the chargeable weight.">
-            <app-item-entry-grid [initial]="voiceItems()" [volumetricDivisor]="volumetricDivisor()" [document]="documentPackage()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
+            <app-item-entry-grid [initial]="voiceItems()" [volumetricDivisor]="volumetricDivisor()" [document]="documentPackage()" [minimumKg]="customerModeSettings()?.minChargeableWeight" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
@@ -920,8 +920,8 @@ export class ShipmentCreate implements OnInit {
   private readonly chosenServiceTypeId = signal<string | null>(null);
   /** Service types on the Air / Air Cargo networks: a customer's air CFT applies, else their surface one. */
   private readonly airServiceTypes = signal<Set<string>>(new Set());
-  /** The business customer's effective settings on the chosen service type, for their CFT. */
-  private readonly customerModeSettings = signal<CustomerChargeSettings | null>(null);
+  /** The business customer's effective settings on the chosen service type, for their CFT and minimum weight. */
+  protected readonly customerModeSettings = signal<CustomerChargeSettings | null>(null);
   /** The customer's CFT on this service type first, as the server weighs it; else the service type's own divisor. */
   protected readonly volumetricDivisor = computed(() => {
     const id = this.chosenServiceTypeId() ?? '';

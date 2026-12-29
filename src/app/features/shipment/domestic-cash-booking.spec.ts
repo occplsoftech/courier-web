@@ -369,6 +369,31 @@ describe('DomesticCashBooking', () => {
     expect(c['totalOf'](m)).toBe(Math.round(1180 + 110 + 222 + (110 + 222) * 0.18));
   });
 
+  it('a credit client\'s minimum weight per mode: raises a light parcel only, not a document nor a partner carrier', () => {
+    const c = make();
+    const s = { fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
+      cftSurface: null, cftAir: null, codSlabs: null };
+    c['itemType'].set('PARCEL');
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 2300, pieces: 1 }]);
+    c['clientSettings'].set({ ...s, minChargeableWeight: 5 });
+    c['modeClientSettings'].set(new Map([['crg', { ...s, minChargeableWeight: 20 }], ['prm', { ...s, minChargeableWeight: 0 }]]));
+    expect(c['weightsFor']('crg')).toEqual({ actual: 2.3, volumetric: 0, chargeable: 20 });
+    expect(c['weightsFor']('prm').chargeable).toBe(3);   // 0 = no minimum on this mode
+    expect(c['weightsFor']('air').chargeable).toBe(5);   // its settings did not load: All Modes
+    c['modeId'].set('crg');
+    expect(c['minimumRaised']()).toBe(true);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 25500, pieces: 1 }]);
+    expect(c['weightsFor']('crg').chargeable).toBe(26);
+    expect(c['minimumRaised']()).toBe(false);
+    c['rows'].set([{ length: null, width: null, height: null, weightGrams: 2300, pieces: 1 }]);
+    c['carrierKey'].set('x');
+    expect(c['weightsFor']('crg').chargeable).toBe(3);
+    c['carrierKey'].set(null);
+    c['itemType'].set('DOCUMENT');
+    c['docWeightGrams'].set(250);
+    expect(c['weightsFor']('crg').chargeable).toBe(0.25);
+  });
+
   describe("a client's CFT per mode", () => {
     const none = { fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
       cftSurface: null, cftAir: null, codSlabs: null };
