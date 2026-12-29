@@ -95,6 +95,7 @@ describe('Charges Master', () => {
     c['editSettings']();
     c['setF']('fuelPercent', { target: { value: '20' } });
     c['setF']('cftAir', { target: { value: '5000' } });
+    c['setF']('minChargeableWeight', { target: { value: '10' } });
     c['addSlab']();
     c['setSlab'](0, 'from', { target: { value: '1' } });
     c['setSlab'](0, 'to', { target: { value: '100' } });
@@ -102,6 +103,17 @@ describe('Charges Master', () => {
     c['saveSettings']();
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/booking-charges/customers/cust1/settings?serviceTypeId=prm`);
     expect(put.request.body).toEqual({ fuelPercent: 20, fuelOn: 'TOTAL', fovPercent: null, fovValueLimit: null, fovPercentAbove: null,
-      fovMin: null, cftSurface: null, cftAir: 5000, codSlabs: [{ from: 1, to: 100, percent: 10 }] });
+      fovMin: null, cftSurface: null, cftAir: 5000, minChargeableWeight: 10, codSlabs: [{ from: 1, to: 100, percent: 10 }] });
+  });
+
+  it('shows the minimum chargeable weight of the service type, else All Modes\'s, else none', () => {
+    const { c } = setup();
+    const row = () => c['autoRows']().find((r: { name: string }) => r.name === 'Minimum chargeable weight');
+    expect(row()).toEqual({ name: 'Minimum chargeable weight', own: null, base: 'no minimum' });
+    c['serviceTypeId'].set('prm');
+    c['effectiveSettings'].set({ ...NO_SETTINGS, minChargeableWeight: 5 });
+    expect(row()).toEqual({ name: 'Minimum chargeable weight', own: null, base: '5 kg' });
+    c['ownSettings'].set({ ...NO_SETTINGS, minChargeableWeight: 0 });
+    expect(row().own).toBe('no minimum');
   });
 });

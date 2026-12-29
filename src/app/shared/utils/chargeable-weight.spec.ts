@@ -1,4 +1,4 @@
-import { chargeableKg, isDocumentLabel } from './chargeable-weight';
+import { atLeastKg, chargeableKg, isDocumentLabel } from './chargeable-weight';
 
 describe('chargeableKg', () => {
   it('rounds the higher weight of a parcel up to the next full kg', () => {
@@ -19,5 +19,16 @@ describe('chargeableKg', () => {
     expect(isDocumentLabel('Document (DOCUMENT)')).toBe(true);
     expect(isDocumentLabel('Non Document (NON-DOC)')).toBe(false);
     expect(isDocumentLabel(undefined)).toBe(false);
+  });
+});
+
+describe('atLeastKg', () => {
+  it('raises a lighter parcel to the minimum, never a document nor a parcel not weighed yet', () => {
+    expect(atLeastKg(false, 3, 10)).toBe(10);
+    expect(atLeastKg(false, 12, 10)).toBe(12);
+    expect(atLeastKg(false, 3, 7.5)).toBe(8);
+    expect(atLeastKg(true, 0.25, 10)).toBe(0.25);
+    expect(atLeastKg(false, 0, 10)).toBe(0);
+    expect(atLeastKg(false, 3, null)).toBe(3);
   });
 });

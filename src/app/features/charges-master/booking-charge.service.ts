@@ -28,10 +28,12 @@ export interface CustomerChargeSettings {
   fuelPercent: number | null; fuelOn: 'FREIGHT' | 'TOTAL' | null;
   fovPercent: number | null; fovValueLimit: number | null; fovPercentAbove: number | null; fovMin: number | null;
   cftSurface: number | null; cftAir: number | null; codSlabs: CodSlab[] | null;
+  /** A parcel is charged on at least this many kg; 0 on a service type = no minimum there. Missing on an older server. */
+  minChargeableWeight?: number | null;
 }
 export const NO_SETTINGS: CustomerChargeSettings = {
   fuelPercent: null, fuelOn: null, fovPercent: null, fovValueLimit: null, fovPercentAbove: null, fovMin: null,
-  cftSurface: null, cftAir: null, codSlabs: null
+  cftSurface: null, cftAir: null, codSlabs: null, minChargeableWeight: null
 };
 /** One line of Customer Charges: what a customer has of their own for All Modes (`serviceTypeId` null) or one service type. */
 export interface CustomerChargeRow {

@@ -17,7 +17,8 @@ export const SETTING_COLUMNS: ChargeColumn[] = [
   { key: 'fovPercentAbove', label: 'FOV % above', kind: 'number', width: 80 },
   { key: 'fovMin', label: 'FOV min', kind: 'number', width: 90 },
   { key: 'cftSurface', label: 'CFT surface', kind: 'number', width: 90 },
-  { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 }
+  { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 },
+  { key: 'minChargeableWeight', label: 'Min weight kg', kind: 'number', width: 110 }
 ];
 export const CHARGE_COLUMNS: ChargeColumn[] = [
   { key: 'AWB', label: 'AWB', kind: 'charge', width: 110 },
