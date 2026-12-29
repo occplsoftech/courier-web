@@ -1,17 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { reportCity } from '@shared/utils/report-city';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { loadAllRows } from '@shared/utils/all-pages.util';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
-import { Shipment, ShipmentSearchRequest, ShipmentStatus, ShipmentSummaryStats } from '@core/models/shipment.model';
-import { totalCommissionOf } from './commission-total.util';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
-import { UiTable } from '@shared/components/ui-table/ui-table';
+import { Shipment, ShipmentSearchRequest, ShipmentStatus } from '@core/models/shipment.model';
+import { PageQuery } from '@core/models/page.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -19,7 +16,10 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { ReportDates, ReportFilters, ReportStat, ReportStats, kilos, rupees } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 /** The delivery-flow statuses a Delivery Report opens on — same worklist the delivery
  *  desk itself works off (see delivery.ts), plus DELIVERED/RETURNED as terminal outcomes.
@@ -37,38 +37,31 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
   selector: 'app-delivery-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, UiTable, UiPagination, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Delivery Report</h1>
-          <p class="text-caption">{{ page().totalElements }} shipment(s) in the delivery pipeline {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
+          <p class="text-caption">Shipments in the delivery pipeline {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
         <div class="page__actions">
-          <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
-            Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
-          </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
-      <div class="stats">
-        <div class="stat"><span class="stat__l">Total</span><span class="stat__v">{{ summary()?.totalCount ?? '—' }}</span></div>
-        <div class="stat"><span class="stat__l">Delivered</span><span class="stat__v">{{ summary()?.statusCounts?.DELIVERED ?? 0 }}</span></div>
-        <div class="stat"><span class="stat__l">Pending</span><span class="stat__v">{{ pendingCount() }}</span></div>
-        <div class="stat"><span class="stat__l">Returned</span><span class="stat__v">{{ summary()?.statusCounts?.RETURNED ?? 0 }}</span></div>
-        <div class="stat"><span class="stat__l">Total Amount</span>
-          <span class="stat__v">{{ summary() ? '₹' + (summary()!.totalNetAmount | number: '1.2-2') : '—' }}</span></div>
-        <div class="stat"><span class="stat__l">Total Commission</span>
-          <span class="stat__v">{{ totalCommission() != null ? '₹' + (totalCommission()! | number: '1.2-2') : '—' }}</span></div>
-      </div>
+      <app-report-filters [dates]="dates" [dirty]="narrowed() || grid.filterCount() > 0" (changed)="load()" (cleared)="reset()">
+        <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
+          More filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
+        </app-button>
+      </app-report-filters>
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
-                 [startIndex]="page().page * page().size"
-                 emptyTitle="No deliveries" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Delivery Report" noun="shipment(s)" [caption]="'Booked: ' + dates.label()"
+                        emptyTitle="No deliveries" emptyHint="Pick another date range, branch or status." [clickable]="true" (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-          <td>{{ s.bookingDate }}</td>
+          <td>{{ s.bookingDate | date: 'dd-MM-yyyy' }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
           <td>{{ reportCity(s) || '—' }}</td>
           <td>{{ s.deliveryState || '—' }}</td>
@@ -79,12 +72,12 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
           <td><app-shipment-status-badge [status]="s.status" /></td>
           <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
         </ng-template>
-      </app-table>
-
-      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      </app-report-table>
 
       <app-drawer [open]="filterOpen()" title="Advanced filters" subtitle="Narrow the delivery report." (closed)="filterOpen.set(false)">
-        <app-shipment-filter mode="delivery" [excludeCancelled]="true" [lockDeliveryBranch]="!!myBranchId" (changed)="onFilter($event)" />
+        @for (n of [resets()]; track n) {
+          <app-shipment-filter mode="delivery" [excludeCancelled]="true" [lockDeliveryBranch]="!!myBranchId" (changed)="onFilter($event)" />
+        }
       </app-drawer>
     </div>
   `,
@@ -93,11 +86,6 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
-    .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:130px;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .stat__l { font:500 15px var(--font-sans); color:var(--content-muted); }
-    .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
     .num { text-align:right; }
@@ -116,38 +104,43 @@ export class DeliveryReport implements OnInit {
 
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
-  protected readonly loading = signal(true);
-  protected readonly exporting = signal(false);
   protected readonly filterOpen = signal(false);
-  protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
-  protected readonly sort = signal<SortState | null>({ active: 'createdDate', direction: 'desc' });
-  /** Unpaged aggregates over the whole filtered result set — reloaded on filter change only. */
-  protected readonly summary = signal<ShipmentSummaryStats | null>(null);
-  /** Sum of `totalCommission` across every matching shipment — its own fetch since
-   *  `ShipmentSummaryStats` doesn't carry the commission breakdown. */
-  protected readonly totalCommission = signal<number | null>(null);
-  /** Still moving: scanned in or out for delivery, not yet resolved either way. */
-  protected readonly pendingCount = computed(() => {
-    const c = this.summary()?.statusCounts;
-    return (c?.IN_SCAN ?? 0) + (c?.OUT_FOR_DELIVERY ?? 0);
-  });
+  /** Goes up with every Reset, which makes the drawer's form anew. */
+  protected readonly resets = signal(0);
+  protected readonly dates = new ReportDates('last30');
+  protected readonly data = new ReportRows<Shipment>();
 
-  protected readonly columns: TableColumn<Shipment>[] = [
-    { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'bookingDate', header: 'Booking Date', sortable: true },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'toCity', header: 'Destination' },
+  protected readonly columns: ReportColumn<Shipment>[] = [
+    { key: 'shipmentNumber', header: 'Shipment No.' },
+    { key: 'bookingDate', header: 'Booking Date', type: 'date' },
+    { key: 'deliveryBranchId', header: 'Delivery Branch', value: (s) => this.branchLabel(s.deliveryBranchId) },
+    { key: 'toCity', header: 'Destination', value: reportCity },
     { key: 'deliveryState', header: 'Destination State' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'receiverContact', header: 'Receiver Contact' },
-    { key: 'paymentModeId', header: 'Payment Mode' },
-    { key: 'netAmount', header: 'Amount', align: 'right' },
-    { key: 'status', header: 'Status', width: '150px' },
-    { key: 'deliveredAt', header: 'Delivered At' }
+    { key: 'paymentModeId', header: 'Payment Mode', value: (s) => this.paymentModeLabel(s.paymentModeId) },
+    { key: 'netAmount', header: 'Amount', type: 'money', total: true },
+    { key: 'totalCommission', header: 'Total Commission', type: 'money', total: true, exportOnly: true },
+    { key: 'commissionOnBasicFreight', header: 'Commission on Basic Freight', type: 'money', total: true, exportOnly: true },
+    { key: 'branchCommissionOnOtherAmount', header: 'Branch Commission on Other Amount', type: 'money', total: true, exportOnly: true },
+    { key: 'companyCommissionOnBasicFreight', header: 'Company Commission on Basic Freight', type: 'money', total: true, exportOnly: true },
+    { key: 'status', header: 'Status', shipmentStatus: true },
+    { key: 'deliveredAt', header: 'Delivered At', type: 'datetime' }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows());
+  /** Over the shown rows, so the heading filters count too. */
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'inventory_2', label: 'Total', value: String(this.grid.shown().length) },
+    { icon: 'task_alt', label: 'Delivered', value: this.count('DELIVERED') },
+    { icon: 'pending_actions', label: 'Pending', value: this.count('IN_SCAN', 'OUT_FOR_DELIVERY') },
+    { icon: 'undo', label: 'Returned', value: this.count('RETURNED') },
+    { icon: 'currency_rupee', label: 'Total Amount', value: rupees(this.grid.sum('netAmount')) },
+    { icon: 'percent', label: 'Total Commission', value: rupees(this.grid.sum('totalCommission')) }
+  ]);
+  private count(...statuses: ShipmentStatus[]): string { return String(this.grid.shown().filter((s) => statuses.includes(s.status)).length); }
 
-  private query: PageQuery = { page: 0, size: 20, sort: 'createdDate,desc' };
   private readonly filters = signal<ShipmentSearchRequest>({ status: DEFAULT_STATUSES });
+  protected readonly narrowed = signal(false);
   protected readonly activeFilters = computed(() =>
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
 
@@ -156,47 +149,38 @@ export class DeliveryReport implements OnInit {
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
     this.load();
-    this.loadSummary();
   }
 
-  /** The filter portion shared by the paged list, the summary aggregate, and export —
-   *  branch-locks the same way `buildQuery` does. */
-  private filterRequest(): ShipmentSearchRequest {
+  /** A branch user is held to their own branch. */
+  private query(): PageQuery {
     const f = this.filters();
     return {
-      status: excludingCancelled(f.status),
+      sort: 'createdDate,desc',
+      status: excludingCancelled(f.status) as unknown as string,
       bookingBranchId: f.bookingBranchId, deliveryBranchId: this.myBranchId ?? f.deliveryBranchId,
-      deliveredDateFrom: f.deliveredDateFrom, deliveredDateTo: f.deliveredDateTo, returnPickup: f.returnPickup,
-      businessCustomerId: f.businessCustomerId
+      bookingDateFrom: this.dates.from() || undefined, bookingDateTo: this.dates.to() || undefined,
+      deliveredDateFrom: f.deliveredDateFrom, deliveredDateTo: f.deliveredDateTo,
+      paymentModeId: f.paymentModeId, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId
     };
   }
 
-  private buildQuery(): PageQuery {
-    return {
-      ...this.query,
-      ...this.filterRequest(), status: this.filterRequest().status as unknown as string | undefined
-    };
+  load(): void {
+    this.data.load(loadAllRows((q) => this.service.list(q), this.query(), 'shipmentNumber'));
   }
 
-  private load(): void {
-    this.loading.set(true);
-    this.service.list(this.buildQuery()).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
-    });
+  onFilter(f: ShipmentSearchRequest): void {
+    this.filters.set(f);
+    this.narrowed.set(true);
+    this.filterOpen.set(false);
+    this.load();
   }
 
-  private loadSummary(): void {
-    this.service.summary(this.filterRequest()).subscribe({ next: (s) => this.summary.set(s) });
-    this.service.commissionSummary(this.filterRequest())
-      .subscribe({ next: (rows) => this.totalCommission.set(totalCommissionOf(rows)) });
-  }
-
-  onPage(i: number) { this.query = { ...this.query, page: i }; this.load(); }
-  onSort(s: SortState) { this.sort.set(s); this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 }; this.load(); }
-  onFilter(f: ShipmentSearchRequest) {
-    this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false);
-    this.load(); this.loadSummary();
+  reset(): void {
+    this.filters.set({ status: DEFAULT_STATUSES });
+    this.narrowed.set(false);
+    this.resets.update((n) => n + 1);
+    this.grid.clearFilters();
+    this.load();
   }
 
   view(s: Shipment): void { this.router.navigate(['/shipments', s.id]); }
@@ -204,24 +188,5 @@ export class DeliveryReport implements OnInit {
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
-    this.exporting.set(true);
-    this.service.exportAll(this.buildQuery()).subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
-    });
-  }
-
-  private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'deliveryBranch', 'destination', 'destinationState', 'receiver', 'receiverContact',
-      'paymentMode', 'netAmount', 'totalCommission', 'commissionOnBasicFreight',
-      'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, this.branchLabel(r.deliveryBranchId), reportCity(r), r.deliveryState ?? '',
-      r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
-      r.netAmount ?? '', r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
-      r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',
-      r.status, r.deliveredAt ?? '']);
-    downloadCsv(`delivery-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [8, 9, 10, 11, 12]);
-    this.notify.info(`Exported ${rows.length} delivery record(s).`);
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('delivery-report')} shipment(s).`); }
 }

@@ -36,10 +36,12 @@ const STATUSES: SelectOption[] = ([
       <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Any payment mode" />
       <app-select [control]="c('direction')" label="Booking Type" [options]="directionOptions" placeholder="Forward and reverse" />
 
+      @if (!hideDates()) {
       <label class="fld"><span class="fld__l">{{ mode() === 'delivery' ? 'Delivered From' : 'Booked From' }}</span>
         <input class="fld__i" type="date" [formControl]="c('dateFrom')" /></label>
       <label class="fld"><span class="fld__l">{{ mode() === 'delivery' ? 'Delivered To' : 'Booked To' }}</span>
         <input class="fld__i" type="date" [formControl]="c('dateTo')" /></label>
+      }
 
       <div class="cf__bar">
         <app-button variant="text" (pressed)="clear()">Clear all</app-button>
@@ -70,6 +72,8 @@ export class ShipmentFilter {
   readonly mode = input<'booking' | 'delivery'>('booking');
   /** Reports never list cancelled orders (see Cancelled Orders Report) — hides that status choice. */
   readonly excludeCancelled = input(false);
+  /** A report that has its own From and To on the page leaves them out here. */
+  readonly hideDates = input(false);
 
   protected readonly statusOptions = computed(() =>
     this.excludeCancelled() ? STATUSES.filter((s) => s.value !== 'CANCELLED') : STATUSES);

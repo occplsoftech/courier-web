@@ -1,21 +1,19 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { Customer, CustomerSearchRequest } from '@core/models/customer.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
-import { UiTable } from '@shared/components/ui-table/ui-table';
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { CustomerFilter } from '../customer/components/customer-filter';
 import { CustomerStatusBadge } from '../customer/components/customer-status-badge';
 import { CustomerService } from '../customer/customer.service';
-import { exportAllRows } from '@shared/utils/all-pages.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { loadAllRows } from '@shared/utils/all-pages.util';
+import { ReportFilters, ReportStat, ReportStats } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 /**
  * Customer Report — read-only (no create/edit/activate — Customer List already owns
@@ -28,32 +26,28 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
   selector: 'app-customer-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiTable, UiPagination, UiButton, UiDrawer, CustomerFilter, CustomerStatusBadge],
+  imports: [DatePipe, UiButton, UiDrawer, CustomerFilter, CustomerStatusBadge, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Customer Report</h1>
-          <p class="text-caption">{{ page().totalElements }} customer(s) matching the current filter.</p></div>
+          <p class="text-caption">Customers of the company.</p></div>
         <div class="page__actions">
-          <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
-            Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
-          </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
-      <div class="stats">
-        <div class="stat"><span class="stat__l">Total</span><span class="stat__v">{{ statsLoading() ? '—' : stats().total }}</span></div>
-        <div class="stat"><span class="stat__l">Active</span><span class="stat__v">{{ statsLoading() ? '—' : stats().active }}</span></div>
-        <div class="stat"><span class="stat__l">Inactive</span><span class="stat__v">{{ statsLoading() ? '—' : stats().inactive }}</span></div>
-        <div class="stat"><span class="stat__l">Individual</span><span class="stat__v">{{ statsLoading() ? '—' : stats().individual }}</span></div>
-        <div class="stat"><span class="stat__l">Business</span><span class="stat__v">{{ statsLoading() ? '—' : stats().business }}</span></div>
-      </div>
+      <app-report-filters [dirty]="activeFilters() > 0 || grid.filterCount() > 0" (cleared)="reset()">
+        <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
+          More filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
+        </app-button>
+      </app-report-filters>
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
-                 [startIndex]="page().page * page().size"
-                 emptyTitle="No customers" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Customer Report" noun="customer(s)"
+                        emptyTitle="No customers" emptyHint="Nothing matches this filter yet." [clickable]="true" (rowClick)="view($event)">
         <ng-template #row let-c>
           <td class="mono">{{ c.customerCode }}</td>
           <td>{{ c.displayName }}</td>
@@ -63,12 +57,12 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
           <td><app-customer-status-badge [status]="c.status" /></td>
           <td>{{ c.createdDate ? (c.createdDate | date: 'mediumDate') : '—' }}</td>
         </ng-template>
-      </app-table>
-
-      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      </app-report-table>
 
       <app-drawer [open]="filterOpen()" title="Advanced filters" subtitle="Narrow the customer report." (closed)="filterOpen.set(false)">
-        <app-customer-filter (changed)="onFilter($event)" />
+        @for (n of [resets()]; track n) {
+          <app-customer-filter (changed)="onFilter($event)" />
+        }
       </app-drawer>
     </div>
   `,
@@ -77,11 +71,6 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
-    .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:120px;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .stat__l { font:500 15px var(--font-sans); color:var(--content-muted); }
-    .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
   `]
 })
@@ -91,25 +80,32 @@ export class CustomerReport implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
 
-  protected readonly loading = signal(true);
-  protected readonly statsLoading = signal(true);
-  protected readonly exporting = signal(false);
   protected readonly filterOpen = signal(false);
-  protected readonly page = signal<Page<Customer>>(emptyPage<Customer>());
-  protected readonly sort = signal<SortState | null>({ active: 'customerCode', direction: 'asc' });
-  protected readonly stats = signal({ total: 0, active: 0, inactive: 0, individual: 0, business: 0 });
+  /** Goes up with every Reset, which makes the drawer's form anew. */
+  protected readonly resets = signal(0);
+  protected readonly data = new ReportRows<Customer>();
 
-  protected readonly columns: TableColumn<Customer>[] = [
-    { key: 'customerCode', header: 'Code', sortable: true },
+  protected readonly columns: ReportColumn<Customer>[] = [
+    { key: 'customerCode', header: 'Code' },
     { key: 'displayName', header: 'Name' },
-    { key: 'customerType', header: 'Type' },
+    { key: 'customerType', header: 'Type', value: (c) => c.customerType === 'INDIVIDUAL' ? 'Individual' : 'Business' },
     { key: 'mobile', header: 'Mobile' },
     { key: 'email', header: 'Email' },
-    { key: 'status', header: 'Status', width: '120px' },
-    { key: 'createdDate', header: 'Created', sortable: true }
+    { key: 'status', header: 'Status', value: (c) => c.status.charAt(0) + c.status.slice(1).toLowerCase() },
+    { key: 'createdDate', header: 'Created', type: 'datetime' }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows(), { sort: { key: 'customerCode', direction: 'asc' } });
+  protected readonly stats = computed<ReportStat[]>(() => {
+    const count = (test: (c: Customer) => boolean) => String(this.grid.shown().filter(test).length);
+    return [
+      { icon: 'groups', label: 'Total', value: count(() => true) },
+      { icon: 'check_circle', label: 'Active', value: count((c) => c.status === 'ACTIVE') },
+      { icon: 'block', label: 'Inactive', value: count((c) => c.status === 'INACTIVE') },
+      { icon: 'person', label: 'Individual', value: count((c) => c.customerType === 'INDIVIDUAL') },
+      { icon: 'business', label: 'Business', value: count((c) => c.customerType === 'BUSINESS') }
+    ];
+  });
 
-  private query: PageQuery = { page: 0, size: 20, sort: 'customerCode,asc' };
   private readonly filters = signal<CustomerSearchRequest>({});
   protected readonly activeFilters = computed(() =>
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
@@ -117,69 +113,25 @@ export class CustomerReport implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Customer Report' }]);
     this.load();
-    this.loadStats();
-  }
-
-  private buildQuery(): PageQuery {
-    const f = this.filters();
-    return {
-      ...this.query,
-      customerType: f.customerType as unknown as string | undefined,
-      status: f.status as unknown as string | undefined
-    };
   }
 
   private load(): void {
-    this.loading.set(true);
-    this.service.list(this.buildQuery()).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
-    });
+    const f = this.filters();
+    this.data.load(loadAllRows((q) => this.service.list(q), {
+      sort: 'customerCode,asc', customerType: f.customerType as unknown as string | undefined, status: f.status as unknown as string | undefined
+    }, 'customerCode'));
   }
 
-  private loadStats(): void {
-    this.statsLoading.set(true);
-    const one = { page: 0, size: 1 };
-    forkJoin({
-      total: this.service.list({ ...one }),
-      active: this.service.list({ ...one, status: 'ACTIVE' }),
-      inactive: this.service.list({ ...one, status: 'INACTIVE' }),
-      individual: this.service.list({ ...one, customerType: 'INDIVIDUAL' }),
-      business: this.service.list({ ...one, customerType: 'BUSINESS' })
-    }).subscribe({
-      next: (r) => {
-        this.stats.set({
-          total: r.total.totalElements, active: r.active.totalElements, inactive: r.inactive.totalElements,
-          individual: r.individual.totalElements, business: r.business.totalElements
-        });
-        this.statsLoading.set(false);
-      },
-      error: () => this.statsLoading.set(false)
-    });
-  }
+  onFilter(f: CustomerSearchRequest): void { this.filters.set(f); this.filterOpen.set(false); this.load(); }
 
-  onPage(i: number) { this.query = { ...this.query, page: i }; this.load(); }
-  onSort(s: SortState) { this.sort.set(s); this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 }; this.load(); }
-  onFilter(f: CustomerSearchRequest) {
-    this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false);
-    this.load(); this.loadStats();
+  reset(): void {
+    this.filters.set({});
+    this.resets.update((n) => n + 1);
+    this.grid.clearFilters();
+    this.load();
   }
 
   view(c: Customer): void { this.router.navigate(['/customers', c.id]); }
 
-  exportCsv(): void {
-    this.exporting.set(true);
-    exportAllRows((q) => this.service.list(q), this.buildQuery(), 'customerCode').subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
-    });
-  }
-
-  private download(rows: Customer[]): void {
-    const header = ['customerCode', 'displayName', 'customerType', 'mobile', 'email', 'status', 'createdDate'];
-    const lines = rows.map((r) => [r.customerCode, r.displayName, r.customerType, r.mobile, r.email,
-      r.status, r.createdDate]);
-    downloadCsv(`customer-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
-    this.notify.info(`Exported ${rows.length} customer(s).`);
-  }
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('customer-report')} customer(s).`); }
 }

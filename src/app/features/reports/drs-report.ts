@@ -1,15 +1,19 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { DrsSummary } from '@core/models/shipment.model';
 import { CoLoaderService } from '@features/manifest/co-loader.service';
-import { TableColumn } from '@shared/components/ui-table/ui-table';
-import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { Lookup } from '@features/users/user.service';
+import { ReportDates, ReportFilters, ReportStat, ReportStats } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 /**
  * DRS Report — one row per DRS "run" (delivery user + delivery branch + calendar day),
@@ -24,34 +28,34 @@ import { Lookup } from '@features/users/user.service';
   selector: 'app-drs-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiTable, UiButton],
+  imports: [DatePipe, UiButton, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">DRS Report</h1>
-          <p class="text-caption">{{ visibleRows().length }} DRS run(s) {{ myBranchId ? 'at your branch' : 'across the company' }}{{ pendingOnly() ? ', pending' : '' }}{{ selfOnly() ? ', self DRS only' : '' }}.</p></div>
+          <p class="text-caption">DRS runs {{ myBranchId ? 'at your branch' : 'across the company' }}{{ pendingOnly() ? ', pending' : '' }}{{ selfOnly() ? ', self DRS only' : '' }}.</p></div>
         <div class="page__actions">
-          <label class="dfld">From
-            <input type="date" [value]="from()" (change)="onFrom($event)" />
-          </label>
-          <label class="dfld">To
-            <input type="date" [value]="to()" (change)="onTo($event)" />
-          </label>
-          <label class="cfld">
-            <input type="checkbox" [checked]="pendingOnly()" (change)="onPendingOnly($event)" />
-            Pending only
-          </label>
-          <label class="cfld">
-            <input type="checkbox" [checked]="selfOnly()" (change)="onSelfOnly($event)" />
-            Self DRS only
-          </label>
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
-      <app-table [pageSize]="20" [columns]="columns" [rows]="visibleRows()" [loading]="loading()"
-                 emptyTitle="No DRS runs" [emptyHint]="pendingOnly() ? 'Nothing pending.' : 'Nothing generated in this date range yet.'"
-                 (rowClick)="view($event)">
+      <app-report-filters [dates]="dates" dateLabel="Run" [dirty]="!pendingOnly() || selfOnly() || grid.filterCount() > 0" (changed)="load()" (cleared)="reset()">
+        <label class="cfld">
+          <input type="checkbox" [checked]="pendingOnly()" (change)="onPendingOnly($event)" />
+          Pending only
+        </label>
+        <label class="cfld">
+          <input type="checkbox" [checked]="selfOnly()" (change)="onSelfOnly($event)" />
+          Self DRS only
+        </label>
+      </app-report-filters>
+
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="DRS Report" noun="DRS run(s)" [caption]="dates.label()"
+                        emptyTitle="No DRS runs" [emptyHint]="pendingOnly() ? 'Nothing pending.' : 'Nothing generated in this date range yet.'" [clickable]="true" (rowClick)="view($event)">
         <ng-template #row let-r>
           <td class="mono">{{ r.drsNumber ?? '—' }}
             @if (r.selfMade) { <span class="self-drs" title="The delivery boy made this DRS himself in the app">Self DRS</span> }
@@ -60,20 +64,18 @@ import { Lookup } from '@features/users/user.service';
           <td>{{ deliveryBy(r) }}</td>
           <td class="mono">{{ userContact(r.deliveryUserId) }}</td>
           <td>{{ branchLabel(r.deliveryBranchId) }}</td>
-          <td>{{ r.runDate }}</td>
+          <td>{{ r.runDate | date: 'dd-MM-yyyy' }}</td>
           <td class="num">{{ r.shipmentCount }}</td>
           <td class="num">{{ r.deliveredCount }}</td>
           <td class="num">{{ r.pendingCount }}</td>
         </ng-template>
-      </app-table>
+      </app-report-table>
     </div>
   `,
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; }
-    .dfld { display:flex; flex-direction:column; gap:4px; font:500 15px var(--font-sans); color:var(--content-muted); }
-    .dfld input { padding:7px 10px; border:1px solid var(--surface-border); border-radius:var(--r-field); font:400 16px var(--font-sans); background:var(--surface); color:var(--content-fg); }
-    .cfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); padding-bottom:8px; white-space:nowrap; }
+    .cfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); height:44px; white-space:nowrap; }
     .num { text-align:right; }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .verified { display:block; margin-top:2px; font:500 13px var(--font-sans); color:var(--content-muted); }
@@ -84,6 +86,7 @@ import { Lookup } from '@features/users/user.service';
 export class DrsReport implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly auth = inject(AuthService);
+  private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
   private readonly masters = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
@@ -91,12 +94,11 @@ export class DrsReport implements OnInit {
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
-  protected readonly loading = signal(true);
-  protected readonly rows = signal<DrsSummary[]>([]);
-  /** No date bound by default — pending shipments can be older than 30 days and must not
-   *  silently fall outside the window; narrowing From/To is opt-in. */
-  protected readonly from = signal('');
-  protected readonly to = signal('');
+  protected readonly data = new ReportRows<DrsSummary>();
+  protected readonly rows = this.data.rows;
+  protected readonly loading = this.data.loading;
+  /** All dates by default: a pending shipment can be old and must not silently fall outside the range. */
+  protected readonly dates = new ReportDates('all');
   protected readonly pendingOnly = signal(true);
   /** Only the runs delivery boys made themselves in the app (Make my DRS). */
   protected readonly selfOnly = signal(false);
@@ -109,16 +111,25 @@ export class DrsReport implements OnInit {
   private readonly users = signal<Map<string, string>>(new Map());
   private readonly userContacts = signal<Map<string, { name: string; mobile: string }>>(new Map());
 
-  protected readonly columns: TableColumn<DrsSummary>[] = [
-    { key: 'drsNumber', header: 'DRS No.', width: '120px' },
-    { key: 'deliveryUserId', header: 'Delivery by' },
-    { key: 'deliveryUserContact', header: 'Contact No.', width: '130px' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'runDate', header: 'Date', width: '130px' },
-    { key: 'shipmentCount', header: 'Shipments', align: 'right', width: '110px' },
-    { key: 'deliveredCount', header: 'Delivered', align: 'right', width: '110px' },
-    { key: 'pendingCount', header: 'Pending', align: 'right', width: '100px' }
+  protected readonly columns: ReportColumn<DrsSummary>[] = [
+    { key: 'drsNumber', header: 'DRS No.' },
+    { key: 'selfMade', header: 'Self DRS', value: (r) => !!r.selfMade, exportOnly: true },
+    { key: 'verifiedByName', header: 'Verified By', value: (r) => r.verifiedBy ? r.verifiedByName || 'staff' : '', exportOnly: true },
+    { key: 'deliveryUserId', header: 'Delivery by', value: (r) => this.deliveryBy(r) },
+    { key: 'deliveryUserContact', header: 'Contact No.', value: (r) => r.deliveryUserId ? this.userContact(r.deliveryUserId) : '' },
+    { key: 'deliveryBranchId', header: 'Delivery Branch', value: (r) => this.branchLabel(r.deliveryBranchId) },
+    { key: 'runDate', header: 'Date', type: 'date' },
+    { key: 'shipmentCount', header: 'Shipments', type: 'int', total: true },
+    { key: 'deliveredCount', header: 'Delivered', type: 'int', total: true },
+    { key: 'pendingCount', header: 'Pending', type: 'int', total: true }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.visibleRows());
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'assignment', label: 'DRS runs', value: String(this.grid.shown().length) },
+    { icon: 'inventory_2', label: 'Shipments', value: String(this.grid.sum('shipmentCount')) },
+    { icon: 'task_alt', label: 'Delivered', value: String(this.grid.sum('deliveredCount')) },
+    { icon: 'pending_actions', label: 'Pending', value: String(this.grid.sum('pendingCount')) }
+  ]);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'DRS Report' }]);
@@ -132,15 +143,18 @@ export class DrsReport implements OnInit {
   }
 
   load(): void {
-    this.loading.set(true);
-    this.movementService.listDrs(this.from() || null, this.to() || null, this.myBranchId).subscribe({
-      next: (list) => { this.rows.set(list); this.loading.set(false); },
-      error: () => { this.rows.set([]); this.loading.set(false); }
-    });
+    this.data.load(this.movementService.listDrs(this.dates.from() || null, this.dates.to() || null, this.myBranchId));
   }
 
-  onFrom(e: Event): void { this.from.set((e.target as HTMLInputElement).value); this.load(); }
-  onTo(e: Event): void { this.to.set((e.target as HTMLInputElement).value); this.load(); }
+  reset(): void {
+    this.pendingOnly.set(true);
+    this.selfOnly.set(false);
+    this.grid.clearFilters();
+    this.load();
+  }
+
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('drs-report')} DRS run(s).`); }
+
   onPendingOnly(e: Event): void { this.pendingOnly.set((e.target as HTMLInputElement).checked); }
   onSelfOnly(e: Event): void { this.selfOnly.set((e.target as HTMLInputElement).checked); }
 

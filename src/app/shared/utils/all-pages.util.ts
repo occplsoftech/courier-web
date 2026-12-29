@@ -1,4 +1,4 @@
-import { Observable, map, mergeMap, of, range, switchMap, toArray } from 'rxjs';
+import { Observable, concat, map, mergeMap, of, range, scan, switchMap, toArray } from 'rxjs';
 import { Page, PageQuery } from '@core/models/page.model';
 
 /** The most rows the server gives on one page. */
@@ -28,9 +28,45 @@ export function allPages<T>(
 export function exportAllRows<T extends { id: string }>(
   list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`
 ): Observable<T[]> {
-  const parts = (query.sort ?? defaultSort).split(',');
-  const direction = parts.length > 1 ? parts.pop()! : 'asc';
-  const fields = [...new Set([...parts, ...tieBreak.split(',')])];
-  const sort = [...fields, direction].join(',');
+  const sort = settledSort(query.sort ?? defaultSort, tieBreak);
   return allPages((page) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE }), (row) => row.id);
+}
+
+/** The sort with the tie-break fields added after the chosen ones. */
+function settledSort(sort: string, tieBreak: string): string {
+  const parts = sort.split(',');
+  const direction = parts.length > 1 ? parts.pop()! : 'asc';
+  return [...new Set([...parts, ...tieBreak.split(',')]), direction].join(',');
+}
+
+/** How far {@link loadAllRows} has come: the first page at once, then only the count, and every row when `done`. */
+export interface RowsSoFar<T> { rows: T[]; loaded: number; total: number; done: boolean; }
+
+/**
+ * Every row matching a report's filters, for a report that filters, sorts and totals in the browser. Same rows and order as
+ * {@link exportAllRows}, but the first page is given as soon as it is there. Fails as a whole when any page fails, so a
+ * report never passes off part of its rows as all of them.
+ */
+export function loadAllRows<T extends { id: string }>(
+  list: (query: PageQuery) => Observable<Page<T>>, query: PageQuery, tieBreak: string, defaultSort = `${tieBreak},asc`
+): Observable<RowsSoFar<T>> {
+  const sort = settledSort(query.sort ?? defaultSort, tieBreak);
+  const pageOf = (page: number) => list({ ...query, sort, page, size: EXPORT_PAGE_SIZE });
+  return pageOf(0).pipe(switchMap((first) => {
+    const total = first.totalElements;
+    if (first.totalPages <= 1) return of({ rows: first.content, loaded: first.content.length, total, done: true });
+    const start = { rows: first.content, loaded: first.content.length, total, done: false };
+    const pages: T[][] = [first.content];
+    return concat(of(start), range(1, first.totalPages - 1).pipe(
+      mergeMap((page) => pageOf(page).pipe(map((p) => ({ page, content: p.content }))), 4),
+      scan((so, p) => {
+        pages[p.page] = p.content;
+        const got = so.got + 1;
+        const done = got === first.totalPages;
+        const rows = done ? [...new Map(pages.flat().map((r) => [r.id, r])).values()] : first.content;
+        return { got, rows, loaded: done ? rows.length : so.loaded + p.content.length, total, done };
+      }, { got: 1, ...start }),
+      map(({ rows, loaded, total: t, done }): RowsSoFar<T> => ({ rows, loaded, total: t, done }))
+    ));
+  }));
 }

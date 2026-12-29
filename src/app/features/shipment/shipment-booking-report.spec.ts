@@ -73,7 +73,7 @@ describe('Shipment Booking report', () => {
     expect(printer.printLabels).toHaveBeenCalledWith('s1');
   });
 
-  it('ticks cash bookings only, keeps them while paging, and opens one bill for them; the payment mode filter is sent', () => {
+  it('ticks cash bookings only, keeps them while filtering, and opens one bill for them; the payment mode filter is sent', () => {
     const printer = { openCashBill: vi.fn() };
     const notify = { error: vi.fn(), info: vi.fn() };
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
@@ -93,7 +93,7 @@ describe('Shipment Booking report', () => {
     expect(ticks()).toHaveLength(2);
     ticks()[1].click();
     f.detectChanges();
-    f.componentInstance.onPage(1);
+    f.componentInstance.onFilter({ paymentModeId: 'cash' });
     answer([row('s5', 'cash')]);
     el.querySelector<HTMLInputElement>('thead input[type=checkbox]')!.click();
     f.detectChanges();

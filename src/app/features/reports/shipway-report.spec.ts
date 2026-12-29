@@ -35,7 +35,7 @@ describe('ShipwayReportPage', () => {
     expect(text).toContain('Errors');
   });
 
-  it('filters by state and resets to the first page', () => {
+  it('filters by state, from the first page', () => {
     const f = TestBed.createComponent(ShipwayReportPage);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);

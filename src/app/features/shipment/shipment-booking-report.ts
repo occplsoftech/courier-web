@@ -7,19 +7,21 @@ import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
-import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
+import { PageQuery } from '@core/models/page.model';
+import { loadAllRows } from '@shared/utils/all-pages.util';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
 import { ShipmentFilter } from './components/shipment-filter';
 import { ShipmentStatusBadge } from './components/shipment-status-badge';
 import { ShipmentService } from './shipment.service';
 import { ShipmentPrintService } from './shipment-print.service';
 import { paymentLabel } from './consignment-note-print.util';
+import { ReportDates, ReportFilters, ReportStat, ReportStats, kilos } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 /** As the server allows. */
 const MAX_ON_BILL = 50;
@@ -48,21 +50,26 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
   selector: 'app-shipment-booking-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, RouterLink, UiTable, UiPagination, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, RouterLink, UiButton, UiDrawer, ShipmentFilter, ShipmentStatusBadge, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Shipment Booking Report</h1>
-          <p class="text-caption">{{ page().totalElements }} shipment(s) booked {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
+          <p class="text-caption">Shipments booked {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
         <div class="page__actions">
-          <input class="search" type="search" placeholder="Shipment no., name or phone" aria-label="Search"
-                 [value]="searchText()" (keydown.enter)="onSearch($event)" (search)="onSearch($event)" />
-          <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
-            Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
-          </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
+
+      <app-report-filters [dates]="dates" [dirty]="activeFilters() > 0 || !!searchText() || grid.filterCount() > 0" (changed)="load()" (cleared)="reset()">
+        <input class="search" type="search" placeholder="Shipment no., name or phone" aria-label="Search"
+               [value]="searchText()" (keydown.enter)="onSearch($event)" (search)="onSearch($event)" />
+        <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
+          More filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
+        </app-button>
+      </app-report-filters>
+
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
 
       @if (chosen().size) {
         <div class="picked" data-picked role="status">
@@ -72,11 +79,10 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
         </div>
       }
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
-                 [selectable]="cashModes().size > 0" [selectedIds]="chosenIds()" [canSelect]="canChoose" (selectRows)="onChoose($event)"
-                 [startIndex]="page().page * page().size"
-                 emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)">
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Shipment Booking Report" noun="shipment(s)" [caption]="'Booked: ' + dates.label()"
+                        emptyTitle="No bookings" emptyHint="Pick another date range or filter."
+                        [selectable]="cashModes().size > 0" [selectedIds]="chosenIds()" [canSelect]="canChoose" (selectRows)="onChoose($event)">
         <ng-template #row let-s>
           <td><a class="mono awb" data-awb [routerLink]="['/shipments', s.id]" target="_blank" rel="noopener">{{ s.shipmentNumber }}</a>@if (s.returnPickup) { <span class="rev-tag" title="Reverse shipment: collected from the sender, delivered to the business customer">Reverse</span> }</td>
           <td data-forwarder>@if (forwarders(s).length) { <a class="mono awb" [routerLink]="['/shipments', s.id]" target="_blank" rel="noopener">{{ forwarders(s).join(' / ') }}</a> } @else { — }</td>
@@ -117,12 +123,12 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
             </div>
           </td>
         </ng-template>
-      </app-table>
-
-      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      </app-report-table>
 
       <app-drawer [open]="filterOpen()" title="Advanced filters" subtitle="Narrow the shipment booking report." (closed)="filterOpen.set(false)">
-        <app-shipment-filter mode="booking" [lockBookingBranch]="!!myBranchId" (changed)="onFilter($event)" />
+        @for (n of [resets()]; track n) {
+          <app-shipment-filter mode="booking" [hideDates]="true" [lockBookingBranch]="!!myBranchId" (changed)="onFilter($event)" />
+        }
       </app-drawer>
     </div>
   `,
@@ -131,7 +137,7 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
     .rev-tag { margin-left:6px; padding:1px 6px; border-radius:6px; font:600 12px var(--font-sans); background:var(--warning-subtle, #fff3cd); color:var(--warning-strong, #7a5200); }
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .search { height:40px; min-width:240px; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field);
+    .search { height:44px; min-width:240px; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field);
       background:var(--surface); color:var(--content-fg); font:400 15px var(--font-sans); }
     .fbadge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:2px;
       background:var(--brand-600); color:#fff; border-radius:999px; font:700 14px var(--font-sans); }
@@ -141,7 +147,6 @@ export function boxSizes(s: Pick<Shipment, 'boxes'>): string {
     .awb { color:var(--brand-600); }
     .awb:hover { text-decoration:underline; }
     .num { text-align:right; }
-    td { white-space:nowrap; }
     .acts { display:flex; gap:6px; flex-wrap:nowrap; }
   `]
 })
@@ -158,13 +163,13 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
   protected readonly branchOptions = signal<SelectOption[]>([]);
-  protected readonly loading = signal(true);
-  protected readonly exporting = signal(false);
   protected readonly filterOpen = signal(false);
   protected readonly busy = signal<string | null>(null);
   protected readonly searchText = signal('');
-  protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
-  protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
+  /** Goes up with every Reset, which makes the drawer's form anew. */
+  protected readonly resets = signal(0);
+  protected readonly dates = new ReportDates('last30');
+  protected readonly data = new ReportRows<Shipment>();
 
   /** The cash bookings ticked for one bill, kept while paging and filtering. */
   protected readonly chosen = signal<ReadonlyMap<string, Shipment>>(new Map());
@@ -173,33 +178,40 @@ export class ShipmentBookingReport implements OnInit {
   protected readonly canChoose = (s: Shipment): boolean => this.isCash(s) && (s.status as string) !== 'CANCELLED';
 
   protected readonly fullAddress = fullAddress;
-  protected readonly columns: TableColumn<Shipment>[] = [
+  protected readonly columns: ReportColumn<Shipment>[] = [
     { key: 'shipmentNumber', header: 'Shipment No.' },
-    { key: 'forwarderNumber', header: 'Forwarder No.' },
-    { key: 'bookingDate', header: 'Booking Date', sortable: true },
-    { key: 'bookingBranchId', header: 'Booking Branch' },
-    { key: 'numberOfPackages', header: 'Qty', align: 'right' },
-    { key: 'boxes', header: 'L × B × H (cm)' },
-    { key: 'actualWeight', header: 'Actual Wt. (kg)', align: 'right' },
-    { key: 'chargeableWeight', header: 'Chargeable Wt. (kg)', align: 'right' },
+    { key: 'forwarderNumber', header: 'Forwarder No.', value: (s) => forwarderNumbers(s).join(' / ') },
+    { key: 'bookingDate', header: 'Booking Date', type: 'date' },
+    { key: 'bookingBranchId', header: 'Booking Branch', value: (s) => this.branchLabel(s.bookingBranchId) },
+    { key: 'numberOfPackages', header: 'Qty', type: 'int', total: true },
+    // Plain characters: Excel garbles × and – in a CSV.
+    { key: 'boxes', header: 'L x B x H (cm)', value: (s) => boxSizes(s).replace(/×/g, 'x').replace(/–/g, '-') },
+    { key: 'actualWeight', header: 'Actual Wt. (kg)', type: 'number', total: true },
+    { key: 'chargeableWeight', header: 'Chargeable Wt. (kg)', type: 'number', total: true },
     { key: 'senderName', header: 'Sender' },
     { key: 'senderContact', header: 'Sender Mobile' },
     { key: 'fromCity', header: 'Origin' },
     { key: 'pickupPincode', header: 'Origin Pincode' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'receiverContact', header: 'Receiver Mobile' },
-    { key: 'receiverAddress', header: 'Full Address' },
-    { key: 'toCity', header: 'Destination' },
+    { key: 'receiverAddress', header: 'Full Address', value: fullAddress },
+    { key: 'toCity', header: 'Destination', value: reportCity },
     { key: 'deliveryDistrict', header: 'District' },
     { key: 'deliveryState', header: 'Destination State' },
     { key: 'deliveryPincode', header: 'Dest. Pincode' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'status', header: 'Status' },
-    { key: 'deliveredAt', header: 'Delivered On' },
-    { key: 'id', header: 'Print' }
+    { key: 'deliveryBranchId', header: 'Delivery Branch', value: (s) => this.branchLabel(s.deliveryBranchId) },
+    { key: 'status', header: 'Status', shipmentStatus: true },
+    { key: 'deliveredAt', header: 'Delivered On', type: 'datetime' },
+    { key: 'id', header: 'Print', actions: true }
   ];
+  protected readonly grid = reportGrid(this.columns, () => this.data.rows(), { sort: { key: 'bookingDate', direction: 'desc' } });
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'inventory_2', label: 'Shipments', value: String(this.grid.shown().length) },
+    { icon: 'widgets', label: 'Parcels', value: String(this.grid.sum('numberOfPackages')) },
+    { icon: 'scale', label: 'Actual weight', value: kilos(this.grid.sum('actualWeight')) },
+    { icon: 'scale', label: 'Chargeable weight', value: kilos(this.grid.sum('chargeableWeight')) }
+  ]);
 
-  private query: PageQuery = { page: 0, size: 20, sort: 'bookingDate,desc' };
   private readonly filters = signal<ShipmentSearchRequest>({});
   protected readonly activeFilters = computed(() =>
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
@@ -214,34 +226,35 @@ export class ShipmentBookingReport implements OnInit {
     this.load();
   }
 
-  private buildQuery(): PageQuery {
+  load(): void {
     const f = this.filters();
     const search = this.searchText().trim();
-    return {
-      ...this.query,
+    const query: PageQuery = {
+      sort: 'bookingDate,desc',
       status: f.status as unknown as string | undefined,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, paymentModeId: f.paymentModeId, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
+      bookingDateFrom: this.dates.from() || undefined, bookingDateTo: this.dates.to() || undefined,
+      paymentModeId: f.paymentModeId, returnPickup: f.returnPickup, businessCustomerId: f.businessCustomerId,
       ...(search ? { search } : {})
     };
+    this.data.load(loadAllRows((q) => this.service.list(q), query, 'shipmentNumber'));
   }
 
-  private load(): void {
-    this.loading.set(true);
-    this.service.list(this.buildQuery()).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load the bookings.'); }
-    });
+  onFilter(f: ShipmentSearchRequest): void { this.filters.set(f); this.filterOpen.set(false); this.load(); }
+
+  onSearch(e: Event): void {
+    const text = (e.target as HTMLInputElement).value;
+    // Enter in a search box may fire both events.
+    if (text === this.searchText()) return;
+    this.searchText.set(text);
+    this.load();
   }
 
-  onPage(i: number) { this.query = { ...this.query, page: i }; this.load(); }
-  onSort(s: SortState) { this.sort.set(s); this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 }; this.load(); }
-  onFilter(f: ShipmentSearchRequest) {
-    this.filters.set(f); this.query = { ...this.query, page: 0 }; this.filterOpen.set(false); this.load();
-  }
-  onSearch(e: Event) {
-    this.searchText.set((e.target as HTMLInputElement).value);
-    this.query = { ...this.query, page: 0 };
+  reset(): void {
+    this.filters.set({});
+    this.searchText.set('');
+    this.resets.update((n) => n + 1);
+    this.grid.clearFilters();
     this.load();
   }
 
@@ -310,28 +323,8 @@ export class ShipmentBookingReport implements OnInit {
     });
   }
 
-  /** Every shipment the filters match, not only the page on screen. */
-  exportCsv(): void {
-    this.exporting.set(true);
-    this.service.exportAll(this.buildQuery()).subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
-    });
-  }
-
-  private download(rows: Shipment[]): void {
-    const header = ['Shipment No.', 'Forwarder No.', 'Booking Date', 'Booking Branch', 'Qty', 'L x B x H (cm)',
-      'Actual Wt. (kg)', 'Chargeable Wt. (kg)', 'Sender', 'Sender Mobile', 'Origin',
-      'Origin Pincode', 'Receiver', 'Receiver Mobile', 'Full Address', 'Destination', 'District', 'Destination State', 'Dest. Pincode', 'Delivery Branch', 'Status', 'Delivered On'];
-    const lines = rows.map((r) => [r.shipmentNumber, forwarderNumbers(r).join(' / '), r.bookingDate,
-      this.branchLabel(r.bookingBranchId), r.numberOfPackages,
-      // Plain characters: Excel garbles × and – in a CSV.
-      boxSizes(r).replace(/×/g, 'x').replace(/–/g, '-'), r.actualWeight, r.chargeableWeight, r.senderName, r.senderContact, r.fromCity ?? '', r.pickupPincode ?? '',
-      r.receiverName, r.receiverContact, fullAddress(r), reportCity(r), r.deliveryDistrict ?? '', r.deliveryState ?? '', r.deliveryPincode ?? '',
-      r.deliveryBranchId ? this.branchLabel(r.deliveryBranchId) : '', r.status, r.deliveredAt ?? '']);
-    downloadCsv(`shipment-booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4, 6, 7]);
-    this.notify.info(`Exported ${rows.length} booking(s).`);
-  }
+  /** Every shipment the filters leave, not only the page on screen. */
+  exportCsv(): void { this.notify.info(`Exported ${this.grid.export('shipment-booking-report')} booking(s).`); }
 }
 
 /** The receiver's whole address in one line: street, city, district (unless it is the city), state, pincode (once). */

@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { map } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { INVOICE_STATUS_LABELS, InvoiceSummary } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { UiCard } from '@shared/components/ui-card/ui-card';
-import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
-import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
+import { ReportDates, ReportFilters, ReportStat, ReportStats, rupees } from '@features/reports/report-filters';
+import { ReportColumn, reportGrid } from '@features/reports/report-grid';
+import { ReportRows } from '@features/reports/report-rows';
+import { ReportTable } from '@features/reports/report-table';
 
 export type ReportKind = 'proforma' | 'final';
 
@@ -23,15 +25,15 @@ export type ReportKind = 'proforma' | 'final';
   selector: 'app-billing-reports',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiCard, UiInput, UiSelect],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiSelect, ReportFilters, ReportStats, ReportTable],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Invoice reports</h1>
-          <p class="text-caption">{{ kind() === 'final' ? 'Final tax invoices in series order' : 'Proforma invoices waiting to be made final' }} — {{ rows().length }} shown.</p></div>
+          <p class="text-caption">{{ kind() === 'final' ? 'Final tax invoices in series order' : 'Proforma invoices waiting to be made final' }}</p></div>
         <div class="page__actions">
           <app-button variant="stroked" (pressed)="back()">Back</app-button>
-          <app-button icon="download" [disabled]="!rows().length" (pressed)="export()">Export CSV</app-button>
+          <app-button icon="download" [disabled]="data.loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
@@ -40,32 +42,19 @@ export type ReportKind = 'proforma' | 'final';
         <button type="button" role="tab" [class.on]="kind() === 'final'" [attr.aria-selected]="kind() === 'final'" (click)="show('final')">Final invoice report</button>
       </div>
 
-      <div class="filters">
-        <app-select [control]="customer" label="Customer" [options]="customerOpts()" [allowEmpty]="true" emptyLabel="All customers" placeholder="All customers" />
-        <app-input [control]="from" label="Invoice date from" type="date" />
-        <app-input [control]="to" label="Invoice date to" type="date" />
+      <app-report-filters [dates]="dates" dateLabel="Invoice date" [dirty]="!!customerId() || !showCancelled() || grid.filterCount() > 0"
+                          (changed)="load()" (cleared)="reset()">
+        <app-select class="pick" [control]="customer" label="Customer" [options]="customerOpts()" [allowEmpty]="true" emptyLabel="All customers" placeholder="All customers" />
         <app-select [control]="cancelled" label="Cancelled" [options]="cancelledOpts" />
-      </div>
+      </app-report-filters>
 
-      <app-card>
-        @if (loading()) { <p class="empty">Loading…</p> }
-        @else if (!rows().length) { <p class="empty">No {{ kind() === 'final' ? 'final invoices' : 'proforma invoices' }} for these filters.</p> }
-        @else {
-          <div class="tw"><table class="t">
-            <thead><tr>
-              <th>#</th>
-              @if (kind() === 'final') { <th>Invoice no.</th> } <th>{{ kind() === 'final' ? 'Proforma no.' : 'Proforma no.' }}</th>
-              <th>Date</th><th>Customer A/C</th><th>Customer</th><th>GSTIN</th><th>Place of supply</th><th>Period</th>
-              <th class="n">Bookings</th><th class="n">Weight</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th>
-              <th class="n">IGST</th><th class="n">Total GST</th><th class="n">Other ch.</th><th class="n">Round off</th><th class="n">Grand total</th>
-              @if (kind() === 'final') { <th>Due date</th><th class="n">Received</th><th class="n">Balance</th> }
-              @else { <th>To be invoice no.</th> }
-              <th>Status</th>
-            </tr></thead>
-            <tbody>
-              @for (r of rows(); track r.id; let n = $index) {
-                <tr [class.x]="r.status === 'CANCELLED'" (click)="open(r)">
-                  <td>{{ n + 1 }}</td>
+      <app-report-stats [stats]="stats()" [loading]="data.loading()" />
+
+      <app-report-table [grid]="grid" [loading]="data.loading()" [progress]="data.progress()" [problem]="data.problem()"
+                        label="Invoice report" noun="invoice(s)" [caption]="'Invoice date: ' + dates.label() + '. Cancelled invoices are listed but not totalled.'"
+                        [emptyTitle]="kind() === 'final' ? 'No final invoices' : 'No proforma invoices'" emptyHint="Pick another date range or customer."
+                        [clickable]="true" [faded]="isCancelled" (rowClick)="open($event)">
+        <ng-template #row let-r>
                   @if (kind() === 'final') { <td><strong>{{ r.invoiceNumber }}</strong></td> }
                   <td>{{ r.proformaNumber || (kind() === 'proforma' ? r.invoiceNumber : '—') }}</td>
                   <td>{{ r.invoiceDate | date: 'dd-MM-yyyy' }}</td>
@@ -84,24 +73,8 @@ export type ReportKind = 'proforma' | 'final';
                     <td class="n" [class.due]="r.balance > 0 && r.status !== 'CANCELLED'">{{ r.balance | number: '1.2-2' }}</td>
                   } @else { <td>{{ r.plannedInvoiceNumber || 'Next in series' }}</td> }
                   <td>{{ statusLabel(r) }}</td>
-                </tr>
-              }
-            </tbody>
-            <tfoot><tr>
-              <td [attr.colspan]="kind() === 'final' ? 9 : 8">Total (excluding cancelled)</td>
-              <td class="n">{{ sum('shipmentsCount') }}</td><td class="n">{{ sum('totalWeight') | number: '1.0-3' }}</td>
-              <td class="n">{{ taxableTotal() | number: '1.2-2' }}</td>
-              <td class="n">{{ sum('cgstAmount') | number: '1.2-2' }}</td><td class="n">{{ sum('sgstAmount') | number: '1.2-2' }}</td>
-              <td class="n">{{ sum('igstAmount') | number: '1.2-2' }}</td><td class="n">{{ sum('gstAmount') | number: '1.2-2' }}</td>
-              <td class="n">{{ sum('expenseAmount') | number: '1.2-2' }}</td><td class="n">{{ sum('roundOff') | number: '1.2-2' }}</td>
-              <td class="n">{{ sum('totalAmount') | number: '1.2-2' }}</td>
-              @if (kind() === 'final') { <td></td><td class="n">{{ received() | number: '1.2-2' }}</td><td class="n">{{ sum('balance') | number: '1.2-2' }}</td> }
-              @else { <td></td> }
-              <td></td>
-            </tr></tfoot>
-          </table></div>
-        }
-      </app-card>
+        </ng-template>
+      </app-report-table>
     </div>
   `,
   styles: [`
@@ -109,17 +82,9 @@ export type ReportKind = 'proforma' | 'final';
     .tabs button { border:1px solid var(--surface-border); background:var(--surface); color:var(--content-fg); border-radius:999px;
       padding:8px 16px; font:600 15px var(--font-sans); cursor:pointer; }
     .tabs button.on { background:var(--brand-700); border-color:var(--brand-700); color:#fff; }
-    .filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin:0 0 16px; }
-    app-card { display:block; }
-    .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; margin:0; }
-    .tw { overflow-x:auto; } .t { width:100%; border-collapse:collapse; font:400 14px var(--font-sans); white-space:nowrap; }
-    .t th { text-align:left; font:600 12px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:8px; border-bottom:1px solid var(--surface-border); }
-    .t td { padding:8px; border-bottom:1px solid var(--surface-border); } .t .n { text-align:right; }
-    .t tbody tr { cursor:pointer; } .t tbody tr:hover { background:var(--surface-muted); }
-    .t tfoot td { font-weight:700; border-top:2px solid var(--surface-border); border-bottom:0; }
-    .x td { color:var(--content-muted); text-decoration:line-through; } .x td:last-child { text-decoration:none; }
+    .n { text-align:right; }
+    .pick { flex:1 1 220px; max-width:340px; }
     .due { color:var(--danger); font-weight:700; }
-    @media (max-width:860px){ .filters { grid-template-columns:1fr; } }
   `]
 })
 export class BillingReports implements OnInit {
@@ -130,30 +95,62 @@ export class BillingReports implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly kind = signal<ReportKind>(this.route.snapshot.queryParamMap.get('type') === 'final' ? 'final' : 'proforma');
-  private readonly all = signal<InvoiceSummary[]>([]);
-  protected readonly loading = signal(true);
+  protected readonly data = new ReportRows<InvoiceSummary>();
+  protected readonly dates = new ReportDates('all');
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly cancelledOpts: SelectOption[] = [{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }];
   protected readonly customer = new FormControl<string>('', { nonNullable: true });
-  protected readonly from = new FormControl<string>('', { nonNullable: true });
-  protected readonly to = new FormControl<string>('', { nonNullable: true });
   protected readonly cancelled = new FormControl<string>('show', { nonNullable: true });
-  private readonly showCancelled = signal(true);
+  protected readonly customerId = signal('');
+  protected readonly showCancelled = signal(true);
+  protected readonly isCancelled = (r: InvoiceSummary): boolean => r.status === 'CANCELLED';
 
   /** In series order: oldest first, as the invoices were numbered. */
   protected readonly rows = computed(() => {
-    const list = this.all().filter((r) => this.showCancelled() || r.status !== 'CANCELLED');
+    const list = this.data.rows().filter((r) => this.showCancelled() || r.status !== 'CANCELLED');
     return [...list].sort(this.kind() === 'final' ? finalOrder : proformaOrder);
   });
-  private readonly live = computed(() => this.rows().filter((r) => r.status !== 'CANCELLED'));
-  protected readonly taxableTotal = computed(() => round2(this.live().reduce((s, r) => s + this.taxable(r), 0)));
-  protected readonly received = computed(() => round2(this.live().reduce((s, r) => s + r.prepaidAmount + r.amountPaid, 0)));
+
+  private readonly columns = computed<ReportColumn<InvoiceSummary>[]>(() => {
+    const final = this.kind() === 'final';
+    const money = (key: string, header: string, value?: (r: InvoiceSummary) => number): ReportColumn<InvoiceSummary> =>
+      ({ key, header, type: 'money', total: true, value: value ?? ((r) => Number(r[key as keyof InvoiceSummary]) || 0) });
+    return [
+      ...(final ? [{ key: 'invoiceNumber', header: 'Invoice No.' }] : []),
+      { key: 'proformaNumber', header: 'Proforma No.', value: (r) => r.proformaNumber || (final ? '' : r.invoiceNumber) },
+      { key: 'invoiceDate', header: 'Date', type: 'date' },
+      { key: 'customerCode', header: 'Customer A/C' },
+      { key: 'customerName', header: 'Customer' },
+      { key: 'customerGstNumber', header: 'GSTIN' },
+      { key: 'supplyState', header: 'Place of supply' },
+      { key: 'periodFrom', header: 'Period', type: 'date' },
+      { key: 'periodTo', header: 'Period to', type: 'date', exportOnly: true },
+      { key: 'shipmentsCount', header: 'Bookings', type: 'int', total: true },
+      { key: 'totalWeight', header: 'Weight', type: 'number', total: true },
+      money('taxable', 'Taxable', (r) => this.taxable(r)), money('cgstAmount', 'CGST'), money('sgstAmount', 'SGST'), money('igstAmount', 'IGST'),
+      money('gstAmount', 'Total GST'), money('expenseAmount', 'Other ch.'), money('roundOff', 'Round off'), money('totalAmount', 'Grand total'),
+      ...(final
+        ? [{ key: 'dueDate', header: 'Due date', type: 'date' as const },
+          money('received', 'Received', (r) => round2(r.prepaidAmount + r.amountPaid)), money('balance', 'Balance')]
+        : [{ key: 'plannedInvoiceNumber', header: 'To be invoice no.', value: (r: InvoiceSummary) => r.plannedInvoiceNumber || 'Next in series' }]),
+      { key: 'status', header: 'Status', value: (r) => this.statusLabel(r) }
+    ];
+  });
+  /** Cancelled invoices stay in their place so the series has no gaps, but count for nothing. */
+  protected readonly grid = reportGrid<InvoiceSummary>(() => this.columns(), () => this.rows(), { footer: true, counted: (r) => !this.isCancelled(r) });
+  protected readonly stats = computed<ReportStat[]>(() => [
+    { icon: 'receipt_long', label: 'Invoices', value: String(this.grid.shown().filter((r) => !this.isCancelled(r)).length) },
+    { icon: 'request_quote', label: 'Taxable', value: rupees(this.grid.sum('taxable')) },
+    { icon: 'percent', label: 'Total GST', value: rupees(this.grid.sum('gstAmount')) },
+    { icon: 'currency_rupee', label: 'Grand total', value: rupees(this.grid.sum('totalAmount')) },
+    ...(this.kind() === 'final' ? [{ icon: 'pending_actions', label: 'Balance', value: rupees(this.grid.sum('balance')) }] : [])
+  ]);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Billing', route: '/business-customer/billing' }, { label: 'Invoice reports' }]);
     this.customers.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    [this.customer, this.from, this.to].forEach((c) => c.valueChanges.subscribe(() => this.load()));
+    this.customer.valueChanges.subscribe((v) => { this.customerId.set(v || ''); this.load(); });
     this.cancelled.valueChanges.subscribe((v) => this.showCancelled.set(v !== 'hide'));
     this.load();
   }
@@ -161,26 +158,30 @@ export class BillingReports implements OnInit {
   protected show(kind: ReportKind): void {
     if (kind === this.kind()) return;
     this.kind.set(kind);
+    this.grid.clearFilters();
     this.router.navigate([], { relativeTo: this.route, queryParams: { type: kind }, replaceUrl: true });
     this.load();
   }
 
   protected load(): void {
-    this.loading.set(true);
-    this.billing.invoices({
-      customerId: this.customer.value || undefined, approval: this.kind() === 'final' ? 'APPROVED' : 'PENDING_APPROVAL',
-      from: this.from.value || undefined, to: this.to.value || undefined
-    }).subscribe({ next: (r) => { this.all.set(r ?? []); this.loading.set(false); }, error: () => { this.all.set([]); this.loading.set(false); } });
+    this.data.load(this.billing.invoices({
+      customerId: this.customerId() || undefined, approval: this.kind() === 'final' ? 'APPROVED' : 'PENDING_APPROVAL',
+      from: this.dates.from() || undefined, to: this.dates.to() || undefined
+    }).pipe(map((r) => r ?? [])));
+  }
+
+  protected reset(): void {
+    this.customer.setValue('', { emitEvent: false });
+    this.customerId.set('');
+    this.cancelled.setValue('show');
+    this.grid.clearFilters();
+    this.load();
   }
 
   /** Taxable value; for invoices raised before the GST split, the total less GST and other charges. */
   protected taxable(r: InvoiceSummary): number {
     if (r.taxableAmount != null) return Number(r.taxableAmount);
     return Math.max(0, Number(r.totalAmount) - Number(r.gstAmount ?? 0) - Number(r.expenseAmount ?? 0));
-  }
-
-  protected sum(key: keyof InvoiceSummary): number {
-    return round2(this.live().reduce((s, r) => s + (Number(r[key]) || 0), 0));
   }
 
   protected statusLabel(r: InvoiceSummary): string {
@@ -191,30 +192,7 @@ export class BillingReports implements OnInit {
   protected open(r: InvoiceSummary): void { this.router.navigate(['/business-customer/billing', r.id]); }
   protected back(): void { this.router.navigate(['/business-customer/billing']); }
 
-  protected export(): void {
-    const finalReport = this.kind() === 'final';
-    const header = [
-      'Sr', ...(finalReport ? ['Invoice No'] : []), 'Proforma No', 'Invoice Date', 'Customer A/C', 'Customer', 'GSTIN',
-      'Place of Supply', 'Period From', 'Period To', 'Bookings', 'Weight (kg)', 'Taxable Amount', 'CGST', 'SGST', 'IGST',
-      'Total GST', 'Other Charges (no GST)', 'Round Off', 'Grand Total',
-      ...(finalReport ? ['Due Date', 'Received', 'Balance', 'Payment Status'] : ['To Be Invoice No', 'Status'])
-    ];
-    const rows = this.rows().map((r, n) => [
-      n + 1, ...(finalReport ? [r.invoiceNumber] : []), r.proformaNumber || (finalReport ? '' : r.invoiceNumber), r.invoiceDate,
-      r.customerCode, r.customerName, r.customerGstNumber, r.supplyState, r.periodFrom, r.periodTo, r.shipmentsCount,
-      r.totalWeight, this.taxable(r), r.cgstAmount ?? 0, r.sgstAmount ?? 0, r.igstAmount ?? 0, r.gstAmount ?? 0,
-      r.expenseAmount ?? 0, r.roundOff ?? 0, r.totalAmount,
-      ...(finalReport ? [r.dueDate, r.prepaidAmount + r.amountPaid, r.balance, this.statusLabel(r)]
-        : [r.plannedInvoiceNumber || 'Next in series', this.statusLabel(r)])
-    ]);
-    const first = finalReport ? 11 : 10;
-    // Totals for the money columns; cancelled invoices are listed (the series stays whole) but count as zero.
-    const numeric = Array.from({ length: 10 }, (_, k) => first + k).concat(finalReport ? [first + 11, first + 12] : []);
-    const counted = rows.map((row, n) => this.rows()[n].status === 'CANCELLED'
-      ? row.map((v, k) => (numeric.includes(k) ? 0 : v)) : row);
-    downloadCsv(`${finalReport ? 'final-invoice' : 'proforma-invoice'}-report-${new Date().toISOString().slice(0, 10)}.csv`,
-      header, counted, numeric);
-  }
+  protected exportCsv(): void { this.grid.export(`${this.kind() === 'final' ? 'final-invoice' : 'proforma-invoice'}-report`); }
 }
 
 function round2(n: number): number { return Math.round(n * 100) / 100; }
