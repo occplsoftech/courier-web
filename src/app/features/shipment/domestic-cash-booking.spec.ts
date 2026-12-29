@@ -690,6 +690,26 @@ describe('DomesticCashBooking', () => {
           senderName: 'Ravi', receiverName: 'Sai Pharma' });
       });
 
+      it('asks for the reverse pickup price, and the normal one once switched off', () => {
+        const c = makeReverse();
+        const sent: any[] = [];
+        c['freight'].calculate = (r: any) => { sent.push(r); return of({ baseFreight: 550, totalFreight: 550 }); };
+        c['serviceOptions'].set([{ value: 'svc-srf', label: 'Surface' }]);
+        c['pickedBranchId'].set('br-1');
+        c['client'].set(cust);
+        c['fromPincode'].set('490006');
+        c['toPincode'].set('411019');
+        c['toInfo'].set({ state: 'ok', areaId: 'area-1' });
+        c['loadRates']();
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.every((r) => r.reversePickup === true && r.originPincode === '490006')).toBe(true);
+        sent.length = 0;
+        c['reverse'].set(false);
+        c['loadRates']();
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.every((r) => r.reversePickup === false)).toBe(true);
+      });
+
       it('switching it off moves the client back to the sender and clears the receiver', () => {
         const c = makeReverse();
         c['client'].set(cust);

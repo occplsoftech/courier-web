@@ -121,6 +121,8 @@ export interface FreightCalculationRequest {
   bookingDate?: string | null;
   /** Consignor (sender) pincode: a Business Customer's rates are priced from it, not the booking branch's. */
   originPincode?: string | null;
+  /** A Reverse Shipment for the business customer: priced as the same parcel the other way, delivery to pickup. */
+  reversePickup?: boolean;
 }
 
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
