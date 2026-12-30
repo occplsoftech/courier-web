@@ -51,8 +51,10 @@ export class ZoneTariffService {
 
   /** Replaces every slab of one lane. */
   saveLane(cardId: string, body: LaneRequest) { return this.api.put<RateCard>(`${API.tariffRateCards}/${cardId}/lanes`, body); }
-  deleteLane(cardId: string, lane: { toZoneId: string; serviceTypeId: string; packageTypeId: string }) {
+  deleteLane(cardId: string, lane: { toZoneId: string; toStateId?: string | null; toCityId?: string | null; serviceTypeId: string; packageTypeId: string }) {
     const q = new URLSearchParams({ toZoneId: lane.toZoneId, serviceTypeId: lane.serviceTypeId, packageTypeId: lane.packageTypeId });
+    if (lane.toStateId) q.set('toStateId', lane.toStateId);
+    if (lane.toCityId) q.set('toCityId', lane.toCityId);
     return this.api.delete<RateCard>(`${API.tariffRateCards}/${cardId}/lanes?${q}`);
   }
 

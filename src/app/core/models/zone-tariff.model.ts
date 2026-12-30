@@ -95,8 +95,23 @@ export interface RateSlab {
   stepKg: number | null;
 }
 
-/** Every slab of one to zone × service type × package type. */
-export interface RateLane {
+/**
+ * Where a lane's rate applies: one city, one whole state, or (none of these) the whole to zone. A delivery takes the city's
+ * rate first, then the state's, then the zones'.
+ */
+export interface LanePlace {
+  toStateId?: string | null; toStateName?: string | null;
+  toCityId?: string | null; toCityName?: string | null;
+}
+
+/** "Amravati, Maharashtra", "All of Maharashtra", or "—" for the whole to zone. */
+export function placeLabel(state?: string | null, city?: string | null): string {
+  if (city) return state ? `${city}, ${state}` : city;
+  return state ? `All of ${state}` : '—';
+}
+
+/** Every slab of one city, state or to zone × service type × package type. */
+export interface RateLane extends LanePlace {
   toZoneId: string; toZoneCode: string | null;
   serviceTypeId: string; serviceTypeCode: string | null;
   packageTypeId: string; packageTypeCode: string | null;
@@ -166,6 +181,8 @@ export interface RateCardRequest {
 
 export interface LaneRequest {
   toZoneId: string;
+  toStateId?: string | null;
+  toCityId?: string | null;
   serviceTypeId: string;
   packageTypeId: string;
   slabs: RateSlab[];
@@ -229,6 +246,8 @@ export interface QuoteResponse {
   nonTaxableAmount: number;
   roundOff: number;
   total: number;
+  /** The city or state whose own rate priced it; empty when a zone's rate did. */
+  ratePlace?: string | null;
 }
 
 /** {@link QuoteRequest} without service and package type: the calculator prices every option. */
@@ -258,6 +277,7 @@ export interface TariffImportResult {
     packageTypeId: string; packageTypeCode: string; slabCount: number; summary: string;
     /** The card already has rates for this lane; importing replaces them. */
     replaces: boolean;
+    stateName?: string | null; cityName?: string | null;
   }[];
   errors: { row: number | null; message: string }[];
   warnings: { row: number | null; message: string }[];

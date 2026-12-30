@@ -72,3 +72,66 @@ describe('reverse pickup tick', () => {
     expect(save(f, http)).not.toHaveProperty('reversePickup');
   });
 });
+
+describe('city and state rates', () => {
+  const lane = (extra: object, rate: number) => ({ toZoneId: 'z2', toZoneCode: 'VIDHARBHA', serviceTypeId: 's1', serviceTypeCode: 'SURFACE',
+    packageTypeId: 'p1', packageTypeCode: 'NONDOC', slabs: [{ weightFromKg: 0.001, weightToKg: 20, rateType: 'FIXED', rate, stepKg: null }], ...extra });
+  const CITY = lane({ toStateId: 'mh', toStateName: 'Maharashtra', toCityId: 'amr', toCityName: 'Amravati' }, 300);
+  const STATE = lane({ toStateId: 'mh', toStateName: 'Maharashtra' }, 400);
+  const card = (lanes: object[]) => ({ success: true, data: { id: 'c1', code: 'CUST-A-PUNE', name: 'A rates', fromZoneId: 'z1', fromZoneCode: 'PUNE',
+    effectiveFrom: '2025-04-01', gstPercent: 18, totalRounding: 'NEAREST_RUPEE', status: 'ACTIVE', laneCount: lanes.length, chargeCount: 0, lanes,
+    charges: [], version: 3, customerId: 'cu1' } });
+  type Page = { rows(): { key: string; lane: object }[]; setRate(r: object, v: number): void; saveChanges(): void; editLane(l: object): void;
+    saveLane(): void; laneTo: { setValue(v: string): void }; laneService: { setValue(v: string): void }; lanePackage: { setValue(v: string): void };
+    laneState: { setValue(v: string): void }; laneDistrict: { setValue(v: string): void }; laneCity: { setValue(v: string): void };
+    canSaveLane(): boolean };
+
+  const open = (lanes: object[]) => {
+    TestBed.configureTestingModule({
+      imports: [RateCardForm],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
+        { provide: PermissionService, useValue: { canAccess: () => true, has: () => true } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'c1' }), queryParamMap: convertToParamMap({}) } } }]
+    });
+    const f = TestBed.createComponent(RateCardForm);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/tariff-rate-cards/c1')).flush(card(lanes));
+    f.detectChanges();
+    const put = () => http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/tariff-rate-cards/c1/lanes'));
+    return { f, http, put, page: f.componentInstance as unknown as Page, text: () => (f.nativeElement as HTMLElement).textContent ?? '' };
+  };
+
+  it('shows whose rate each lane is', () => {
+    const { text } = open([CITY, STATE, lane({}, 500)]);
+    expect(text()).toContain('Amravati, Maharashtra');
+    expect(text()).toContain('All of Maharashtra');
+  });
+
+  it("changes only the city's rate, not the state's or the zone's", () => {
+    const { page, put } = open([CITY, STATE, lane({}, 500)]);
+    expect(new Set(page.rows().map((r) => r.key)).size).toBe(3);
+    page.setRate(page.rows()[0], 310);
+    page.saveChanges();
+    expect(put().request.body).toMatchObject({ toZoneId: 'z2', toStateId: 'mh', toCityId: 'amr', slabs: [{ rate: 310 }] });
+  });
+
+  it('keeps the city when a lane is edited in the form', () => {
+    const { page, put } = open([CITY]);
+    page.editLane(CITY);
+    page.saveLane();
+    expect(put().request.body).toMatchObject({ toStateId: 'mh', toCityId: 'amr' });
+  });
+
+  it('adds a city rate, and does not save a district without its city as a whole-state rate', () => {
+    const { page, put } = open([]);
+    page.laneTo.setValue('z2'); page.laneService.setValue('s1'); page.lanePackage.setValue('p1');
+    expect(page.canSaveLane()).toBe(true);
+    page.laneState.setValue('mh'); page.laneDistrict.setValue('d1');
+    expect(page.canSaveLane()).toBe(false);
+    page.laneCity.setValue('amr');
+    expect(page.canSaveLane()).toBe(true);
+    page.saveLane();
+    expect(put().request.body).toMatchObject({ toZoneId: 'z2', toStateId: 'mh', toCityId: 'amr' });
+  });
+});

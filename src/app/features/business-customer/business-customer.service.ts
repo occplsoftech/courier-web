@@ -35,6 +35,8 @@ export interface TariffSheetLane {
   packageTypeId: string; packageTypeCode: string; slabCount: number; summary: string; replaces: boolean;
   /** The lane's from zone: a sheet can list several (one card each). */
   fromZoneCode?: string | null;
+  /** The rate is for this city, or with no city for this whole state; neither: the whole to zone. */
+  stateName?: string | null; cityName?: string | null;
 }
 export interface TariffSheetResult {
   rateCardCode: string; fromZoneCode: string | null; rowsRead: number; duplicateRows: number; skippedRows: number;

@@ -13,7 +13,7 @@ const sheet = (errors: { row: number | null; message: string }[]) => ({
   lanes: [
     { toZoneId: 'z1', toZoneCode: 'CENTRAL', serviceTypeId: 's1', serviceTypeCode: 'SURFACE', packageTypeId: 'p1', packageTypeCode: 'DOC',
       slabCount: 2, summary: '≤0.5 kg 60 · +100/500 g to 99 kg', replaces: false },
-    { toZoneId: 'z1', toZoneCode: 'EAST', serviceTypeId: 's1', serviceTypeCode: 'SURFACE', packageTypeId: 'p2', packageTypeCode: 'LAPTOP',
+    { toZoneId: 'z1', toZoneCode: 'EAST', stateName: 'West Bengal', cityName: 'Kolkata', serviceTypeId: 's1', serviceTypeCode: 'SURFACE', packageTypeId: 'p2', packageTypeCode: 'LAPTOP',
       slabCount: 1, summary: '≤5 kg 650/box', replaces: false }],
   errors, warnings: [] as { row: number | null; message: string }[]
 });
@@ -53,6 +53,8 @@ describe('CustomerTariffUploadPage', () => {
     expect(text()).toContain('Row');
     expect(text()).toContain('the first weight band');
     expect(text()).toContain('≤5 kg 650/box');
+    expect(text()).toContain('Kolkata, West Bengal');
+    expect(text()).toContain("the city's rate first");
     expect(text()).toContain('charges (fuel, docket…) of company card PUNE_CASH');
     const upload = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button'))
       .find((b) => b.textContent?.includes('Upload 2 lane(s)'))!;

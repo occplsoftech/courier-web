@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { placeLabel } from '@core/models/zone-tariff.model';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import {
@@ -77,12 +78,15 @@ import {
           @for (c of newCards(p); track c.fromZoneCode) {
             <p class="note" data-new-card>From {{ c.fromZoneCode }}: a new rate card {{ c.rateCardCode }} is created{{ c.chargesFrom ? ', with the charges (fuel, docket…) of company card ' + c.chargesFrom : '' }}.</p>
           }
+          @if (hasPlaces(p)) {
+            <p class="note">A delivery takes the city's rate first, then the state's, then the to zone's.</p>
+          }
           <div class="scroll lanes">
             <table>
-              <thead><tr><th>From zone</th><th>To zone</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
+              <thead><tr><th>From zone</th><th>To zone</th><th>City / State</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
               <tbody>
                 @for (l of p.sheet.lanes; track $index) {
-                  <tr><td data-from-zone>{{ l.fromZoneCode ?? p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                  <tr><td data-from-zone>{{ l.fromZoneCode ?? p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.stateName, l.cityName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                     <td class="wrap">{{ l.summary }}</td><td class="muted">{{ l.replaces ? 'replaces' : 'new' }}</td></tr>
                 }
               </tbody>
@@ -187,6 +191,9 @@ export class CustomerTariffUploadPage implements OnInit {
     const from = (p.cards?.length ?? 0) > 1 ? ` · ${p.cards!.length} from zones (${s.fromZoneCode})` : '';
     return `${s.rowsRead} row(s)${from} · ${s.lanes.length} lane(s) · ${s.errors.length} problem(s)` + (s.duplicateRows ? ` · ${s.duplicateRows} repeated` : '');
   }
+
+  protected readonly placeLabel = placeLabel;
+  protected hasPlaces(p: CustomerTariffUpload): boolean { return p.sheet.lanes.some((l) => !!l.stateName || !!l.cityName); }
 
   /** The cards this upload creates (an older server sends no {@code cards}: its one card when new). */
   protected newCards(p: CustomerTariffUpload) {
