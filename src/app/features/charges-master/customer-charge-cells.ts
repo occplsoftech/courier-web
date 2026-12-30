@@ -4,10 +4,13 @@ import {
 } from './booking-charge.service';
 
 export type SettingKey = keyof CustomerChargeSettings;
-export type CellKey = SettingKey | BookingChargeCode;
+/** Insurance as a % of the shipment value, one cell each; its flat amount is the INSURANCE cell. */
+export type InsuranceKey = 'insurancePercent' | 'insuranceLimit' | 'insurancePercentAbove' | 'insuranceMin';
+export type CellKey = SettingKey | BookingChargeCode | InsuranceKey;
 export type Cells = Record<CellKey, string>;
 
-export interface ChargeColumn { key: CellKey; label: string; kind: 'number' | 'fuelOn' | 'slabs' | 'charge'; width: number; }
+/** `was`: the label in Excel sheets downloaded before it changed. */
+export interface ChargeColumn { key: CellKey; label: string; was?: string; kind: 'number' | 'fuelOn' | 'slabs' | 'charge'; width: number; }
 
 export const SETTING_COLUMNS: ChargeColumn[] = [
   { key: 'fuelPercent', label: 'Fuel %', kind: 'number', width: 80 },
@@ -20,12 +23,18 @@ export const SETTING_COLUMNS: ChargeColumn[] = [
   { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 },
   { key: 'minChargeableWeight', label: 'Min weight kg', kind: 'number', width: 110 }
 ];
+export const INSURANCE_COLUMNS: (ChargeColumn & { key: InsuranceKey })[] = [
+  { key: 'insurancePercent', label: 'Insurance %', kind: 'number', width: 90 },
+  { key: 'insuranceLimit', label: 'Insurance limit', kind: 'number', width: 110 },
+  { key: 'insurancePercentAbove', label: 'Insurance % above', kind: 'number', width: 100 },
+  { key: 'insuranceMin', label: 'Insurance min', kind: 'number', width: 100 }
+];
+const INSURANCE_FLAT: ChargeColumn = { key: 'INSURANCE', label: 'Insurance flat', was: 'Insurance', kind: 'charge', width: 110 };
 export const CHARGE_COLUMNS: ChargeColumn[] = [
   { key: 'AWB', label: 'AWB', kind: 'charge', width: 110 },
   { key: 'PICKUP', label: 'Pick up', kind: 'charge', width: 110 },
   { key: 'DELIVERY', label: 'Delivery', kind: 'charge', width: 110 },
   { key: 'HANDLING', label: 'Handling', kind: 'charge', width: 110 },
-  { key: 'INSURANCE', label: 'Insurance', kind: 'charge', width: 110 },
   { key: 'REVERSE_PICKUP', label: 'Reverse pick up', kind: 'charge', width: 110 },
   { key: 'REVERSE_PACKING', label: 'Reverse packing', kind: 'charge', width: 110 },
   { key: 'TO_PAY', label: 'To-Pay', kind: 'charge', width: 110 },
@@ -36,10 +45,13 @@ export const CHARGE_COLUMNS: ChargeColumn[] = [
   { key: 'INSTALLATION', label: 'Installation', kind: 'charge', width: 110 },
   { key: 'OTHER', label: 'Other', kind: 'charge', width: 110 }
 ];
-export const COLUMNS: ChargeColumn[] = [...SETTING_COLUMNS, ...CHARGE_COLUMNS];
+const afterFov = SETTING_COLUMNS.findIndex((c) => c.key === 'fovMin') + 1;
+export const COLUMNS: ChargeColumn[] = [...SETTING_COLUMNS.slice(0, afterFov), ...INSURANCE_COLUMNS, INSURANCE_FLAT,
+  ...SETTING_COLUMNS.slice(afterFov), ...CHARGE_COLUMNS];
+const INSURANCE_KEYS: CellKey[] = ['INSURANCE', ...INSURANCE_COLUMNS.map((c) => c.key)];
 const SETTING_KEYS = new Set<CellKey>([...SETTING_COLUMNS.map((c) => c.key), 'codSlabs']);
 
-const UNIT: Record<BookingChargeCalc, string> = { FIXED: '', PER_KG: '/kg', PER_PIECE: '/pc', PERCENT_OF_FREIGHT: '%', PERCENT_OF_COD: '%' };
+const UNIT: Record<BookingChargeCalc, string> = { FIXED: '', PER_KG: '/kg', PER_PIECE: '/pc', PERCENT_OF_FREIGHT: '%', PERCENT_OF_COD: '%', PERCENT_OF_VALUE: '%' };
 
 /** A charge as typed in its cell: "1500", "30/kg min 300", "2% min 100"; "off" at the end = not offered. */
 export function chargeText(r: BookingChargeRate): string {
@@ -81,8 +93,45 @@ export function cellsOf(row: Pick<CustomerChargeRow, 'settings' | 'charges'>): C
   const out = Object.fromEntries(COLUMNS.map((c) => [c.key, ''])) as Cells;
   for (const c of SETTING_COLUMNS) out[c.key] = row.settings[c.key as SettingKey] == null ? '' : String(row.settings[c.key as SettingKey]);
   out.codSlabs = slabsText(row.settings.codSlabs);
-  for (const r of row.charges) out[r.code] = chargeText(r);
+  putCharges(out, row.charges);
   return out;
+}
+
+const text = (n: number | null | undefined) => n == null ? '' : String(Number(n));
+
+/** Writes charges in their cells: Insurance as a % of the value in its own four, any other charge in one. */
+export function putCharges(out: Cells, charges: BookingChargeRate[]): void {
+  for (const r of charges) {
+    if (r.calc !== 'PERCENT_OF_VALUE') out[r.code] = chargeText(r);
+    else if (!r.active) out[r.code] = '0 off';
+    else {
+      out.insurancePercent = text(r.value);
+      out.insuranceLimit = text(r.valueLimit);
+      out.insurancePercentAbove = text(r.percentAbove);
+      out.insuranceMin = text(r.minAmount);
+    }
+  }
+}
+
+/** The five insurance cells as one charge; null = none of their own; a string says what is wrong. */
+function insuranceInput(value: Cells): ChargeRateInput | null | string {
+  const n = {} as Record<InsuranceKey, number | null>;
+  for (const c of INSURANCE_COLUMNS) {
+    const t = value[c.key].trim().replace(/,/g, '');
+    if (t && !/^\d+(\.\d+)?$/.test(t)) return `${c.label}: enter a number.`;
+    n[c.key] = t ? Number(t) : null;
+  }
+  const any = INSURANCE_COLUMNS.some((c) => n[c.key] != null);
+  if (value.INSURANCE.trim()) {
+    if (any) return 'Insurance: fill in either the flat amount or the %, not both.';
+    const flat = parseCharge('INSURANCE', value.INSURANCE);
+    return flat instanceof Error ? `Insurance flat: ${flat.message}.` : flat;
+  }
+  if (!any) return null;
+  if (n.insurancePercent == null) return 'Insurance %: enter it first (0 to charge only the minimum).';
+  if (n.insurancePercentAbove != null && !n.insuranceLimit) return 'Insurance limit: enter the value the % above starts from.';
+  return { calc: 'PERCENT_OF_VALUE', value: n.insurancePercent, minAmount: n.insuranceMin, valueLimit: n.insuranceLimit,
+    percentAbove: n.insurancePercentAbove, active: true };
 }
 
 /** What to send for the changed cells; a string says which cell is wrong and how to type it. */
@@ -104,7 +153,12 @@ export function rowInput(original: Cells, value: Cells): CustomerChargeRowInput 
       fuelOn: nums.fuelPercent == null ? null : value.fuelOn === 'FREIGHT' ? 'FREIGHT' : 'TOTAL'
     };
   }
-  for (const c of changed.filter((x) => x.kind === 'charge')) {
+  if (changed.some((c) => INSURANCE_KEYS.includes(c.key))) {
+    const insurance = insuranceInput(value);
+    if (typeof insurance === 'string') return insurance;
+    body.charges = { INSURANCE: insurance };
+  }
+  for (const c of changed.filter((x) => x.kind === 'charge' && x.key !== 'INSURANCE')) {
     const code = c.key as BookingChargeCode;
     const charge = parseCharge(code, value[code]);
     if (charge instanceof Error) return `${c.label}: ${charge.message}.`;
@@ -118,12 +172,16 @@ const SYSTEM: Partial<Cells> = { fovPercent: '0.2', fovMin: '100' };
 const FOV_KEYS: CellKey[] = ['fovPercent', 'fovValueLimit', 'fovPercentAbove', 'fovMin'];
 
 /** What applies while a cell is empty. `wider`: the customer's less exact rows, in the order a booking looks at them. The four FOV
- *  cells are one rule: none is taken over once this row has its own FOV %. */
+ *  cells are one rule: none is taken over once this row has its own FOV %. So are the insurance cells. */
 export function inheritedCell(value: Cells, wider: Cells[], key: CellKey): string {
   if (FOV_KEYS.includes(key)) {
     if (value.fovPercent.trim()) return '';
     const rule = wider.find((v) => v.fovPercent.trim());
     return (rule ? rule[key] : SYSTEM[key]) ?? '';
+  }
+  if (INSURANCE_KEYS.includes(key)) {
+    const own = (v: Cells) => INSURANCE_KEYS.some((k) => v[k].trim());
+    return own(value) ? '' : wider.find(own)?.[key] ?? '';
   }
   return wider.find((v) => v[key].trim())?.[key] ?? '';
 }

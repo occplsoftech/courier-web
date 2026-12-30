@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { environment } from '@env/environment';
 import { BookingChargeRate, NO_SETTINGS } from './booking-charge.service';
 import { CustomerCharges } from './customer-charges';
-import { cellsOf, chargeText, parseCharge, parseSlabs, rowInput, slabsText } from './customer-charge-cells';
+import { cellsOf, chargeText, inheritedCell, parseCharge, parseSlabs, rowInput, slabsText } from './customer-charge-cells';
 
 const API = environment.apiBaseUrl;
 const rate = (code: string, calc: string, value: number, minAmount: number | null = null, active = true) =>
@@ -47,6 +47,23 @@ describe('customer charge cells', () => {
     expect(rowInput(before, { ...before, minChargeableWeight: '7.5' }))
       .toEqual({ settings: { ...NO_SETTINGS, fuelPercent: 20, fuelOn: 'FREIGHT', cftAir: 5000, minChargeableWeight: 7.5 } });
     expect(rowInput(before, { ...before, cftAir: 'x' })).toBe('CFT air: enter a number.');
+  });
+
+  it('insurance: a % of the value in four cells, or a flat amount, never both', () => {
+    const none = cellsOf({ settings: NO_SETTINGS, charges: [] });
+    const tiers = { calc: 'PERCENT_OF_VALUE', value: 0.5, minAmount: 200, valueLimit: 50000, percentAbove: 0.3, active: true } as const;
+    const typed = { ...none, insurancePercent: '0.5', insuranceLimit: '50,000', insurancePercentAbove: '0.3', insuranceMin: '200' };
+    expect(rowInput(none, typed)).toEqual({ charges: { INSURANCE: tiers } });
+    const saved = cellsOf({ settings: NO_SETTINGS, charges: [{ ...tiers, code: 'INSURANCE', name: 'Insurance' }] });
+    expect(saved).toEqual({ ...typed, insuranceLimit: '50000' });
+    expect(rowInput(saved, { ...none, INSURANCE: '150' })).toEqual({ charges: { INSURANCE: { calc: 'FIXED', value: 150, minAmount: null, active: true } } });
+    expect(rowInput(saved, none)).toEqual({ charges: { INSURANCE: null } });
+    expect(rowInput(none, { ...typed, INSURANCE: '150' })).toContain('not both');
+    expect(rowInput(none, { ...none, insuranceMin: '200' })).toContain('Insurance %: enter it first');
+    expect(rowInput(none, { ...typed, insuranceLimit: '' })).toContain('Insurance limit');
+    expect(rowInput(none, { ...typed, insuranceMin: 'x' })).toBe('Insurance min: enter a number.');
+    expect(inheritedCell(none, [saved], 'insuranceMin')).toBe('200');
+    expect(inheritedCell({ ...none, INSURANCE: '0' }, [saved], 'insuranceMin')).toBe('');
   });
 });
 
