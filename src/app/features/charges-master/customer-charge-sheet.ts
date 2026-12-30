@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subscription, catchError, concatMap, from, map, of } from 'rxjs';
 import { NotificationService } from '@core/services/notification.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
@@ -8,6 +9,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import { BookingChargeRate, BookingChargeService, CustomerChargeRow, NO_SETTINGS } from './booking-charge.service';
+import { CopyChargesDialog } from './copy-charges-dialog';
 import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, chargeText, fuelOnText, inheritedCell, rowInput, withCell } from './customer-charge-cells';
 
 /** One column of the sheet: a service type (null = All Modes) and a package type (null = all). */
@@ -80,6 +82,7 @@ function pasted(c: ChargeColumn, text: string): string {
           <app-button variant="stroked" icon="download" [loading]="downloading()" (pressed)="download()">Download Excel</app-button>
           <app-button variant="stroked" icon="upload" [loading]="uploading()" [disabled]="saving()" (pressed)="picker.click()">Upload Excel</app-button>
           <input #picker type="file" accept=".xlsx" hidden aria-label="Charge sheet file" (change)="upload(picker)" />
+          <app-button variant="stroked" icon="content_copy" [disabled]="saving()" (pressed)="copyCharges()">Copy charges</app-button>
           <app-button variant="stroked" icon="undo" [disabled]="!changeCount() || saving()" (pressed)="undo()">Undo changes</app-button>
           <app-button icon="save" [loading]="saving()" [disabled]="!changeCount()" (pressed)="save()">Save{{ changeCount() ? ' (' + changeCount() + ')' : '' }}</app-button>
         </div>
@@ -172,6 +175,7 @@ export class CustomerChargeSheet {
   private readonly service = inject(BookingChargeService);
   private readonly notify = inject(NotificationService);
   private readonly dialogs = inject(DialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly rows = COLUMNS;
@@ -309,6 +313,13 @@ export class CustomerChargeSheet {
       const to = this.host.nativeElement.querySelector<HTMLInputElement>(`[data-y="${y}"][data-c="${el.dataset['c']}"]:not(:disabled)`);
       if (to) { to.focus(); if (to.tagName === 'INPUT') to.select(); return; }
     }
+  }
+
+  /** Copies saved charges, so typed ones are saved or undone first. */
+  protected copyCharges(): void {
+    if (this.changeCount()) { this.notify.error('Save or undo your changes first.'); return; }
+    this.dialog.open(CopyChargesDialog, { data: { fromCustomerId: this.customerId() }, autoFocus: false, panelClass: 'app-dialog' })
+      .afterClosed().subscribe((to?: string[] | null) => { if (to?.includes(this.customerId())) this.load(); });
   }
 
   protected undo(): void {
