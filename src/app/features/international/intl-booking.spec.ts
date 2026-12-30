@@ -67,10 +67,10 @@ describe('IntlBooking', () => {
     fill(el, byLabel(el, 'Consignee', 'Zip code'), 'SW1A 1AA');
     fill(el, byLabel(el, 'Consignee', 'Contact'), '20 7946 0000');
     fill(el, 'tr[data-row="0"] input[aria-label="Boxes"]', '2');
-    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '3.5');
+    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box in grams"]', '3500');
     el.querySelector<HTMLButtonElement>('[data-add-row]')!.click();
     fixture.detectChanges();
-    fill(el, 'tr[data-row="1"] input[aria-label="Weight per box"]', '1');
+    fill(el, 'tr[data-row="1"] input[aria-label="Weight per box in grams"]', '1000');
     fill(el, 'tr[data-row="1"] input[aria-label="Length"]', '40');
     fill(el, 'tr[data-row="1"] input[aria-label="Width"]', '30');
     fill(el, 'tr[data-row="1"] input[aria-label="Height"]', '20');
@@ -83,6 +83,8 @@ describe('IntlBooking', () => {
     expect(el.querySelector<HTMLInputElement>(byLabel(el, 'Shipment', 'Forwarder'))!.value).toBe('DHL Express');
     expect(el.querySelector<HTMLInputElement>(byLabel(el, 'Consigner', 'City'))!.value).toBe('Pune');
     expect(el.querySelector('[data-total-boxes]')!.textContent).toBe('3');
+    expect(el.querySelector('tr[data-row="0"] [data-box-kg]')!.textContent).toBe('3.5 kg');
+    expect(el.querySelector<HTMLInputElement>('tr[data-row="1"] input[aria-label="Chargeable weight in grams"]')!.placeholder).toBe('4800');
     expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('12');
     expect(el.querySelector('[data-fuel]')!.textContent).toContain('222.00');
     expect(el.querySelector('[data-grand]')!.textContent).toContain('1,675.32');
@@ -165,12 +167,27 @@ describe('IntlBooking', () => {
     leave('input[aria-label="KYC number"]', 'abcde1234f');
     expect(errOf('kycNumber')).toBeNull();
 
-    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '2');
+    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box in grams"]', '2000');
     fill(el, 'tr[data-row="0"] input[aria-label="Length"]', '10');
     el.querySelector<HTMLElement>('[data-book] button')!.click();
     fixture.detectChanges();
     expect(errOf('row0')).toContain('length, width and height');
     http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('takes weights in whole grams and charges a higher typed weight', () => {
+    const { fixture, http, el } = create();
+    http.expectOne((r) => r.url.endsWith('/international/couriers')).flush({ success: true, data: [DHL] });
+    fixture.detectChanges();
+    const box = 'tr[data-row="0"] input[aria-label="Weight per box in grams"]';
+    fill(el, box, '1a250');
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>(box)!.value).toBe('1250');
+    expect(el.querySelector('[data-box-kg]')!.textContent).toBe('1.25 kg');
+    fill(el, 'tr[data-row="0"] input[aria-label="Chargeable weight in grams"]', '2500');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-row-chargeable]')!.textContent).toBe('2.5 kg');
+    expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('3');
   });
 
   it('IS027: a document needs no declared value; credit needs a customer; a server 400 shows its first field message', () => {
@@ -189,7 +206,7 @@ describe('IntlBooking', () => {
     fill(el, byLabel(el, 'Consignee', 'Address'), 'Tower 1');
     fill(el, byLabel(el, 'Consignee', 'City'), 'Dubai');
     fill(el, byLabel(el, 'Consignee', 'Contact'), '4 123 4567');
-    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box"]', '0.5');
+    fill(el, 'tr[data-row="0"] input[aria-label="Weight per box in grams"]', '500');
     fill(el, '[data-charge="freight"]', '800');
     el.querySelector<HTMLButtonElement>('[data-bill="CREDIT"]')!.click();
     fixture.detectChanges();
@@ -248,6 +265,9 @@ describe('IntlBooking', () => {
       expect(el.querySelector<HTMLSelectElement>('#ib-country')!.value).toBe('GB');
       expect(el.querySelector<HTMLSelectElement>('#ib-payby')!.value).toBe('UPI');
       expect(el.querySelector('[data-total-chargeable]')!.textContent).toBe('9');
+      const typed = (label: string) => Array.from(el.querySelectorAll<HTMLInputElement>(`input[aria-label="${label}"]`), (x) => x.value);
+      expect(typed('Weight per box in grams')).toEqual(['3500', '1000']);
+      expect(typed('Chargeable weight in grams')).toEqual(['', '2000']);
       expect(el.querySelector('[data-grand]')!.textContent).toContain('1,444.00');
 
       fill(el, byLabel(el, 'Consignee', 'Name'), 'John Smith');
@@ -259,6 +279,7 @@ describe('IntlBooking', () => {
       expect(req.request.body).toMatchObject({ awbNo: 'AWB123', direction: 'IMPORT', courierId: 'c-old', bookingDate: '2026-12-10',
         consigneeName: 'John Smith', consigneeContact: '+44 20 7946 0000', declaredValue: null, payBy: 'UPI', refNo: 'UTR9', kycNumber: 'ABCDE1234F' });
       expect(req.request.body.charges).toMatchObject({ freight: 1100, other: 200, igst: 100 });
+      expect(req.request.body.packages.map((p: { weightPerBox: number }) => p.weightPerBox)).toEqual([3.5, 1]);
       expect(req.request.body.packages.map((p: { chargeableWeight: number | null }) => p.chargeableWeight)).toEqual([null, 2]);
       req.flush({ success: true, data: { ...SAVED, grandTotal: 1556 } });
       expect(notify.success).toHaveBeenCalledWith(expect.stringContaining('Saved AWB123'));
