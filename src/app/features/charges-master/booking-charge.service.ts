@@ -112,6 +112,10 @@ export class BookingChargeService {
   saveCustomerRow(customerId: string, serviceTypeId: string | null, packageTypeId: string | null, body: CustomerChargeRowInput) {
     return this.api.put<CustomerChargeRow>(`${API.bookingCharges}/customers/${customerId}/row${scope(serviceTypeId, packageTypeId)}`, body);
   }
+  /** Every charge of one customer to others, all or nothing; `replace`: what they had of their own goes. */
+  copyCustomer(fromCustomerId: string, toCustomerIds: string[], replace: boolean) {
+    return this.api.post<number>(`${API.bookingCharges}/customers/${fromCustomerId}/copy`, { toCustomerIds, replace });
+  }
   /** This scope's own settings and the effective ones a booking uses. */
   settings(customerId: string, serviceTypeId: string | null = null, packageTypeId: string | null = null, opts: { silent?: boolean } = {}) {
     return this.api.get<{ own: CustomerChargeSettings; effective: CustomerChargeSettings }>(
