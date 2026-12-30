@@ -474,6 +474,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'mis-mis', title: 'MIS', icon: 'table_rows', route: '/mis/mis', companyStaff: true },
       { id: 'mis-account', title: 'Account MIS', icon: 'account_balance', route: '/mis/account', companyStaff: true },
       { id: 'mis-shipment', title: 'Shipment Report', icon: 'local_shipping', route: '/mis/shipment', companyStaff: true },
+      { id: 'mis-new-account', title: 'New Account MIS', icon: 'account_balance_wallet', route: '/mis/new-account', companyStaff: true },
+      { id: 'mis-new-booking', title: 'New Shipment Booking', icon: 'assignment', route: '/mis/new-booking', companyStaff: true },
       { id: 'mis-razorpay', title: 'Razorpay Payments', icon: 'qr_code_2', route: '/mis/razorpay', companyStaff: true }
     ]
   },

@@ -153,6 +153,15 @@ describe('Customer charge sheet', () => {
       expect(puts(http).length).toBe(0);
     });
 
+    it('takes a sheet downloaded before Insurance had its own % rows', () => {
+      const { http, f, c, cell } = setup();
+      const old = sheet(c, http).filter((r) => !/^Insurance (%|limit|min)/.test(r[0])).map((r) => r[0] === 'Insurance flat' ? ['Insurance', '75'] : r);
+      c['fill'](old);
+      f.detectChanges();
+      expect(cell(`Insurance flat, All Modes, ${ALL}`).value).toBe('75');
+      expect(c['changeCount']()).toBe(1);
+    });
+
     it('fills in nothing from another file or an unknown service type', () => {
       const { http, c, error } = setup();
       const rows = sheet(c, http);

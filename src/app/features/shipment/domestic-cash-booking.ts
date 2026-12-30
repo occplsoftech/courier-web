@@ -14,7 +14,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import {
-  BookingChargeCode, BookingChargeService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel, describeRate
+  BookingChargeCode, BookingChargeService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel, describeRate, quotedAmount
 } from '@features/charges-master/booking-charge.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
@@ -1254,11 +1254,12 @@ export class DomesticCashBooking implements OnInit {
     const p = this.chargePicks()[code];
     return p?.on ?? (code === 'COD' ? this.isCod() : false);
   }
+  private masterAmount(l: ChargeQuoteLine): number { return quotedAmount(l, Number(this.d()['packageValue']) || 0); }
   /** A charge's amount: typed, else the Charges Master's (0 for one not set there). COD set in the master is never typed. */
   protected chargeAmount(l: ChargeQuoteLine): number {
     if (l.code === 'COD' && l.active !== false) return l.amount;
     const a = this.chargePicks()[l.code]?.amount;
-    return a ?? l.amount;
+    return a ?? this.masterAmount(l);
   }
   /** Ticked, not set in the Charges Master and no amount typed yet: it is not added to the booking. */
   protected needsAmount(l: ChargeQuoteLine): boolean {
@@ -1318,7 +1319,7 @@ export class DomesticCashBooking implements OnInit {
       this.chargePicks.update((p) => {
         const next = { ...p };
         for (const l of lines) {
-          if (next[l.code]?.amount != null && Math.abs(next[l.code].amount! - l.amount) < 0.005) next[l.code] = { on: next[l.code].on };
+          if (next[l.code]?.amount != null && Math.abs(next[l.code].amount! - this.masterAmount(l)) < 0.005) next[l.code] = { on: next[l.code].on };
         }
         return next;
       });

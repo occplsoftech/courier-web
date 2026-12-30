@@ -6,7 +6,7 @@ import { Subject } from 'rxjs';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { environment } from '@env/environment';
 import { ChargesMaster } from './charges-master';
-import { customerFov, customerFuel, describeRate, NO_SETTINGS } from './booking-charge.service';
+import { ChargeQuoteLine, customerFov, customerFuel, describeRate, NO_SETTINGS, quotedAmount } from './booking-charge.service';
 
 const API = environment.apiBaseUrl;
 const rate = (code: string, calc: string, value: number, minAmount: number | null, active: boolean) =>
@@ -78,6 +78,14 @@ describe('Charges Master', () => {
     c['patch']({ value: '-5' });
     c['save']();
     http.expectNone((r) => r.method === 'PUT');
+  });
+
+  it('insurance is a % of the value like the server, and follows the value typed', () => {
+    const l = { code: 'INSURANCE', name: 'Insurance', calc: 'PERCENT_OF_VALUE', value: 0.5, minAmount: 200, amount: 200, customerRate: true,
+      valueLimit: 50000, percentAbove: 0.3 } as ChargeQuoteLine;
+    expect([60000, 50000, 10000, 0].map((v) => quotedAmount(l, v))).toEqual([280, 250, 200, 200]);
+    expect(quotedAmount({ ...l, calc: 'FIXED' }, 60000)).toBe(200);
+    expect(describeRate(l)).toBe('0.5% of the value up to ₹50000, 0.3% above, min ₹200');
   });
 
   it('FOV is tiered like the server; fuel is % of freight or of the total', () => {
