@@ -31,7 +31,7 @@ import { FreightCalculationResponse } from '@core/models/district-level-freight.
 import { collectionAmountError } from './collection-amount';
 import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
 import {
-  BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel
+  BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel, quotedAmount
 } from '@features/charges-master/booking-charge.service';
 import { isDocumentLabel } from '@shared/utils/chargeable-weight';
 import { ItemEntryGrid } from './components/item-entry-grid';
@@ -1942,8 +1942,9 @@ export class ShipmentCreate implements OnInit {
   /** The client's own charges (Charges Master, Customer tab) the server adds on every booking for them. */
   protected clientCharges(): { code: BookingChargeCode; name: string; amount: number }[] {
     if (!this.selectedBusinessCustomer()) return [];
-    return this.clientLines().filter((l) => l.customerRate && !NOT_AUTOMATIC.includes(l.code) && l.amount > 0)
-      .map((l) => ({ code: l.code, name: l.name, amount: Math.round(l.amount * 100) / 100 }));
+    const value = this.shipmentValue();
+    return this.clientLines().filter((l) => l.customerRate && !NOT_AUTOMATIC.includes(l.code))
+      .map((l) => ({ code: l.code, name: l.name, amount: Math.round(quotedAmount(l, value) * 100) / 100 })).filter((l) => l.amount > 0);
   }
   protected clientChargesTotal(): number {
     return this.clientCharges().reduce((t, l) => t + l.amount, 0);
@@ -1951,8 +1952,11 @@ export class ShipmentCreate implements OnInit {
   /** The client's own FOV rule on the invoice (else declared) value; null when they have none. */
   protected clientFov(): number | null {
     if (!this.selectedBusinessCustomer()) return null;
+    return customerFov(this.clientSettings(), this.shipmentValue());
+  }
+  private shipmentValue(): number {
     const invoice = Number(this.c('invoiceValue').value) || 0;
-    return customerFov(this.clientSettings(), invoice > 0 ? invoice : Number(this.c('declaredValue').value) || 0);
+    return invoice > 0 ? invoice : Number(this.c('declaredValue').value) || 0;
   }
   /** The client's fuel surcharge: % of freight, or of freight + ODA + FOV + other charges + COD (before GST), as the server. */
   protected clientFuel(): number {

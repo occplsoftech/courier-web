@@ -6,13 +6,15 @@ import { API } from '@core/config/api-endpoints';
 
 export type BookingChargeCode = 'HANDLING' | 'PICKUP' | 'DELIVERY' | 'AWB' | 'GREEN_TAX' | 'REVERSE_PICKUP' | 'REVERSE_PACKING' | 'COD' | 'OTHER'
   | 'INSURANCE' | 'APPOINTMENT' | 'TO_PAY' | 'INSTALLATION';
-export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_FREIGHT' | 'PERCENT_OF_COD';
+export type BookingChargeCalc = 'FIXED' | 'PER_KG' | 'PER_PIECE' | 'PERCENT_OF_FREIGHT' | 'PERCENT_OF_COD' | 'PERCENT_OF_VALUE';
 
-export interface BookingChargeRate {
+/** Insurance as a % of the shipment value: `value` % up to `valueLimit` (none: on all of it), `percentAbove` % on the rest. */
+export interface ValueTiers { valueLimit?: number | null; percentAbove?: number | null; }
+export interface BookingChargeRate extends ValueTiers {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean;
 }
-export interface ChargeRateInput { calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean; }
-export interface ChargeQuoteLine {
+export interface ChargeRateInput extends ValueTiers { calc: BookingChargeCalc; value: number; minAmount: number | null; active: boolean; }
+export interface ChargeQuoteLine extends ValueTiers {
   code: BookingChargeCode; name: string; calc: BookingChargeCalc; value: number; minAmount: number | null; amount: number; customerRate: boolean;
   /** false: not set (or off) in the Charges Master, offered at 0 for the clerk to type; missing on an older server = active. */
   active?: boolean;
@@ -50,11 +52,19 @@ export interface ChargeQuote { lines: ChargeQuoteLine[]; settings: CustomerCharg
 /** Tiered FOV, as the server: % up to the limit, the other % above it, at least the minimum; null without a rule. */
 export function customerFov(s: CustomerChargeSettings | null | undefined, value: number): number | null {
   if (!s || s.fovPercent == null) return null;
+  return percentOfValue(s.fovPercent, s.fovValueLimit, s.fovPercentAbove, s.fovMin, value);
+}
+
+function percentOfValue(percent: number, limit: number | null | undefined, above: number | null | undefined, min: number | null, value: number): number {
   const v = Number(value) || 0;
-  const limit = Number(s.fovValueLimit) || 0;
-  const raw = !limit || v <= limit ? v * s.fovPercent / 100
-    : limit * s.fovPercent / 100 + (v - limit) * (s.fovPercentAbove ?? s.fovPercent) / 100;
-  return Math.round(Math.max(raw, Number(s.fovMin) || 0) * 100) / 100;
+  const l = Number(limit) || 0;
+  const raw = !l || v <= l ? v * percent / 100 : l * percent / 100 + (v - l) * (above ?? percent) / 100;
+  return Math.round(Math.max(raw, Number(min) || 0) * 100) / 100;
+}
+
+/** A quoted charge's amount: a % of the shipment value is worked out here, so it follows the value as it is typed. */
+export function quotedAmount(l: ChargeQuoteLine, shipmentValue: number): number {
+  return l.calc === 'PERCENT_OF_VALUE' ? percentOfValue(l.value, l.valueLimit, l.percentAbove, l.minAmount, shipmentValue) : l.amount;
 }
 
 /** The customer's CFT (kg = L x W x H / CFT) for a mode's effective settings, as the server: air for Air / Air Cargo
@@ -71,14 +81,15 @@ export function customerFuel(s: CustomerChargeSettings | null | undefined, freig
 
 export const CALC_LABEL: Record<BookingChargeCalc, string> = {
   FIXED: 'Fixed ₹ per shipment', PER_KG: '₹ per kg', PER_PIECE: '₹ per piece', PERCENT_OF_FREIGHT: '% of freight',
-  PERCENT_OF_COD: '% of COD amount, or the minimum — whichever is higher'
+  PERCENT_OF_COD: '% of COD amount, or the minimum — whichever is higher', PERCENT_OF_VALUE: '% of the shipment value'
 };
 
 /** "₹5 per kg, min ₹50" — one charge's setting in words. */
-export function describeRate(r: { calc: BookingChargeCalc; value: number; minAmount: number | null }): string {
+export function describeRate(r: { calc: BookingChargeCalc; value: number; minAmount: number | null } & ValueTiers): string {
   const v = Number(r.value) || 0;
   const main = r.calc === 'FIXED' ? `₹${v} per shipment` : r.calc === 'PER_KG' ? `₹${v} per kg` : r.calc === 'PER_PIECE'
-    ? `₹${v} per piece` : r.calc === 'PERCENT_OF_FREIGHT' ? `${v}% of freight` : `${v}% of COD amount`;
+    ? `₹${v} per piece` : r.calc === 'PERCENT_OF_FREIGHT' ? `${v}% of freight` : r.calc === 'PERCENT_OF_COD' ? `${v}% of COD amount`
+    : r.valueLimit ? `${v}% of the value up to ₹${r.valueLimit}, ${r.percentAbove ?? v}% above` : `${v}% of the value`;
   return r.minAmount ? `${main}, min ₹${r.minAmount}` : main;
 }
 

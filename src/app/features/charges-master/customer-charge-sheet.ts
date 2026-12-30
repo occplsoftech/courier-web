@@ -8,7 +8,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import { BookingChargeRate, BookingChargeService, CustomerChargeRow, NO_SETTINGS } from './booking-charge.service';
-import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, chargeText, fuelOnText, inheritedCell, rowInput, withCell } from './customer-charge-cells';
+import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, fuelOnText, inheritedCell, putCharges, rowInput, withCell } from './customer-charge-cells';
 
 /** One column of the sheet: a service type (null = All Modes) and a package type (null = all). */
 interface Column { id: string; serviceTypeId: string | null; packageTypeId: string | null; service: string; pack: string; }
@@ -23,6 +23,8 @@ const NOTES = [
   'Charge cells: 150 per shipment, 30/kg, 10/pc or 5% of freight. Add "min 300" for a minimum, or "off" to stop offering it.',
   'COD: 2% or 2% min 100. COD slabs: 1-10000 2%; 10000-50000 1.5%',
   'Fuel on: "Freight only" or "Freight + all charges".',
+  'FOV and Insurance: % of the shipment value up to the limit, % above on the rest, at least the min. Insurance is charged as well as FOV. '
+    + 'Fill in either Insurance % or Insurance flat.',
   'An empty cell means nothing is set there. Emptying a filled cell removes that charge when you save.',
   'A booking uses the most exact column: service type with package type, then service type, then package type, then All Modes.',
   'Do not change the first three rows or the first column. After uploading, check the yellow cells and press Save.'
@@ -85,7 +87,8 @@ function pasted(c: ChargeColumn, text: string): string {
         </div>
       </div>
       <p class="hint">Type <b>150</b> per shipment, <b>30/kg</b>, <b>10/pc</b> or <b>5%</b> of freight; add <b>min 300</b> for a minimum, or <b>off</b> to stop
-        offering it. COD slabs: <b>1-10000 2%; 10000-50000 1.5%</b>. Grey text is what applies while the cell is empty. You can paste a block of cells from Excel.
+        offering it. COD slabs: <b>1-10000 2%; 10000-50000 1.5%</b>. FOV and Insurance are separate charges, each a % of the shipment value up to the limit,
+        the % above on the rest, and at least the min. Grey text is what applies while the cell is empty. You can paste a block of cells from Excel.
         A booking uses the most exact column: service type with package type, then service type, then package type, then All Modes.</p>
       @if (problems().length) {
         <ul class="bad" role="alert">@for (p of problems(); track p) { <li>{{ p }}</li> }</ul>
@@ -221,7 +224,7 @@ export class CustomerChargeSheet {
   /** The company's own charges: what applies when the customer has nothing. */
   private readonly companyCells = computed<Cells>(() => {
     const out = { ...EMPTY };
-    for (const r of this.company()) if (r.active) out[r.code] = chargeText(r);
+    putCharges(out, this.company().filter((r) => r.active));
     return out;
   });
 
@@ -394,7 +397,7 @@ export class CustomerChargeSheet {
     const seen = new Set<CellKey>();
     for (const line of grid.slice(3)) {
       if (!line.some((t) => t.trim())) continue;
-      const row = this.rows.find((r) => key(r.label) === key(line[0] ?? ''));
+      const row = this.rows.find((r) => [r.label, r.was ?? r.label].some((l) => key(l) === key(line[0] ?? '')));
       if (!row || seen.has(row.key)) { unknown.push(`row "${line[0] ?? ''}"`); continue; }
       seen.add(row.key);
       targets.forEach((c, x) => { if (c) cells.push({ c, k: row.key, text: pasted(row, line[x] ?? '') }); });
