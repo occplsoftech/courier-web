@@ -732,6 +732,14 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
       },
       {
+        path: 'mis/new-account', title: 'New Account MIS', canActivate: [companyStaffGuard], data: { misReport: 'NEW_ACCOUNT' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
+        path: 'mis/new-booking', title: 'New Shipment Booking', canActivate: [companyStaffGuard], data: { misReport: 'NEW_BOOKING' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
         // Bookings paid or pending on Razorpay; the backend scopes a branch user to their branch.
         path: 'mis/razorpay', title: 'Razorpay Payments', canActivate: [companyStaffGuard],
         loadComponent: () => import('@features/reports/razorpay-payments').then((m) => m.RazorpayPayments)

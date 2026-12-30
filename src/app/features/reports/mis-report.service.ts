@@ -3,8 +3,9 @@ import { Observable } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 
 /** MIS = sheet "MIS", ACCOUNT = "account mis", SHIPMENT = "shipment report" of the company's MIS workbook;
- *  UNBILLED = the account sheet of shipments on no invoice yet. */
-export type MisReportKind = 'MIS' | 'ACCOUNT' | 'SHIPMENT' | 'UNBILLED';
+ *  UNBILLED = the account sheet of shipments on no invoice yet;
+ *  NEW_ACCOUNT / NEW_BOOKING = the owner's own layouts, New Account MIS and New Shipment Booking. */
+export type MisReportKind = 'MIS' | 'ACCOUNT' | 'SHIPMENT' | 'UNBILLED' | 'NEW_ACCOUNT' | 'NEW_BOOKING';
 
 /** A shipment of the unbilled report that can be billed; `bookedOn` is the day billing counts it on. */
 export interface Billable { shipmentId: string; customerId: string; customer?: string | null; bookedOn: string; amount: number; }
