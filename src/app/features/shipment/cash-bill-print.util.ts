@@ -1,4 +1,5 @@
 import { CashBill } from '@core/models/cash-bill.model';
+import { reportCity } from '@shared/utils/report-city';
 import { amountInWords } from '@features/business-billing/amount-in-words';
 
 /** More shipments than this do not fit twice on an A4 page: each copy then starts on its own page. */
@@ -27,7 +28,7 @@ function copy(b: CashBill, logo: string | null, label: string): string {
   const contact = [co.phone ? `Tel: ${co.phone}` : '', co.email ?? '', co.website ?? ''].filter(Boolean).join(' | ');
   const several = b.shipments.length > 1;
   const ships = b.shipments.map((s) => `
-      <tr><td><b>${esc(s.shipmentNumber)}</b></td><td>${day(s.bookingDate)}</td><td>${esc(s.fromCity || '—')}</td><td>${esc(s.toCity || '—')}</td>
+      <tr><td><b>${esc(s.shipmentNumber)}</b></td><td>${day(s.bookingDate)}</td><td>${esc(s.fromCity || '—')}</td><td>${esc(reportCity(s) || '—')}</td>
         <td>${esc(s.receiverName)}</td><td>${s.numberOfPackages}</td><td>${s.chargeableWeight} kg</td>${several ? `<td class="r">${money(s.amount)}</td>` : ''}</tr>`).join('');
   return `
   <section class="bill${b.shipments.length > FIT ? ' bill--long' : ''}">

@@ -9,18 +9,18 @@ import { ShipmentResponse } from '@core/models/shipment.model';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentView } from './shipment-view';
 
-/** Track Shipment opens this page: the DLC 2 is printed from here. */
-describe('ShipmentView: Delivery Challan (DLC 2)', () => {
-  const setup = (printDlc2: ReturnType<typeof vi.fn>) => {
+/** Track Shipment opens this page: both delivery challans are printed from here. */
+describe('ShipmentView: Delivery Challan and DLC 2', () => {
+  const setup = (print: ReturnType<typeof vi.fn>, method: 'printDlc2' | 'printChallan' = 'printDlc2', button = '[data-dlc2]') => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
-    TestBed.inject(ShipmentPrintService).printDlc2 = printDlc2 as never;
+    TestBed.inject(ShipmentPrintService)[method] = print as never;
     const f = TestBed.createComponent(ShipmentView);
     f.detectChanges();
     const c = f.componentInstance as unknown as Record<string, any>;
     c['loading'].set(false);
     c['shipment'].set({ id: 's1', shipmentNumber: 'OC1', status: 'DELIVERED', items: [] } as unknown as ShipmentResponse);
     f.detectChanges();
-    const host = (f.nativeElement as HTMLElement).querySelector('[data-dlc2]')!;
+    const host = (f.nativeElement as HTMLElement).querySelector(button)!;
     (host.querySelector('button') as HTMLButtonElement).click();
     return { c, host };
   };
@@ -38,5 +38,20 @@ describe('ShipmentView: Delivery Challan (DLC 2)', () => {
     const { c } = setup(vi.fn(() => throwError(() => new Error('x'))));
     expect(error).toHaveBeenCalledWith('Could not print DLC 2 of OC1.');
     expect(c['dlc2Busy']()).toBe(false);
+  });
+
+  it('prints the Delivery Challan with the goods value too', () => {
+    const print = vi.fn(() => of(undefined));
+    const { c, host } = setup(print, 'printChallan', '[data-delivery-challan]');
+    expect(host.textContent?.trim()).toContain('Delivery Challan');
+    expect(print).toHaveBeenCalledWith('s1');
+    expect(c['challanBusy']()).toBe(false);
+  });
+
+  it('says so when the Delivery Challan could not be printed', () => {
+    const error = vi.spyOn(NotificationService.prototype, 'error').mockReturnValue(undefined as never);
+    const { c } = setup(vi.fn(() => throwError(() => new Error('x'))), 'printChallan', '[data-delivery-challan]');
+    expect(error).toHaveBeenCalledWith('Could not print the delivery challan of OC1.');
+    expect(c['challanBusy']()).toBe(false);
   });
 });

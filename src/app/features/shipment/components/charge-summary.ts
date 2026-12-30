@@ -19,6 +19,8 @@ export interface ChargeSummaryData {
    *  when empty/undefined (older callers, or a shipment with none matched). */
   applicableChargeLines?: ApplicableChargeLine[];
   gstAmount: number;
+  /** `gstAmount` split into CGST + SGST or IGST, where the customer's state is known; a single GST row otherwise. */
+  gstLines?: { label: string; amount: number }[];
   discountAmount: number;
   roundOff: number;
   /** Manual, typed at booking time — not part of the Pricing Engine's own rate-driven
@@ -117,7 +119,9 @@ export interface ChargeSummaryData {
         <dt>To-Pay Charge</dt><dd class="mono">{{ charges().toPayCharge | number: '1.2-2' }}</dd>
       }
       @if (charges().gstAmount) {
-        <dt>GST</dt><dd class="mono">{{ charges().gstAmount | number: '1.2-2' }}</dd>
+        @for (g of charges().gstLines ?? [{ label: 'GST', amount: charges().gstAmount }]; track g.label) {
+          <dt>{{ g.label }}</dt><dd class="mono">{{ g.amount | number: '1.2-2' }}</dd>
+        }
       }
       @if (charges().discountAmount) {
         <dt>Discount</dt><dd class="mono discount">-{{ charges().discountAmount | number: '1.2-2' }}</dd>

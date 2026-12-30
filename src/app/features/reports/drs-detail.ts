@@ -1,20 +1,19 @@
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { reportCity } from '@shared/utils/report-city';
-import { clientPager } from '@shared/utils/client-pager';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { DrsDetail, PartnerStatus } from '@core/models/shipment.model';
+import { DrsDetail, DrsShipmentRow, PartnerStatus } from '@core/models/shipment.model';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CoLoaderService } from '@features/manifest/co-loader.service';
-import { UiCard } from '@shared/components/ui-card/ui-card';
-import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { ReportStat, ReportStats, rupees } from './report-filters';
+import { ReportColumn, reportGrid } from './report-grid';
+import { ReportTable } from './report-table';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 
 /** DRS Report's detail page — every shipment on one DRS run (delivery user + delivery
@@ -23,7 +22,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
   selector: 'app-drs-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPagination, DatePipe, DecimalPipe, UiCard, UiLoader, UiButton, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, UiButton, ReportStats, ReportTable, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -44,61 +43,40 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
             <app-button data-check-now variant="stroked" icon="sync" [loading]="checking()" (pressed)="checkNow()">Check now</app-button>
           }
           <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
+          <app-button icon="download" [disabled]="loading() || !grid.shown().length" (pressed)="exportCsv()">Export to Excel</app-button>
         </div>
       </header>
 
-      @if (loading()) {
-        <app-loader [minHeight]="160" caption="Loading…" />
-      } @else if (!detail() || !detail()!.shipments.length) {
-        <app-card><p class="empty">No shipments on this DRS run.</p></app-card>
-      } @else {
-        <app-card [title]="detail()!.shipments.length + ' shipment(s)'">
-          <div class="tbl__wrap">
-            <table class="tbl">
-              <thead>
-                <tr>
-                  <th>#</th><th>Shipment No.</th><th>Booking Date</th>@if (hasFwd()) { <th>Forwarder No.</th> }@if (forwardedRun()) { <th>Partner status</th> }<th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
-                  <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (s of shipmentsPager.rows(); track s.shipmentId; let i = $index) {
-                  <tr>
-                    <td>{{ shipmentsPager.offset() + i + 1 }}</td>
-                    <td class="mono">{{ s.shipmentNumber }}</td>
-                    <td>{{ s.bookingDate ? (s.bookingDate | date: 'dd-MM-yyyy') : '—' }}</td>
-                    @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
-                    @if (forwardedRun()) {
-                      <td data-partner class="partner" [class.partner--flag]="s.partnerStatus?.outcome === 'FLAGGED'" [class.partner--err]="!!s.partnerStatus?.error">
-                        @if (s.partnerStatus; as p) {
-                          <span class="partner__text">{{ partnerText(p) }}</span>
-                          <span class="partner__meta">{{ p.courier || 'Shipway' }}@if (p.checkedAt) { · checked {{ p.checkedAt | date: 'd MMM, h:mm a' }} }</span>
-                          @if (p.outcome === 'FLAGGED') { <span class="partner__meta">Check with the courier and update by hand.</span> }
-                          @if (p.error) { <span class="partner__meta">{{ p.error }}</span> }
-                        } @else { — }
-                      </td>
-                    }
-                    <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
-                    <td>{{ s.receiverName }}</td>
-                    <td class="tbl--address">{{ s.receiverAddress || '—' }}</td>
-                    <td class="mono">{{ s.receiverContact }}</td>
-                    <td>{{ s.fromCity || '—' }}</td>
-                    <td>{{ reportCity(s) || '—' }}</td>
-                    <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
-                    <td class="tbl--right">{{ s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
-                    <td><app-shipment-status-badge [status]="s.status" /></td>
-                    <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
-                  </tr>
-                }
-              </tbody>
-              <tfoot>
-                <tr><td [attr.colspan]="10 + (hasFwd() ? 1 : 0) + (forwardedRun() ? 1 : 0)">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
-              </tfoot>
-            </table>
-        @if (shipmentsPager.paged()) { <app-pagination [page]="shipmentsPager.page()" (pageChange)="shipmentsPager.go($event)" /> }
-          </div>
-        </app-card>
-      }
+      <app-report-stats [stats]="stats()" [loading]="loading()" />
+
+      <app-report-table [grid]="grid" [loading]="loading()" label="DRS Detail" noun="shipment(s)"
+                        emptyTitle="No shipments" emptyHint="No shipments on this DRS run.">
+        <ng-template #row let-s>
+            <td class="mono">{{ s.shipmentNumber }}</td>
+            <td>{{ s.bookingDate ? (s.bookingDate | date: 'dd-MM-yyyy') : '—' }}</td>
+            @if (hasFwd()) { <td class="mono" data-fwd>{{ s.forwarderNumber || '—' }}</td> }
+            @if (forwardedRun()) {
+              <td data-partner class="partner" [class.partner--flag]="s.partnerStatus?.outcome === 'FLAGGED'" [class.partner--err]="!!s.partnerStatus?.error">
+                @if (s.partnerStatus; as p) {
+                  <span class="partner__text">{{ partnerText(p) }}</span>
+                  <span class="partner__meta">{{ p.courier || 'Shipway' }}@if (p.checkedAt) { · checked {{ p.checkedAt | date: 'd MMM, h:mm a' }} }</span>
+                  @if (p.outcome === 'FLAGGED') { <span class="partner__meta">Check with the courier and update by hand.</span> }
+                  @if (p.error) { <span class="partner__meta">{{ p.error }}</span> }
+                } @else { — }
+              </td>
+            }
+            <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
+            <td>{{ s.receiverName }}</td>
+            <td class="address">{{ s.receiverAddress || '—' }}</td>
+            <td class="mono">{{ s.receiverContact }}</td>
+            <td>{{ s.fromCity || '—' }}</td>
+            <td>{{ reportCity(s) || '—' }}</td>
+            <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
+            <td class="num">{{ s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
+            <td><app-shipment-status-badge [status]="s.status" /></td>
+            <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
+        </ng-template>
+      </app-report-table>
     </div>
   `,
   styles: [`
@@ -108,24 +86,16 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
     .partner__meta { display:block; font-size:13px; color:var(--content-muted); }
     .partner--flag .partner__text { color:var(--danger); }
     .partner--err .partner__meta:last-child { color:var(--warning, #B45309); }
-    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
-    .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
-    .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
-    .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
-    .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
-    .tbl tfoot td { font-weight:600; border-top:2px solid var(--surface-border); }
-    .tbl--right { text-align:right; }
-    .tbl--address { white-space:normal; min-width:200px; }
-    .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+    .num { text-align:right; font-variant-numeric:tabular-nums; }
+    .address { white-space:normal; min-width:200px; }
+    .mono { font:600 14px var(--font-mono, ui-monospace); color:var(--content-fg); }
       .self-drs { display:inline-block; margin-left:8px; padding:2px 10px; border-radius:999px; font:600 14px var(--font-sans);
       color:#6D28D9; background:#EDE9FE; vertical-align:middle; }
   `]
 })
 export class DrsDetailPage implements OnInit {
   protected readonly reportCity = reportCity;
-  /** One page of the DRS's shipments at a time. */
-  protected readonly shipmentsPager = clientPager(() => this.detail()?.shipments ?? []);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly breadcrumb = inject(BreadcrumbService);
@@ -153,8 +123,28 @@ export class DrsDetailPage implements OnInit {
   private readonly users = signal<Map<string, string>>(new Map());
   private readonly userContacts = signal<Map<string, { name: string; mobile: string }>>(new Map());
 
-  protected readonly totalAmount = () =>
-    (this.detail()?.shipments ?? []).reduce((sum, s) => sum + (s.netAmount ?? 0), 0);
+  protected readonly grid = reportGrid<DrsShipmentRow>(() => {
+    const columns: (ReportColumn<DrsShipmentRow> | false)[] = [
+      { key: 'shipmentNumber', header: 'Shipment No.' }, { key: 'bookingDate', header: 'Booking Date', type: 'date' },
+      this.hasFwd() && { key: 'forwarderNumber', header: 'Forwarder No.' },
+      this.forwardedRun() && { key: 'partner', header: 'Partner status', value: (s) => s.partnerStatus ? this.partnerText(s.partnerStatus) : '' },
+      { key: 'ewayBillNumber', header: 'E-Way Bill No.' }, { key: 'receiverName', header: 'Receiver' }, { key: 'receiverAddress', header: 'Address' },
+      { key: 'receiverContact', header: 'Contact' }, { key: 'fromCity', header: 'From' }, { key: 'toCity', header: 'To', value: (s) => reportCity(s) },
+      { key: 'paymentModeId', header: 'Payment', value: (s) => this.paymentModeLabel(s.paymentModeId) },
+      { key: 'netAmount', header: 'Amount', type: 'money', total: true }, { key: 'status', header: 'Status', shipmentStatus: true },
+      { key: 'deliveredAt', header: 'Delivered At', type: 'datetime' }
+    ];
+    return columns.filter((c) => !!c);
+  }, () => this.detail()?.shipments ?? [], { footer: true });
+  protected readonly stats = computed<ReportStat[]>(() => {
+    const rows = this.grid.shown();
+    const delivered = rows.filter((s) => s.status === 'DELIVERED').length;
+    return [
+      { icon: 'inventory_2', label: 'Shipments', value: String(rows.length) }, { icon: 'done_all', label: 'Delivered', value: String(delivered) },
+      { icon: 'pending_actions', label: 'Not delivered', value: String(rows.length - delivered) },
+      { icon: 'payments', label: 'Amount', value: rupees(this.grid.sum('netAmount')) }
+    ];
+  });
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'DRS Report', route: '/reports/drs' }, { label: 'Detail' }]);
@@ -207,6 +197,10 @@ export class DrsDetailPage implements OnInit {
       },
       error: (err: HttpErrorResponse) => { this.checking.set(false); this.notify.error(err.error?.message ?? 'Could not check with Shipway.'); }
     });
+  }
+
+  exportCsv(): void {
+    this.notify.info(`Exported ${this.grid.export(this.detail()?.drsNumber ?? 'drs-detail')} shipment(s).`);
   }
 
   back(): void { this.router.navigate(['/reports/drs']); }

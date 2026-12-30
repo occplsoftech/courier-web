@@ -21,7 +21,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from '@featu
 import { monthStartIst } from './mis-report';
 import { MisColumnFilterButton } from './mis-column-filter';
 import { MisColumn, MisColumnFilter } from './mis-report.service';
-import { todayIst } from './user-performance-report';
+import { todayIst } from './today-ist';
 import {
   GATEWAY_STATUS_LABELS, RazorpayPaymentResult, RazorpayPaymentRow, RazorpayPaymentsService
 } from './razorpay-payments.service';

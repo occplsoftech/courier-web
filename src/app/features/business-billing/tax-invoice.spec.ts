@@ -96,6 +96,17 @@ describe('TaxInvoiceSheet', () => {
     expect(render(sample()).querySelector('a[href*="/shipments/"]')).toBeNull();
   });
 
+  it('prints the city without the area, and the date on one line', () => {
+    const line = sample().lines[0];
+    const to = [['HATTE GALLI, LATUR', '413512'], ['SHOP 2, HATTE GALLI, LATUR', '413512'], ['LATUR', '413512'],
+      ['DUBAI, UNITED ARAB EMIRATES', undefined], [undefined, '413512']] as const;
+    const el = render(sample({ lines: to.map(([destinationCity, destinationPincode], n) =>
+      ({ ...line, id: `l${n}`, destinationCity, destinationPincode })) } as Partial<Invoice>));
+    expect(Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((t) => t.children[4].textContent!.trim()))
+      .toEqual(['LATUR', 'LATUR', 'LATUR', 'DUBAI, UNITED ARAB EMIRATES', '413512']);
+    expect(getComputedStyle(el.querySelector('.ti-date')!).whiteSpace).toBe('nowrap');
+  });
+
   // IS011: separate charge columns; all-zero ones are left out; old lines without a breakup still print their total.
   it('prints the charge breakup in separate columns and hides columns that are zero on every line', () => {
     const base = sample();

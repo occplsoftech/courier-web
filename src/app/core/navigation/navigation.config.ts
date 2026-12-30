@@ -178,6 +178,8 @@ export const NAVIGATION: NavNode[] = [
       // Couriers per branch and per customer (13.2); branch managers manage their own branch.
       { id: 'courier-access', title: 'Courier access', icon: 'local_shipping', route: '/business-customer/courier-access', roles: COMPANY_AND_BRANCH },
       { id: 'business-billing', title: 'Billing', icon: 'receipt_long', route: '/business-customer/billing', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY },
+      // Shipments not on any invoice yet: tick them and raise the proforma.
+      { id: 'unbilled-shipments', title: 'Unbilled Shipments', icon: 'pending_actions', route: '/business-customer/unbilled-shipments', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY },
       { id: 'business-invoice-reports', title: 'Invoice Reports', icon: 'summarize', route: '/business-customer/billing/reports', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY },
       // Credit bookings made before the customer's rates were set up, priced again (company admin on the server).
       { id: 'recalculate-charges', title: 'Recalculate Charges', icon: 'price_change', route: '/business-customer/recalculate-charges', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY }
@@ -232,6 +234,7 @@ export const NAVIGATION: NavNode[] = [
   // Pick Up, COD, Other), per company and per business customer. COMPANY_ADMIN only. The earlier distance/slab
   // Charge & Charge Settings screen (/charges) is linked from this page, no longer from the menu.
   { id: 'charges', title: 'Charges Master', icon: 'toll', route: '/charges-master', roles: COMPANY_ONLY, order: 2.9 },
+  { id: 'oda-charges', title: 'ODA Charges', icon: 'add_road', route: '/oda-charges', roles: COMPANY_ONLY, order: 2.95 },
 
   {
     id: 'masters', title: 'Masters', icon: 'inventory_2', order: 3,
@@ -280,7 +283,7 @@ export const NAVIGATION: NavNode[] = [
     id: 'occpl-operation', title: 'OCCPL Operation', icon: 'rocket_launch', order: 4.9,
     children: [
       { id: 'domestic-cash-booking', title: 'Domestic (CASH) Shipment', icon: 'receipt_long', route: '/shipments/domestic-cash', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
-      { id: 'credit-booking', title: 'Credit Shipment', icon: 'credit_card', route: '/shipments/credit', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
+      { id: 'credit-booking', title: 'Credit Shipment', icon: 'credit_card', route: '/shipments/credit', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, orPermission: 'SHIPMENT_CREATE' },
       // Many credit / cash bookings from one Excel sheet, checked and priced before booking (like the e-commerce portal's).
       { id: 'bulk-booking', title: 'Bulk Shipment Booking', icon: 'upload_file', route: '/shipments/bulk-booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       { id: 'quick-booking', title: 'Quick Booking', icon: 'bolt', route: '/shipments/quick-booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },

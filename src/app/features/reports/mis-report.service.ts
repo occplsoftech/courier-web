@@ -2,8 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 
-/** MIS = sheet "MIS", ACCOUNT = "account mis", SHIPMENT = "shipment report" of the company's MIS workbook. */
-export type MisReportKind = 'MIS' | 'ACCOUNT' | 'SHIPMENT';
+/** MIS = sheet "MIS", ACCOUNT = "account mis", SHIPMENT = "shipment report" of the company's MIS workbook;
+ *  UNBILLED = the account sheet of shipments on no invoice yet. */
+export type MisReportKind = 'MIS' | 'ACCOUNT' | 'SHIPMENT' | 'UNBILLED';
+
+/** A shipment of the unbilled report that can be billed; `bookedOn` is the day billing counts it on. */
+export interface Billable { shipmentId: string; customerId: string; customer?: string | null; bookedOn: string; amount: number; }
 
 export interface MisColumn { key: string; header: string; type: 'text' | 'date' | 'datetime' | 'number' | 'money' | 'int'; }
 
@@ -12,7 +16,7 @@ export interface MisColumn { key: string; header: string; type: 'text' | 'date' 
 export interface MisSummary { shipments: number; weight: number; amount: number; gst: number; }
 
 export interface MisTable {
-  report: MisReportKind; columns: MisColumn[]; rows: Record<string, string | number | null>[]; summary?: MisSummary;
+  report: MisReportKind; columns: MisColumn[]; rows: Record<string, string | number | boolean | null>[]; summary?: MisSummary;
   page: number; size: number; totalElements: number; totalPages: number;
 }
 
@@ -40,6 +44,11 @@ export class MisReportService {
   export(kind: MisReportKind, q: MisQuery): Observable<Blob> {
     const path = `/mis-reports/${kind.toLowerCase()}/export`;
     return q.columns ? this.api.postBlob(path, q) : this.api.getBlob(path, clean({ ...q }));
+  }
+
+  /** Every shipment of the unbilled report that can be billed, on all pages. */
+  billable(q: MisQuery): Observable<Billable[]> {
+    return this.api.post<Billable[]>('/mis-reports/unbilled/billable', q);
   }
 
   /** The different values of a column that contain the text, within every other filter. */

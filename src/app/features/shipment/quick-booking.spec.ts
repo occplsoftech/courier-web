@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
@@ -74,7 +74,7 @@ describe('QuickBooking', () => {
     c['branchId'] = 'br-1';
     c['client'].set({ id: 'cust-1', displayName: 'Sai Pharma', mobile: '+91 98900 11122', billingAddressLine1: 'MIDC Bhosari', billingCity: 'Pune' });
     c['to'].set({ state: 'ok', city: 'Mumbai', areaId: 'area-9' });
-    c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '2', weightGrams: '1500',
+    c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '2', weightGrams: '1500', lengthCm: '', widthCm: '', heightCm: '',
       awbNumber: ' AWB77 ', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345' });
     const body = c['buildRequest']('svc-1');
     expect(body.codAmount).toBeNull();
@@ -87,6 +87,21 @@ describe('QuickBooking', () => {
     expect(body).toMatchObject({ manualShipmentNumber: 'AWB77', businessCustomerId: 'cust-1', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-1',
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);
+  });
+
+  it('books a laptop on the Laptop package type, offered only when the company has it', () => {
+    const { f, c } = make();
+    const shown = () => Array.from((f.nativeElement as HTMLElement).querySelectorAll('[aria-label="Parcel type"] [role="radio"]')).some((b) => b.textContent!.includes('Laptop'));
+    f.detectChanges();
+    expect(shown()).toBe(false);
+    c['packageTypes'].set([{ value: 'd', label: 'Document (DOC)' }, { value: 'l', label: 'Laptop (LAPTOP)' }, { value: 'nd', label: 'Non Document (NONDOC)' }]);
+    f.detectChanges();
+    expect(shown()).toBe(true);
+    c['set']('parcelType', 'LAPTOP');
+    c['set']('pieces', '1');
+    const body = c['buildRequest']('svc-1');
+    expect(body.packageTypeId).toBe('l');
+    expect(body.items[0].itemName).toBe('Laptop');
   });
 
   it('the credit client is picked by typing part of the name or code, then arrows and Enter', () => {
@@ -171,7 +186,7 @@ describe('QuickBooking', () => {
     c['client'].set({ id: 'cust-1', displayName: 'Sai Pharma', mobile: '9890011122' });
     c['from'].set({ state: 'ok', city: 'Pune' });
     c['to'].set({ state: 'ok', city: 'Mumbai', areaId: 'area-9' });
-    c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '1', weightGrams: '1500',
+    c['v'].set({ clientId: 'cust-1', consignorName: 'Sai Pharma', fromPincode: '411026', parcelType: 'PARCEL', pieces: '1', weightGrams: '1500', lengthCm: '', widthCm: '', heightCm: '',
       awbNumber: '', declaredValue: '4000', consigneeName: 'City Care', toPincode: '400050', consigneeAddress: '12 Hill Rd', consigneePhone: '9819012345',
       serviceTypeId: '' });
   };
@@ -180,6 +195,48 @@ describe('QuickBooking', () => {
     { id: 'sfc', label: 'SURFACE CARGO', estimate: 210, days: 5 },
     { id: 'prm', label: 'PRM', estimate: null, error: 'No rate for this destination.' }
   ];
+
+  it('works out L x B x H weight per service (the client\'s CFT first), prices the higher one and books the size', () => {
+    const { f, c } = make();
+    ready(c);
+    const sent: any[] = [];
+    c['freight'].calculate = (r: any) => { sent.push(r); return of({ baseFreight: 100, totalFreight: 100 }); };
+    c['services'].set([{ value: 'air', label: 'Air' }, { value: 'sfc', label: 'Surface' }]);
+    f.detectChanges();   // the client's settings are asked for (and reset) here
+    c['volumetrics'].set(new Map([['air', { divisor: 5000, air: true }], ['sfc', { divisor: 4500, air: false }]]));
+    c['cfts'].set(new Map([['', { cftSurface: 4000 }]]));
+    c['v'].update((v: any) => ({ ...v, pieces: '2', lengthCm: '40', widthCm: '30', heightCm: '20' }));
+    c['priceServices'](c['rateSeq']);
+    // 40 x 30 x 20 x 2 = 48,000: / 5000 = 9.6 kg by air, / 4000 = 12 kg on the client's surface CFT.
+    expect(sent.map((r) => [r.serviceTypeId, r.chargeableWeight, r.originPincode])).toEqual([['air', 10, '411026'], ['sfc', 12, '411026']]);
+    expect(c['weightsFor']('air')).toMatchObject({ actual: 1.5, volumetric: 9.6, chargeable: 10 });
+    expect(c['buildRequest']('air').items[0]).toMatchObject({ quantity: 2, weight: 1.5, lengthCm: 40, widthCm: 30, heightCm: 20 });
+    c['set']('serviceTypeId', 'air');
+    f.detectChanges();
+    const line = (f.nativeElement as HTMLElement).querySelector('[data-qb-weights]')!.textContent!.replace(/\s+/g, ' ');
+    expect(line).toContain('9.600 kg');
+    expect(line).toContain('Chargeable: 10 kg');
+  });
+
+  it('the size is optional, but not half typed; a heavy parcel stays on its actual weight and a document has no size', () => {
+    const { f, c } = make();
+    ready(c);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('#qi-lengthCm')).not.toBeNull();
+    expect(c['sizeError']()).toBeNull();
+    expect(c['buildRequest']('air').items[0].lengthCm).toBeUndefined();
+    c['set']('lengthCm', '10');
+    expect(c['missing']()).toBe('Enter length, breadth and height, or leave all three empty.');
+    c['set']('widthCm', '10');
+    c['set']('heightCm', '10');
+    expect(c['sizeError']()).toBeNull();
+    expect(c['weights']()).toMatchObject({ volumetric: 0.2, chargeable: 2 });
+    c['set']('parcelType', 'DOCUMENT');
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('#qi-lengthCm')).toBeNull();
+    expect(c['weights']()).toMatchObject({ volumetric: 0, chargeable: 1.5 });
+    expect(c['buildRequest']('air').items[0].lengthCm).toBeUndefined();
+  });
 
   it('shows every rated service as a card, cheapest first, and the ones with no rate below', () => {
     vi.spyOn(TestBed.inject(AuthService), 'seesCreditAmounts').mockReturnValue(true);
@@ -245,6 +302,19 @@ describe('QuickBooking', () => {
     c['pickService']('air');
     c['priceServices'](c['rateSeq']);                                        // re-priced (e.g. weight changed): the pick stays
     expect(c['v']().serviceTypeId).toBe('air');
+  });
+
+  it('prices with the client\'s own GST %, and says IGST or CGST + SGST', () => {
+    const { f, c } = make();
+    ready(c);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.match((r) => r.url.includes('/customer-gst/')).forEach((r) => r.flush({ success: true, data: { gstPercent: 12, intraState: true } }));
+    c['services'].set([{ value: 'sfc', label: 'SURFACE' }]);
+    c['freight'].calculate = () => of({ baseFreight: 100, odaCharge: 0, customerExtraCharges: 0, totalFreight: 100 });
+    c['priceServices'](c['rateSeq']);
+    expect(c['rates']()[0].estimate).toBe(112);
+    expect(c['gstNote']()).toBe('CGST 6% + SGST 6%');
   });
 
   it('tags the service priced at the default rate, not the others, and it can still be booked', () => {

@@ -31,7 +31,7 @@ describe('UnserviceableReportPage', () => {
     expect(text).toContain('5 staff');
     expect(text).toContain('Still unavailable');
 
-    f.componentInstance.turnOn(f.componentInstance.page().content[0]);
+    f.componentInstance.turnOn(f.componentInstance.data.rows()[0]);
     http.expectOne('/api/v1/serviceability/unserviceable/r1/turn-on')
       .flush({ data: row({ serviceableNow: true, canTurnOn: false, turnedOnAt: '2026-11-18T08:00:00Z' }) });
     f.detectChanges();

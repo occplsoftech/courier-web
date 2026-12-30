@@ -89,6 +89,9 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
 
       <app-card>
         @if (loading()) { <p class="empty">Loading…</p> }
+        @else if (!rows().length && hiddenCancelled()) {
+          <p class="empty" data-cancelled-hidden>{{ hiddenCancelled() }} cancelled invoice(s) match. Choose Cancelled in Payment status to see them.</p>
+        }
         @else if (!rows().length) { <p class="empty">No invoices yet. Proformas are raised automatically when a billing cycle closes, or use Generate proforma.</p> }
         @else {
           <div class="tw"><table class="t">
@@ -148,6 +151,8 @@ export class BillingList implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly rows = signal<InvoiceSummary[]>([]);
+  /** Cancelled invoices are listed only when Payment status asks for them; this many were left out. */
+  protected readonly hiddenCancelled = signal(0);
   protected readonly loading = signal(true);
   protected readonly running = signal(false);
   protected readonly generating = signal(false);
@@ -200,11 +205,18 @@ export class BillingList implements OnInit {
 
   protected load(): void {
     this.loading.set(true);
+    const cancelled = this.statusFilter.value === 'CANCELLED';
     this.billing.invoices({
       customerId: this.customerFilter.value || undefined, status: (this.statusFilter.value || undefined) as InvoiceStatus | undefined,
       approval: (this.approvalFilter.value || undefined) as ApprovalStatus | undefined,
       from: this.fromFilter.value || undefined, to: this.toFilter.value || undefined, search: this.search || undefined
-    }).subscribe({ next: (r) => { this.rows.set(r ?? []); this.loading.set(false); }, error: () => this.loading.set(false) });
+    }).subscribe({ next: (r) => {
+      const all = r ?? [];
+      const shown = cancelled ? all : all.filter((i) => i.status !== 'CANCELLED');
+      this.rows.set(shown);
+      this.hiddenCancelled.set(all.length - shown.length);
+      this.loading.set(false);
+    }, error: () => this.loading.set(false) });
   }
 
   /** From = the day after the customer's last live invoice ends, so periods follow on without gaps or overlaps. */

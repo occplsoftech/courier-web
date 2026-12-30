@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { bookingGst } from './booking-gst';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -13,21 +14,27 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { CustomerService } from '@features/customer/customer.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
+import { BookingChargeService, CustomerChargeSettings, customerCft } from '@features/charges-master/booking-charge.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ZoneTariffService } from '@features/zone-tariff/zone-tariff.service';
 import { PincodeAreaRow } from '@core/models/master.model';
 import { SettingsService } from '@features/settings/settings.service';
+import { chargeableKg } from '@shared/utils/chargeable-weight';
 import { collectionAmountError } from './collection-amount';
 import { daysFor } from './delivery-days';
 import { FreightCalculationService } from './freight-calculation.service';
+import { PackageKind, packageTypeOf, savedKind } from '@shared/utils/package-kind';
 import { EditLockNote, SHIPMENT_EDIT, contactOk } from './shipment-edit-context';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
 
 /** The fields of a Quick Booking, as typed (weight in grams, as the desk is used to). */
 export interface QuickBookingFields {
-  clientId: string; consignorName: string; fromPincode: string; parcelType: 'DOCUMENT' | 'PARCEL';
-  pieces: string; weightGrams: string; awbNumber: string; declaredValue: string;
+  clientId: string; consignorName: string; fromPincode: string; parcelType: PackageKind;
+  pieces: string; weightGrams: string;
+  /** Optional size of one piece in cm (every piece the same size): the higher of actual and L x B x H weight is charged. */
+  lengthCm: string; widthCm: string; heightCm: string;
+  awbNumber: string; declaredValue: string;
   consigneeName: string; toPincode: string; consigneeAddress: string; consigneePhone: string;
   /** The service picked from the rated cards (as on Credit Booking); lock it to keep it for the next parcel. */
   serviceTypeId: string;
@@ -44,6 +51,8 @@ export interface BookingRow { awb: string; id: string; consignee: string; to: st
 export interface QbRate {
   id: string; label: string; estimate: number | null; freight?: number; oda?: number; extras?: number; gst?: number;
   days?: number | null; error?: string;
+  /** What the server charged on: rounded up, and at least the client's minimum for the service. */
+  chargeable?: number;
   /** Priced at the company's default rates because this customer has no rate of their own for the service. */
   defaultRate?: boolean;
   /** No rate is set up, but the company allows the booking: priced later. {@code estimate} is null. */
@@ -63,12 +72,14 @@ interface PinInfo {
 }
 
 const EMPTY: QuickBookingFields = {
-  clientId: '', consignorName: '', fromPincode: '', parcelType: 'PARCEL', pieces: '', weightGrams: '', awbNumber: '',
+  clientId: '', consignorName: '', fromPincode: '', parcelType: 'PARCEL', pieces: '', weightGrams: '', lengthCm: '', widthCm: '', heightCm: '', awbNumber: '',
   declaredValue: '', consigneeName: '', toPincode: '', consigneeAddress: '', consigneePhone: '', serviceTypeId: '', collectAmount: ''
 };
 /** The batch: locked from the start, since they rarely change within a run of parcels. */
 const BATCH: Field[] = ['clientId', 'consignorName', 'fromPincode', 'parcelType'];
 const DIGITS: Partial<Record<Field, number>> = { pieces: 5, weightGrams: 9, declaredValue: 9, collectAmount: 9, fromPincode: 6, toPincode: 6, consigneePhone: 10 };
+const SIZE: readonly Field[] = ['lengthCm', 'widthCm', 'heightCm'];
+const DEFAULT_VOLUMETRIC_DIVISOR = 5000;
 const PINCODE = /^\d{6}$/;
 
 /** Locks, the values they keep, and this session's AWBs live in this browser tab only: kept across reloads, gone when it closes. */
@@ -158,9 +169,11 @@ function readDone(): BookingRow[] {
             <div class="row">
               <div class="seg" role="radiogroup" aria-label="Parcel type">
                 @for (t of types; track t.value) {
+                  @if (t.value !== 'LAPTOP' || hasLaptop()) {
                   <button type="button" class="seg__opt" role="radio" data-qi [attr.aria-checked]="v().parcelType === t.value"
                           [class.seg__opt--on]="v().parcelType === t.value" (click)="set('parcelType', t.value)">
                     <mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</button>
+                  }
                 }
               </div>
               <ng-container [ngTemplateOutlet]="lockBtn" [ngTemplateOutletContext]="{ k: 'parcelType' }" />
@@ -176,7 +189,19 @@ function readDone(): BookingRow[] {
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'awbNumber', label: 'Shipment No', hint: edit ? 'Empty keeps the number' : 'Auto if empty', err: awbTaken() ? 'Shipment No already exists. Please use a different Shipment No.' : null }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'pieces', label: 'Pieces', req: true, big: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'weightGrams', label: 'Weight (g)', req: true, big: true, suffix: kgLabel() }" />
+            @if (v().parcelType !== 'DOCUMENT') {
+              <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'lengthCm', label: 'Length (cm)', hint: 'Of one piece' }" />
+              <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'widthCm', label: 'Breadth (cm)', hint: 'Of one piece' }" />
+              <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'heightCm', label: 'Height (cm)', hint: 'Of one piece', err: sizeError() }" />
+            }
           </div>
+          @if (weights(); as w) {
+            <p class="wts" data-qb-weights>
+              <span>Actual: <strong>{{ w.actual | number: '1.3-3' }} kg</strong></span>
+              @if (w.volumetric > 0) { <span>L × B × H × {{ v().pieces }} ÷ {{ w.divisor }}: <strong>{{ w.volumetric | number: '1.3-3' }} kg</strong></span> }
+              <span>Chargeable: <strong>{{ w.chargeable | number: '1.0-3' }} kg</strong></span>
+            </p>
+          }
           <div class="grid2">
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'consigneeName', label: 'Consignee Name', req: true }" />
             <ng-container [ngTemplateOutlet]="field" [ngTemplateOutletContext]="{ k: 'toPincode', label: 'Receiver Pincode', req: true, pin: to() }" />
@@ -213,7 +238,7 @@ function readDone(): BookingRow[] {
                       <span class="svc__name"><mat-icon>{{ serviceIcon(r.label) }}</mat-icon>{{ r.label }}</span>
                       @if (showRates && !r.pending) {
                         <strong class="svc__price" data-svc-price>₹{{ r.estimate | number: '1.0-0' }}</strong>
-                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }GST {{ gst() }}% incl.</small>
+                        <small class="svc__sub">@if (r.days != null) { {{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }} · }{{ gstNote() }} incl.@if (raised(r)) { · charged on {{ r.chargeable | number: '1.0-3' }} kg }</small>
                       } @else if (r.days != null) {
                         <small class="svc__sub">{{ r.days === 0 ? 'Same day' : r.days + (r.days === 1 ? ' day' : ' days') }}</small>
                       }
@@ -295,7 +320,7 @@ function readDone(): BookingRow[] {
                         [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)"></textarea>
             } @else {
               <input class="f__i" [class.f__i--big]="big" [id]="'qi-' + k" data-qi [value]="val(k)" autocomplete="off" [disabled]="!!lockReason(k)"
-                     [attr.inputmode]="isDigits(k) ? 'numeric' : null" [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)" />
+                     [attr.inputmode]="isDigits(k) ? 'numeric' : isSize(k) ? 'decimal' : null" [attr.placeholder]="hint ?? null" (input)="onInput(k, $event)" />
             }
             @if (pin?.state === 'loading') { <span class="f__adorn f__adorn--muted">…</span> }
             @else if (pin?.city) { <span class="f__adorn">{{ pin.city }}</span> }
@@ -338,6 +363,8 @@ function readDone(): BookingRow[] {
     .sec mat-icon { color: var(--brand-600); font-size: 20px; width: 20px; height: 20px; }
     .grid3 { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 14px 16px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    .wts { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 14px; font: 400 16px var(--font-sans); color: var(--content-muted); }
+    .wts strong { color: var(--content-fg); }
     .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .f__l { font: 500 15px var(--font-sans); color: var(--content-muted); }
     .req { color: var(--danger); font-weight: 600; }
@@ -425,6 +452,7 @@ export class QuickBooking {
   private readonly masters = inject(MasterDataService);
   private readonly zoneTariff = inject(ZoneTariffService);
   private readonly freight = inject(FreightCalculationService);
+  private readonly chargeMaster = inject(BookingChargeService);
   private readonly shipments = inject(ShipmentService);
   private readonly printer = inject(ShipmentPrintService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
@@ -436,8 +464,11 @@ export class QuickBooking {
 
   protected readonly types = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
-    { value: 'PARCEL' as const, label: 'Parcel', icon: 'inventory_2' }
+    { value: 'PARCEL' as const, label: 'Parcel', icon: 'inventory_2' },
+    { value: 'LAPTOP' as const, label: 'Laptop', icon: 'laptop' }
   ];
+  /** Offered when the company has a Laptop package type (Masters), which carries the laptop rates. */
+  protected readonly hasLaptop = computed(() => this.v().parcelType === 'LAPTOP' || packageTypeOf('LAPTOP', this.packageTypes()) !== null);
   private readonly saved = this.edit ? { locks: {} as Locks, values: this.savedFields() } : readLocked();
   protected readonly v = signal<QuickBookingFields>({ ...EMPTY, ...this.saved.values });
   protected readonly locks = signal<Locks>(this.saved.locks);
@@ -454,6 +485,7 @@ export class QuickBooking {
     return (q && q !== picked?.label.toLowerCase() ? all.filter((o) => o.label.toLowerCase().includes(q)) : all).slice(0, 8);
   });
   private readonly client = signal<CustomerResponse | null>(null);
+  private readonly clientId = computed(() => this.v().clientId);
   protected readonly from = signal<PinInfo>({ state: 'idle' });
   protected readonly to = signal<PinInfo>({ state: 'idle' });
   protected readonly awbTaken = signal(false);
@@ -481,9 +513,19 @@ export class QuickBooking {
 
   private readonly services = signal<SelectOption[]>([]);
   private readonly packageTypes = signal<SelectOption[]>([]);
+  /** Service Type id -> its volumetric divisor (null: 5000) and whether it goes by air. */
+  private readonly volumetrics = signal<Map<string, { divisor: number | null; air: boolean }>>(new Map());
+  /** The client's CFT settings, by Service Type id; '' holds their All Modes ones. */
+  private readonly cfts = signal<Map<string, CustomerChargeSettings>>(new Map());
+  /** The weights on the service picked (on the usual divisor until one is); null until a weight is typed. */
+  protected readonly weights = computed(() => Number(this.v().weightGrams) > 0 ? this.weightsFor(this.v().serviceTypeId || null) : null);
   private readonly serviceDays = signal<Map<string, number | null>>(new Map());
-  /** The GST rate every booking charges (Settings → Finance), added to the cards' prices as Credit Booking does. */
-  protected readonly gst = signal(18);
+  private readonly companyGst = signal(18);
+  /** The customer's GST, as the server books it, added to the cards' prices as Credit Booking does. */
+  private readonly bookingGst = bookingGst(() => this.v().clientId, this.companyGst);
+  protected readonly gst = this.bookingGst.percent;
+  /** "IGST 18%", or "CGST 9% + SGST 9%" within the state. */
+  protected readonly gstNote = computed(() => this.bookingGst.lines(0).map((l) => l.label).join(' + '));
   /** Every service priced for this parcel (null until the client, destination, pieces and weight are in). */
   protected readonly rates = signal<QbRate[] | null>(null);
   protected readonly ratesLoading = signal(false);
@@ -511,9 +553,10 @@ export class QuickBooking {
     const to = this.to();
     const pkg = this.packageTypeId();
     const edited = this.edit ? [this.edit.branchId(), this.edit.bookingDate()] : [];
-    if (!s.clientId || to.state !== 'ok' || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
-      || !this.services().length) return null;
-    return JSON.stringify([s.clientId, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length, ...edited]);
+    if (!s.clientId || to.state !== 'ok' || this.sizeError() || !PINCODE.test(s.toPincode) || !(Number(s.pieces) > 0) || !(Number(s.weightGrams) > 0)
+      || !this.services().length || !this.bookingGst.ready()) return null;
+    return JSON.stringify([s.clientId, s.fromPincode, s.toPincode, to.areaId ?? null, s.pieces, s.weightGrams, s.declaredValue, pkg, this.services().length, this.gst(),
+      this.services().map((o) => this.weightsFor(String(o.value)).chargeable), ...edited]);
   });
   private rateTimer: ReturnType<typeof setTimeout> | undefined;
   private rateSeq = 0;
@@ -537,12 +580,31 @@ export class QuickBooking {
     this.masters.options('service-types').subscribe((o) => this.services.set(o));
     this.masters.options('package-types').subscribe((o) => this.packageTypes.set(o));
     this.masters.serviceTypeDirectory().subscribe({
-      next: (rows) => this.serviceDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays ?? null]))), error: () => undefined
+      next: (rows) => {
+        this.serviceDays.set(new Map(rows.map((r) => [r.id, r.deliveryDays ?? null])));
+        this.volumetrics.set(new Map(rows.map((r) => [r.id, { divisor: r.volumetricDivisor ?? null, air: r.network === 'AIR' || r.network === 'AIR_CARGO' }])));
+      },
+      error: () => undefined
+    });
+    // The client's own CFT for this package type, All Modes and per service, as on Credit Shipment.
+    effect((onCleanup) => {
+      const id = this.clientId();
+      const ids = this.services().map((o) => String(o.value));
+      const packageTypeId = this.packageTypeId();
+      untracked(() => {
+        this.cfts.set(new Map());
+        if (!id || !ids.length) return;
+        const load = (serviceTypeId: string | null) => this.chargeMaster.settings(id, serviceTypeId, packageTypeId, { silent: true })
+          .pipe(map((r) => r?.effective ?? null), catchError(() => of(null)));
+        const sub = forkJoin([load(null), ...ids.map(load)]).subscribe((all) =>
+          this.cfts.set(new Map(['', ...ids].flatMap((k, i) => all[i] ? [[k, all[i]!] as const] : []))));
+        onCleanup(() => sub.unsubscribe());
+      });
     });
     this.settings.get().subscribe({
       next: (d) => {
         const pct = (d as { finance?: { gstPercentage?: number } })?.finance?.gstPercentage;
-        if (pct != null) this.gst.set(Number(pct));
+        if (pct != null) this.companyGst.set(Number(pct));
       },
       error: () => undefined
     });
@@ -566,11 +628,13 @@ export class QuickBooking {
 
   /** The saved shipment as this screen's fields. */
   private savedFields(): Partial<QuickBookingFields> {
-    const { shipment: s, form: f, document } = this.edit!;
+    const { shipment: s, form: f } = this.edit!;
     const item = s.items[0];
+    const size = (n?: number | null) => n ? String(n) : '';
     return {
-      clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: document ? 'DOCUMENT' : 'PARCEL',
+      clientId: f.businessCustomerId ?? '', consignorName: s.senderName, fromPincode: s.pickupPincode ?? '', parcelType: savedKind(this.edit!),
       pieces: String(item?.quantity ?? s.numberOfPackages), weightGrams: String(Math.round((item?.weight ?? s.actualWeight) * 1000)),
+      lengthCm: size(item?.lengthCm), widthCm: size(item?.widthCm), heightCm: size(item?.heightCm),
       awbNumber: s.shipmentNumber, declaredValue: s.declaredValue == null ? '' : String(s.declaredValue), consigneeName: s.receiverName,
       toPincode: s.deliveryPincode ?? '', consigneeAddress: s.receiverAddress, consigneePhone: s.receiverContact, serviceTypeId: s.serviceTypeId,
       collectAmount: s.codAmount ? String(s.codAmount) : ''
@@ -589,6 +653,30 @@ export class QuickBooking {
   protected val(k: string): string { return String(this.v()[k as Field] ?? ''); }
   protected isLocked(k: string): boolean { return !!this.locks()[k as Field]; }
   protected isDigits(k: string): boolean { return k in DIGITS; }
+  protected isSize(k: string): boolean { return SIZE.includes(k as Field); }
+
+  /** The size of one piece in cm; null for a document, or until all three are typed. */
+  private size(): [number, number, number] | null {
+    const s = this.v();
+    const lbh = SIZE.map((k) => Number(s[k]));
+    return s.parcelType !== 'DOCUMENT' && lbh.every((n) => n > 0) ? lbh as [number, number, number] : null;
+  }
+  /** A size half typed would be charged on the actual weight alone. */
+  protected sizeError(): string | null {
+    const s = this.v();
+    return s.parcelType !== 'DOCUMENT' && SIZE.some((k) => s[k].trim()) && !this.size() ? 'Enter length, breadth and height, or leave all three empty.' : null;
+  }
+  /** Weights on one service, as the server works them out: the client's CFT for it, else the service type's divisor, else 5000. */
+  private weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number; divisor: number } {
+    const s = this.v();
+    const type = serviceTypeId ? this.volumetrics().get(serviceTypeId) : undefined;
+    const cft = serviceTypeId ? customerCft(this.cfts().get(serviceTypeId) ?? this.cfts().get(''), !!type?.air) : null;
+    const divisor = cft || type?.divisor || DEFAULT_VOLUMETRIC_DIVISOR;
+    const actual = Math.round(Number(s.weightGrams)) / 1000;
+    const lbh = this.size();
+    const volumetric = lbh ? Math.round(lbh[0] * lbh[1] * lbh[2] / divisor * Number(s.pieces) * 1000) / 1000 : 0;
+    return { actual, volumetric, chargeable: chargeableKg(s.parcelType === 'DOCUMENT', actual, volumetric), divisor };
+  }
 
   protected set(k: Field, value: string): void {
     this.v.update((s) => ({ ...s, [k]: value }));
@@ -598,6 +686,7 @@ export class QuickBooking {
     const el = e.target as HTMLInputElement;
     const max = DIGITS[k];
     if (max) el.value = el.value.replace(/\D/g, '').slice(0, max);
+    if (this.isSize(k)) el.value = el.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6);
     this.set(k, el.value);
     if (k === 'fromPincode' || k === 'toPincode') this.lookup(k === 'fromPincode' ? 'from' : 'to', el.value);
     if (k === 'awbNumber') this.checkAwb(el.value.trim());
@@ -787,6 +876,8 @@ export class QuickBooking {
     if (this.awbTaken()) return 'Shipment No already exists. Please use a different Shipment No.';
     if (!(Number(s.pieces) > 0)) return 'No of Pieces is required.';
     if (!(Number(s.weightGrams) > 0)) return 'Actual Weight is required.';
+    const size = this.sizeError();
+    if (size) return size;
     if (!s.consigneeName.trim()) return 'Consignee Name is required.';
     if (this.to().state !== 'ok') return this.to().message ?? 'Enter a valid Receiver Pincode.';
     if (!s.consigneeAddress.trim()) return 'Consignee Address is required.';
@@ -805,10 +896,9 @@ export class QuickBooking {
   }
 
   private packageTypeId(): string | null {
-    const doc = this.v().parcelType === 'DOCUMENT';
-    if (this.edit?.shipment.packageTypeId && doc === this.edit.document) return this.edit.shipment.packageTypeId;
-    const opt = this.packageTypes().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
-    return opt ? String(opt.value) : null;
+    const kind = this.v().parcelType;
+    if (this.edit?.shipment.packageTypeId && kind === savedKind(this.edit)) return this.edit.shipment.packageTypeId;
+    return packageTypeOf(kind, this.packageTypes());
   }
 
   /** The POST /shipments body, To Be Billed to the client, on {@code serviceTypeId}. */
@@ -817,6 +907,7 @@ export class QuickBooking {
     const c = this.client();
     const kg = Math.round(Number(s.weightGrams)) / 1000;
     const value = Number(s.declaredValue);
+    const lbh = this.size();
     const senderAddress = [c?.billingAddressLine1, c?.billingAddressLine2, c?.billingCity].filter((x) => !!x?.trim()).join(', ')
       || `${this.from().city ?? ''} ${s.fromPincode}`.trim();
     return {
@@ -826,14 +917,15 @@ export class QuickBooking {
       receiverName: s.consigneeName.trim(), receiverAddress: s.consigneeAddress.trim(), receiverContact: s.consigneePhone,
       serviceTypeId, packageTypeId: this.packageTypeId(), paymentModeId: this.tbbModeId!,
       declaredValue: value, numberOfPackages: Number(s.pieces),
-      items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value }],
+      items: [{ itemName: s.parcelType === 'DOCUMENT' ? 'Document' : s.parcelType === 'LAPTOP' ? 'Laptop' : 'Parcel', quantity: Number(s.pieces), weight: kg, declaredValue: value,
+        ...(lbh ? { lengthCm: lbh[0], widthCm: lbh[1], heightCm: lbh[2] } : {}) }],
       remarks: 'Quick Booking', deliveryType: 'DOOR', businessCustomerId: s.clientId,
       codAmount: Number(s.collectAmount) || null
     } as CreateShipmentRequest;
   }
 
   /** The same body for a saved shipment: what this screen does not show (the sender's address and mobile, the payment mode,
-   *  the parcel's size) stays as saved, unless another client is picked. */
+   *  the parcel's name) stays as saved, unless another client is picked. */
   buildEdit(): CreateShipmentRequest {
     const { shipment: s, form: f, remarks, document } = this.edit!;
     const body = this.buildRequest(this.v().serviceTypeId);
@@ -846,8 +938,8 @@ export class QuickBooking {
       ...(sameClient ? { senderAddress: s.senderAddress, senderContact: s.senderContact } : {}),
       ...(doc === document ? {} : { shipmentType: doc ? 'DOCUMENT' as const : 'NON_DOCUMENT' as const }),
       ...(extras == null ? {} : { otherCharges: extras || null }),
-      items: [{ ...body.items![0], ...(item ? { itemName: doc === document ? item.itemName : body.items![0].itemName, lengthCm: item.lengthCm, widthCm: item.widthCm,
-        heightCm: item.heightCm, fragile: item.fragile, dangerousGoods: item.dangerousGoods } : {}) }]
+      items: [{ ...body.items![0], ...(item ? { itemName: this.v().parcelType === savedKind(this.edit!) ? item.itemName : body.items![0].itemName,
+        fragile: item.fragile, dangerousGoods: item.dangerousGoods } : {}) }]
     };
   }
 
@@ -863,37 +955,34 @@ export class QuickBooking {
       const agreed = r.id === s.serviceTypeId && f.ratePerKgOverride != null;   // an admin's Rate/KG is its price
       if (r.pending && !agreed) return { ...r, extras: this.typedOther! };
       if (r.estimate == null && !r.pending) return r;
-      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * this.chargeableKg() * 100) / 100 : r.freight!;
+      const freight = r.id === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * (r.chargeable ?? this.weightsFor(r.id).chargeable) * 100) / 100 : r.freight!;
       const extras = r.extras! + this.typedOther!;
       const gst = Math.round((freight + r.oda! + extras) * this.gst()) / 100;
       return { ...r, pending: undefined, freight, extras, gst, estimate: Math.round(freight + r.oda! + extras + gst) };
     });
   }
 
-  /** The weight typed; on an edit of an unchanged parcel the saved chargeable weight (its size may make it higher). */
-  private chargeableKg(): number {
-    const kg = Math.round(Number(this.v().weightGrams)) / 1000;
-    const s = this.edit?.shipment;
-    return s && kg === s.items[0]?.weight && Number(this.v().pieces) === s.items[0]?.quantity ? s.chargeableWeight : kg;
-  }
+  /** Whether this service charges more kilos than the typed weight rounded up. */
+  protected raised(r: QbRate): boolean { return (r.chargeable ?? 0) > Math.ceil(Number(this.v().weightGrams) / 1000); }
 
   /** Prices every service for this parcel, one freight call each; a service without a rate says why. */
   private priceServices(seq: number): void {
     const s = this.v();
     if (!this.bookingBranchId) return;
-    const kg = this.chargeableKg();
     this.ratesLoading.set(true);
     const calls = this.services().map((svc) => this.freight.calculate({
       bookingBranchId: this.bookingBranchId!, destinationPincode: s.toPincode, destinationAreaId: this.to().areaId ?? null,
-      chargeableWeight: kg, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
-      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: this.edit?.bookingDate() ?? null
+      chargeableWeight: this.weightsFor(String(svc.value)).chargeable, businessCustomerId: s.clientId, declaredValue: Number(s.declaredValue) || null,
+      serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(), numberOfPackages: Number(s.pieces), bookingDate: this.edit?.bookingDate() ?? null,
+      // The booking is charged from the sender's pincode, so the price shown is too.
+      originPincode: PINCODE.test(s.fromPincode) ? s.fromPincode : null
     }, { silent: true }).pipe(
       map((d): QbRate => {
         const freight = Number(d.baseFreight ?? 0), oda = Number(d.odaCharge ?? 0), extras = Number(d.customerExtraCharges ?? 0);
         const gst = Math.round((freight + oda + extras) * this.gst()) / 100;
         const total = Number(d.totalFreight ?? 0);
         return { id: String(svc.value), label: svc.label.replace(/\s*\(.*\)$/, ''), estimate: total > 0 ? Math.round(freight + oda + extras + gst) : null,
-          freight, oda, extras, gst, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
+          freight, oda, extras, gst, chargeable: Number(d.chargeableWeight) || undefined, defaultRate: d.defaultRate === true || undefined, days: daysFor(d.tatHours, this.serviceDays().get(String(svc.value)) ?? null),
           pending: (total <= 0 && d.ratePending === true) || undefined,
           error: total > 0 ? undefined : d.ratePendingReason ?? 'No rate for this destination and weight.' };
       }),

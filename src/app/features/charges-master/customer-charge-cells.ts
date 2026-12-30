@@ -17,7 +17,8 @@ export const SETTING_COLUMNS: ChargeColumn[] = [
   { key: 'fovPercentAbove', label: 'FOV % above', kind: 'number', width: 80 },
   { key: 'fovMin', label: 'FOV min', kind: 'number', width: 90 },
   { key: 'cftSurface', label: 'CFT surface', kind: 'number', width: 90 },
-  { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 }
+  { key: 'cftAir', label: 'CFT air', kind: 'number', width: 90 },
+  { key: 'minChargeableWeight', label: 'Min weight kg', kind: 'number', width: 110 }
 ];
 export const CHARGE_COLUMNS: ChargeColumn[] = [
   { key: 'AWB', label: 'AWB', kind: 'charge', width: 110 },
@@ -111,3 +112,27 @@ export function rowInput(original: Cells, value: Cells): CustomerChargeRowInput 
   }
   return body;
 }
+
+/** What applies to an All Modes row's empty cell, where it is one fixed rule. */
+const SYSTEM: Partial<Cells> = { fovPercent: '0.2', fovMin: '100' };
+const FOV_KEYS: CellKey[] = ['fovPercent', 'fovValueLimit', 'fovPercentAbove', 'fovMin'];
+
+/** What applies while a cell is empty. `wider`: the customer's less exact rows, in the order a booking looks at them. The four FOV
+ *  cells are one rule: none is taken over once this row has its own FOV %. */
+export function inheritedCell(value: Cells, wider: Cells[], key: CellKey): string {
+  if (FOV_KEYS.includes(key)) {
+    if (value.fovPercent.trim()) return '';
+    const rule = wider.find((v) => v.fovPercent.trim());
+    return (rule ? rule[key] : SYSTEM[key]) ?? '';
+  }
+  return wider.find((v) => v[key].trim())?.[key] ?? '';
+}
+
+/** One cell typed over. "Fuel on" means nothing without a fuel %, so it follows it. */
+export function withCell(value: Cells, original: Cells, key: CellKey, text: string): Cells {
+  const next = { ...value, [key]: text };
+  if (key === 'fuelPercent' || key === 'fuelOn') next.fuelOn = next.fuelPercent.trim() ? next.fuelOn || original.fuelOn || 'TOTAL' : '';
+  return next;
+}
+
+export const fuelOnText = (v: string) => v === 'FREIGHT' ? 'Freight only' : v ? 'Freight + all charges' : '';

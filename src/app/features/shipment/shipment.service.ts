@@ -4,7 +4,7 @@ import { HttpContext } from '@angular/common/http';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
-import { exportAllRows } from '@shared/utils/all-pages.util';
+import { RowsSoFar, SHIPMENT_PAGE_SIZE, exportAllRows, loadAllRows } from '@shared/utils/all-pages.util';
 import { PodFile } from '@core/models/pod.model';
 import { CarrierOptions, CarrierQuoteQuery,
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
@@ -60,11 +60,15 @@ export class ShipmentService {
     }));
   }
   /**
-   * Every match with no upper limit, for an export: 100 a page, four pages at a time. Ties on the sort are settled by
+   * Every match with no upper limit, for an export: 500 a page, four pages at a time. Ties on the sort are settled by
    * shipment number, or rows sharing a booking date could be repeated on one page and missing from another.
    */
   exportAll(query: PageQuery): Observable<Shipment[]> {
-    return exportAllRows((q) => this.list(q), query, 'shipmentNumber', 'bookingDate,desc');
+    return exportAllRows((q) => this.list(q), query, 'shipmentNumber', 'bookingDate,desc', SHIPMENT_PAGE_SIZE);
+  }
+  /** {@link exportAll} for a report that shows its first page while the rest is read. */
+  loadAll(query: PageQuery): Observable<RowsSoFar<Shipment>> {
+    return loadAllRows((q) => this.list(q), query, 'shipmentNumber', 'bookingDate,desc', SHIPMENT_PAGE_SIZE);
   }
   /** Unpaged aggregates for the Booking/Delivery Report summary row — same filters as
    *  `list`, minus paging. */

@@ -1,7 +1,8 @@
-import { chargeableKg } from '@shared/utils/chargeable-weight';
+import { atLeastKg, chargeableKg } from '@shared/utils/chargeable-weight';
 import { daysFor } from './delivery-days';
 import { bookingFromPincode } from '@shared/utils/booking-from-pincode';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
+import { bookingGst } from './booking-gst';
 import { DecimalPipe, NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -20,6 +21,7 @@ import { PincodeAreaRow } from '@core/models/master.model';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CarrierOption, CarrierOptions, CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
+import { PACKAGE_KIND_LABELS, PackageKind, packageTypeOf, savedKind } from '@shared/utils/package-kind';
 import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
@@ -79,7 +81,7 @@ export function unavailableModes(rates: ModeRate[]): ModeRate[] {
  * The plain "no service" line when every mode was refused because its network does not deliver to the pincode (pincode
  * master: Document / Surface / Air … serviceable = No); null for any other case (e.g. no charges set up).
  */
-export function noServiceMessage(rates: ModeRate[], itemType: 'DOCUMENT' | 'PARCEL' | null, pincode: string,
+export function noServiceMessage(rates: ModeRate[], itemType: PackageKind | null, pincode: string,
                                  city: string | null | undefined): string | null {
   if (!rates.length || !rates.every((m) => m.total === null && /service does not deliver to pincode/i.test(m.error ?? ''))) {
     return null;
@@ -288,7 +290,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             <h2 class="sec">Booking Summary</h2>
             <div class="sum">
               <div class="sum__row"><span>Route</span><span>{{ fromInfo().city || fromPincode() || '—' }} → {{ toInfo().city || toPincode() || '—' }}</span></div>
-              <div class="sum__row"><span>Type</span><span>{{ itemType() === 'DOCUMENT' ? 'Document' : itemType() === 'PARCEL' ? 'Non-Document (Parcel)' : '—' }}</span></div>
+              <div class="sum__row"><span>Type</span><span>{{ itemTypeLabel() }}</span></div>
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
               @if (chosen(); as m) {
@@ -301,7 +303,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
-                <div class="sum__row"><span>GST {{ gstPercent() }}%</span><span>₹{{ gstOf(m) + fovGst() | number: '1.2-2' }}</span></div>
+                @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <div class="sum__row" data-gst-row><span>{{ g.label }}</span><span>₹{{ g.amount | number: '1.2-2' }}</span></div> }
                 }
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>To collect from the receiver</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
@@ -350,10 +352,12 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <div class="seg-row">
                 <div class="seg" role="radiogroup" aria-label="Type">
                   @for (t of itemTypes; track t.value) {
+                    @if (t.value !== 'LAPTOP' || hasLaptop()) {
                     <button type="button" class="seg__opt" role="radio" [attr.aria-checked]="itemType() === t.value" [attr.tabindex]="roving(itemType(), t.value, itemTypes[0].value)"
                             [class.seg__opt--on]="itemType() === t.value" (click)="setItemType(t.value)">
                       <mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}
                     </button>
+                    }
                   }
                 </div>
  @if (!edit || credit) {
@@ -422,8 +426,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               }
               <div class="weights">
                 <span>Actual: <strong>{{ weights().actual | number: '1.3-3' }} kg</strong></span>
-                @if (itemType() === 'PARCEL') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
-                <span>Chargeable: <strong>{{ weights().chargeable | number: '1.3-3' }} kg</strong></span>
+                @if (itemType() !== 'DOCUMENT') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
+                <span>Chargeable: <strong>{{ weights().chargeable | number: '1.3-3' }} kg</strong>@if (minimumRaised()) { (client's minimum) }</span>
               </div>
       </ng-template>
 
@@ -721,7 +725,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             </div>
             <table class="inv__t">
               <tbody>
-                <tr><td>Type</td><td>{{ itemType() === 'DOCUMENT' ? 'Document' : 'Non-Document (Parcel)' }}</td></tr>
+                <tr><td>Type</td><td>{{ itemTypeLabel() }}</td></tr>
                 @if (awbNumber()) { <tr><td>Shipment No</td><td>{{ awbNumber() }}</td></tr> }
                 @if (referenceId()) { <tr><td>Reference ID</td><td>{{ referenceId() }}</td></tr> }
                 <tr><td>Pieces</td><td>{{ numPieces() }}</td></tr>
@@ -739,7 +743,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
                   @if (fuel()) { <tr><td>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</td><td>₹ {{ fuel() | number: '1.2-2' }}</td></tr> }
-                  <tr><td>GST {{ gstPercent() }}%</td><td>₹ {{ gstOf(m) + fovGst() | number: '1.2-2' }}</td></tr>
+                  @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <tr><td>{{ g.label }}</td><td>₹ {{ g.amount | number: '1.2-2' }}</td></tr> }
                   @if (amountEdited()) {
                     <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
                     <tr class="inv__total"><td>Final Amount</td><td>₹ {{ finalAmount() | number: '1.0-2' }}</td></tr>
@@ -984,8 +988,12 @@ export class DomesticCashBooking implements OnInit {
   protected readonly booked = signal<{ id: string; number: string } | null>(null);
   protected readonly itemTypes = [
     { value: 'DOCUMENT' as const, label: 'Document', icon: 'description' },
-    { value: 'PARCEL' as const, label: 'Non-Document (Parcel)', icon: 'inventory_2' }
+    { value: 'PARCEL' as const, label: 'Non-Document (Parcel)', icon: 'inventory_2' },
+    { value: 'LAPTOP' as const, label: 'Laptop', icon: 'laptop' }
   ];
+  /** Offered when the company has a Laptop package type (Masters), which carries the laptop rates. */
+  protected readonly hasLaptop = computed(() => this.itemType() === 'LAPTOP' || packageTypeOf('LAPTOP', this.packageTypeOptions()) !== null);
+  protected readonly itemTypeLabel = computed(() => { const t = this.itemType(); return t ? PACKAGE_KIND_LABELS[t] : '—'; });
   protected readonly sides = [
     { key: 'pickup', title: 'Pickup Details' },
     { key: 'delivery', title: 'Delivery Details' }
@@ -1011,7 +1019,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly previewOpen = signal(false);
 
   // Step 1
-  protected readonly itemType = signal<'DOCUMENT' | 'PARCEL' | null>('PARCEL');
+  protected readonly itemType = signal<PackageKind | null>('PARCEL');
   protected readonly awbNumber = signal('');
   protected readonly referenceId = signal('');
   protected readonly fromPincode = signal('');
@@ -1027,6 +1035,12 @@ export class DomesticCashBooking implements OnInit {
   /** Weights with the chosen mode's volumetric divisor (5000 until a mode is chosen). */
   protected readonly weights = computed(() => this.weightsFor(this.modeId()));
 
+  /** The client's minimum weight, not the parcel's own, is what is charged on the chosen mode. */
+  protected readonly minimumRaised = computed(() => {
+    const w = this.weights();
+    return w.chargeable > chargeableKg(this.itemType() === 'DOCUMENT', w.actual, w.volumetric);
+  });
+
   /** Service Type id -> its volumetric divisor (null = 5000). */
   private readonly divisors = signal<Map<string, number | null>>(new Map());
   /** Service Type id -> whether a customer's air CFT applies (Air / Air Cargo networks). */
@@ -1039,12 +1053,19 @@ export class DomesticCashBooking implements OnInit {
   }
 
   /** Chargeable weight on one service: whichever is higher, actual or volumetric
-   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg. */
+   *  (L×W×H ÷ that service's divisor), a parcel's rounded up to the next full kg and at least the credit client's minimum for
+   *  that service. A partner carrier is charged on the parcel's own weight. */
   weightsFor(serviceTypeId: string | null): { actual: number; volumetric: number; chargeable: number } {
     const doc = this.itemType() === 'DOCUMENT';
     const actual = doc ? (this.docWeightGrams() ?? 0) / 1000 : actualKg(this.rows());
     const volumetric = doc ? 0 : volumetricKg(this.rows(), this.divisorFor(serviceTypeId));
-    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: chargeableKg(doc, actual, volumetric) };
+    return { actual: round3(actual), volumetric: round3(volumetric), chargeable: atLeastKg(doc, chargeableKg(doc, actual, volumetric), this.minimumKg(serviceTypeId)) };
+  }
+  private minimumKg(serviceTypeId: string | null): number | null {
+    // A price kept as booked keeps its weight too: today's minimum does not apply to it.
+    if (this.kept) return this.edit!.shipment.minWeightApplied ?? null;
+    if (!serviceTypeId || this.carrierKey()) return null;
+    return (this.modeClientSettings().get(serviceTypeId) ?? this.clientSettings())?.minChargeableWeight ?? null;
   }
 
   // Step 3
@@ -1052,7 +1073,10 @@ export class DomesticCashBooking implements OnInit {
   private readonly deliveryDays = signal<Map<string, number | null>>(new Map());
   private readonly packageTypeOptions = signal<SelectOption[]>([]);
   /** Settings → Finance → GST %, loaded on start; 0 until then (and if it cannot load), never a guessed 18%. */
-  protected readonly gstPercent = signal(0);
+  private readonly companyGst = signal(0);
+  /** The business customer's GST, as the server books it; the company's rate without a customer. */
+  protected readonly gst = bookingGst(() => this.client()?.id, this.companyGst);
+  protected readonly gstPercent = this.gst.percent;
   protected readonly modes = signal<ModeRate[]>([]);
   protected readonly ratesLoading = signal(false);
   protected readonly modeId = signal<string | null>(null);
@@ -1266,11 +1290,12 @@ export class DomesticCashBooking implements OnInit {
     const customerId = this.client()?.id ?? null;
     const cod = this.isCod() ? Number(this.codAmount()) || null : null;
     const pieces = this.numPieces() || 1;
-    const key = [m.serviceTypeId, m.freight, m.chargeable, pieces, cod, customerId, this.reverse()].join('|');
+    const packageTypeId = this.packageTypeId();
+    const key = [m.serviceTypeId, packageTypeId, m.freight, m.chargeable, pieces, cod, customerId, this.reverse()].join('|');
     if (key === this.chargeKey) return;
     this.chargeKey = key;
     const seq = ++this.chargeSeq;
-    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod,
+    this.chargeMaster.quote({ customerId, serviceTypeId: m.serviceTypeId, packageTypeId, freight: m.freight, chargeableWeight: m.chargeable, pieces, codAmount: cod,
       returnPickup: this.reverse() }).subscribe({
       next: (q) => {
         if (seq !== this.chargeSeq) return;
@@ -1454,10 +1479,13 @@ export class DomesticCashBooking implements OnInit {
     const parcels = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : this.rows().map((r) => [r.length, r.width, r.height, r.weightGrams, r.pieces]);
     return JSON.stringify([this.branchId, this.edit.bookingDate(), this.fromPincode(), this.toPincode(), area,
       this.itemType(), this.numPieces(), parcels, this.modeId(), this.paymentModeId(), this.client()?.id, this.fovOn(), this.isCod(), this.codAmount(),
-      this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits(), this.typedOda()]);
+      this.d()['packageValue'], Object.entries(this.chargePicks()).map(([k, p]) => [k, !!p.on]), this.chargeAmountEdits(),
+      this.savedOda === null ? this.typedOda() : this.typedOda() === this.savedOda ? null : this.typedOda() ?? 'system']);
   });
   private readonly chargeAmountEdits = signal(0);
   private savedPriceInputs = '';
+  /** An edit: the ODA typed at booking, once the rates show it is not the system's. It is part of the saved price, not a change. */
+  private savedOda: string | null = null;
   /** Why the typed final amount cannot be booked, or null. */
   protected amountError(): string | null {
     if (!this.amountEdited() || this.amountAsSaved()) return null;
@@ -1478,15 +1506,17 @@ export class DomesticCashBooking implements OnInit {
     if (this.edit) this.fillFromSaved();
     // A new destination or mode has its own ODA: a typed one goes back to the system's.
     effect(() => { this.toPincode(); this.modeId(); untracked(() => this.typedOda.set(null)); });
-    // A business client's settings, All Modes and per mode (a mode can have its own CFT); none without a client.
+    // A business client's settings for this package type, All Modes and per mode (a mode can have its own CFT); none without a client.
+    const packageType = computed(() => this.packageTypeId());
     effect((onCleanup) => {
       const id = this.client()?.id ?? null;
       const modeIds = this.serviceOptions().map((o) => String(o.value));
+      const packageTypeId = id ? packageType() : null;
       untracked(() => {
         this.clientSettings.set(null);
         this.modeClientSettings.set(new Map());
         if (!id) return;
-        const load = (modeId: string | null) => this.chargeMaster.settings(id, modeId, { silent: true })
+        const load = (modeId: string | null) => this.chargeMaster.settings(id, modeId, packageTypeId, { silent: true })
           .pipe(map((r) => r?.effective ?? null), catchError(() => of(null)));
         // All together, so the modes are re-priced once. A mode that did not load uses the All Modes settings.
         const sub = forkJoin([load(null), ...modeIds.map(load)]).subscribe(([all, ...own]) => {
@@ -1498,10 +1528,18 @@ export class DomesticCashBooking implements OnInit {
         onCleanup(() => sub.unsubscribe());
       });
     });
+    // Step by step has no automatic re-pricing: modes already priced used the GST % before this one.
+    let gstUsed = this.gstPercent();
+    effect(() => {
+      const pct = this.gstPercent();
+      if (pct === gstUsed) return;
+      gstUsed = pct;
+      untracked(() => { if (this.view() === 'steps' && !this.edit && this.active() >= 2) this.loadRates(); });
+    });
     // Charges Master: refresh the clerk's charge amounts for the chosen mode, customer, pieces and COD amount.
     effect(() => {
       const m = this.chosen();
-      this.client(); this.isCod(); this.codAmount(); this.numPieces();
+      this.client(); this.isCod(); this.codAmount(); this.numPieces(); packageType();
       untracked(() => this.loadChargeLines(m));
     });
     // A new price (mode, weight, FOV, COD…) clears a final amount typed against the old one.
@@ -1521,7 +1559,7 @@ export class DomesticCashBooking implements OnInit {
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       if (this.view() !== 'single' && !this.edit) return;
-      const ready = !this.stepError(0) && !this.stepError(1);
+      const ready = !this.stepError(0) && !this.stepError(1) && this.gst.ready();
       const key = this.ratesKeyNow(ready);
       if (!ready || key === this.ratesKey) return;
       clearTimeout(timer);
@@ -1550,10 +1588,10 @@ export class DomesticCashBooking implements OnInit {
 
   /** Fills every field from the saved shipment, without the client's record overwriting the parties. */
   private fillFromSaved(): void {
-    const { shipment: s, form: f, charge, document } = this.edit!;
+    const { shipment: s, form: f, charge } = this.edit!;
     const r = splitRemarks(s.remarks);
     const codes = new Set(f.chargeLines.map((l) => l.code));
-    this.itemType.set(document ? 'DOCUMENT' : 'PARCEL');
+    this.itemType.set(savedKind(this.edit!));
     this.awbNumber.set(s.shipmentNumber);
     this.referenceId.set(r.referenceId);
     this.fromPincode.set(s.pickupPincode ?? '');
@@ -1598,7 +1636,7 @@ export class DomesticCashBooking implements OnInit {
     // The package itself, not the chosen mode's weight: picking a mode must not re-price.
     const pkg = this.itemType() === 'DOCUMENT' ? this.docWeightGrams() : JSON.stringify(this.rows());
     return [ready, this.branchId, this.fromPincode(), this.toPincode(), this.toInfo().areaId, pkg, this.itemType(), this.numPieces(),
-      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.serviceOptions().map((o) => this.divisorFor(String(o.value))).join(),
+      this.serviceOptions().length, this.divisors().size, this.client()?.id, this.gstPercent(), this.serviceOptions().map((o) => this.divisorFor(String(o.value))).join(),
       ...(this.edit ? [this.edit.bookingDate()] : [])].join('|');
   }
   private ratesSeq = 0;
@@ -1649,13 +1687,13 @@ export class DomesticCashBooking implements OnInit {
         : o.find((opt) => /\(PAID\)$/i.test(opt.label)) ?? o.find((opt) => /cash/i.test(opt.label));
       if (paid && !this.paymentModeId()) this.paymentModeId.set(String(paid.value));
     });
-    // GST: the company's one rate (Settings → Finance), the same the server books with — not the branch's.
+    // GST without a business customer: the company's one rate (Settings → Finance), not the branch's.
     this.settings.get().subscribe({
       next: (d) => {
         const finance = (d as { finance?: { gstPercentage?: number; upiId?: string | null; upiPayeeName?: string | null;
           netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number } })?.finance;
         const gst = finance?.gstPercentage;
-        if (gst != null) this.gstPercent.set(Number(gst));
+        if (gst != null) this.companyGst.set(Number(gst));
         if (finance?.netAmountMaxDecreasePercent != null) this.amountMaxDown.set(Number(finance.netAmountMaxDecreasePercent));
         if (finance?.netAmountMaxIncreasePercent != null) this.amountMaxUp.set(Number(finance.netAmountMaxIncreasePercent));
         this.upiId.set(finance?.upiId || null);
@@ -1697,7 +1735,7 @@ export class DomesticCashBooking implements OnInit {
     return i.state === 'loading' ? 'Checking…' : i.state === 'ok' ? (i.city ?? i.district ?? '✓') : '';
   }
 
-  protected setItemType(t: 'DOCUMENT' | 'PARCEL'): void {
+  protected setItemType(t: PackageKind): void {
     this.itemType.set(t);
     this.modes.set([]); this.unavailable.set([]);
     this.modeId.set(null);
@@ -1794,7 +1832,7 @@ export class DomesticCashBooking implements OnInit {
     const n = this.num(e);
     this.numPieces.set(n && n > 0 ? Math.floor(n) : null);
     // One size row covering every piece, as the earlier portal started it.
-    if (this.itemType() === 'PARCEL' && n && n > 0 && this.rows().length === 1) {
+    if (this.itemType() !== 'DOCUMENT' && n && n > 0 && this.rows().length === 1) {
       this.rows.update((rs) => [{ ...rs[0], pieces: Math.floor(n) }]);
     }
   }
@@ -2051,12 +2089,11 @@ export class DomesticCashBooking implements OnInit {
     }
   }
 
-  /** The package type the zone tariff prices by: Document or Non Document. */
+  /** The package type the zone tariff prices by: Document, Non Document or Laptop. */
   private packageTypeId(): string | null {
-    const doc = this.itemType() === 'DOCUMENT';
-    if (this.edit && doc === this.edit.document && (this.kept || this.edit.shipment.packageTypeId)) return this.edit.shipment.packageTypeId ?? null;
-    const opt = this.packageTypeOptions().find((o) => doc ? /^\s*doc/i.test(o.label) && !/non/i.test(o.label) : /non[\s-]?doc/i.test(o.label));
-    return opt ? String(opt.value) : null;
+    const kind = this.itemType();
+    if (this.edit && kind === savedKind(this.edit) && (this.kept || this.edit.shipment.packageTypeId)) return this.edit.shipment.packageTypeId ?? null;
+    return packageTypeOf(kind, this.packageTypeOptions());
   }
 
   /** Every service priced for this destination and weight (one freight call each). */
@@ -2079,7 +2116,8 @@ export class DomesticCashBooking implements OnInit {
         serviceTypeId: String(svc.value), packageTypeId: this.packageTypeId(),
         numberOfPackages: this.numPieces() || 1, bookingDate: this.edit?.bookingDate() ?? null,
         // A credit client's card prices from the sender's pincode, wherever the booking is made.
-        originPincode: /^\d{6}$/.test(this.fromPincode()) ? this.fromPincode() : null
+        originPincode: /^\d{6}$/.test(this.fromPincode()) ? this.fromPincode() : null,
+        reversePickup: this.credit && this.reverse()
       }, { silent: true }).pipe(
         map((r): ModeRate => {
           const freight = Number(r.baseFreight ?? 0);
@@ -2123,6 +2161,12 @@ export class DomesticCashBooking implements OnInit {
     if (!this.edit) return rates;
     const { form: f, shipment: s } = this.edit;
     this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.serviceTypeId === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
+    const own = rates.find((r) => r.serviceTypeId === s.serviceTypeId && r.total !== null);
+    if (own && f.odaCharge != null && this.savedOda === null && !this.lock('charges') && this.priceInputs() === this.savedPriceInputs
+      && Math.abs(f.odaCharge - own.oda) >= 0.005) {
+      this.savedOda = String(f.odaCharge);
+      this.typedOda.set(this.savedOda);
+    }
     return rates.map((r) => {
       if (r.total === null) return r;
       const freight = r.serviceTypeId === s.serviceTypeId && f.ratePerKgOverride != null ? Math.round(f.ratePerKgOverride * r.chargeable * 100) / 100 : r.freight;
@@ -2180,7 +2224,7 @@ export class DomesticCashBooking implements OnInit {
     const items: ShipmentItemRequest[] = doc
       ? [{ itemName: d['packageDescription'].trim() || 'Document', quantity: this.numPieces() || 1, weight: round3((this.docWeightGrams() ?? 0) / 1000), declaredValue: value }]
       : this.rows().map((r, i) => ({
-        itemName: d['packageDescription'].trim() || 'Parcel', quantity: r.pieces,
+        itemName: d['packageDescription'].trim() || (this.itemType() === 'LAPTOP' ? 'Laptop' : 'Parcel'), quantity: r.pieces,
         weight: round3(((r.weightGrams ?? 0) * r.pieces) / 1000),
         lengthCm: r.length, widthCm: r.width, heightCm: r.height,
         declaredValue: i === 0 ? value : null

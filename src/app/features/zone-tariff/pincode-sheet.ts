@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { ApiService } from '@core/services/api.service';
 import { Page } from '@core/models/page.model';
@@ -32,6 +33,8 @@ export interface PincodeSheetRow {
   livePincodeServiceable?: boolean | null;
   /** The pincode is in the pincode master, so its coverage can be changed. */
   inMaster?: boolean;
+  /** Km from the delivery point, for the ODA charge; null when not known. */
+  distanceKm?: number | null;
 }
 
 /** One network's live coverage as the server returns it after a change. */
@@ -94,6 +97,7 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
       <div class="filters">
         <app-select [control]="regionCtl" label="Region" [options]="regionOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
         <app-select [control]="zoneCtl" label="zone" [options]="zoneOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
+        <label class="miss"><input type="checkbox" [checked]="missingDistance()" (change)="setMissing($any($event.target).checked)" /> ODA pincodes without distance</label>
       </div>
 
       <app-table [columns]="columns" [rows]="page()?.content ?? []" [loading]="loading()"
@@ -104,6 +108,14 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
           <td>{{ r.state }}</td>
           <td>{{ r.region }}</td>
           <td>{{ r.zone }}</td>
+          <td>
+            @if (!r.inMaster) { <span class="muted">—</span> }
+            @else if (canSwitch) {
+              <label class="tat"><input type="number" min="1" max="5000" [value]="r.distanceKm ?? ''" [disabled]="busy().has(r.pincode + 'KM')"
+                     (keydown.enter)="$any($event.target).blur()" (blur)="saveDistance(r, $any($event.target))"
+                     [attr.aria-label]="'Distance in km of ' + r.pincode" placeholder="—" /><span>km</span></label>
+            } @else { {{ r.distanceKm != null ? r.distanceKm + ' km' : '—' }} }
+          </td>
           <td class="live">
             @if (!r.inMaster) { <span class="muted" title="Not in the pincode master">—</span> }
             @else {
@@ -163,7 +175,9 @@ const ZONES = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'CENTRAL', 'INTERNATIONAL'];
     </div>
   `,
   styles: [`
-    .filters { display:grid; grid-template-columns:repeat(2,minmax(0,280px)); gap:16px; margin:16px 0; }
+    .filters { display:grid; grid-template-columns:repeat(2,minmax(0,280px)) auto; gap:16px; margin:16px 0; align-items:end; justify-content:start; }
+    .miss { display:inline-flex; align-items:center; gap:8px; padding-bottom:14px; font:500 15px var(--font-sans); cursor:pointer; }
+    .miss input { width:16px; height:16px; accent-color:var(--brand-600); }
     .pin { font-weight:600; font-variant-numeric:tabular-nums; }
     .live { white-space:nowrap; }
     .grid { display:grid; grid-template-columns:repeat(3, auto); gap:4px 18px; justify-content:start; }
@@ -201,6 +215,9 @@ export class PincodeSheet implements OnInit {
   protected readonly page = signal<Page<PincodeSheetRow> | null>(null);
   protected readonly loading = signal(true);
   private search = '';
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  /** Only ODA pincodes without a distance: no ODA charge can be worked out there. ODA Charges links here with it on. */
+  protected readonly missingDistance = signal(this.route?.snapshot?.queryParamMap?.get('missingDistance') === '1');
 
   /** The sheet's own column headings, as written in the Excel file. */
   protected readonly columns: TableColumn<PincodeSheetRow>[] = [
@@ -209,6 +226,7 @@ export class PincodeSheet implements OnInit {
     { key: 'state', header: 'State' },
     { key: 'region', header: 'Region' },
     { key: 'zone', header: 'zone' },
+    { key: 'distanceKm', header: 'Distance (km)' },
     { key: 'liveCoverage', header: 'Live coverage (what bookings check) · On · ODA · TAT' },
     { key: 'docIsOda', header: 'Doc Is ODA' },
     { key: 'docServ', header: 'Doc Serv y/n' },
@@ -238,10 +256,33 @@ export class PincodeSheet implements OnInit {
     this.loading.set(true);
     this.api.page<PincodeSheetRow>(`${API.globalMasters}/pincode-sheet`, {
       page, size: PAGE_SIZE, search: this.search || undefined,
-      region: this.regionCtl.value || undefined, zone: this.zoneCtl.value || undefined
+      region: this.regionCtl.value || undefined, zone: this.zoneCtl.value || undefined,
+      missingDistance: this.missingDistance() || undefined
     }).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => { this.page.set(null); this.loading.set(false); }
+    });
+  }
+
+  protected setMissing(on: boolean): void { this.missingDistance.set(on); this.load(0); }
+
+  /** Distance box left: saves when it changed; empty clears it, anything but 1–5000 whole km puts the old value back. */
+  saveDistance(row: PincodeSheetRow, box: HTMLInputElement): void {
+    const before = row.distanceKm ?? null;
+    const text = box.value.trim();
+    const km = text === '' ? null : Number(text);
+    const back = () => { box.value = before == null ? '' : String(before); };
+    if (km === before || !row.pincode) return;
+    if (box.validity?.badInput || (km !== null && (!Number.isInteger(km) || km < 1 || km > 5000))) {
+      back();
+      this.notify.error('Distance must be full km between 1 and 5000.');
+      return;
+    }
+    const key = row.pincode + 'KM';
+    this.busy.update((s) => new Set(s).add(key));
+    this.api.put<{ distanceKm: number | null }>(`${API.globalMasters}/pincode-sheet/${encodeURIComponent(row.pincode)}/distance`, { distanceKm: km }).subscribe({
+      next: () => { this.patch(row.pincode!, { distanceKm: km }); this.done(key); this.notify.success(km == null ? `Distance cleared at ${row.pincode}.` : `${row.pincode} is ${km} km away.`); },
+      error: (e) => { back(); this.done(key); this.notify.error(e?.error?.message ?? `Could not save the distance of ${row.pincode}.`); }
     });
   }
 

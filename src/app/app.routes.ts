@@ -102,13 +102,13 @@ export const routes: Routes = [
   ...(['home', 'services', 'pricing', 'about', 'contact', 'terms', 'privacy',
        'refund-policy', 'shipping-policy', 'payment-policy'] as const).map((pageKey) => ({
     path: pageKey,
-    title: `OCCPL Logistics — ${pageKey}`,
+    title: `OCCPL Logistics Pvt Ltd — ${pageKey}`,
     data: { pageKey },
     loadComponent: () => import('@features/public/public-page').then((m) => m.PublicPage)
   })),
   {
     path: 'track-shipment',
-    title: 'Track Shipment — OCCPL Logistics',
+    title: 'Track Shipment — OCCPL Logistics Pvt Ltd',
     loadComponent: () => import('@features/public/track-shipment').then((m) => m.TrackShipment)
   },
   {
@@ -298,6 +298,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-billing/charge-recalculation').then((m) => m.ChargeRecalculationPage)
       },
       {
+        path: 'business-customer/unbilled-shipments', title: 'Unbilled Shipments', canActivate: [roleGuard], data: { roles: COMPANY_ONLY, misReport: 'UNBILLED' },
+        loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
+      },
+      {
         path: 'business-customer/billing/reports', title: 'Invoice Reports', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-billing/billing-reports').then((m) => m.BillingReports)
       },
@@ -483,6 +487,11 @@ export const routes: Routes = [
         // Charges Master (V192): booking charges per company and business customer. Replaces Charges in the menu.
         path: 'charges-master', title: 'Charges Master', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/charges-master/charges-master').then((m) => m.ChargesMaster)
+      },
+      {
+        // ODA charges by distance and weight, per company or business customer and service.
+        path: 'oda-charges', title: 'ODA Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/oda-charges/oda-charges').then((m) => m.OdaCharges)
       },
       {
         path: 'charges', title: 'Charges', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
@@ -811,7 +820,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
       },
       {
-        path: 'shipments/credit', title: 'Credit Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS, credit: true },
+        path: 'shipments/credit', title: 'Credit Shipment', canActivate: [permissionGuard], data: { roles: SHIPMENT_WRITERS, orPermissions: ['SHIPMENT_CREATE'], credit: true },
         loadComponent: () => import('@features/shipment/domestic-cash-booking').then((m) => m.DomesticCashBooking)
       },
       // Business Customer Booking: the same booking screen, but the customer is chosen first
