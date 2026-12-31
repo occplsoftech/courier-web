@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Invoice, InvoiceLine, InvoiceLineCharges } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
+import { qrPath } from './e-invoice';
 import { properCase } from './proper-case';
 
 /** One row of the summary of freight. */
@@ -95,6 +96,12 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
         <tr><th class="ti-half ti-h">Summary (Booking Consignment)</th><th class="ti-half ti-h">Summary of Freight</th></tr>
         <tr>
           <td class="ti-bank">
+            @if (qr(); as q) {
+              <figure class="ti-qr">
+                <svg [attr.viewBox]="'0 0 ' + q.size + ' ' + q.size" shape-rendering="crispEdges" role="img" aria-label="e-Invoice QR code"><path [attr.d]="q.d" /></svg>
+                <figcaption>e-Invoice QR Code</figcaption>
+              </figure>
+            }
             <div class="ti-sub">{{ i.shipmentsCount }} {{ i.shipmentsCount === 1 ? 'Consignment' : 'Consignments' }}</div>
             <b>Bank Details :</b>
             <div><b>A/C No. :</b> {{ co?.bankAccountNo || '—' }}</div>
@@ -207,6 +214,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-parties td { width:25%; } .ti-parties .ti-cust { width:25%; } .ti-cust__name { font-weight:700; margin:12px 0 4px; }
     .ti-half { width:50%; } .ti-irn { overflow-wrap:anywhere; }
     .ti-h { text-align:center !important; font-size:15px; padding:12px !important; }
+    .ti-qr { float:right; width:42mm; margin:0 0 4px 8px; text-align:center; } .ti-qr svg { display:block; width:42mm; height:42mm; background:#fff; }
+    .ti-qr figcaption { font-size:10px; font-weight:700; }
     .ti-bank div { margin-top:2px; } .ti-sub { color:#555; margin-bottom:10px; }
     .ti-freight { padding:0 !important; } .ti-fc { text-align:center; font-weight:700; font-size:13px; padding:8px; border-bottom:1px solid #bbb; }
     .ti-rows { width:100%; border-collapse:collapse; }
@@ -262,6 +271,9 @@ export class TaxInvoiceSheet {
   /** The charge columns that carry a non-zero amount on at least one line. */
   protected readonly chargeCols = computed(() => CHARGE_COLUMNS.filter((c) =>
     this.invoice().lines.some((l) => Number(l.charges?.[c.key] ?? 0) !== 0)));
+
+  /** The e-invoice QR code, drawn from the portal's signed text. */
+  protected readonly qr = computed(() => qrPath(this.invoice().signedQr));
 
   protected readonly proper = properCase;
 

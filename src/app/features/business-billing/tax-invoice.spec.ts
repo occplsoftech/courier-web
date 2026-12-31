@@ -116,6 +116,12 @@ describe('TaxInvoiceSheet', () => {
     expect(rows(render(sample()))).toEqual([['IRN No. :'], ['Ack No. :', 'Ack Date :']]);
   });
 
+  it('prints the e-invoice QR code only when there is one', () => {
+    expect(render(sample({ signedQr: 'aaa.bbb.ccc' })).querySelector('.ti-qr svg path')?.getAttribute('d')).toMatch(/^M4 4h7v1/);
+    TestBed.resetTestingModule();
+    expect(render(sample()).querySelector('.ti-qr')).toBeNull();
+  });
+
   it('titles a proforma; a shipment number opens the form with its charges', () => {
     const f = fixture(sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL', invoiceNumber: 'PF/2026-27/0001' }), true);
     const el = f.nativeElement as HTMLElement;

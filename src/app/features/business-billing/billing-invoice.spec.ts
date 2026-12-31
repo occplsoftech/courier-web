@@ -83,3 +83,44 @@ describe('Proforma: edit a shipment\'s charges', () => {
     expect(open.mock.calls[1][1]!.data).toMatchObject({ line, values, error: 'at most 10% below' });
   });
 });
+
+describe('Proforma edit: e-invoice QR code', () => {
+  const b64 = (v: unknown) => btoa(JSON.stringify(v)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const qr = `${b64({ alg: 'RS256' })}.${b64({ data: JSON.stringify({ Irn: IRN, DocNo: '2026-27/DEC/005', DocDt: '05/12/2026', TotInvVal: 118 }) })}.sig`;
+  const file = () => new File([JSON.stringify([{ AckNo: 112010036563310, AckDt: '2026-12-05 14:23:00', Irn: IRN, SignedQRCode: qr }])], 'einv.json', { type: 'application/json' });
+  const over = { plannedInvoiceNumber: '2026-27/DEC/005', totalAmount: 118 };
+
+  it('fills the IRN, Ack No., Ack Date and QR code from the portal\'s file and saves them', async () => {
+    const { http, f, el, c } = setUp(proforma(over));
+    c['openEdit']();
+    await c['readEInvoice']({ files: [file()], value: 'x' });
+    f.detectChanges();
+    expect(el.textContent).toContain('QR code added');
+    expect(c['editDiffs']()).toEqual([]);
+    c['eNumber'].setValue('2026-27/DEC/006');
+    f.detectChanges();
+    expect(el.textContent).toContain('invoice no. is 2026-27/DEC/005 on the e-invoice, 2026-27/DEC/006 here');
+    c['saveEdit']();
+    expect(http.expectOne((r) => r.method === 'PUT').request.body).toMatchObject({ irn: IRN, ackNo: '112010036563310', ackDate: '2026-12-05', signedQr: qr });
+  });
+
+  it('keeps nothing of a file it cannot read, and does not save a QR code of another IRN', async () => {
+    const { http, c } = setUp(proforma({ ...over, irn: IRN, signedQr: qr }));
+    c['openEdit']();
+    await c['readEInvoice']({ files: [new File(['{}'], 'x.json')], value: 'x' });
+    expect(c['eQr']()).toBe(qr);
+    c['eIrn'].setValue('OTHER');
+    c['saveEdit']();
+    http.expectNone((r) => r.method === 'PUT');
+    c['eQr'].set(null);
+    c['saveEdit']();
+    expect(http.expectOne((r) => r.method === 'PUT').request.body).toMatchObject({ irn: 'OTHER', signedQr: null });
+  });
+
+  it('warns on the proforma when a charge changed after the IRN was generated', () => {
+    const { el } = setUp(proforma({ ...over, irn: IRN, signedQr: qr, invoiceDate: '2026-12-05', totalAmount: 150 }));
+    expect(el.textContent).toContain('does not match this invoice');
+    expect(el.textContent).toContain('total is ₹118.00 on the e-invoice, ₹150.00 here');
+    expect(el.querySelector('.ti-qr path')).not.toBeNull();
+  });
+});

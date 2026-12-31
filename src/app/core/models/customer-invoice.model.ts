@@ -95,7 +95,7 @@ export interface InvoiceIssuer {
 export interface ProformaEdit {
   invoiceNumber?: string | null; invoiceDate?: string | null; poNumber?: string | null; poDate?: string | null;
   vendorCode?: string | null; creditDays?: number | null; remarks?: string | null;
-  irn?: string | null; ackNo?: string | null; ackDate?: string | null;
+  irn?: string | null; ackNo?: string | null; ackDate?: string | null; signedQr?: string | null;
 }
 
 export interface InvoiceSettings {
@@ -131,6 +131,8 @@ export interface Invoice {
   poNumber?: string | null; poDate?: string | null; vendorCode?: string | null; creditDays?: number; dueDate?: string | null;
   /** e-Invoice details from the GST portal, typed on the proforma. */
   irn?: string | null; ackNo?: string | null; ackDate?: string | null;
+  /** The signed QR text the portal gave with the IRN: printed as the e-invoice QR code. */
+  signedQr?: string | null;
   tax?: InvoiceTax | null; issuer?: InvoiceIssuer | null;
 }
 
