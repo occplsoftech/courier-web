@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Invoice, InvoiceSummary } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
 import { finalOrder, proformaOrder } from './billing-reports';
+import { properCase } from './proper-case';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 
 /** The owner's sample 2026-27/DEC/104: ₹27,330 taxable, Maharashtra customer → CGST 9% + SGST 9%. */
@@ -25,24 +26,43 @@ const sample = (over: Partial<Invoice> = {}): Invoice => ({
   ...over
 } as Invoice);
 
-function render(inv: Invoice, editable = false): HTMLElement {
+function fixture(inv: Invoice, editable = false) {
   TestBed.configureTestingModule({ imports: [TaxInvoiceSheet], providers: [provideRouter([])] });
   const f = TestBed.createComponent(TaxInvoiceSheet);
   f.componentRef.setInput('invoice', inv);
   f.componentRef.setInput('editable', editable);
   f.detectChanges();
-  return f.nativeElement as HTMLElement;
+  return f;
 }
+
+function render(inv: Invoice, editable = false): HTMLElement { return fixture(inv, editable).nativeElement as HTMLElement; }
 
 describe('amountInWords', () => {
   it('writes rupees the Indian way', () => {
-    expect(amountInWords(32249)).toBe('Thirty two thousand two hundred and forty nine rupees only');
-    expect(amountInWords(1250000)).toContain('Twelve lakh fifty thousand');
-    expect(amountInWords(0)).toMatch(/^Zero/);
+    expect(amountInWords(32249)).toBe('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
+    expect(amountInWords(1250000)).toContain('Twelve Lakh Fifty Thousand');
+    expect(amountInWords(0)).toBe('Zero Rupees Only');
+    expect(amountInWords(105.5)).toBe('One Hundred And Five Rupees And Fifty Paise Only');
+  });
+});
+
+describe('properCase', () => {
+  it('writes capitals as words, and keeps mixed case and short codes', () => {
+    expect(['MAHARASHTRA', 'JAMMU AND KASHMIR', 'latur', 'LAPTOP-SURFACE', 'NEW YORK, USA', 'AIR', 'PTP', 'Navi Mumbai', '', null].map(properCase))
+      .toEqual(['Maharashtra', 'Jammu and Kashmir', 'Latur', 'Laptop-Surface', 'New York, USA', 'Air', 'PTP', 'Navi Mumbai', '', '']);
   });
 });
 
 describe('TaxInvoiceSheet', () => {
+  it('writes the state in words, four-digit years, and names exactly as saved', () => {
+    const inv = sample({ shipmentsCount: 1, customer: { ...sample().customer, name: 'ABC TRADERS LLP' }, tax: { ...sample().tax!, supplyState: 'MAHARASHTRA' } });
+    const text = render(inv).textContent!.replace(/\s+/g, ' ');
+    for (const t of ['ABC TRADERS LLP', 'Place of Supply : Maharashtra', '01-11-2026 to 30-11-2026', 'Due Date : 31-12-2026', '1 ConsignmentBank Details', 'Credit Period : 30 Days']) {
+      expect(text).toContain(t);
+    }
+  });
+
+
   it('prints the sample totals with CGST and SGST at 9% each', () => {
     const text = render(sample()).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('TAX INVOICE');
@@ -52,9 +72,9 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toMatch(/CGST[^0-9]*9[^0-9]*%?[^0-9]*2,459\.70/);
     expect(text).toContain('4,919.40');
     expect(text).toContain('32,249.00');
-    expect(text).toContain('Thirty two thousand two hundred and forty nine rupees only');
-    expect(text).toContain('IGST TAX - 18%0.00');
-    expect(text).toContain('LAPTOP-SURFACE');
+    expect(text).toContain('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
+    expect(text).toContain('SGST @ 9%2,459.70CGST @ 9%2,459.70IGST @ 18%0.00Total GST');
+    expect(text).toContain('Laptop-Surface');
     expect(text).toContain('Pay on time.');
   });
 
@@ -63,7 +83,7 @@ describe('TaxInvoiceSheet', () => {
       TestBed.resetTestingModule();
       const el = render(sample({ proforma, issuer: { ...sample().issuer!, panNumber: 'AAAAA0000A' } }));
       expect(el.querySelector('.ti-top')!.textContent).toContain('AAAAA0000A');
-      expect(el.querySelector('.ti-bank .ti-sub')!.textContent!.trim()).toMatch(/^\d+ consignment\(s\)$/);
+      expect(el.querySelector('.ti-bank .ti-sub')!.textContent!.trim()).toMatch(/^\d+ Consignments?$/);
     }
   });
 
@@ -80,20 +100,42 @@ describe('TaxInvoiceSheet', () => {
     const inv = sample({ tax: { ...sample().tax!, intraState: false, cgstAmount: 0, sgstAmount: 0, igstAmount: 4919.4, supplyState: 'Karnataka' } });
     const text = render(inv).textContent!.replace(/\s+/g, ' ');
     expect(text).toMatch(/IGST[^0-9]*18[^0-9]*%?[^0-9]*4,919\.40/);
-    expect(text).toContain('CGST TAX - 9%0.00');
+    expect(text).toContain('CGST @ 9%0.00');
     expect(text).toContain('Place of Supply : Karnataka');
   });
 
-  it('titles a proforma and links its shipments to the booking', () => {
-    const el = render(sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL', invoiceNumber: 'PF/2026-27/0001' }), true);
+  it('prints the IRN on a full row, then Ack No. and Ack Date side by side; blank until typed', () => {
+    const rows = (el: HTMLElement) => {
+      const irn = el.querySelector('.ti-irn')!;
+      return [irn.closest('tr')!, irn.closest('tr')!.nextElementSibling!].map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent!.trim()));
+    };
+    const el = render(sample({ irn: 'a5c12dca80e7', ackNo: '112010036563310', ackDate: '2026-12-05' }));
+    expect(rows(el)).toEqual([['IRN No. : a5c12dca80e7'], ['Ack No. : 112010036563310', 'Ack Date : 05-12-2026']]);
+    expect((el.querySelector('.ti-irn') as HTMLTableCellElement).colSpan).toBe(2);
+    TestBed.resetTestingModule();
+    expect(rows(render(sample()))).toEqual([['IRN No. :'], ['Ack No. :', 'Ack Date :']]);
+  });
+
+  it('prints the e-invoice QR code only when there is one', () => {
+    expect(render(sample({ signedQr: 'aaa.bbb.ccc' })).querySelector('.ti-qr svg path')?.getAttribute('d')).toMatch(/^M4 4h7v1/);
+    TestBed.resetTestingModule();
+    expect(render(sample()).querySelector('.ti-qr')).toBeNull();
+  });
+
+  it('titles a proforma; a shipment number opens the form with its charges', () => {
+    const f = fixture(sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL', invoiceNumber: 'PF/2026-27/0001' }), true);
+    const el = f.nativeElement as HTMLElement;
     expect(el.textContent).toContain('PROFORMA INVOICE');
-    const link = el.querySelector('a[href*="/shipments/s1/edit"]');
-    expect(link?.textContent).toContain('4002025142511');
-    expect(link?.getAttribute('href')).toContain('returnUrl=');
+    const asked: string[] = [];
+    f.componentInstance.edit.subscribe((l) => asked.push(l.id));
+    const link = el.querySelector<HTMLButtonElement>('button.ti-link')!;
+    expect(link.textContent).toContain('4002025142511');
+    link.click();
+    expect(asked).toEqual(['l1']);
   });
 
   it('shows plain shipment numbers on a final invoice', () => {
-    expect(render(sample()).querySelector('a[href*="/shipments/"]')).toBeNull();
+    expect(render(sample()).querySelector('.ti-link')).toBeNull();
   });
 
   it('prints the city without the area, and the date on one line', () => {
@@ -103,7 +145,7 @@ describe('TaxInvoiceSheet', () => {
     const el = render(sample({ lines: to.map(([destinationCity, destinationPincode], n) =>
       ({ ...line, id: `l${n}`, destinationCity, destinationPincode })) } as Partial<Invoice>));
     expect(Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((t) => t.children[4].textContent!.trim()))
-      .toEqual(['LATUR', 'LATUR', 'LATUR', 'DUBAI, UNITED ARAB EMIRATES', '413512']);
+      .toEqual(['Latur', 'Latur', 'Latur', 'Dubai, United Arab Emirates', '413512']);
     expect(getComputedStyle(el.querySelector('.ti-date')!).whiteSpace).toBe('nowrap');
   });
 
@@ -116,8 +158,8 @@ describe('TaxInvoiceSheet', () => {
     ] });
     const el = render(inv);
     const heads = Array.from(el.querySelectorAll('.ti-lines thead tr:last-child th')).map((t) => t.textContent!.trim());
-    expect(heads).toEqual(['SR', 'DATE', 'SHIPMENT NO', 'CONSIGNEE', 'TO', 'WEIGHT', 'MODE',
-      'FREIGHT', 'DOCKET', 'MATHADI', 'FUEL SUR.', 'OTHER', 'TOTAL', 'SUBTOTAL']);
+    expect(heads).toEqual(['Sr. No.', 'Date', 'Shipment No.', 'Consignee', 'Destination', 'Weight (kg)', 'Mode',
+      'Freight', 'Docket', 'Mathadi', 'Fuel Surcharge', 'Other', 'Total', 'Sub Total']);
     const first = Array.from(el.querySelectorAll('.ti-lines tbody tr')[0].querySelectorAll('td')).map((t) => t.textContent!.trim());
     expect(first.slice(7)).toEqual(['13,000.00', '100.00', '50.00', '400.00', '115.00', '13,665.00', '13,665.00']);
     const second = Array.from(el.querySelectorAll('.ti-lines tbody tr')[1].querySelectorAll('td')).map((t) => t.textContent!.trim());
@@ -127,8 +169,8 @@ describe('TaxInvoiceSheet', () => {
 
   it('keeps the old single freight column when no line has a breakup', () => {
     const heads = Array.from(render(sample()).querySelectorAll('.ti-lines thead tr:last-child th')).map((t) => t.textContent!.trim());
-    expect(heads).toContain('FREIGHT CH.');
-    expect(heads).not.toContain('DOCKET');
+    expect(heads).toContain('Freight Charges');
+    expect(heads).not.toContain('Docket');
   });
 
   // IS017: the company stamp above "Authorised Signature".
@@ -154,9 +196,9 @@ describe('TaxInvoiceSheet', () => {
       bankName: 'HDFC Bank', bankBranch: 'Pune', phone: '8000000000', email: 'accounts@company.test', website: 'company.test' } }))
       .textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('A/C No. : 1234567890');
-    expect(text).toContain('IFSC : HDFC0001234');
-    expect(text).toContain('Tel # : 8000000000');
-    expect(text).toContain('Email Id : accounts@company.test');
+    expect(text).toContain('IFSC Code : HDFC0001234');
+    expect(text).toContain('Tel. No. : 8000000000');
+    expect(text).toContain('Email ID : accounts@company.test');
     expect(text).toContain('Website : company.test');
   });
 

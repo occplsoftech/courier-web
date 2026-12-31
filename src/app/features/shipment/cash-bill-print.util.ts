@@ -24,7 +24,7 @@ function copy(b: CashBill, logo: string | null, label: string): string {
   const kv = (k: string, v: string | null | undefined) => `<tr><td class="k">${k}</td><td>${esc(v || '—')}</td></tr>`;
   const tax = b.igstAmount
     ? row(`IGST @ ${pct(b.gstPercent)}%`, b.igstAmount)
-    : b.cgstAmount ? row(`CGST @ ${pct(b.gstPercent / 2)}%`, b.cgstAmount) + row(`SGST @ ${pct(b.gstPercent / 2)}%`, b.sgstAmount) : '';
+    : b.cgstAmount ? row(`SGST @ ${pct(b.gstPercent / 2)}%`, b.sgstAmount) + row(`CGST @ ${pct(b.gstPercent / 2)}%`, b.cgstAmount) : '';
   const contact = [co.phone ? `Tel: ${co.phone}` : '', co.email ?? '', co.website ?? ''].filter(Boolean).join(' | ');
   const several = b.shipments.length > 1;
   const ships = b.shipments.map((s) => `

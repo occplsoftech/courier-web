@@ -476,6 +476,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'mis-shipment', title: 'Shipment Report', icon: 'local_shipping', route: '/mis/shipment', companyStaff: true },
       { id: 'mis-new-account', title: 'New Account MIS', icon: 'account_balance_wallet', route: '/mis/new-account', companyStaff: true },
       { id: 'mis-new-booking', title: 'New Shipment Booking', icon: 'assignment', route: '/mis/new-booking', companyStaff: true },
+      // Imported shipments without a customer: linked by consigner name, all of a name at once (company admins).
+      { id: 'mis-assign-customers', title: 'Assign Customers', icon: 'person_add', route: '/mis/assign-customers', roles: COMPANY_ONLY },
       { id: 'mis-razorpay', title: 'Razorpay Payments', icon: 'qr_code_2', route: '/mis/razorpay', companyStaff: true }
     ]
   },

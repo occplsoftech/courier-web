@@ -43,7 +43,7 @@ export function isDocumentPackage(label: string | undefined | null): boolean {
 }
 
 /**
- * A new lane's starting slabs: the first 500 g at a fixed rate, then a rate for each extra step up to 99 kg —
+ * A new lane's starting slabs: the first 500 g at a fixed rate, then a rate for each extra step up to 9999 kg —
  * every 500 g for Documents, every 1 kg for everything else. E.g. Document 40 fixed + 100 per 500 g: 1.5 kg = 240.
  * Before a package type is chosen: up to 250 g, 500 g and 1 kg fixed, then per extra kg.
  */
@@ -53,12 +53,12 @@ export function defaultSlabs(document: boolean | null = null): RateSlab[] {
       { weightFromKg: 0.001, weightToKg: 0.25, rateType: 'FIXED', rate: 0, stepKg: null },
       { weightFromKg: 0.251, weightToKg: 0.5, rateType: 'FIXED', rate: 0, stepKg: null },
       { weightFromKg: 0.501, weightToKg: 1, rateType: 'FIXED', rate: 0, stepKg: null },
-      { weightFromKg: 1.001, weightToKg: 99, rateType: 'PER_EXTRA_KG', rate: 0, stepKg: 1 }
+      { weightFromKg: 1.001, weightToKg: 9999, rateType: 'PER_EXTRA_KG', rate: 0, stepKg: 1 }
     ];
   }
   return [
     { weightFromKg: 0.001, weightToKg: 0.5, rateType: 'FIXED', rate: 0, stepKg: null },
-    { weightFromKg: 0.501, weightToKg: 99, rateType: 'PER_EXTRA_KG', rate: 0, stepKg: document ? 0.5 : 1 }
+    { weightFromKg: 0.501, weightToKg: 9999, rateType: 'PER_EXTRA_KG', rate: 0, stepKg: document ? 0.5 : 1 }
   ];
 }
 
