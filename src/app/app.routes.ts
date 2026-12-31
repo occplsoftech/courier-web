@@ -918,6 +918,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/international/intl-shipments').then((m) => m.IntlShipments)
       },
       {
+        path: 'mis/assign-customers', title: 'Assign Customers', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/shipment/assign-customers/assign-customers').then((m) => m.AssignCustomers)
+      },
+      {
         path: 'shipments/bulk-correction', title: 'Bulk Shipment Correction', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/shipment/bulk-correction/bulk-correction').then((m) => m.BulkCorrection)
       },
