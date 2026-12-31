@@ -234,7 +234,7 @@ type Lookup = { state: 'idle' } | { state: 'ok'; text: string } | { state: 'bad'
                 <summary>View breakup →</summary>
                 <table>
                   <tbody>
-                    <tr><td>Freight <span class="why">{{ o.freightBasis }}</span></td><td class="amt">{{ o.freight | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
+                    <tr><td>Freight <span class="why">{{ o.freightBasis }}{{ o.ratePlace ? ' · ' + o.ratePlace + ' rate' : '' }}</span></td><td class="amt">{{ o.freight | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
                     @for (c of o.charges; track c.code) {
                       <tr><td>{{ c.name }} <span class="why">{{ c.basis }}{{ c.taxable ? '' : ' · no GST' }}</span></td><td class="amt">{{ c.amount | currency: 'INR' : 'symbol' : '1.2-2' }}</td></tr>
                     }
