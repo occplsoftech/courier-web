@@ -249,6 +249,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
       .ti-page--lines { break-before:page; page-break-before:always; }
       .ti-link { color:inherit; text-decoration:none; font-weight:400; }
       .ti-lines thead { display:table-header-group; }
+      .ti-lines tfoot { display:table-row-group; } /* the total once, after the last shipment, not on every page */
       .ti-lines tr { break-inside:avoid; }
       .ti-lines--wide { font-size:8.5px; } .ti-lines--wide td, .ti-lines--wide th { padding:3px 3px; }
       .ti-x { display:none; }

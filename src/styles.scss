@@ -254,3 +254,8 @@ body {
 .cs-tour .driver-popover-arrow-side-right { border-right-color: var(--surface) !important; }
 .cs-tour .driver-popover-arrow-side-top { border-top-color: var(--surface) !important; }
 .cs-tour .driver-popover-arrow-side-bottom { border-bottom-color: var(--surface) !important; }
+
+/* Paper is white: no app background behind or below a printed page. */
+@media print {
+  html, body { background: #fff !important; }
+}

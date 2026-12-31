@@ -58,6 +58,11 @@ import { RiderService } from '@core/services/rider.service';
     .imp-banner__exit:hover { background:rgba(0,0,0,.15); }
     @media (max-width: 1024px) { .shell__content { padding:20px 20px 24px; } }
     @media (max-width: 640px) { .shell__content { padding:14px 14px 20px; } }
+    /* On paper only the page itself, at its full height: the fixed-height frame would cut everything after the first page. */
+    @media print {
+      .shell, .shell__main, .shell__content { display:block; position:static; height:auto; overflow:visible; padding:0; }
+      app-sidebar, app-header, app-footer, .imp-banner, .shell__backdrop { display:none; }
+    }
   `]
 })
 export class AdminLayout {
