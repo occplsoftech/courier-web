@@ -16,7 +16,7 @@ import {
 
 /**
  * Uploads one business customer's rates from their rate sheet in the old software's layout (Sr, Courier, From zone, To zone,
- * State, City, Mode, Product, Applicable From, Weight From, Weight To, Rate, Rate Type) onto their own zone-tariff card:
+ * State, District, City, Mode, Product, Applicable From, Weight From, Weight To, Rate, Rate Type) onto their own zone-tariff card:
  * choose the file, see every lane and every problem row, then upload. Nothing is saved until every row is correct; bookings
  * for the customer then use their card before the company's.
  */
@@ -79,14 +79,14 @@ import {
             <p class="note" data-new-card>From {{ c.fromZoneCode }}: a new rate card {{ c.rateCardCode }} is created{{ c.chargesFrom ? ', with the charges (fuel, docket…) of company card ' + c.chargesFrom : '' }}.</p>
           }
           @if (hasPlaces(p)) {
-            <p class="note">A delivery takes the city's rate first, then the state's, then the to zone's.</p>
+            <p class="note">A delivery takes the city's rate first, then the district's, then the state's, then the to zone's.</p>
           }
           <div class="scroll lanes">
             <table>
-              <thead><tr><th>From zone</th><th>To zone</th><th>City / State</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
+              <thead><tr><th>From zone</th><th>To zone</th><th>City / District / State</th><th>Service</th><th>Product</th><th>Rates</th><th></th></tr></thead>
               <tbody>
                 @for (l of p.sheet.lanes; track $index) {
-                  <tr><td data-from-zone>{{ l.fromZoneCode ?? p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.stateName, l.cityName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                  <tr><td data-from-zone>{{ l.fromZoneCode ?? p.sheet.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.stateName, l.cityName, l.districtName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                     <td class="wrap">{{ l.summary }}</td><td class="muted">{{ l.replaces ? 'replaces' : 'new' }}</td></tr>
                 }
               </tbody>
@@ -193,7 +193,7 @@ export class CustomerTariffUploadPage implements OnInit {
   }
 
   protected readonly placeLabel = placeLabel;
-  protected hasPlaces(p: CustomerTariffUpload): boolean { return p.sheet.lanes.some((l) => !!l.stateName || !!l.cityName); }
+  protected hasPlaces(p: CustomerTariffUpload): boolean { return p.sheet.lanes.some((l) => !!l.stateName || !!l.districtName || !!l.cityName); }
 
   /** The cards this upload creates (an older server sends no {@code cards}: its one card when new). */
   protected newCards(p: CustomerTariffUpload) {
