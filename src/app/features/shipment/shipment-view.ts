@@ -32,7 +32,7 @@ import { PodService } from '@core/services/pod.service';
 import { PodFile, PodVerification, ProofPhoto } from '@core/models/pod.model';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
-import { courierHistory } from './courier-history';
+import { courierHistory, manifestTo } from './courier-history';
 import { EwayBillService } from './eway-bill.service';
 import { paymentLabel, printConsignmentNote } from './consignment-note-print.util';
 import { PrintLabels, ShipmentPrintService } from './shipment-print.service';
@@ -287,6 +287,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                     <div class="tl__icon"><mat-icon>{{ timelineIcon(step.status) }}</mat-icon></div>
                     <div class="tl__body">
                       <strong>{{ step.label }}</strong>
+                      @if (stepTo(step); as to) { <span class="text-caption" data-manifest-to>{{ to }}</span> }
                       @if (step.completed) {
                         <span class="text-caption">{{ step.changedAt | date: 'medium' }}</span>
                       } @else if (step.status === 'BOOKED' && laterDone(i) && shipment()?.bookingDate) {
@@ -360,7 +361,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
               <table class="mt">
                 <thead>
                   <tr>
-                    <th>Loading Sheet / THC No.</th><th>Status</th><th>Created</th><th>Dispatched</th>
+                    <th>Loading Sheet / THC No.</th><th>To</th><th>Status</th><th>Created</th><th>Dispatched</th>
                     <th>Received</th><th>Vehicle</th><th>Driver</th><th>CD No.</th><th></th>
                   </tr>
                 </thead>
@@ -368,6 +369,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
                   @for (d of movementDocs(); track d.manifest.id) {
                     <tr>
                       <td class="mt__strong">{{ d.manifest.manifestNumber }}</td>
+                      <td>{{ docTo(d.manifest) }}</td>
                       <td><span class="tag">{{ d.manifest.status }}</span></td>
                       <td>{{ d.createdAt | date: 'dd MMM yyyy, h:mm a' }}</td>
                       <td>{{ d.dispatchedAt ? (d.dispatchedAt | date: 'dd MMM yyyy, h:mm a') : '—' }}</td>
@@ -1241,6 +1243,18 @@ export class ShipmentView implements OnInit {
         });
       });
     });
+  }
+
+  /** Where the manifest of a fixed step goes: that of the entry the step shows, else the latest such entry. */
+  stepTo(step: TimelineStep): string | null {
+    const same = step.completed ? this.statusHistory().filter((h) => h.status === step.status) : [];
+    const entry = same.find((h) => h.changedAt === step.changedAt) ?? same[same.length - 1];
+    return entry ? manifestTo(entry) : null;
+  }
+  docTo(m: Manifest): string {
+    const branch = (id: string | null | undefined) => (id && this.branchOptions().find((o) => o.value === id)?.label) || null;
+    return this.statusHistory().find((h) => h.manifestId === m.id && h.manifestTo)?.manifestTo
+      ?? branch(m.deliveryBranchId) ?? m.destinationCity ?? '—';
   }
 
   stepIcon(step: JourneyStep): string | null {
