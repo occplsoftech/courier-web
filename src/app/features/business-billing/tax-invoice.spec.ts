@@ -36,9 +36,10 @@ function render(inv: Invoice, editable = false): HTMLElement {
 
 describe('amountInWords', () => {
   it('writes rupees the Indian way', () => {
-    expect(amountInWords(32249)).toBe('Thirty two thousand two hundred and forty nine rupees only');
-    expect(amountInWords(1250000)).toContain('Twelve lakh fifty thousand');
-    expect(amountInWords(0)).toMatch(/^Zero/);
+    expect(amountInWords(32249)).toBe('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
+    expect(amountInWords(1250000)).toContain('Twelve Lakh Fifty Thousand');
+    expect(amountInWords(0)).toBe('Zero Rupees Only');
+    expect(amountInWords(105.5)).toBe('One Hundred And Five Rupees And Fifty Paise Only');
   });
 });
 
@@ -52,8 +53,8 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toMatch(/CGST[^0-9]*9[^0-9]*%?[^0-9]*2,459\.70/);
     expect(text).toContain('4,919.40');
     expect(text).toContain('32,249.00');
-    expect(text).toContain('Thirty two thousand two hundred and forty nine rupees only');
-    expect(text).toContain('IGST TAX - 18%0.00');
+    expect(text).toContain('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
+    expect(text).toContain('SGST TAX - 9%2,459.70CGST TAX - 9%2,459.70IGST TAX - 18%0.00Total GST');
     expect(text).toContain('LAPTOP-SURFACE');
     expect(text).toContain('Pay on time.');
   });
