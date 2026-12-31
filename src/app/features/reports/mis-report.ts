@@ -32,6 +32,10 @@ const TABS: ReportTab[] = [
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
   { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 35,
     hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' },
+  { kind: 'NEW_ACCOUNT', label: 'New Account MIS', icon: 'account_balance_wallet', columns: 60,
+    hint: 'Booking, delivery, weights and sizes, every charge head, GST and grand total on one line.' },
+  { kind: 'NEW_BOOKING', label: 'New Shipment Booking', icon: 'assignment', columns: 34,
+    hint: 'Sender and receiver, branches, delivery person, status, amounts to collect and billing weight.' },
   { kind: 'UNBILLED', label: 'Unbilled Shipments', icon: 'pending_actions', columns: 51,
     hint: 'The Account MIS of business customers\' shipments that are not on an invoice yet. Tick shipments and generate the proforma.' }
 ];
@@ -74,7 +78,7 @@ export function presetRange(p: Preset, today: string): { from: string; to: strin
 const KEY_COLUMNS = new Set(['awbNo', 'awb', 'orderId']);
 
 /**
- * The MIS menu (`mis/mis`, `mis/account`, `mis/shipment`): one sheet of the company's MIS workbook per entry, for any booking-date
+ * The MIS menu (`mis/mis`, `mis/account`, `mis/shipment`, `mis/new-account`, `mis/new-booking`): one sheet of the company's MIS workbook per entry, for any booking-date
  * range, a page at a time on screen and the whole range as Excel with the workbook's own column headings. A branch user
  * sees their own branch's shipments (the backend decides); the company admin, finance and accounts pick any branch.
  */
@@ -501,7 +505,7 @@ export class MisReport implements OnInit {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${kind.toLowerCase()}-mis-${this.from()}-to-${this.to()}.xlsx`;
+        a.download = `${kind.toLowerCase().replace('_', '-')}-mis-${this.from()}-to-${this.to()}.xlsx`;
         a.click();
         URL.revokeObjectURL(url);
         this.exporting.set(false);

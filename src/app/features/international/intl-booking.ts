@@ -23,10 +23,10 @@ import { INTL_COUNTRIES } from './intl-countries';
 import { printIntlReceipt } from './intl-print';
 import { indianMobile, isEmail, isIntlPhone, isPincode, isZip, kycProblem } from './intl-validation';
 
-/** One editable box row: every field as typed. */
-export interface BoxRow { boxes: string; weightPerBox: string; lengthCm: string; widthCm: string; heightCm: string; chargeableWeight: string; }
+/** One editable box row: every field as typed. Weights are typed in grams, as in Quick Booking; the server gets kg. */
+export interface BoxRow { boxes: string; weightGrams: string; lengthCm: string; widthCm: string; heightCm: string; chargeableGrams: string; }
 
-const emptyRow = (): BoxRow => ({ boxes: '1', weightPerBox: '', lengthCm: '', widthCm: '', heightCm: '', chargeableWeight: '' });
+const emptyRow = (): BoxRow => ({ boxes: '1', weightGrams: '', lengthCm: '', widthCm: '', heightCm: '', chargeableGrams: '' });
 const CHARGE_KEYS = ['freight', 'destination', 'ess', 'transport', 'clearance', 'other'] as const;
 const GST_KEYS = ['cgst', 'sgst', 'igst'] as const;
 type ChargeKey = typeof CHARGE_KEYS[number] | typeof GST_KEYS[number];
@@ -43,6 +43,9 @@ const PAY_CASH_BILL: { value: IntlPayBy; label: string }[] = [
 ];
 
 const num = (s: string) => { const t = (s ?? '').toString().trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : NaN; };
+/** Typed grams as kg, the unit the server stores; null when nothing is typed. */
+const gramsToKg = (s: string) => { const g = num(s); return g === null ? null : g / 1000; };
+const kgToGrams = (kg: unknown) => Number(kg) ? String(Math.round(Number(kg) * 1000)) : '';
 
 /** Today's date in India, yyyy-MM-dd. */
 function todayIst(): string {
@@ -189,29 +192,31 @@ function todayIst(): string {
             <div class="sec__row"><h2 class="sec"><mat-icon>inventory_2</mat-icon> Boxes</h2>
               <button type="button" class="pill" (click)="addRow()" data-add-row><mat-icon>add</mat-icon> Add row</button></div>
             <div class="scroll"><table class="t">
-              <thead><tr><th>#</th><th>Boxes</th><th>Weight / box (kg)</th><th class="n">Actual (kg)</th><th>L × W × H (cm)</th><th>Chargeable (kg)</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th>Boxes</th><th>Weight / box (g)</th><th class="n">Actual (kg)</th><th>L × W × H (cm)</th><th>Chargeable (g)</th><th></th></tr></thead>
               <tbody>
                 @for (r of rows(); track $index; let i = $index) {
                   <tr [attr.data-row]="i">
                     <td>{{ i + 1 }}</td>
                     <td><input class="in sm" type="number" min="1" step="1" [attr.data-field]="'row' + i" [class.bad]="!!err('row' + i)" [value]="r.boxes" (input)="setRow(i, 'boxes', v($event))" aria-label="Boxes" /></td>
-                    <td><input class="in sm" type="number" min="0" step="0.001" [value]="r.weightPerBox" (input)="setRow(i, 'weightPerBox', v($event))" aria-label="Weight per box" /></td>
+                    <td><input class="in sm" inputmode="numeric" autocomplete="off" [value]="r.weightGrams" (input)="setGrams(i, 'weightGrams', $event)" aria-label="Weight per box in grams" />
+                      @if (kg(r.weightGrams); as k) { <small class="kg" data-box-kg>{{ k }} kg</small> }</td>
                     <td class="n">{{ weights()[i].actual }}</td>
                     <td class="lwh">
                       <input class="in xs" type="number" min="0" [value]="r.lengthCm" (input)="setRow(i, 'lengthCm', v($event))" aria-label="Length" placeholder="L" />
                       <input class="in xs" type="number" min="0" [value]="r.widthCm" (input)="setRow(i, 'widthCm', v($event))" aria-label="Width" placeholder="W" />
                       <input class="in xs" type="number" min="0" [value]="r.heightCm" (input)="setRow(i, 'heightCm', v($event))" aria-label="Height" placeholder="H" /></td>
-                    <td><input class="in sm" type="number" min="0" step="0.001" [value]="r.chargeableWeight" (input)="setRow(i, 'chargeableWeight', v($event))"
-                               [placeholder]="weights()[i].chargeable" aria-label="Chargeable weight" /></td>
+                    <td><input class="in sm" inputmode="numeric" autocomplete="off" [value]="r.chargeableGrams" (input)="setGrams(i, 'chargeableGrams', $event)"
+                               [placeholder]="grams(weights()[i].chargeable)" aria-label="Chargeable weight in grams" />
+                      @if (weights()[i].chargeable; as k) { <small class="kg" data-row-chargeable>{{ k }} kg</small> }</td>
                     <td><button type="button" class="ico" (click)="removeRow(i)" [disabled]="rows().length === 1" aria-label="Remove row"><mat-icon>delete</mat-icon></button></td>
                   </tr>
                 }
               </tbody>
               <tfoot><tr><td></td><td><b data-total-boxes>{{ totalBoxes() }}</b></td><td></td><td class="n"><b>{{ totalActual() }}</b></td><td></td>
-                <td><b data-total-chargeable>{{ totalChargeable() }}</b></td><td></td></tr></tfoot>
+                <td><b data-total-chargeable>{{ totalChargeable() }}</b> kg</td><td></td></tr></tfoot>
             </table></div>
             @for (r of rows(); track $index; let i = $index) { @if (err('row' + i); as m) { <small class="err" [attr.data-err]="'row' + i" role="alert">{{ m }}</small> } }
-            <p class="hint">Chargeable = the larger of actual and volumetric (L × W × H ÷ 5000 per box), or a higher weight you type. A non-document total is rounded up to the next full kg.</p>
+            <p class="hint">Chargeable = the larger of actual and volumetric (L × W × H ÷ 5000 per box), or a higher weight you type. Type weights in grams (1 kg = 1000). A non-document total is rounded up to the next full kg.</p>
           </section>
         </div>
 
@@ -273,7 +278,7 @@ function todayIst(): string {
     .in { height:42px; padding:0 10px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:var(--surface); color:var(--content-fg);
       font:400 15px var(--font-sans); min-width:0; width:100%; box-sizing:border-box; }
     .in[readonly] { background:var(--surface-muted); } .mono { font-family:var(--font-mono, monospace); letter-spacing:.04em; }
-    .in.sm { width:100px; } .in.xs { width:64px; } .lwh { display:flex; gap:4px; }
+    .in.sm { width:100px; } .in.xs { width:64px; } .lwh .in + .in { margin-left:4px; }
     .seg { display:flex; border:1px solid var(--surface-border); border-radius:var(--r-pill); padding:3px; background:var(--surface); }
     .seg button { flex:1; border:0; background:none; padding:7px 10px; border-radius:var(--r-pill); font:600 14px var(--font-sans); color:var(--content-muted); cursor:pointer; }
     .seg button.on { background:var(--content-fg); color:var(--surface); }
@@ -291,6 +296,8 @@ function todayIst(): string {
     .scroll { overflow-x:auto; } .t { width:100%; border-collapse:collapse; }
     .t th, .t td { text-align:left; padding:6px; border-bottom:1px solid var(--surface-border); font:400 14px var(--font-sans); white-space:nowrap; }
     .t th { color:var(--content-muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; } .n { text-align:right; }
+    .t tbody td { vertical-align:baseline; }
+    .t .kg { display:block; margin-top:2px; font-size:12px; color:var(--content-muted); }
     .t tfoot td { border-bottom:0; }
     .hint { margin:6px 0 0; font:400 13px var(--font-sans); color:var(--content-muted); }
     .warn { display:flex; align-items:center; gap:8px; margin:0; padding:10px 14px; border-radius:var(--r-field); background:var(--warning-bg, #fff6e0); color:var(--content-fg); }
@@ -400,8 +407,8 @@ export class IntlBooking {
   protected readonly fuelPercent = computed(() => Number(this.courier()?.fuelSurchargePercent ?? 0));
   protected readonly countryInfo = computed(() => INTL_COUNTRIES.find((c) => c.code === this.country()) ?? null);
   protected readonly weights = computed(() => this.rows().map((r) => lineWeights({
-    boxes: num(r.boxes) ?? 0, weightPerBox: num(r.weightPerBox) ?? 0, lengthCm: num(r.lengthCm), widthCm: num(r.widthCm),
-    heightCm: num(r.heightCm), chargeableWeight: num(r.chargeableWeight)
+    boxes: num(r.boxes) ?? 0, weightPerBox: gramsToKg(r.weightGrams) ?? 0, lengthCm: num(r.lengthCm), widthCm: num(r.widthCm),
+    heightCm: num(r.heightCm), chargeableWeight: gramsToKg(r.chargeableGrams)
   })));
   protected readonly totalBoxes = computed(() => this.rows().reduce((s, r) => s + (Math.trunc(num(r.boxes) ?? 0) || 0), 0));
   protected readonly totalActual = computed(() => round3(this.weights().reduce((s, w) => s + w.actual, 0)));
@@ -482,11 +489,11 @@ export class IntlBooking {
     this.ceZip.set(text(s.consigneeZipcode));
     this.ceContact.set(text(s.consigneeContact));
     this.ceEmail.set(text(s.consigneeEmail));
-    const rows = (s.packages ?? []).map((p): BoxRow => ({ boxes: String(p.boxes), weightPerBox: amount(p.weightPerBox),
-      lengthCm: amount(p.lengthCm), widthCm: amount(p.widthCm), heightCm: amount(p.heightCm), chargeableWeight: '' }));
+    const rows = (s.packages ?? []).map((p): BoxRow => ({ boxes: String(p.boxes), weightGrams: kgToGrams(p.weightPerBox),
+      lengthCm: amount(p.lengthCm), widthCm: amount(p.widthCm), heightCm: amount(p.heightCm), chargeableGrams: '' }));
     // Only the total of the chargeable weights is stored, not the row a higher one was typed on: the last row takes the rest.
     const extra = round3(Number(s.chargeableWeight) - (s.packages ?? []).reduce((t, p) => t + Number(p.chargeableWeight), 0));
-    if (rows.length && extra > 0) rows[rows.length - 1].chargeableWeight = String(round3(Number(s.packages![rows.length - 1].chargeableWeight) + extra));
+    if (rows.length && extra > 0) rows[rows.length - 1].chargeableGrams = kgToGrams(Number(s.packages![rows.length - 1].chargeableWeight) + extra);
     this.rows.set(rows.length ? rows : [emptyRow()]);
     this.charges.set({ freight: amount(s.freight), destination: amount(s.destination), ess: amount(s.ess), transport: amount(s.transport),
       clearance: amount(s.clearance), other: amount(s.other), cgst: amount(s.cgst), sgst: amount(s.sgst), igst: amount(s.igst) });
@@ -541,6 +548,16 @@ export class IntlBooking {
   protected removeRow(i: number): void {
     this.rows.update((r) => r.length > 1 ? r.filter((_, j) => j !== i) : r);
   }
+
+  /** Whole grams only, as in Quick Booking. */
+  protected setGrams(i: number, key: 'weightGrams' | 'chargeableGrams', e: Event): void {
+    const el = e.target as HTMLInputElement;
+    el.value = el.value.replace(/\D/g, '').slice(0, 9);
+    this.setRow(i, key, el.value);
+  }
+
+  protected kg(grams: string): number | null { return gramsToKg(grams); }
+  protected grams(kg: number): string { return kgToGrams(kg); }
 
   protected setRow(i: number, key: keyof BoxRow, value: string): void {
     this.rows.update((r) => r.map((row, j) => j === i ? { ...row, [key]: value } : row));
@@ -611,15 +628,14 @@ export class IntlBooking {
     if (!blank(this.ceEmail()) && !isEmail(this.ceEmail())) e['ceEmail'] = 'Enter a valid email.';
 
     for (const [i, r] of this.rows().entries()) {
-      const boxes = num(r.boxes), wt = num(r.weightPerBox);
+      const boxes = num(r.boxes), wt = num(r.weightGrams);
       const dims = [r.lengthCm, r.widthCm, r.heightCm].map(num);
       const given = dims.filter((d) => d !== null && d !== 0).length;
       let m: string | null = null;
       if (boxes === null || !Number.isInteger(boxes) || boxes < 1) m = `Row ${i + 1}: enter the number of boxes (1 or more).`;
-      else if (wt === null || !(wt > 0)) m = `Row ${i + 1}: enter the weight per box (more than 0 kg).`;
+      else if (wt === null || !(wt > 0)) m = `Row ${i + 1}: enter the weight per box in grams (more than 0).`;
       else if (dims.some((d) => d !== null && !(d >= 0))) m = `Row ${i + 1}: the length, width and height must be more than 0 cm.`;
       else if (given !== 0 && given !== 3) m = `Row ${i + 1}: enter all of length, width and height, or none.`;
-      else if (num(r.chargeableWeight) !== null && !(num(r.chargeableWeight)! >= 0)) m = `Row ${i + 1}: the chargeable weight is not valid.`;
       if (m) e['row' + i] = m;
     }
     const c = this.charges();
@@ -667,8 +683,8 @@ export class IntlBooking {
       consigneeContact: this.consigneePhone(),
       consigneeEmail: this.ceEmail().trim() || null,
       packages: this.rows().map((r) => ({
-        boxes: Number(r.boxes), weightPerBox: Number(r.weightPerBox), lengthCm: num(r.lengthCm) || null, widthCm: num(r.widthCm) || null,
-        heightCm: num(r.heightCm) || null, chargeableWeight: num(r.chargeableWeight) || null
+        boxes: Number(r.boxes), weightPerBox: gramsToKg(r.weightGrams)!, lengthCm: num(r.lengthCm) || null, widthCm: num(r.widthCm) || null,
+        heightCm: num(r.heightCm) || null, chargeableWeight: gramsToKg(r.chargeableGrams) || null
       })),
       charges: {
         freight: num(c.freight), destination: num(c.destination), ess: num(c.ess), transport: num(c.transport),

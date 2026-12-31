@@ -10,6 +10,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { MisReport, monthStartIst, presetRange } from './mis-report';
 import { MisTable } from './mis-report.service';
+import { NAVIGATION } from '@core/navigation/navigation.config';
 
 function table(over: Partial<MisTable> = {}): MisTable {
   return {
@@ -68,6 +69,30 @@ describe('MisReport', () => {
     const req = http.expectOne((r) => r.url.endsWith('/mis-reports/account'));
     expect(req.request.params.get('branchId')).toBe('b1');
     expect(req.request.params.get('page')).toBe('0');
+  });
+
+  it('New Account MIS and New Shipment Booking open for a branch user, and download under their own name', () => {
+    for (const [kind, title, file] of [['NEW_ACCOUNT', 'New Account MIS', 'new-account-mis-'], ['NEW_BOOKING', 'New Shipment Booking', 'new-booking-mis-']]) {
+      TestBed.resetTestingModule();
+      const { c, http, el } = setup(false, kind);
+      expect(el.querySelector('h1')!.textContent).toContain(title);
+      http.expectOne((r) => r.url.endsWith(`/mis-reports/${kind.toLowerCase()}`)).flush({ success: true, data: table() });
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      let name = '';
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download; });
+      c.download();
+      http.expectOne((r) => r.url.endsWith(`/mis-reports/${kind.toLowerCase()}/export`)).flush(new Blob(['x']));
+      expect(name.startsWith(file)).toBe(true);
+      click.mockRestore();
+    }
+  });
+
+  it('the MIS menu shows both to all company staff', () => {
+    const mis = NAVIGATION.find((n) => n.id === 'mis')!.children!;
+    for (const route of ['/mis/new-account', '/mis/new-booking']) {
+      expect(mis.find((n) => n.route === route)).toMatchObject({ companyStaff: true });
+    }
   });
 
   it('a branch user has no branch picker', () => {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
 import { Observable, catchError, concatMap, from, map, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -10,6 +11,7 @@ import { clientPager } from '@shared/utils/client-pager';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BookingChargeService, CustomerChargeRow, NO_SETTINGS } from './booking-charge.service';
+import { CopyChargesDialog } from './copy-charges-dialog';
 import { COLUMNS, CellKey, Cells, ChargeColumn, cellsOf, fuelOnText, inheritedCell, rowInput, withCell } from './customer-charge-cells';
 
 interface Row {
@@ -43,6 +45,7 @@ const isDirty = (r: Row) => changedKeys(r).length > 0;
           <p class="text-caption">Each business customer's own charges. Change any cell, then Save all. New bookings use the saved values.</p></div>
         <div class="page__actions">
           <app-button variant="stroked" icon="download" [disabled]="!filtered().length" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="content_copy" [disabled]="loading() || saving()" (pressed)="copyCharges()">Copy charges</app-button>
           <app-button variant="stroked" icon="undo" [disabled]="!dirtyCount() || saving()" (pressed)="undoAll()">Undo changes</app-button>
           <app-button icon="save" [loading]="saving()" [disabled]="!dirtyCount()" (pressed)="saveAll()">
             Save all{{ dirtyCount() ? ' (' + dirtyCount() + ')' : '' }}</app-button>
@@ -163,6 +166,7 @@ export class CustomerCharges implements OnInit {
   private readonly masters = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly columns = COLUMNS;
   protected readonly dirty = isDirty;
@@ -277,6 +281,15 @@ export class CustomerCharges implements OnInit {
     this.patch(id, (r) => ({ ...r, value: withCell(r.value, r.original, key, text), state: 'idle', message: null }));
   }
   private patch(id: string, f: (r: Row) => Row): void { this.rows.update((rows) => rows.map((r) => r.id === id ? f(r) : r)); }
+
+  /** Copies saved charges, so typed ones are saved or undone first. */
+  protected copyCharges(): void {
+    if (this.dirtyCount()) { this.notify.error('Save or undo your changes first.'); return; }
+    const customers = new Set(this.filtered().map((r) => r.customerId));
+    this.dialog.open(CopyChargesDialog, {
+      data: { fromCustomerId: this.search().trim() && customers.size === 1 ? [...customers][0] : null }, autoFocus: false, panelClass: 'app-dialog'
+    }).afterClosed().subscribe((to?: string[] | null) => { if (to) this.load(); });
+  }
 
   protected undoAll(): void {
     this.rows.update((rows) => rows.map((r) => isDirty(r) ? { ...r, value: { ...r.original }, state: 'idle', message: null } : r));
