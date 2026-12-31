@@ -26,14 +26,16 @@ const sample = (over: Partial<Invoice> = {}): Invoice => ({
   ...over
 } as Invoice);
 
-function render(inv: Invoice, editable = false): HTMLElement {
+function fixture(inv: Invoice, editable = false) {
   TestBed.configureTestingModule({ imports: [TaxInvoiceSheet], providers: [provideRouter([])] });
   const f = TestBed.createComponent(TaxInvoiceSheet);
   f.componentRef.setInput('invoice', inv);
   f.componentRef.setInput('editable', editable);
   f.detectChanges();
-  return f.nativeElement as HTMLElement;
+  return f;
 }
+
+function render(inv: Invoice, editable = false): HTMLElement { return fixture(inv, editable).nativeElement as HTMLElement; }
 
 describe('amountInWords', () => {
   it('writes rupees the Indian way', () => {
@@ -114,16 +116,20 @@ describe('TaxInvoiceSheet', () => {
     expect(rows(render(sample()))).toEqual([['IRN No. :'], ['Ack No. :', 'Ack Date :']]);
   });
 
-  it('titles a proforma and links its shipments to the booking', () => {
-    const el = render(sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL', invoiceNumber: 'PF/2026-27/0001' }), true);
+  it('titles a proforma; a shipment number opens the form with its charges', () => {
+    const f = fixture(sample({ proforma: true, approvalStatus: 'PENDING_APPROVAL', invoiceNumber: 'PF/2026-27/0001' }), true);
+    const el = f.nativeElement as HTMLElement;
     expect(el.textContent).toContain('PROFORMA INVOICE');
-    const link = el.querySelector('a[href*="/shipments/s1/edit"]');
-    expect(link?.textContent).toContain('4002025142511');
-    expect(link?.getAttribute('href')).toContain('returnUrl=');
+    const asked: string[] = [];
+    f.componentInstance.edit.subscribe((l) => asked.push(l.id));
+    const link = el.querySelector<HTMLButtonElement>('button.ti-link')!;
+    expect(link.textContent).toContain('4002025142511');
+    link.click();
+    expect(asked).toEqual(['l1']);
   });
 
   it('shows plain shipment numbers on a final invoice', () => {
-    expect(render(sample()).querySelector('a[href*="/shipments/"]')).toBeNull();
+    expect(render(sample()).querySelector('.ti-link')).toBeNull();
   });
 
   it('prints the city without the area, and the date on one line', () => {

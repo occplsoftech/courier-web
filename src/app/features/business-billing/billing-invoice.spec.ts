@@ -5,6 +5,8 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { describe, expect, it, vi } from 'vitest';
 import { environment } from '@env/environment';
 import { PermissionService } from '@core/auth/permission.service';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { BillingInvoice } from './billing-invoice';
 
 const URL = `${environment.apiBaseUrl}/customer-invoices/i1`;
@@ -62,5 +64,22 @@ describe('Proforma edit: IRN, Ack No. and Ack Date', () => {
     c['eIrn'].setValue(''); c['eAckNo'].setValue(''); c['eAckDate'].setValue('');
     c['saveEdit']();
     expect(http.expectOne((r) => r.method === 'PUT').request.body).toMatchObject({ irn: null, ackNo: null, ackDate: null });
+  });
+});
+
+describe('Proforma: edit a shipment\'s charges', () => {
+  it('sends the charges, and opens the form again with the typed values when the server refuses', () => {
+    const { http, c } = setUp(proforma({ tax: { gstPercent: 18, intraState: true } }));
+    const values = { reason: 'agreed' };
+    const results = [{ body: { charges: { freight: 1 }, reason: 'agreed' }, values }, undefined];
+    const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(() => ({ afterClosed: () => of(results.shift()) }) as never);
+    const line = { id: 'l1', shipmentId: 's1', shipmentNumber: 'S1' };
+    c['editLine'](line);
+    expect(open.mock.calls[0][1]!.data).toMatchObject({ line, tax: { gstPercent: 18 }, returnUrl: '/business-customer/billing/i1' });
+    const req = http.expectOne(`${URL}/lines/l1/booking`);
+    expect(req.request.body).toEqual({ charges: { freight: 1 }, reason: 'agreed' });
+    req.flush({ message: 'at most 10% below' }, { status: 422, statusText: 'Unprocessable' });
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open.mock.calls[1][1]!.data).toMatchObject({ line, values, error: 'at most 10% below' });
   });
 });

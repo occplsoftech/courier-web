@@ -22,8 +22,7 @@ import { CompanyProfileService } from '@features/company/company-profile.service
 import { BusinessBillingService } from './business-billing.service';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 import { MatDialog } from '@angular/material/dialog';
-import { InvoiceLineBookingEdit } from '@core/models/customer-invoice.model';
-import { ProformaLineEditDialog } from './proforma-line-edit-dialog';
+import { LineEditData, LineEditResult, ProformaLineEditDialog } from './proforma-line-edit-dialog';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
 
@@ -69,8 +68,8 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
         @if (inv()!.status !== 'CANCELLED') {
           <div class="inv-banner inv-noprint" [class.inv-banner--warn]="inv()!.approvalStatus === 'PENDING_APPROVAL' || inv()!.emailStatus === 'FAILED' || inv()!.emailStatus === 'NO_EMAIL'">
             @if (inv()!.approvalStatus === 'PENDING_APPROVAL') {
-              <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number to correct its
-              booking, or ✎ to change its consignee, destination, weight, pieces or charges here — this proforma follows the change. <strong>Create invoice</strong> makes it final as
+              <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number or ✎ to change
+              its consignee, destination, weight, pieces or any charge — GST is worked out again and this proforma follows the change. <strong>Create invoice</strong> makes it final as
               <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }} and e-mails it to
               {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is final.
             } @else {
@@ -104,7 +103,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
           </app-card>
         }
         <div class="inv-sheet">
-          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl"
+          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()"
             (remove)="removeLine($event)" (edit)="editLine($event)" />
           <div class="inv-totals inv-noprint">
             <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
@@ -405,13 +404,14 @@ export class BillingInvoice implements OnInit {
   }
 
   /** ✎ on a proforma line (IS015): edit its booking in a small form; saving changes the booking and this proforma follows. */
-  protected editLine(line: InvoiceLine): void {
-    this.dialog.open<ProformaLineEditDialog, InvoiceLine, InvoiceLineBookingEdit | undefined>(ProformaLineEditDialog,
-      { data: line, autoFocus: false, panelClass: 'app-dialog' }).afterClosed().subscribe((body) => {
-      if (!body) return;
-      this.billing.editLineBooking(this.id, line.id, body).subscribe({
+  protected editLine(line: InvoiceLine, again: Pick<LineEditData, 'values' | 'error'> = {}): void {
+    this.dialog.open<ProformaLineEditDialog, LineEditData, LineEditResult | undefined>(ProformaLineEditDialog,
+      { data: { line, tax: this.inv()?.tax, returnUrl: this.returnUrl, ...again }, autoFocus: false, panelClass: 'app-dialog' }).afterClosed().subscribe((r) => {
+      if (!r) return;
+      this.billing.editLineBooking(this.id, line.id, r.body).subscribe({
         next: (i) => { this.set(i); this.notify.success(`Booking ${line.shipmentNumber} updated; the proforma follows it.`); },
-        error: (e) => this.notify.error(e?.error?.message ?? 'Could not update the booking.')
+        // Refused (e.g. past the company's amount limits): the form opens again with what was typed and the reason.
+        error: (e) => this.editLine(line, { values: r.values, error: e?.error?.message ?? 'Could not update the booking.' })
       });
     });
   }

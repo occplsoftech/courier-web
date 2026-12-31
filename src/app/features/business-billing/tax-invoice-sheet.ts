@@ -1,7 +1,6 @@
 import { reportCity } from '@shared/utils/report-city';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { Invoice, InvoiceLine, InvoiceLineCharges } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
 import { properCase } from './proper-case';
@@ -22,8 +21,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
  * supply, bank details, the summary of freight with CGST + SGST or IGST, round-off, grand total in words, signatures;
  * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, the charge breakup — freight,
  * docket, mathadi, packing, fuel surcharge, FOV, ODA, other; columns that are zero on every line are left out — and the
- * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable its shipment numbers open the booking for
- * editing, ✎ edits a line's booking in a small form (`edit`, IS015) and ✕ takes a shipment off it (`remove`).
+ * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable a shipment number
+ * or ✎ edits the line's booking and charges in a small form (`edit`, IS015) and ✕ takes a shipment off it (`remove`).
  * Neither prints. Labels are in title case, dates dd-MM-yyyy, and a state, city or mode saved in capitals prints as "Maharashtra";
  * names and addresses print exactly as saved. The company stamp (Invoice settings) prints above the signature.
  */
@@ -31,7 +30,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
   selector: 'app-tax-invoice-sheet',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, RouterLink],
+  imports: [DatePipe, DecimalPipe],
   template: `
     @let i = invoice();
     @let co = i.issuer;
@@ -154,8 +153,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
               <td class="ti-date">{{ l.bookingDate | date: 'dd-MM-yyyy' }}</td>
               <td>
                 @if (editable()) {
-                  <a class="ti-link" [routerLink]="['/shipments', l.shipmentId, 'edit']" [queryParams]="{ returnUrl: returnUrl() }"
-                     title="Edit this booking; the proforma follows the change">{{ l.shipmentNumber }}</a>
+                  <button type="button" class="ti-link" (click)="edit.emit(l)"
+                     title="Edit this shipment's charges and booking; the proforma follows the change">{{ l.shipmentNumber }}</button>
                 } @else { {{ l.shipmentNumber }} }
               </td>
               <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
@@ -233,7 +232,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-pen:hover, .ti-pen:focus-visible { background:#e1effe; }
     .ti-x__btn { border:0; background:none; color:#b42318; font-size:14px; line-height:1; cursor:pointer; padding:2px 4px; border-radius:4px; }
     .ti-x__btn:hover, .ti-x__btn:focus-visible { background:#fee4e2; }
-    .ti-link { color:#1a56db; font-weight:600; text-decoration:underline; }
+    .ti-link { border:0; padding:0; background:none; cursor:pointer; font:inherit; color:#1a56db; font-weight:600; text-decoration:underline; }
     .ti-terms { padding:10px 12px; } .ti-terms ol { margin:8px 0 0; padding-left:20px; font-size:11px; } .ti-terms li { margin:3px 0; }
     @media print {
       :host { font-size:11px; }
@@ -250,10 +249,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
 export class TaxInvoiceSheet {
   readonly invoice = input.required<Invoice>();
   readonly logo = input<string | null>(null);
-  /** Shipment numbers open the booking for editing (proformas). */
+  /** Shipment numbers and ✎ edit the line's booking and charges (proformas). */
   readonly editable = input(false);
-  /** Where the booking editor returns after saving. */
-  readonly returnUrl = input('/business-customer/billing');
   /** ✕ on a line: take that shipment off the proforma (the parent confirms and calls the backend). */
   readonly remove = output<InvoiceLine>();
   /** ✎ on a line (IS015): edit that booking from the proforma (the parent opens the form and calls the backend). */
