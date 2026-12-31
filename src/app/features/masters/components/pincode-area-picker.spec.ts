@@ -59,6 +59,29 @@ describe('PincodeAreaPicker', () => {
     expect(c['areas']()).toEqual([{ value: 'area-1', label: 'Kothrud (KOTHRUD)' }]);
   });
 
+  it('editing: starts at the pincode\'s own state and district and keeps its area until a city is picked', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(), { provide: NotificationService, useValue: notify }]
+    });
+    const f = TestBed.createComponent(PincodeAreaPicker);
+    const areaId = new FormControl<string | null>('area-old');
+    f.componentRef.setInput('control', areaId);
+    f.componentRef.setInput('startStateId', 'st-tn');
+    f.componentRef.setInput('startDistrictId', 'd-tvl');
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    list(http, '/global-masters/states').flush(page([{ id: 'st-mh', name: 'Maharashtra', code: 'MH' }, { id: 'st-tn', name: 'Tamil Nadu', code: 'TN' }]));
+    expect(c['state'].value).toBe('st-tn');
+    list(http, '/global-masters/districts').flush(page([{ id: 'd-tvl', name: 'Tiruvallur', code: 'TVL' }]));
+    expect(c['district'].value).toBe('d-tvl');
+    list(http, '/global-masters/cities').flush(page([{ id: 'c-1', name: 'Poonamallee', code: 'POO' }]));
+    expect(areaId.value).toBe('area-old');
+    c['state'].setValue('st-mh');
+    list(http, '/global-masters/districts').flush(page([{ id: 'd-pune', name: 'Pune', code: 'PUNE' }]));
+    expect(c['district'].value).toBeNull();
+  });
+
   it('adds a new area in the chosen city and selects it', () => {
     const { c, http, areaId } = setup();
     list(http, '/global-masters/states').flush(page([]));

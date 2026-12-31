@@ -39,6 +39,20 @@ type PincodeLookupState =
             @for (field of group.fields; track field.key) {
               <app-master-field [field]="field" [control]="controlFor(field.key)"
                                 [options]="optionsFor(field)" />
+              @if (isPincodePlaceField(field)) {
+                <div class="mform__lookup">
+                  <span>Now filed under: <strong>{{ currentPlace() }}</strong></span>
+                  <button type="button" class="mform__link" (click)="togglePlaceChange()">
+                    {{ areaManual() ? 'Keep the current place' : 'Change state, district or area' }}
+                  </button>
+                </div>
+                @if (areaManual()) {
+                  <div class="mform__picker">
+                    <app-pincode-area-picker [control]="controlFor('areaId')" [pincode]="controlFor('code').value"
+                                             [startStateId]="recordText('stateId')" [startDistrictId]="recordText('districtId')" />
+                  </div>
+                }
+              }
               @if (isPincodeCodeField(field)) {
                 <div class="mform__lookup">
                   @switch (pincodeLookup().status) {
@@ -140,7 +154,8 @@ export class MasterForm implements OnInit {
    *  page's "Areas served" card shows after creation, primary first. Nothing here is
    *  saved until the pincode itself is; ODA is only ever set from the detail page. */
   readonly pincodeAreaPreview = signal<PincodeAreaPreview[]>([]);
-  /** Pincode create: the user chose to pick the Area by hand (or add a new one) instead of the postal match. */
+  /** The user chose to pick the Area by hand (or add a new one): instead of the postal match on create, or to move
+   *  the pincode to another state, district or area on edit. */
   readonly areaManual = signal(false);
   /** Pincode create: the State → District → City → Area picker, with "New area", replaces the plain Area dropdown
    *  (which could only list the first 100 areas) whenever the Area is not taken from the postal match. */
@@ -297,6 +312,27 @@ export class MasterForm implements OnInit {
 
   isPincodeCodeField(field: MasterField): boolean {
     return this.def().key === 'pincodes' && field.key === 'code' && !this.record();
+  }
+
+  /** Pincode edit: the place it is filed under, and the button to change it, sit below the pincode. */
+  isPincodePlaceField(field: MasterField): boolean {
+    return this.def().key === 'pincodes' && field.key === 'code' && !!this.record();
+  }
+
+  currentPlace(): string {
+    return ['areaName', 'districtName', 'stateName'].map((k) => this.recordText(k)).filter(Boolean).join(', ') || 'no place';
+  }
+
+  recordText(key: string): string | null {
+    const value = this.record()?.[key];
+    return typeof value === 'string' && value ? value : null;
+  }
+
+  /** Opens the picker, or closes it and puts the saved area back. */
+  togglePlaceChange(): void {
+    if (this.areaManual()) this.controlFor('areaId').setValue(this.recordText('areaId'));
+    this.areaManual.update((open) => !open);
+    this.blocked.set('');
   }
 
   controlFor(key: string): FormControl {
