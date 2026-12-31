@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulati
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -22,8 +22,8 @@ import { CompanyProfileService } from '@features/company/company-profile.service
 import { BusinessBillingService } from './business-billing.service';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 import { MatDialog } from '@angular/material/dialog';
-import { InvoiceLineBookingEdit } from '@core/models/customer-invoice.model';
-import { ProformaLineEditDialog } from './proforma-line-edit-dialog';
+import { eInvoiceDifferences, readEInvoiceFile, readSignedQr } from './e-invoice';
+import { LineEditData, LineEditResult, ProformaLineEditDialog } from './proforma-line-edit-dialog';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
 
@@ -69,8 +69,9 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
         @if (inv()!.status !== 'CANCELLED') {
           <div class="inv-banner inv-noprint" [class.inv-banner--warn]="inv()!.approvalStatus === 'PENDING_APPROVAL' || inv()!.emailStatus === 'FAILED' || inv()!.emailStatus === 'NO_EMAIL'">
             @if (inv()!.approvalStatus === 'PENDING_APPROVAL') {
-              <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number to correct its
-              booking, or ✎ to change its consignee, destination, weight, pieces or charges here — this proforma follows the change. <strong>Create invoice</strong> makes it final as
+              @if (savedDiffs().length) { <p class="inv-qr__warn" role="alert"><strong>The e-invoice QR code does not match this invoice:</strong> {{ savedDiffs().join('; ') }}. Correct it before you create the invoice.</p> }
+              <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number or ✎ to change
+              its consignee, destination, weight, pieces or any charge — GST is worked out again and this proforma follows the change. <strong>Create invoice</strong> makes it final as
               <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }} and e-mails it to
               {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is final.
             } @else {
@@ -90,6 +91,18 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <app-input [control]="ePo" label="PO number" [maxLength]="50" />
               <app-input [control]="ePoDate" label="PO Date" type="date" />
               <app-input [control]="eVendor" label="Vendor code" [maxLength]="50" />
+              <app-input class="inv-edit__full" [control]="eIrn" label="IRN No." [maxLength]="100" placeholder="64 letters and numbers from the e-invoice portal" />
+              <div class="inv-edit__pair">
+                <app-input [control]="eAckNo" label="Ack No." [maxLength]="30" />
+                <app-input [control]="eAckDate" label="Ack Date" type="date" />
+              </div>
+              <div class="inv-edit__full inv-qr">
+                <label class="inv-upload inv-qr__pick">{{ eQr() ? 'Change the e-invoice file' : 'Add e-invoice file (fills IRN, Ack and QR code)' }}
+                  <input type="file" accept=".json,application/json,image/*" (change)="readEInvoice($any($event.target))" /></label>
+                <span class="inv-file__n">The JSON file from the e-invoice portal, or a screenshot of its QR code (type the Ack No. yourself then).</span>
+                @if (eQr()) { <span class="inv-qr__ok">✓ QR code added</span> <button type="button" class="inv-qr__x" (click)="eQr.set(null)">Remove QR code</button> }
+                @if (editDiffs(); as d) { @if (d.length) { <p class="inv-qr__warn" role="alert">Check this file: {{ d.join('; ') }}.</p> } }
+              </div>
               <app-input class="inv-edit__wide" [control]="eRemarks" label="Remarks" [maxLength]="255" />
               <div class="inv-pay__actions">
                 <app-button icon="save" [loading]="savingEdit()" (pressed)="saveEdit()">Save</app-button>
@@ -99,7 +112,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
           </app-card>
         }
         <div class="inv-sheet">
-          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()" [returnUrl]="returnUrl"
+          <app-tax-invoice-sheet [invoice]="inv()!" [logo]="logo()" [editable]="!!inv()!.proforma && canApprove()"
             (remove)="removeLine($event)" (edit)="editLine($event)" />
           <div class="inv-totals inv-noprint">
             <p><span>Invoice total</span><strong>₹{{ inv()!.totalAmount | number: '1.2-2' }}</strong></p>
@@ -150,6 +163,14 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
   styles: [`
     .inv-edit { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 16px; align-items:end; }
     .inv-edit__wide { grid-column:span 2; }
+    .inv-edit__full { grid-column:1 / -1; }
+    .inv-qr { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+    .inv-qr__pick { position:relative; font:600 14px var(--font-sans); } .inv-qr__pick input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .inv-qr__pick:focus-within { outline:2px solid var(--brand-600); outline-offset:3px; border-radius:4px; }
+    .inv-qr__ok { color:var(--success); font:600 13px var(--font-sans); }
+    .inv-qr__x { border:0; background:none; padding:0; color:var(--danger); font:600 13px var(--font-sans); cursor:pointer; }
+    .inv-qr__warn { flex-basis:100%; margin:0 0 6px; color:var(--danger); font:500 13px var(--font-sans); }
+    .inv-edit__pair { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
     @media (max-width:960px){ .inv-edit { grid-template-columns:1fr; } .inv-edit__wide { grid-column:auto; } }
     .inv-sheet { background:#fff; border:1px solid var(--surface-border); border-radius:var(--r-field); padding:16px; margin-bottom:16px; overflow-x:auto; }
     .inv-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
@@ -218,6 +239,23 @@ export class BillingInvoice implements OnInit {
   protected readonly ePo = new FormControl<string>('', { nonNullable: true });
   protected readonly ePoDate = new FormControl<string>('', { nonNullable: true });
   protected readonly eVendor = new FormControl<string>('', { nonNullable: true });
+  protected readonly eIrn = new FormControl<string>('', { nonNullable: true });
+  protected readonly eAckNo = new FormControl<string>('', { nonNullable: true });
+  protected readonly eAckDate = new FormControl<string>('', { nonNullable: true });
+  protected readonly eQr = signal<string | null>(null);
+  private readonly eNumberNow = toSignal(this.eNumber.valueChanges, { initialValue: '' });
+  private readonly eDateNow = toSignal(this.eDate.valueChanges, { initialValue: '' });
+  /** Where the file chosen on Edit differs from what is typed there. */
+  protected readonly editDiffs = computed(() => {
+    const i = this.inv();
+    this.eNumberNow(); this.eDateNow(); this.editing();
+    return i ? eInvoiceDifferences(this.eQr(), i, this.eNumber.value.trim() || i.suggestedInvoiceNumber || '', this.eDate.value || i.invoiceDate) : [];
+  });
+  /** The same for the saved proforma: a charge edited after the IRN was generated shows up here. */
+  protected readonly savedDiffs = computed(() => {
+    const i = this.inv();
+    return i ? eInvoiceDifferences(i.signedQr, i, i.plannedInvoiceNumber || i.suggestedInvoiceNumber || '', i.invoiceDate) : [];
+  });
   protected readonly eRemarks = new FormControl<string>('', { nonNullable: true });
   protected readonly proof = signal<File | null>(null);
   protected readonly methodOpts = METHOD_OPTS;
@@ -275,17 +313,53 @@ export class BillingInvoice implements OnInit {
     this.ePo.setValue(i.poNumber ?? '');
     this.ePoDate.setValue(i.poDate ?? '');
     this.eVendor.setValue(i.vendorCode ?? '');
+    this.eIrn.setValue(i.irn ?? '');
+    this.eAckNo.setValue(i.ackNo ?? '');
+    this.eAckDate.setValue(i.ackDate ?? '');
+    this.eQr.set(i.signedQr ?? null);
     this.eRemarks.setValue(i.remarks ?? '');
     this.editing.set(true);
   }
 
+  /** The portal's JSON file or a picture of its QR code: fills the IRN, Ack No., Ack Date and the QR code. Saved with Save. */
+  protected async readEInvoice(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';   // the same file can be chosen again
+    if (!file) return;
+    try {
+      const e = await readEInvoiceFile(file, this.eNumber.value.trim());
+      // A picture has no Ack No.: one typed for the same IRN stays, one of another IRN does not.
+      const same = this.eIrn.value.replace(/\s+/g, '').toLowerCase() === e.irn.toLowerCase();
+      this.eIrn.setValue(e.irn);
+      if (e.ackNo || !same) this.eAckNo.setValue(e.ackNo ?? '');
+      if (e.ackDate || !same) this.eAckDate.setValue(e.ackDate ?? '');
+      this.eQr.set(e.signedQr);
+      this.notify.success(e.ackNo ? 'E-invoice details filled in. Check them and save.' : 'QR code read. Type the Ack No. and save.');
+    } catch (err) {
+      this.notify.error((err as Error).message);
+    }
+  }
+
   protected saveEdit(): void {
+    // Copied from the portal or a PDF it can carry spaces; the box is longer than 64 so none of the code is cut off.
+    const irn = this.eIrn.value.replace(/\s+/g, '');
+    if (!/^[0-9A-Za-z]{0,64}$/.test(irn)) {
+      this.notify.error(`The IRN can have letters and numbers only, at most 64 (this one has ${irn.length} characters).`);
+      return;
+    }
+    const qr = this.eQr();
+    if (qr && readSignedQr(qr)?.irn.toLowerCase() !== irn.toLowerCase()) {
+      this.notify.error('The QR code belongs to a different IRN. Add the e-invoice file again, or remove the QR code.');
+      return;
+    }
     this.savingEdit.set(true);
     this.billing.updateProforma(this.id, {
       invoiceNumber: this.eNumber.value.trim() || null, invoiceDate: this.eDate.value || null,
       creditDays: this.eCredit.value == null ? null : Number(this.eCredit.value),
       poNumber: this.ePo.value.trim() || null, poDate: this.ePoDate.value || null,
-      vendorCode: this.eVendor.value.trim() || null, remarks: this.eRemarks.value.trim() || null
+      vendorCode: this.eVendor.value.trim() || null, remarks: this.eRemarks.value.trim() || null,
+      irn: irn || null, ackNo: this.eAckNo.value.trim() || null, ackDate: this.eAckDate.value || null,
+      signedQr: qr
     }).subscribe({
       next: (i) => { this.savingEdit.set(false); this.editing.set(false); this.set(i); this.notify.success('Proforma updated.'); },
       error: (e) => { this.savingEdit.set(false); this.notify.error(e?.error?.message ?? 'Could not save the proforma.'); }
@@ -385,13 +459,14 @@ export class BillingInvoice implements OnInit {
   }
 
   /** ✎ on a proforma line (IS015): edit its booking in a small form; saving changes the booking and this proforma follows. */
-  protected editLine(line: InvoiceLine): void {
-    this.dialog.open<ProformaLineEditDialog, InvoiceLine, InvoiceLineBookingEdit | undefined>(ProformaLineEditDialog,
-      { data: line, autoFocus: false, panelClass: 'app-dialog' }).afterClosed().subscribe((body) => {
-      if (!body) return;
-      this.billing.editLineBooking(this.id, line.id, body).subscribe({
+  protected editLine(line: InvoiceLine, again: Pick<LineEditData, 'values' | 'error'> = {}): void {
+    this.dialog.open<ProformaLineEditDialog, LineEditData, LineEditResult | undefined>(ProformaLineEditDialog,
+      { data: { line, tax: this.inv()?.tax, returnUrl: this.returnUrl, ...again }, autoFocus: false, panelClass: 'app-dialog' }).afterClosed().subscribe((r) => {
+      if (!r) return;
+      this.billing.editLineBooking(this.id, line.id, r.body).subscribe({
         next: (i) => { this.set(i); this.notify.success(`Booking ${line.shipmentNumber} updated; the proforma follows it.`); },
-        error: (e) => this.notify.error(e?.error?.message ?? 'Could not update the booking.')
+        // Refused (e.g. past the company's amount limits): the form opens again with what was typed and the reason.
+        error: (e) => this.editLine(line, { values: r.values, error: e?.error?.message ?? 'Could not update the booking.' })
       });
     });
   }

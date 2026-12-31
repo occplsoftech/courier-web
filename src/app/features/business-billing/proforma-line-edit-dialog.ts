@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { InvoiceLine, InvoiceLineBookingEdit, InvoiceLineCharges } from '@core/models/customer-invoice.model';
+import { InvoiceLine, InvoiceLineBookingEdit, InvoiceLineCharges, InvoiceTax } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 
@@ -19,6 +20,14 @@ export interface LineEditValues {
   consignee: string; deliveryPincode: string; weight: number | null; pieces: number | null;
   charges: { [K in keyof InvoiceLineCharges]?: number | null }; reason: string;
 }
+
+/** What the form opens with. {@code values} and {@code error}: what was typed before, and why the server refused it. */
+export interface LineEditData {
+  line: InvoiceLine; tax?: InvoiceTax | null; returnUrl?: string; values?: LineEditValues; error?: string;
+}
+
+/** What the form closes with: the request, and what was typed (to open the form again if the server refuses it). */
+export interface LineEditResult { body: InvoiceLineBookingEdit; values: LineEditValues; }
 
 const money = (n: unknown): number => Math.round(Number(n ?? 0) * 100) / 100;
 
@@ -57,21 +66,30 @@ export function lineEditBody(line: InvoiceLine, v: LineEditValues): InvoiceLineB
 }
 
 /**
+ * The GST of a line whose charges before GST go from {@code was} to {@code now}, as the server works it out on saving: the
+ * GST it was booked with plus the invoice's GST % of the change; a line booked without GST is taxed whole on the invoice.
+ */
+export function lineGst(line: InvoiceLine, was: number, now: number, percent: number): number {
+  const booked = Number(line.gstAmount ?? 0);
+  return money(booked > 0 ? booked + (now - was) * percent / 100 : now * percent / 100);
+}
+
+/**
  * QA IS015 (owner: "edit booking from invoice"): the ✎ form of a proforma line. It edits the booking itself —
- * consignee, destination pincode, weight, pieces and the line's charge columns — and closes with the request
- * ({@link lineEditBody}), or undefined when cancelled or nothing changed.
+ * consignee, destination pincode, weight, pieces and every charge column, with the GST following as they are typed — and
+ * closes with the request ({@link lineEditBody}), or undefined when cancelled or nothing changed.
  */
 @Component({
   selector: 'app-proforma-line-edit-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatDialogModule, DecimalPipe, UiButton, UiInput],
+  imports: [ReactiveFormsModule, MatDialogModule, DecimalPipe, RouterLink, UiButton, UiInput],
   template: `
     <form class="ple" [formGroup]="form" (ngSubmit)="submit()">
       <div>
         <h2 class="text-h2">Edit booking {{ line.shipmentNumber }}</h2>
         <p class="text-caption">Saving changes the booking itself, then this proforma follows it. A new weight or pincode
-          prices the booking again; charges you type here are kept as typed (with the reason).</p>
+          prices the booking again; charges you type here are kept as typed (with the reason). GST is worked out for you.</p>
       </div>
       <div class="ple__grid">
         <app-input class="ple__wide" [control]="c('consignee')" label="Consignee" [maxLength]="255" />
@@ -86,8 +104,16 @@ export function lineEditBody(line: InvoiceLine, v: LineEditValues): InvoiceLineB
             <app-input [control]="charge(f.key)" [label]="f.label" type="number" [min]="0" [step]="0.01" />
           }
         </div>
-        <p class="ple__total">Total before GST: <strong>₹{{ total() | number: '1.2-2' }}</strong>
-          @if (total() !== was) { <span class="ple__was">(was ₹{{ was | number: '1.2-2' }})</span> }</p>
+        <dl class="ple__sum">
+          <dt>Total before GST @if (total() !== was) { <span class="ple__was">(was ₹{{ was | number: '1.2-2' }})</span> }</dt>
+          <dd>₹{{ total() | number: '1.2-2' }}</dd>
+          @for (g of gst(); track g.label) { <dt>{{ g.label }}</dt><dd>₹{{ g.amount | number: '1.2-2' }}</dd> }
+          @if (gst().length) { <dt class="ple__grand">Total with GST</dt><dd class="ple__grand">₹{{ withGst() | number: '1.2-2' }}</dd> }
+        </dl>
+        @if (repriced()) {
+          <p class="text-caption">You changed the weight, pieces or pincode: on saving, the charges you did not type and the GST are worked out again,
+            so the total can differ from this one.</p>
+        }
         @if (chargesChanged()) {
           <app-input [control]="c('reason')" label="Reason for changing the charges" [required]="true" [maxLength]="200" />
         }
@@ -96,6 +122,8 @@ export function lineEditBody(line: InvoiceLine, v: LineEditValues): InvoiceLineB
       }
       @if (error()) { <p class="ple__err">{{ error() }}</p> }
       <div class="ple__actions">
+        <a class="ple__full" [routerLink]="['/shipments', line.shipmentId, 'edit']" [queryParams]="{ returnUrl: data.returnUrl }"
+           (click)="ref.close()">Open the full booking page</a>
         <app-button variant="stroked" type="button" (pressed)="ref.close()">Cancel</app-button>
         <app-button type="submit" icon="save">Save booking</app-button>
       </div>
@@ -106,34 +134,54 @@ export function lineEditBody(line: InvoiceLine, v: LineEditValues): InvoiceLineB
     .ple__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 12px; align-items:end; }
     .ple__wide { grid-column:span 4; }
     .ple__h { margin:4px 0 0; font:600 14px var(--font-sans); }
-    .ple__total { margin:0; font:400 14px var(--font-sans); } .ple__was { color:var(--content-muted); }
+    .ple__sum { display:grid; grid-template-columns:1fr auto; gap:4px 16px; margin:0; padding:10px 14px; border:1px solid var(--surface-border);
+      border-radius:var(--r-field); font:400 14px var(--font-sans); } .ple__sum dd { margin:0; text-align:right; } .ple__grand { font-weight:700; }
+    .ple__was { color:var(--content-muted); }
     .ple__err { margin:0; color:var(--danger); font:500 13px var(--font-sans); }
-    .ple__actions { display:flex; justify-content:flex-end; gap:10px; }
+    .ple__actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; }
+    .ple__full { margin-right:auto; color:var(--brand-700); font:600 14px var(--font-sans); }
     @media (max-width:640px){ .ple__grid { grid-template-columns:1fr 1fr; } .ple__wide { grid-column:span 2; } }
   `]
 })
 export class ProformaLineEditDialog {
-  readonly ref = inject(MatDialogRef<ProformaLineEditDialog, InvoiceLineBookingEdit | undefined>);
-  readonly line = inject<InvoiceLine>(MAT_DIALOG_DATA);
+  readonly ref = inject(MatDialogRef<ProformaLineEditDialog, LineEditResult | undefined>);
+  readonly data = inject<LineEditData>(MAT_DIALOG_DATA);
+  readonly line = this.data.line;
   protected readonly fields = LINE_CHARGE_FIELDS;
-  private readonly start = lineEditValues(this.line);
-  protected readonly was = money(LINE_CHARGE_FIELDS.reduce((s, f) => s + Number(this.start.charges[f.key] ?? 0), 0));
+  private readonly booked = lineEditValues(this.line);
+  private readonly start = this.data.values ?? this.booked;
+  protected readonly was = money(LINE_CHARGE_FIELDS.reduce((s, f) => s + Number(this.booked.charges[f.key] ?? 0), 0));
 
   readonly form = new FormGroup({
     consignee: new FormControl<string>(this.start.consignee, { nonNullable: true }),
     deliveryPincode: new FormControl<string>(this.start.deliveryPincode, { nonNullable: true }),
     weight: new FormControl<number | null>(this.start.weight),
     pieces: new FormControl<number | null>(this.start.pieces),
-    reason: new FormControl<string>('', { nonNullable: true }),
+    reason: new FormControl<string>(this.start.reason, { nonNullable: true }),
     charges: new FormGroup(Object.fromEntries(LINE_CHARGE_FIELDS.map((f) =>
       [f.key, new FormControl<number | null>(this.start.charges[f.key] ?? null)])))
   });
   private readonly value = toSignal(this.form.valueChanges, { initialValue: this.form.value });
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<string | null>(this.data.error ?? null);
 
   protected readonly total = computed(() => {
     const ch = (this.value().charges ?? {}) as Record<string, number | null>;
     return money(LINE_CHARGE_FIELDS.reduce((s, f) => s + Number(ch[f.key] ?? 0), 0));
+  });
+  /** SGST and CGST at half the rate each, or IGST, as the invoice prints them. */
+  protected readonly gst = computed<{ label: string; amount: number }[]>(() => {
+    const tax = this.data.tax;
+    if (tax?.gstPercent == null) return [];
+    const pct = Number(tax.gstPercent);
+    const gst = lineGst(this.line, this.was, this.total(), pct);
+    if (!tax.intraState) return [{ label: `IGST @ ${pct}%`, amount: gst }];
+    return ['SGST', 'CGST'].map((n) => ({ label: `${n} @ ${pct / 2}%`, amount: money(gst / 2) }));
+  });
+  protected readonly withGst = computed(() => money(this.total() + this.gst().reduce((s, g) => s + g.amount, 0)));
+  protected readonly repriced = computed(() => {
+    this.value();
+    const b = lineEditBody(this.line, this.values());
+    return b?.weight != null || b?.pieces != null || b?.deliveryPincode != null;
   });
   protected readonly chargesChanged = computed(() => {
     this.value();
@@ -166,6 +214,6 @@ export class ProformaLineEditDialog {
     const body = lineEditBody(this.line, v);
     if (!body) { this.ref.close(); return; }
     if (body.charges && !body.reason) { this.error.set('Enter the reason for changing the charges.'); return; }
-    this.ref.close(body);
+    this.ref.close({ body, values: v });
   }
 }

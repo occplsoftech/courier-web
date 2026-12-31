@@ -24,9 +24,10 @@ describe('cash bill print', () => {
     expect(h).toContain('Duplicate for Supplier');
     expect(h).toContain('CGST @ 9%');
     expect(h).toContain('SGST @ 9%');
+    expect(h.indexOf('SGST @')).toBeLessThan(h.indexOf('CGST @'));
     expect(h).not.toContain('IGST');
     expect(h).toContain('22-12-2026');
-    expect(h).toContain('Two hundred and twenty five rupees only');
+    expect(h).toContain('Two Hundred And Twenty Five Rupees Only');
   });
 
   it('prints the destination city without its area', () => {
