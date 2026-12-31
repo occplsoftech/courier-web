@@ -260,6 +260,39 @@ describe('DomesticCashBooking', () => {
     expect(c['buildRequest']().insuranceApplicable).toBe(true);
   });
 
+  it('a document has no FOV and no ODA: not ticked, not typed, not from the client\'s rule; the boxes are not offered', () => {
+    const f = TestBed.createComponent(DomesticCashBooking);
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const has = (sel: string) => (f.nativeElement as HTMLElement).querySelector(sel) !== null;
+    c['companyGst'].set(18);
+    c['d'].update((d: any) => ({ ...d, packageValue: '125000' }));
+    const m = mode('air', 1000, 1180, { freight: 1000, gst: 180 });
+    c['client'].set({ id: 'cust-9', displayName: 'Sai Pharma', addresses: [] });
+    c['view'].set('single');
+    const fill = () => {
+      c['modes'].set([m]); c['modeId'].set('air');
+      f.detectChanges();
+      c['modeSettings'].set({ fuelPercent: null, fuelOn: null, fovPercent: 0.2, fovValueLimit: null, fovPercentAbove: null, fovMin: 150,
+        cftSurface: null, cftAir: null, codSlabs: null, minChargeableWeight: null });
+      c['fovOn'].set(true); c['typedFov'].set('80'); c['typedOda'].set('250');
+      f.detectChanges();
+    };
+    fill();
+    expect(c['totalOf'](m)).toBeGreaterThan(1180);       // a parcel: both are charged
+    expect(has('[data-fov]')).toBe(true);
+
+    c['setItemType']('DOCUMENT');
+    fill();
+    expect(c['fovApplied']()).toBe(false);
+    expect(c['fov']()).toBe(0);
+    expect(c['odaOf'](m)).toBe(0);
+    expect(c['totalOf'](m)).toBe(1180);
+    expect(c['buildRequest']()).toMatchObject({ insuranceApplicable: null, odaCharge: null, fovCharge: null });
+    expect(has('[data-fov]')).toBe(false);
+    expect(has('[data-typed="oda"]')).toBe(false);
+    expect(has('[data-typed="fov"]')).toBe(false);
+  });
+
   it('ODA, FOV and fuel: filled in by the system, typed amounts replace them (with GST) and are booked; empty goes back', () => {
     const c = make();
     c['companyGst'].set(18);
