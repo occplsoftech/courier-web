@@ -4,15 +4,16 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Invoice, InvoiceLine, InvoiceLineCharges } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
+import { properCase } from './proper-case';
 
 /** One row of the summary of freight. */
 interface TaxRow { label: string; amount: number; strong?: boolean; }
 
 /** The per-shipment charge columns on page 2, in print order (IS011). */
 const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
-  { key: 'freight', label: 'FREIGHT' }, { key: 'docket', label: 'DOCKET' }, { key: 'mathadi', label: 'MATHADI' },
-  { key: 'packing', label: 'PACKING' }, { key: 'fuel', label: 'FUEL SUR.' }, { key: 'fov', label: 'FOV' },
-  { key: 'oda', label: 'ODA' }, { key: 'other', label: 'OTHER' }
+  { key: 'freight', label: 'Freight' }, { key: 'docket', label: 'Docket' }, { key: 'mathadi', label: 'Mathadi' },
+  { key: 'packing', label: 'Packing' }, { key: 'fuel', label: 'Fuel Surcharge' }, { key: 'fov', label: 'FOV' },
+  { key: 'oda', label: 'ODA' }, { key: 'other', label: 'Other' }
 ];
 
 /**
@@ -23,7 +24,8 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
  * docket, mathadi, packing, fuel surcharge, FOV, ODA, other; columns that are zero on every line are left out — and the
  * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable its shipment numbers open the booking for
  * editing, ✎ edits a line's booking in a small form (`edit`, IS015) and ✕ takes a shipment off it (`remove`).
- * Neither prints. The company stamp (Invoice settings) prints above the signature.
+ * Neither prints. Labels are in title case, dates dd-MM-yyyy, and a state, city or mode saved in capitals prints as "Maharashtra";
+ * names and addresses print exactly as saved. The company stamp (Invoice settings) prints above the signature.
  */
 @Component({
   selector: 'app-tax-invoice-sheet',
@@ -44,11 +46,11 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
             @if (co?.address) { <div><b>Address :</b> {{ co?.address }}</div> }
             @if (co?.gstNumber) { <div class="ti-gst"><b>GSTIN : {{ co?.gstNumber }}</b></div> }
           </td>
-          <th>STATE</th><td>{{ co?.state || '—' }}</td>
+          <th>State</th><td>{{ proper(co?.state) || '—' }}</td>
         </tr>
-        <tr><th>STATE CODE</th><td>{{ co?.stateCode || '—' }}</td></tr>
-        <tr><th>PAN NO</th><td>{{ co?.panNumber || '—' }}</td></tr>
-        <tr><th>MSME REG NO.</th><td>{{ co?.msmeRegNo || '—' }}</td></tr>
+        <tr><th>State Code</th><td>{{ co?.stateCode || '—' }}</td></tr>
+        <tr><th>PAN No.</th><td>{{ co?.panNumber || '—' }}</td></tr>
+        <tr><th>MSME Reg. No.</th><td>{{ co?.msmeRegNo || '—' }}</td></tr>
       </table>
 
       <h2 class="ti-title">{{ i.proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE' }}</h2>
@@ -61,44 +63,45 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
             @if (i.customer.billingAddress) { <div><b>Address :</b> {{ i.customer.billingAddress }}</div> }
             @if (i.customer.gstNumber) { <div><b>GSTIN : {{ i.customer.gstNumber }}</b></div> }
           </td>
-          <td><b>Customer A/C. :</b> {{ i.customer.code || '—' }}</td>
-          <td><b>PO Number :</b> {{ i.poNumber || '' }}</td>
+          <td><b>Customer A/C No. :</b> {{ i.customer.code || '—' }}</td>
+          <td><b>PO No. :</b> {{ i.poNumber || '' }}</td>
           <td><b>PO Date :</b> {{ i.poDate ? (i.poDate | date: 'dd-MM-yyyy') : '' }}</td>
         </tr>
         <tr>
           <td><b>{{ i.proforma ? 'Proforma No.' : 'Invoice No.' }} :</b> {{ i.invoiceNumber }}</td>
           <td><b>RCM Applicable :</b> No</td>
-          <td rowspan="4"><b>Vendor Code. :</b> {{ i.vendorCode || '' }}</td>
+          <td rowspan="4"><b>Vendor Code :</b> {{ i.vendorCode || '' }}</td>
         </tr>
         <tr>
           <td><b>Invoice Date :</b> {{ i.invoiceDate | date: 'dd-MM-yyyy' }}</td>
           <td><b>SAC/HSN Code :</b> {{ co?.sacCode || '996812' }}</td>
         </tr>
         <tr>
-          <td><b>Service Period :</b><br />{{ i.periodFrom | date: 'dd-MM-yy' }} to {{ i.periodTo | date: 'dd-MM-yy' }}</td>
+          <td><b>Service Period :</b><br />{{ i.periodFrom | date: 'dd-MM-yyyy' }} to {{ i.periodTo | date: 'dd-MM-yyyy' }}</td>
           <td><b>Description of Service :</b><br />{{ co?.serviceDescription || 'Courier and Logistics' }}</td>
         </tr>
         <tr>
-          <td><b>Credit Period :</b> {{ i.creditDays ?? 0 }} days<br /><b>Due Date :</b> {{ (i.dueDate || i.invoiceDate) | date: 'dd-MM-yy' }}</td>
-          <td><b>State Code :</b> {{ i.tax?.supplyStateCode || '—' }}<br /><b>Place of Supply :</b> {{ i.tax?.supplyState || i.customer.billingState || '—' }}</td>
+          <td><b>Credit Period :</b> {{ i.creditDays ?? 0 }} {{ i.creditDays === 1 ? 'Day' : 'Days' }}<br /><b>Due Date :</b> {{ (i.dueDate || i.invoiceDate) | date: 'dd-MM-yyyy' }}</td>
+          <td><b>State Code :</b> {{ i.tax?.supplyStateCode || '—' }}<br /><b>Place of Supply :</b> {{ proper(i.tax?.supplyState || i.customer.billingState) || '—' }}</td>
         </tr>
       </table>
 
       <table class="ti-grid">
-        <tr><td class="ti-half"><b>IRN No:</b></td><td class="ti-half"></td></tr>
-        <tr><td><b>Ack No.:</b></td><td></td></tr>
+        <tr><td colspan="2" class="ti-irn"><b>IRN No. :</b> {{ i.irn || '' }}</td></tr>
+        <tr><td class="ti-half"><b>Ack No. :</b> {{ i.ackNo || '' }}</td>
+          <td class="ti-half"><b>Ack Date :</b> {{ i.ackDate ? (i.ackDate | date: 'dd-MM-yyyy') : '' }}</td></tr>
       </table>
 
       <table class="ti-grid ti-summary">
         <tr><th class="ti-half ti-h">Summary (Booking Consignment)</th><th class="ti-half ti-h">Summary of Freight</th></tr>
         <tr>
           <td class="ti-bank">
-            <div class="ti-sub">{{ i.shipmentsCount }} consignment(s)</div>
+            <div class="ti-sub">{{ i.shipmentsCount }} {{ i.shipmentsCount === 1 ? 'Consignment' : 'Consignments' }}</div>
             <b>Bank Details :</b>
             <div><b>A/C No. :</b> {{ co?.bankAccountNo || '—' }}</div>
-            <div><b>IFSC :</b> {{ co?.bankIfsc || '—' }}</div>
-            <div><b>Bank :</b> {{ co?.bankName || '—' }}</div>
-            <div><b>Branch :</b> {{ co?.bankBranch || '—' }}</div>
+            <div><b>IFSC Code :</b> {{ co?.bankIfsc || '—' }}</div>
+            <div><b>Bank Name :</b> {{ co?.bankName || '—' }}</div>
+            <div><b>Branch Name :</b> {{ co?.bankBranch || '—' }}</div>
             @if (co?.gstNumber) { <div class="ti-gst"><b>GSTIN : {{ co?.gstNumber }}</b></div> }
           </td>
           <td class="ti-freight">
@@ -119,16 +122,16 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           <td>
             <b>Registered Office :</b>
             <div><b>{{ co?.name }}</b></div>
-            @if (co?.address) { <div><b>Address</b> {{ co?.address }}</div> }
+            @if (co?.address) { <div><b>Address :</b> {{ co?.address }}</div> }
           </td>
-          <td class="ti-c"><b>RECEIVER'S SEAL &amp; SIGNATURE</b></td>
+          <td class="ti-c"><b>Receiver's Seal &amp; Signature</b></td>
           <td class="ti-c"><div class="ti-auth"><b>For {{ co?.name }} :</b>
             @if (co?.stampDataUrl) { <img class="ti-stamp" [src]="co?.stampDataUrl" alt="Company stamp" /> }
-            <span>AUTHORISED SIGNATURE</span></div></td>
+            <span>Authorised Signature</span></div></td>
         </tr>
         <tr><td colspan="3" class="ti-c ti-contact">
-          @if (co?.phone) { <b>Tel # :</b> {{ co?.phone }} }
-          @if (co?.email) { | <b>Email Id :</b> {{ co?.email }} }
+          @if (co?.phone) { <b>Tel. No. :</b> {{ co?.phone }} }
+          @if (co?.email) { | <b>Email ID :</b> {{ co?.email }} }
           @if (co?.website) { | <b>Website :</b> {{ co?.website }} }
         </td></tr>
       </table>
@@ -139,9 +142,9 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
         <thead>
           <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th [attr.colspan]="5 + chargeCols().length">{{ co?.name }}</th>
             @if (editable()) { <th class="ti-x"></th> }</tr>
-          <tr><th>SR</th><th>DATE</th><th>SHIPMENT NO</th><th>CONSIGNEE</th><th>TO</th><th class="n">WEIGHT</th><th>MODE</th>
+          <tr><th>Sr. No.</th><th>Date</th><th>Shipment No.</th><th>Consignee</th><th>Destination</th><th class="n">Weight (kg)</th><th>Mode</th>
             @for (c of chargeCols(); track c.key) { <th class="n">{{ c.label }}</th> }
-            <th class="n">{{ chargeCols().length ? 'TOTAL' : 'FREIGHT CH.' }}</th><th class="n">SUBTOTAL</th>
+            <th class="n">{{ chargeCols().length ? 'Total' : 'Freight Charges' }}</th><th class="n">Sub Total</th>
             @if (editable()) { <th class="ti-x"></th> }</tr>
         </thead>
         <tbody>
@@ -158,7 +161,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
               <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
               <td>{{ destination(l) }}</td>
               <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
-              <td>{{ l.mode || '' }}</td>
+              <td>{{ proper(l.mode) }}</td>
               @for (c of chargeCols(); track c.key) {
                 <td class="n">@if (l.charges) { {{ charge(l, c.key) | number: '1.2-2' }} }</td>
               }
@@ -178,14 +181,14 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           }
         </tbody>
         <tfoot>
-          <tr><td colspan="5" class="ti-c">TOTAL</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
+          <tr><td colspan="5" class="ti-c">Total</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
             @for (c of chargeCols(); track c.key) { <td class="n">{{ chargeTotal(c.key) | number: '1.2-2' }}</td> }
             <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td>
             @if (editable()) { <td class="ti-x"></td> }</tr>
         </tfoot>
       </table>
       <div class="ti-terms">
-        <b>TERMS &amp; CONDITIONS :</b>
+        <b>Terms &amp; Conditions :</b>
         <ol>@for (t of terms(); track $index) { <li>{{ t }}</li> }</ol>
       </div>
     </section>
@@ -203,7 +206,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     .ti-top th { width:20%; font-size:11px; }
     .ti-title { text-align:center; margin:0; padding:10px 0; font:700 20px Arial, sans-serif; letter-spacing:.02em; border-bottom:1px solid #bbb; }
     .ti-parties td { width:25%; } .ti-parties .ti-cust { width:25%; } .ti-cust__name { font-weight:700; margin:12px 0 4px; }
-    .ti-half { width:50%; }
+    .ti-half { width:50%; } .ti-irn { overflow-wrap:anywhere; }
     .ti-h { text-align:center !important; font-size:15px; padding:12px !important; }
     .ti-bank div { margin-top:2px; } .ti-sub { color:#555; margin-bottom:10px; }
     .ti-freight { padding:0 !important; } .ti-fc { text-align:center; font-weight:700; font-size:13px; padding:8px; border-bottom:1px solid #bbb; }
@@ -263,6 +266,8 @@ export class TaxInvoiceSheet {
   protected readonly chargeCols = computed(() => CHARGE_COLUMNS.filter((c) =>
     this.invoice().lines.some((l) => Number(l.charges?.[c.key] ?? 0) !== 0)));
 
+  protected readonly proper = properCase;
+
   protected charge(l: InvoiceLine, key: keyof InvoiceLineCharges): number { return Number(l.charges?.[key] ?? 0); }
 
   protected chargeTotal(key: keyof InvoiceLineCharges): number {
@@ -275,7 +280,7 @@ export class TaxInvoiceSheet {
    */
   protected destination(l: InvoiceLine): string {
     const international = !/^\d{6}$/.test(l.destinationPincode ?? '');
-    return reportCity({ toCity: l.destinationCity, international }) || l.destinationPincode || '';
+    return properCase(reportCity({ toCity: l.destinationCity, international })) || l.destinationPincode || '';
   }
 
   /** The freight charge before GST on a line; derived for invoices raised before it was stored. */
@@ -293,7 +298,7 @@ export class TaxInvoiceSheet {
     const t = i.tax;
     const taxable = t?.taxableAmount != null ? Number(t.taxableAmount) : this.freightTotal();
     const rows: TaxRow[] = [
-      { label: 'Total Freight Amount :', amount: taxable },
+      { label: 'Total Freight Amount', amount: taxable },
       { label: 'Total', amount: taxable, strong: true },
       { label: 'Sub Total (Taxable Amount)', amount: taxable, strong: true }
     ];
@@ -301,16 +306,16 @@ export class TaxInvoiceSheet {
       const pct = Number(t.gstPercent ?? 0);
       const half = pct / 2;
       rows.push(
-        { label: `SGST TAX - ${fmt(half)}%`, amount: Number(t.sgstAmount ?? 0) },
-        { label: `CGST TAX - ${fmt(half)}%`, amount: Number(t.cgstAmount ?? 0) },
-        { label: `IGST TAX - ${fmt(pct)}%`, amount: Number(t.igstAmount ?? 0) },
+        { label: `SGST @ ${fmt(half)}%`, amount: Number(t.sgstAmount ?? 0) },
+        { label: `CGST @ ${fmt(half)}%`, amount: Number(t.cgstAmount ?? 0) },
+        { label: `IGST @ ${fmt(pct)}%`, amount: Number(t.igstAmount ?? 0) },
         { label: 'Total GST', amount: Number(t.gstAmount ?? 0) });
-      if (Number(t.expenseAmount ?? 0) > 0) rows.push({ label: 'Additional Charges (no GST)', amount: Number(t.expenseAmount) });
+      if (Number(t.expenseAmount ?? 0) > 0) rows.push({ label: 'Additional Charges (No GST)', amount: Number(t.expenseAmount) });
       rows.push({ label: 'Round Off', amount: Number(t.roundOff ?? 0) });
     } else {
       // Raised before GST was worked out on the invoice: the bookings' own GST, and their additional charges.
-      rows.push({ label: 'GST (as booked)', amount: Number(i.gstAmount ?? 0) });
-      if (this.expenses() > 0) rows.push({ label: 'Additional Charges (no GST)', amount: this.expenses() });
+      rows.push({ label: 'GST (As Booked)', amount: Number(i.gstAmount ?? 0) });
+      if (this.expenses() > 0) rows.push({ label: 'Additional Charges (No GST)', amount: this.expenses() });
     }
     return rows;
   });

@@ -95,6 +95,7 @@ export interface InvoiceIssuer {
 export interface ProformaEdit {
   invoiceNumber?: string | null; invoiceDate?: string | null; poNumber?: string | null; poDate?: string | null;
   vendorCode?: string | null; creditDays?: number | null; remarks?: string | null;
+  irn?: string | null; ackNo?: string | null; ackDate?: string | null;
 }
 
 export interface InvoiceSettings {
@@ -128,6 +129,8 @@ export interface Invoice {
   suggestedInvoiceNumber?: string | null;
   seriesFy?: string | null; seriesNo?: number | null; finalizedAt?: string | null;
   poNumber?: string | null; poDate?: string | null; vendorCode?: string | null; creditDays?: number; dueDate?: string | null;
+  /** e-Invoice details from the GST portal, typed on the proforma. */
+  irn?: string | null; ackNo?: string | null; ackDate?: string | null;
   tax?: InvoiceTax | null; issuer?: InvoiceIssuer | null;
 }
 

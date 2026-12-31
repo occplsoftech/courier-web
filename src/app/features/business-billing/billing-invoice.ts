@@ -90,6 +90,11 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <app-input [control]="ePo" label="PO number" [maxLength]="50" />
               <app-input [control]="ePoDate" label="PO Date" type="date" />
               <app-input [control]="eVendor" label="Vendor code" [maxLength]="50" />
+              <app-input class="inv-edit__full" [control]="eIrn" label="IRN No." [maxLength]="100" placeholder="64 letters and numbers from the e-invoice portal" />
+              <div class="inv-edit__pair">
+                <app-input [control]="eAckNo" label="Ack No." [maxLength]="30" />
+                <app-input [control]="eAckDate" label="Ack Date" type="date" />
+              </div>
               <app-input class="inv-edit__wide" [control]="eRemarks" label="Remarks" [maxLength]="255" />
               <div class="inv-pay__actions">
                 <app-button icon="save" [loading]="savingEdit()" (pressed)="saveEdit()">Save</app-button>
@@ -150,6 +155,8 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
   styles: [`
     .inv-edit { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 16px; align-items:end; }
     .inv-edit__wide { grid-column:span 2; }
+    .inv-edit__full { grid-column:1 / -1; }
+    .inv-edit__pair { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
     @media (max-width:960px){ .inv-edit { grid-template-columns:1fr; } .inv-edit__wide { grid-column:auto; } }
     .inv-sheet { background:#fff; border:1px solid var(--surface-border); border-radius:var(--r-field); padding:16px; margin-bottom:16px; overflow-x:auto; }
     .inv-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
@@ -218,6 +225,9 @@ export class BillingInvoice implements OnInit {
   protected readonly ePo = new FormControl<string>('', { nonNullable: true });
   protected readonly ePoDate = new FormControl<string>('', { nonNullable: true });
   protected readonly eVendor = new FormControl<string>('', { nonNullable: true });
+  protected readonly eIrn = new FormControl<string>('', { nonNullable: true });
+  protected readonly eAckNo = new FormControl<string>('', { nonNullable: true });
+  protected readonly eAckDate = new FormControl<string>('', { nonNullable: true });
   protected readonly eRemarks = new FormControl<string>('', { nonNullable: true });
   protected readonly proof = signal<File | null>(null);
   protected readonly methodOpts = METHOD_OPTS;
@@ -275,17 +285,27 @@ export class BillingInvoice implements OnInit {
     this.ePo.setValue(i.poNumber ?? '');
     this.ePoDate.setValue(i.poDate ?? '');
     this.eVendor.setValue(i.vendorCode ?? '');
+    this.eIrn.setValue(i.irn ?? '');
+    this.eAckNo.setValue(i.ackNo ?? '');
+    this.eAckDate.setValue(i.ackDate ?? '');
     this.eRemarks.setValue(i.remarks ?? '');
     this.editing.set(true);
   }
 
   protected saveEdit(): void {
+    // Copied from the portal or a PDF it can carry spaces; the box is longer than 64 so none of the code is cut off.
+    const irn = this.eIrn.value.replace(/\s+/g, '');
+    if (!/^[0-9A-Za-z]{0,64}$/.test(irn)) {
+      this.notify.error(`The IRN can have letters and numbers only, at most 64 (this one has ${irn.length} characters).`);
+      return;
+    }
     this.savingEdit.set(true);
     this.billing.updateProforma(this.id, {
       invoiceNumber: this.eNumber.value.trim() || null, invoiceDate: this.eDate.value || null,
       creditDays: this.eCredit.value == null ? null : Number(this.eCredit.value),
       poNumber: this.ePo.value.trim() || null, poDate: this.ePoDate.value || null,
-      vendorCode: this.eVendor.value.trim() || null, remarks: this.eRemarks.value.trim() || null
+      vendorCode: this.eVendor.value.trim() || null, remarks: this.eRemarks.value.trim() || null,
+      irn: irn || null, ackNo: this.eAckNo.value.trim() || null, ackDate: this.eAckDate.value || null
     }).subscribe({
       next: (i) => { this.savingEdit.set(false); this.editing.set(false); this.set(i); this.notify.success('Proforma updated.'); },
       error: (e) => { this.savingEdit.set(false); this.notify.error(e?.error?.message ?? 'Could not save the proforma.'); }
