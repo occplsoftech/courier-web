@@ -26,17 +26,17 @@ import { todayIst } from './user-performance-report';
 interface ReportTab { kind: MisReportKind; label: string; icon: string; hint: string; columns: number; }
 
 const TABS: ReportTab[] = [
-  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 22,
+  { kind: 'MIS', label: 'MIS', icon: 'table_rows', columns: 24,
     hint: 'One line per shipment — customer, consignee with full address and district, mode, pay mode, bill, amount, e-way bill, forwarding.' },
-  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 49,
+  { kind: 'ACCOUNT', label: 'Account MIS', icon: 'account_balance', columns: 52,
     hint: 'Every charge head, fuel, CGST / SGST / IGST and grand total, with the invoice number.' },
-  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 35,
+  { kind: 'SHIPMENT', label: 'Shipment Report', icon: 'local_shipping', columns: 37,
     hint: 'Pickup and delivery, parcels and sizes, delivery person and outscan date.' },
-  { kind: 'NEW_ACCOUNT', label: 'New Account MIS', icon: 'account_balance_wallet', columns: 60,
+  { kind: 'NEW_ACCOUNT', label: 'New Account MIS', icon: 'account_balance_wallet', columns: 61,
     hint: 'Booking, delivery, weights and sizes, every charge head, GST and grand total on one line.' },
-  { kind: 'NEW_BOOKING', label: 'New Shipment Booking', icon: 'assignment', columns: 34,
+  { kind: 'NEW_BOOKING', label: 'New Shipment Booking', icon: 'assignment', columns: 35,
     hint: 'Sender and receiver, branches, delivery person, status, amounts to collect and billing weight.' },
-  { kind: 'UNBILLED', label: 'Unbilled Shipments', icon: 'pending_actions', columns: 51,
+  { kind: 'UNBILLED', label: 'Unbilled Shipments', icon: 'pending_actions', columns: 52,
     hint: 'The Account MIS of business customers\' shipments that are not on an invoice yet. Tick shipments and generate the proforma.' }
 ];
 
