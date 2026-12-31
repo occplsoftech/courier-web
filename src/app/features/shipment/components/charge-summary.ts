@@ -81,7 +81,7 @@ export interface ChargeSummaryData {
       } @else {
         <dd class="mono">{{ charges().otherCharges | number: '1.2-2' }}</dd>
       }
-      @if (editable()) {
+      @if (editable() && !hideOda()) {
         <dt>ODA Charge</dt>
         <dd class="mono">
           <input class="net-input" type="number" step="0.01" min="0"
@@ -158,6 +158,8 @@ export class ChargeSummary {
   /** When true, Net Amount becomes a typeable override — display only, never sent to the
    *  server; the caller decides whether/how to use the edited value. */
   readonly editable = input<boolean>(false);
+  /** No ODA box: a document has no ODA charge. */
+  readonly hideOda = input<boolean>(false);
   readonly netAmountChange = output<number>();
   /** Emits the typed Other Charges amount — unlike {@link netAmountChange}, this one IS
    *  sent to the server (see `ShipmentCreate.otherCharges` form control). */

@@ -515,12 +515,14 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <input class="f__i" inputmode="numeric" [value]="d()['packageValue']" (input)="setDigits('packageValue', $event, 9)" /></label>
               <label class="f f--narrow"><span class="f__l">U Code <small class="muted">(optional)</small></span>
                 <input class="f__i" data-ucode maxlength="50" [value]="d()['ucode'] ?? ''" (input)="setD('ucode', $event)" /></label>
-              <label class="fov">
+              @if (!noFovOda()) {
+              <label class="fov" data-fov>
                 <input type="checkbox" [checked]="fovApplied()" [disabled]="fovAuto() || !!lock('charges')" (change)="toggleFov($any($event.target).checked)" />
                 <span>Risk cover (FOV) @if (fovAuto()) { <small class="muted">· the client's own FOV, added on every booking for them</small> }
                   @else if (showRates()) { <small class="muted">· {{ fovPercent }}% of package value, minimum ₹{{ fovMin }}</small> }</span>
                 @if (fovApplied() && showRates() && !kept) { <strong class="fov__amt">FOV ₹{{ fov() | number: '1.2-2' }}</strong> }
               </label>
+              }
               @if (!showRates() && !kept && !edit && chosen()) {
                 <div class="xc">
                   @if (fovApplied()) {
@@ -540,18 +542,22 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <app-edit-lock field="charges" />
               @if (showRates() && !kept && chosen(); as m) {
                 <div class="xc" data-typed-charges>
-                  <h3 class="party__title">ODA, FOV and Fuel <small class="muted">· filled in for you; change the amount or type one in. Clear a box to go back to the system's.</small></h3>
+                  <h3 class="party__title">{{ noFovOda() ? 'Fuel' : 'ODA, FOV and Fuel' }} <small class="muted">· filled in for you; change the amount or type one in. Clear a box to go back to the system's.</small></h3>
+                  @if (noFovOda()) { <p class="muted" data-no-fov-oda>A document has no FOV and no ODA charge.</p> } @else {
                   <div class="xc__row">
                     <span class="xc__pick"><strong>ODA Charge</strong></span>
                     <span class="xc__how">{{ m.oda ? 'ODA pincode: ₹' + (m.oda | number: '1.0-2') : 'Not an ODA pincode' }}</span>
                     <input class="xc__amt" data-typed="oda" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedOda() ?? m.oda" (input)="setTyped(typedOda, $event)" aria-label="ODA charge" />
                   </div>
+                  }
                   @if (!edit) {
+                  @if (!noFovOda()) {
                   <div class="xc__row">
                     <span class="xc__pick"><strong>FOV (risk cover)</strong></span>
                     <span class="xc__how">{{ autoFovNote() }}</span>
                     <input class="xc__amt" data-typed="fov" inputmode="decimal" [disabled]="!!lock('charges')" [value]="typedFov() ?? (fovApplied() ? autoFov() : 0)" (input)="setTyped(typedFov, $event)" aria-label="FOV amount" />
                   </div>
+                  }
                   <div class="xc__row">
                     <span class="xc__pick"><strong>Fuel Surcharge</strong></span>
                     <span class="xc__how">{{ modeSettings()?.fuelPercent != null ? modeSettings()!.fuelPercent + '% (client setting): ₹' + (autoFuel() | number: '1.0-2') : 'No fuel % set for this client' }}</span>
@@ -1167,18 +1173,21 @@ export class DomesticCashBooking implements OnInit {
   /** FOV when ticked: the credit client's own rule (V195) for the chosen mode, else 0.2% of the value, at least ₹100. */
   /** A booking for a business client with their own FOV rule (any payment mode): FOV is always on (the server adds it too). */
   protected readonly fovAuto = computed(() => !!this.client() && !this.kept && this.modeSettings()?.fovPercent != null);
+  /** A document has no FOV and no ODA charge (owner, 2026-12-31; the server drops them too). A kept price shows what was charged. */
+  protected readonly noFovOda = computed(() => this.itemType() === 'DOCUMENT' && !this.kept);
   /** ODA, FOV and fuel the clerk typed in place of the system's (owner, 2026-12-19); null: the system's. */
   protected readonly typedOda = signal<string | null>(null);
   protected readonly typedFov = signal<string | null>(null);
   protected readonly typedFuel = signal<string | null>(null);
   /** A typed FOV above zero turns FOV on, like ticking it. */
-  protected readonly fovApplied = computed(() => this.fovOn() || this.fovAuto() || Number(this.typedFov()) > 0);
+  protected readonly fovApplied = computed(() => !this.noFovOda() && (this.fovOn() || this.fovAuto() || Number(this.typedFov()) > 0));
   /** The system's FOV for the value: the client's own rule, else 0.2%, at least ₹100. */
   protected readonly autoFov = computed(() => {
     const value = Number(this.d()['packageValue']) || 0;
     return customerFov(this.modeSettings(), value) ?? fovCharge(value);
   });
   protected readonly fov = computed(() => {
+    if (this.noFovOda()) return 0;
     if (this.typedFov() != null) return Number(this.typedFov()) || 0;
     return this.fovApplied() ? this.autoFov() : 0;
   });
@@ -1193,11 +1202,12 @@ export class DomesticCashBooking implements OnInit {
   }
   /** The ODA on a mode: the typed amount, else the destination's (0 for a pincode that is not ODA). */
   protected odaOf(m: ModeRate): number {
+    if (this.noFovOda()) return 0;
     return this.typedOda() != null ? Number(this.typedOda()) || 0 : m.oda;
   }
   /** GST on a mode's freight, ODA and its rate card's other charges, with the typed ODA. */
   protected gstOf(m: ModeRate): number {
-    return this.typedOda() == null ? m.gst : Math.round((m.freight + this.odaOf(m) + m.extras) * this.gstPercent()) / 100;
+    return this.typedOda() == null || this.noFovOda() ? m.gst : Math.round((m.freight + this.odaOf(m) + m.extras) * this.gstPercent()) / 100;
   }
   /** An amount box: digits and one point, up to 2 decimals; empty goes back to the system's amount. */
   protected setTyped(target: WritableSignal<string | null>, e: Event): void {
@@ -2163,7 +2173,7 @@ export class DomesticCashBooking implements OnInit {
     const { form: f, shipment: s } = this.edit;
     this.typedOther ??= Math.max(0, Math.round((f.typedOtherCharges - (rates.find((r) => r.serviceTypeId === s.serviceTypeId)?.extras ?? 0)) * 100) / 100);
     const own = rates.find((r) => r.serviceTypeId === s.serviceTypeId && r.total !== null);
-    if (own && f.odaCharge != null && this.savedOda === null && !this.lock('charges') && this.priceInputs() === this.savedPriceInputs
+    if (own && f.odaCharge != null && this.savedOda === null && !this.noFovOda() && !this.lock('charges') && this.priceInputs() === this.savedPriceInputs
       && Math.abs(f.odaCharge - own.oda) >= 0.005) {
       this.savedOda = String(f.odaCharge);
       this.typedOda.set(this.savedOda);
@@ -2247,8 +2257,8 @@ export class DomesticCashBooking implements OnInit {
       declaredValue: value, numberOfPackages: this.numPieces() || 1, items,
       remarks: extra || null, deliveryType: 'DOOR', businessCustomerId: this.client()?.id ?? null,
       insuranceApplicable: this.fovApplied() || null,
-      odaCharge: this.typedOda() != null ? Number(this.typedOda()) || 0 : null,
-      fovCharge: !this.edit && this.typedFov() != null ? Number(this.typedFov()) || 0 : null,
+      odaCharge: this.typedOda() != null && !this.noFovOda() ? Number(this.typedOda()) || 0 : null,
+      fovCharge: !this.edit && this.typedFov() != null && !this.noFovOda() ? Number(this.typedFov()) || 0 : null,
       fuelCharge: !this.edit && this.typedFuel() != null ? Number(this.typedFuel()) || 0 : null,
       codAmount: this.isCod() ? Number(this.codAmount()) || null : null,
       additionalCharges: this.additionalCharges(),
