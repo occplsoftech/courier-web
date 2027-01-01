@@ -171,6 +171,52 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     TestBed.inject(HttpTestingController).expectNone((r) => r.url.includes('freight'));
   });
 
+  describe('an old-software import', () => {
+    const imported = () => make(shipment({ actualWeight: 7, chargeableWeight: 115, numberOfPackages: 6, items: [] }),
+      form({ priceKept: true, bookedVia: 'OLD_SOFTWARE' }));
+    const type = (el: HTMLElement, v: string) => {
+      const i = el.querySelector<HTMLInputElement>('[data-charged-weight]')!;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
+
+    it('shows the charged weight it was imported with, and what its packages come to', () => {
+      const { c, el } = imported();
+      expect(el.querySelector<HTMLInputElement>('[data-charged-weight]')!.value).toBe('115');
+      expect(el.querySelector('[data-charged-note]')!.textContent).toContain('come to 7 kg');
+      expect(c['weights']()).toEqual({ actual: 7, volumetric: 0, chargeable: 115 });
+      expect(c['minimumRaised']()).toBe(false);
+    });
+
+    it('charges what is typed, never below the packages, on the next full kg', () => {
+      const { c, el, fx } = imported();
+      for (const [typed, charged] of [['7', 7], ['3', 7], ['8.2', 9], ['', 7]] as const) {
+        type(el, typed);
+        fx.detectChanges();
+        expect(c['weights']().chargeable).toBe(charged);
+      }
+      expect(el.querySelector('[data-charged-note]')!.textContent).not.toContain('come to');
+    });
+
+    it('shows the typed weight on the modes too', () => {
+      const { c, el, fx } = imported();
+      c['fromInfo'].set({ state: 'ok' });
+      c['toInfo'].set({ state: 'ok', areaId: 'a2' });
+      fx.detectChanges();
+      c['modes'].set([{ serviceTypeId: 'svc', label: 'Surface', total: 300, freight: 300, oda: 0, extras: 0, gst: 0, estimate: 300, days: 2, chargeable: 115 }]);
+      fx.detectChanges();
+      expect(el.querySelector('.mode__meta--cw')!.textContent).toContain('115.000 kg');
+      type(el, '7');
+      fx.detectChanges();
+      expect(el.querySelector('.mode__meta--cw')!.textContent).toContain('Chargeable Weight: 7.000 kg');
+    });
+
+    it('is not offered on a portal booking', () => {
+      const { el } = make(shipment(), form({ priceKept: true, bookedVia: 'PORTAL' }));
+      expect(el.querySelector('[data-charged-weight]')).toBeNull();
+    });
+  });
+
   it('a portal booking (kept price) shows its saved charges read-only in the Booking Summary, only to someone who sees rates', () => {
     const charge = { freight: 200, fuelCharge: 20, insuranceCharge: 10, odaCharge: 0, handlingCharge: 15, applicableCharges: 0, applicableChargeLines: [],
       otherCharges: 5, gstAmount: 45, discountAmount: 0, roundOff: 0.5, doorDeliveryCharge: 0, appointmentDeliveryCharge: 0, toPayCharge: 0, netAmount: 295.5 };
