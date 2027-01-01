@@ -442,6 +442,8 @@ export interface ShipmentStatusHistoryEntry {
   step?: JourneyStep | null;
   /** The step in words, e.g. "Undelivered (attempt 1)". */
   title?: string | null;
+  /** Where the step's manifest goes (branch, vendor or city); null without a manifest (or an older server). */
+  manifestTo?: string | null;
 }
 
 export type JourneyStep = 'UNDELIVERED' | 'REATTEMPT' | 'RTO_STARTED' | 'RTO_MOVING' | 'RTO_RECEIVED' | 'RETURNED';

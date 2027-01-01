@@ -5,6 +5,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { ShipmentStatusHistoryEntry } from '@core/models/shipment.model';
+import { manifestTo } from './courier-history';
 import { ShipmentStatusBadge } from './components/shipment-status-badge';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ShipmentService } from './shipment.service';
@@ -39,6 +40,7 @@ import { ShipmentService } from './shipment.service';
                     <app-shipment-status-badge [status]="e.status" /> }
                     <span class="tl__at">{{ e.changedAt | date: 'medium' }}</span>
                   </div>
+                  @if (to(e); as t) { <p class="tl__remarks">{{ t }}</p> }
                   @if (e.remarks) { <p class="tl__remarks">{{ e.remarks }}</p> }
                 </div>
               </li>
@@ -62,6 +64,7 @@ import { ShipmentService } from './shipment.service';
   `]
 })
 export class ShipmentHistory implements OnInit {
+  protected readonly to = manifestTo;
   private readonly service = inject(ShipmentService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly route = inject(ActivatedRoute);
