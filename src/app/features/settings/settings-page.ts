@@ -44,6 +44,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     { key: 'emailEnabled', label: 'Email', type: 'checkbox' },
     { key: 'whatsappEnabled', label: 'WhatsApp', type: 'checkbox' },
     { key: 'pushNotificationEnabled', label: 'Push notifications', type: 'checkbox' },
+    { key: 'invoiceEmailEnabled', label: 'E-mail the invoice to the business customer when it is created', type: 'checkbox' },
     { key: 'bookingSummaryEmailEnabled', label: 'Nightly booking summary e-mail to business customers (11:30 PM)', type: 'checkbox' },
     { key: 'bookingSummaryEmailCc', label: 'Booking summary e-mail Cc (comma-separated)', type: 'text' }
   ],
