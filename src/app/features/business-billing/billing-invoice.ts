@@ -53,7 +53,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <app-button icon="task_alt" [loading]="approving()" (pressed)="approve()">Create invoice</app-button>
             }
             @if (canApprove() && inv()!.approvalStatus === 'APPROVED') {
-              <app-button variant="stroked" icon="forward_to_inbox" [loading]="approving()" (pressed)="resend()">Resend e-mail</app-button>
+              <app-button variant="stroked" icon="forward_to_inbox" [loading]="approving()" (pressed)="resend()">{{ inv()!.emailStatus === 'SENT' ? 'Resend e-mail' : 'Send e-mail' }}</app-button>
             }
             <app-button variant="stroked" icon="print" (pressed)="print()">Print</app-button>
             @if (canCancel() && inv()!.payments.length === 0) { <app-button variant="stroked" icon="block" (pressed)="cancel()">Cancel invoice</app-button> }
@@ -72,12 +72,12 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               @if (savedDiffs().length) { <p class="inv-qr__warn" role="alert"><strong>The e-invoice QR code does not match this invoice:</strong> {{ savedDiffs().join('; ') }}. Correct it before you create the invoice.</p> }
               <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number or ✎ to change
               its consignee, destination, weight, pieces or any charge — GST is worked out again and this proforma follows the change. <strong>Create invoice</strong> makes it final as
-              <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }} and e-mails it to
-              {{ inv()!.customer.email || 'the customer (no e-mail address on file yet)' }}. Payments can be recorded once it is final.
+              <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }}. Payments can be recorded once it is final. It is e-mailed to the customer only if
+              that is switched on in Company Settings → Notification; otherwise use Send e-mail on the final invoice.
             } @else {
               <strong>Final invoice</strong>@if (inv()!.proformaNumber && inv()!.proformaNumber !== inv()!.invoiceNumber) { (proforma {{ inv()!.proformaNumber }}) }
               created {{ (inv()!.finalizedAt || inv()!.approvedAt) | date: 'dd MMM yyyy, HH:mm' }} ·
-              {{ emailLabel() }}@if (inv()!.emailTo) { to {{ inv()!.emailTo }} }@if (inv()!.emailSentAt) { on {{ inv()!.emailSentAt | date: 'dd MMM yyyy, HH:mm' }} }
+              {{ inv()!.emailStatus === 'NOT_SENT' ? 'Not e-mailed' : emailLabel() }}@if (inv()!.emailTo) { to {{ inv()!.emailTo }} }@if (inv()!.emailSentAt) { on {{ inv()!.emailSentAt | date: 'dd MMM yyyy, HH:mm' }} }
               @if (inv()!.emailError) { — {{ inv()!.emailError }} }
             }
           </div>
@@ -428,7 +428,7 @@ export class BillingInvoice implements OnInit {
     });
   }
 
-  /** "Create invoice": the proforma becomes the final tax invoice under its number, and is e-mailed. */
+  /** "Create invoice": the proforma becomes the final tax invoice under its number (e-mailed only when Company Settings says so). */
   protected approve(): void {
     const i = this.inv();
     this.confirm.confirm({
@@ -443,6 +443,7 @@ export class BillingInvoice implements OnInit {
       this.billing.approve(this.id).subscribe({
         next: (r) => { this.approving.set(false); this.set(r);
           this.notify.success(r.emailStatus === 'SENT' ? `Invoice ${r.invoiceNumber} created and e-mailed to ${r.emailTo}.`
+            : r.emailStatus === 'NOT_SENT' ? `Invoice ${r.invoiceNumber} created.`
             : `Invoice ${r.invoiceNumber} created. ${EMAIL_LABELS[r.emailStatus]}${r.emailError ? ' — ' + r.emailError : ''}`); },
         error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not create the invoice.'); }
       });

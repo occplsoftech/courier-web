@@ -124,3 +124,17 @@ describe('Proforma edit: e-invoice QR code', () => {
     expect(el.querySelector('.ti-qr path')).not.toBeNull();
   });
 });
+
+describe('Final invoice: e-mail to the customer is sent by hand', () => {
+  it('offers Send e-mail until it was sent, then Resend', () => {
+    const made = setUp(proforma({ approvalStatus: 'APPROVED', proforma: false, emailStatus: 'NOT_SENT' }));
+    expect(made.el.textContent).toContain('Send e-mail');
+    expect(made.el.textContent).toContain('Not e-mailed');
+    TestBed.resetTestingModule();
+    expect(setUp(proforma({ approvalStatus: 'APPROVED', proforma: false, emailStatus: 'SENT' })).el.textContent).toContain('Resend e-mail');
+  });
+
+  it('the proforma does not promise an e-mail', () => {
+    expect(setUp(proforma()).el.textContent).toContain('only if');
+  });
+});
