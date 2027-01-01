@@ -249,6 +249,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               </div>
 
               <div class="pref-box">
+                @if (noFovOda()) {
+                  <p class="hint pref-box__note" data-no-fov-oda>A document has no FOV and no ODA charge.</p>
+                } @else {
                 <label class="chk pref-box__title">
                   <input type="checkbox" [formControl]="c('insuranceApplicable')" />
                   <span>FOV Applicable</span>
@@ -257,6 +260,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   <p class="hint pref-box__note">The client's own FOV rule is added automatically@if (!hideAmounts()) {: ₹{{ clientFov() | number: '1.2-2' }}}.</p>
                 } @else {
                   <p class="hint pref-box__note">0.2% of Invoice Value (or Declared Value), minimum ₹100, added to charges automatically.</p>
+                }
                 }
                 <app-edit-lock field="charges" />
               </div>
@@ -592,7 +596,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <app-charge-summary [charges]="{
                   freight: freightCalc() ? effectiveBaseFreight() : p.chargeBreakup.freight, fuelCharge: p.chargeBreakup.fuelCharge,
                   handlingCharge: p.chargeBreakup.handlingCharge,
-                  odaCharge: odaChargeOverride() ?? freightCalc()?.odaCharge ?? p.chargeBreakup.odaCharge,
+                  odaCharge: noFovOda() ? 0 : odaChargeOverride() ?? freightCalc()?.odaCharge ?? p.chargeBreakup.odaCharge,
                   insuranceCharge: finalInsuranceCharge(),
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
@@ -604,7 +608,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   toPayCharge: toPayCharge(),
                   codCharge: codFee(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
-                }" [editable]="!lock('charges')" (netAmountChange)="onManualNetAmountChange($event)"
+                }" [editable]="!lock('charges')" [hideOda]="noFovOda()" (netAmountChange)="onManualNetAmountChange($event)"
                   (otherChargesChange)="otherCharges.set($event)"
                   (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
@@ -884,6 +888,8 @@ export class ShipmentCreate implements OnInit {
   /** The chosen package type is Document: no L×W×H, and charged in grams, not on the next full kg. */
   protected readonly documentPackage = computed(() =>
     isDocumentLabel(this.packageTypeOptions().find((o) => o.value === this.chosenPackageTypeId())?.label));
+  /** A document has no FOV and no ODA charge (owner, 2026-12-31; the server drops them too). Locked charges show what was charged. */
+  protected readonly noFovOda = computed(() => this.documentPackage() && !this.lock('charges'));
   /** Freight of every service type for the current destination, weight and package type (zone tariff, else District Level
    *  Freight), so staff can see and pick a service the destination has a rate for. Null until a destination is priced. */
   protected readonly serviceRates = signal<ServiceRate[] | null>(null);
@@ -1862,6 +1868,11 @@ export class ShipmentCreate implements OnInit {
     return (this.odaChargeDelta() * this.gstPercentage()) / 100;
   }
 
+  /** The typed ODA the booking is sent with; none on a document. */
+  protected bookedOda(): number | null {
+    return this.noFovOda() ? null : this.odaChargeOverride();
+  }
+
   /** Difference between the final ODA figure and the Pricing Engine's own `chargeBreakup.
    *  odaCharge` (the only ODA amount already taxed into `chargeBreakup.gstAmount`) — mirrors
    *  `ShipmentServiceImpl.copyCharge`'s `finalOdaCharge`/`odaChargeDelta` exactly: District
@@ -1869,7 +1880,7 @@ export class ShipmentCreate implements OnInit {
    *  (a pincode-driven ODA the engine never priced), the typed override wins when present.
    *  See {@link gstOnOdaChargeDelta}. */
   protected odaChargeDelta(): number {
-    const finalOdaCharge = this.odaChargeOverride() ?? this.freightCalc()?.odaCharge ?? 0;
+    const finalOdaCharge = this.noFovOda() ? 0 : this.odaChargeOverride() ?? this.freightCalc()?.odaCharge ?? 0;
     const engineOdaCharge = this.pricing()?.chargeBreakup.odaCharge ?? 0;
     return finalOdaCharge - engineOdaCharge;
   }
@@ -1895,6 +1906,7 @@ export class ShipmentCreate implements OnInit {
    *  `ShipmentServiceImpl.copyCharge`'s `finalInsuranceCharge`. Plain method, not
    *  `computed()` — same `FormControl.value`-staleness reason as {@link readyToPrice}. */
   protected finalInsuranceCharge(): number {
+    if (this.noFovOda()) return 0;
     // A business customer with their own FOV rule: the server adds it on every booking (ShipmentServiceImpl.customerBooking).
     const client = this.clientFov();
     if (client != null) return client;
@@ -1951,7 +1963,7 @@ export class ShipmentCreate implements OnInit {
   }
   /** The client's own FOV rule on the invoice (else declared) value; null when they have none. */
   protected clientFov(): number | null {
-    if (!this.selectedBusinessCustomer()) return null;
+    if (!this.selectedBusinessCustomer() || this.noFovOda()) return null;
     return customerFov(this.clientSettings(), this.shipmentValue());
   }
   private shipmentValue(): number {
@@ -1962,7 +1974,7 @@ export class ShipmentCreate implements OnInit {
   protected clientFuel(): number {
     if (!this.selectedBusinessCustomer()) return 0;
     const freight = this.clientFreight();
-    const oda = this.odaChargeOverride() ?? this.freightCalc()?.odaCharge ?? this.pricing()?.chargeBreakup.odaCharge ?? 0;
+    const oda = this.noFovOda() ? 0 : this.odaChargeOverride() ?? this.freightCalc()?.odaCharge ?? this.pricing()?.chargeBreakup.odaCharge ?? 0;
     const fov = this.clientFov() ?? (this.c('insuranceApplicable').value ? this.finalInsuranceCharge() : 0);
     const total = freight + oda + fov + this.otherCharges() + this.clientChargesTotal() + this.codFee();
     return customerFuel(this.clientSettings(), freight, total);
@@ -2459,7 +2471,7 @@ export class ShipmentCreate implements OnInit {
       bookingDate: v.bookingDate || null,
       declaredValue: v.declaredValue || null, numberOfPackages: v.numberOfPackages || 1,
       remarks: v.remarks || null, otherCharges: this.otherCharges() || null,
-      odaCharge: this.odaChargeOverride(),
+      odaCharge: this.bookedOda(),
       freightFactorOverride: this.freightFactorOverride(), items: this.items(),
       crossing: v.crossing || null,
       crossingBranchIds: v.crossing ? (v.crossingBranchIds as (string | null)[]).filter((id): id is string => !!id) : null,
@@ -2472,7 +2484,7 @@ export class ShipmentCreate implements OnInit {
       appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,
       appointmentTimeSlot: v.appointmentDelivery ? (v.appointmentTimeSlot?.trim() || null) : null,
       appointmentDeliveryCharge: v.appointmentDelivery ? (this.appointmentDeliveryCharge() || null) : null,
-      insuranceApplicable: v.insuranceApplicable || null,
+      insuranceApplicable: v.insuranceApplicable && !this.noFovOda() || null,
       codAmount: this.collectAmount(),
       deliveryType: v.deliveryType,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (this.doorDeliveryCharge() || null) : null,

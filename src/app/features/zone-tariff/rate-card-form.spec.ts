@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { PermissionService } from '@core/auth/permission.service';
 import { defaultSlabs, isDocumentPackage, laneHeading, RateCardForm } from './rate-card-form';
+import { ZoneTariffService } from './zone-tariff.service';
 
 describe('rate card lane defaults', () => {
   it('tells Document from Non Document package types', () => {
@@ -73,11 +74,12 @@ describe('reverse pickup tick', () => {
   });
 });
 
-describe('city and state rates', () => {
-  const lane = (extra: object, rate: number) => ({ toZoneId: 'z2', toZoneCode: 'VIDHARBHA', serviceTypeId: 's1', serviceTypeCode: 'SURFACE',
+describe('city, district and state rates', () => {
+  const lane = <T extends object>(extra: T, rate: number) => ({ toZoneId: 'z2', toZoneCode: 'VIDHARBHA', serviceTypeId: 's1', serviceTypeCode: 'SURFACE',
     packageTypeId: 'p1', packageTypeCode: 'NONDOC', slabs: [{ weightFromKg: 0.001, weightToKg: 20, rateType: 'FIXED', rate, stepKg: null }], ...extra });
   const CITY = lane({ toStateId: 'mh', toStateName: 'Maharashtra', toCityId: 'amr', toCityName: 'Amravati' }, 300);
   const STATE = lane({ toStateId: 'mh', toStateName: 'Maharashtra' }, 400);
+  const DISTRICT = lane({ toStateId: 'mh', toStateName: 'Maharashtra', toDistrictId: 'd1', toDistrictName: 'Amravati' }, 350);
   const card = (lanes: object[]) => ({ success: true, data: { id: 'c1', code: 'CUST-A-PUNE', name: 'A rates', fromZoneId: 'z1', fromZoneCode: 'PUNE',
     effectiveFrom: '2025-04-01', gstPercent: 18, totalRounding: 'NEAREST_RUPEE', status: 'ACTIVE', laneCount: lanes.length, chargeCount: 0, lanes,
     charges: [], version: 3, customerId: 'cu1' } });
@@ -123,15 +125,38 @@ describe('city and state rates', () => {
     expect(put().request.body).toMatchObject({ toStateId: 'mh', toCityId: 'amr' });
   });
 
-  it('adds a city rate, and does not save a district without its city as a whole-state rate', () => {
+  it('adds a rate for the place picked: a city, or the whole district when no city is picked', () => {
     const { page, put } = open([]);
     page.laneTo.setValue('z2'); page.laneService.setValue('s1'); page.lanePackage.setValue('p1');
-    expect(page.canSaveLane()).toBe(true);
     page.laneState.setValue('mh'); page.laneDistrict.setValue('d1');
-    expect(page.canSaveLane()).toBe(false);
-    page.laneCity.setValue('amr');
     expect(page.canSaveLane()).toBe(true);
     page.saveLane();
-    expect(put().request.body).toMatchObject({ toZoneId: 'z2', toStateId: 'mh', toCityId: 'amr' });
+    const district = put();
+    expect(district.request.body).toMatchObject({ toZoneId: 'z2', toStateId: 'mh', toDistrictId: 'd1', toCityId: null });
+    district.flush(card([DISTRICT]));
+
+    page.laneTo.setValue('z2'); page.laneService.setValue('s1'); page.lanePackage.setValue('p1');
+    page.laneState.setValue('mh'); page.laneDistrict.setValue('d1'); page.laneCity.setValue('amr');
+    page.saveLane();
+    expect(put().request.body).toMatchObject({ toZoneId: 'z2', toStateId: 'mh', toDistrictId: null, toCityId: 'amr' });
+  });
+
+  it("shows, changes, edits and removes a district's rate as its own lane", () => {
+    const { f, http, page, put, text } = open([CITY, DISTRICT, STATE]);
+    expect(text()).toContain('All of Amravati district, Maharashtra');
+    expect(new Set(page.rows().map((r) => r.key)).size).toBe(3);
+    page.setRate(page.rows()[1], 360);
+    page.saveChanges();
+    const saved = put();
+    expect(saved.request.body).toMatchObject({ toStateId: 'mh', toDistrictId: 'd1', toCityId: null, slabs: [{ rate: 360 }] });
+    saved.flush(card([CITY, DISTRICT, STATE]));
+    page.editLane(DISTRICT);
+    page.saveLane();
+    expect(put().request.body).toMatchObject({ toStateId: 'mh', toDistrictId: 'd1', toCityId: null });
+
+    TestBed.inject(ZoneTariffService).deleteLane('c1', DISTRICT).subscribe();
+    const gone = http.expectOne((r) => r.method === 'DELETE');
+    expect(gone.request.urlWithParams).toContain('toDistrictId=d1');
+    f.destroy();
   });
 });

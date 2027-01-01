@@ -170,16 +170,16 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
 
               <div class="scroll">
                 <table class="tbl">
-                  <thead><tr><th>From zone</th><th>To zone</th><th>City / State</th><th>Service</th><th>Package</th><th>Weight (kg)</th><th>Type</th><th class="num">Rate ₹</th><th></th></tr></thead>
+                  <thead><tr><th>From zone</th><th>To zone</th><th>City / District / State</th><th>Service</th><th>Package</th><th>Weight (kg)</th><th>Type</th><th class="num">Rate ₹</th><th></th></tr></thead>
                   <tbody>
                     @for (r of rows(); track r.key) {
                       <tr [class.chg]="isChanged(r)">
-                        <td data-from-zone>{{ card()?.fromZoneCode }}</td><td>{{ r.lane.toZoneCode }}</td><td>{{ placeLabel(r.lane.toStateName, r.lane.toCityName) }}</td><td>{{ r.lane.serviceTypeCode }}</td><td>{{ r.lane.packageTypeCode }}</td>
+                        <td data-from-zone>{{ card()?.fromZoneCode }}</td><td>{{ r.lane.toZoneCode }}</td><td>{{ placeLabel(r.lane.toStateName, r.lane.toCityName, r.lane.toDistrictName) }}</td><td>{{ r.lane.serviceTypeCode }}</td><td>{{ r.lane.packageTypeCode }}</td>
                         <td>{{ weightLabel(r.slab) }}</td>
                         <td>{{ r.slab.rateType === 'FIXED' ? 'Fixed' : r.slab.rateType === 'PER_BOX' ? 'Per box' : '+ per ' + (r.slab.stepKg && Number(r.slab.stepKg) !== 1 ? r.slab.stepKg + ' kg' : 'kg') }}</td>
                         <td class="num">
                           @if (canUpdate()) {
-                            <input class="cell" type="number" min="0" step="0.5" [value]="rateOf(r)" (input)="setRate(r, $any($event.target).valueAsNumber)" [attr.aria-label]="'Rate ' + (r.lane.toCityName || r.lane.toStateName || r.lane.toZoneCode) + ' ' + weightLabel(r.slab)" />
+                            <input class="cell" type="number" min="0" step="0.5" [value]="rateOf(r)" (input)="setRate(r, $any($event.target).valueAsNumber)" [attr.aria-label]="'Rate ' + (r.lane.toCityName || r.lane.toDistrictName || r.lane.toStateName || r.lane.toZoneCode) + ' ' + weightLabel(r.slab)" />
                           } @else { {{ rateOf(r) }} }
                         </td>
                         <td class="act">
@@ -202,11 +202,11 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
 
               <h3 class="text-h3 lanes__h">Lanes</h3>
               <div class="wide"><table class="tbl">
-                <thead><tr><th>From zone</th><th>To zone</th><th>City / State</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
+                <thead><tr><th>From zone</th><th>To zone</th><th>City / District / State</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
                 <tbody>
                   @for (l of c.lanes; track laneKey(l)) {
                     <tr [class.sel]="editingLane() === laneKey(l)">
-                      <td data-from-zone>{{ c.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.toStateName, l.toCityName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
+                      <td data-from-zone>{{ c.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.toStateName, l.toCityName, l.toDistrictName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td>
                       <td class="slabs">{{ slabSummary(l) }}</td>
                       <td class="act">
                         <button type="button" class="ico" aria-label="Edit lane" (click)="editLane(l)"><mat-icon>edit</mat-icon></button>
@@ -227,15 +227,15 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
                   <app-select [control]="lanePackage" label="Package type" [options]="packageOpts()" placeholder="Select" />
                 </div>
                 @if (lanePlace(); as p) {
-                  <p class="hint" data-lane-place>These rates are for {{ placeLabel(p.toStateName, p.toCityName) }} only.</p>
+                  <p class="hint" data-lane-place>These rates are for {{ placeLabel(p.toStateName, p.toCityName, p.toDistrictName) }} only.</p>
                 } @else if (!editingLane()) {
                   <div class="grid grid--3">
                     <app-select [control]="laneState" label="State (optional)" [options]="stateOpts()" [allowEmpty]="true" emptyLabel="Whole to zone" placeholder="Whole to zone" />
                     @if (laneState.value) {
-                      <app-select [control]="laneDistrict" label="District (to pick a city)" [options]="districtOpts()" [allowEmpty]="true" emptyLabel="Whole state" placeholder="Whole state" />
+                      <app-select [control]="laneDistrict" label="District (optional)" [options]="districtOpts()" [allowEmpty]="true" emptyLabel="Whole state" placeholder="Whole state" />
                     }
                     @if (laneDistrict.value) {
-                      <app-select [control]="laneCity" label="City" [options]="cityOpts()" placeholder="Select a city" />
+                      <app-select [control]="laneCity" label="City (optional)" [options]="cityOpts()" [allowEmpty]="true" emptyLabel="Whole district" placeholder="Whole district" />
                     }
                   </div>
                 }
@@ -263,7 +263,7 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
           </app-card>
 
           @if (canUpdate()) {
-            <app-card title="Import from Excel" subtitle="The cash-booking sheet: From zone, To zone, State, City, Mode, Product, Applicable From, Weight From, Weight To, Rate, Rate Type. Preview first; the import is all or nothing and replaces only the lanes in the sheet.">
+            <app-card title="Import from Excel" subtitle="The cash-booking sheet: From zone, To zone, State, District, City, Mode, Product, Applicable From, Weight From, Weight To, Rate, Rate Type. Preview first; the import is all or nothing and replaces only the lanes in the sheet.">
               <div class="imp">
                 <input #fileInput type="file" accept=".xlsx,.xls" (change)="pickFile($event)" hidden />
                 <app-button variant="stroked" icon="upload_file" (pressed)="fileInput.click()">{{ importFile() ? importFile()!.name : 'Choose file' }}</app-button>
@@ -283,10 +283,10 @@ export function laneHeading(editing: boolean, fromZone: string | null | undefine
                   </table>
                 }
                 <table class="tbl">
-                  <thead><tr><th>From zone</th><th>To zone</th><th>City / State</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
+                  <thead><tr><th>From zone</th><th>To zone</th><th>City / District / State</th><th>Service</th><th>Package</th><th>Slabs</th><th></th></tr></thead>
                   <tbody>
                     @for (l of p.lanes; track $index) {
-                      <tr><td data-from-zone>{{ p.fromZoneCode || card()?.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.stateName, l.cityName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td><td class="slabs">{{ l.summary }}</td>
+                      <tr><td data-from-zone>{{ p.fromZoneCode || card()?.fromZoneCode }}</td><td>{{ l.toZoneCode }}</td><td>{{ placeLabel(l.stateName, l.cityName, l.districtName) }}</td><td>{{ l.serviceTypeCode }}</td><td>{{ l.packageTypeCode }}</td><td class="slabs">{{ l.summary }}</td>
                         <td>{{ l.replaces ? 'Replaces' : 'New' }}</td></tr>
                     }
                   </tbody>
@@ -467,7 +467,7 @@ export class RateCardForm implements OnInit {
   protected readonly stateOpts = signal<SelectOption[]>([]);
   protected readonly districtOpts = signal<SelectOption[]>([]);
   protected readonly cityOpts = signal<SelectOption[]>([]);
-  /** The city or state of the lane being edited: fixed, since another place is another lane. */
+  /** The city, district or state of the lane being edited: fixed, since another place is another lane. */
   protected readonly lanePlace = signal<LanePlace | null>(null);
   protected readonly placeLabel = placeLabel;
   protected readonly slabs = new FormArray<SlabGroup>([]);
@@ -685,7 +685,7 @@ export class RateCardForm implements OnInit {
     const edits = this.edits();
     this.savingBulk.set(true);
     const calls = lanes.map((l) => this.service.saveLane(this.cardId!, {
-      toZoneId: l.toZoneId, toStateId: l.toStateId ?? null, toCityId: l.toCityId ?? null,
+      toZoneId: l.toZoneId, toStateId: l.toStateId ?? null, toDistrictId: l.toDistrictId ?? null, toCityId: l.toCityId ?? null,
       serviceTypeId: l.serviceTypeId, packageTypeId: l.packageTypeId,
       slabs: l.slabs.map((s, i) => ({
         weightFromKg: Number(s.weightFromKg), weightToKg: Number(s.weightToKg), rateType: s.rateType,
@@ -708,7 +708,7 @@ export class RateCardForm implements OnInit {
   // ----------------------------------------------------------------- lanes
 
   protected laneKey(l: RateLane): string {
-    return `${l.toCityId || l.toStateId || l.toZoneId}:${l.serviceTypeId}:${l.packageTypeId}`;
+    return `${l.toCityId || l.toDistrictId || l.toStateId || l.toZoneId}:${l.serviceTypeId}:${l.packageTypeId}`;
   }
 
   protected slabSummary(l: RateLane): string {
@@ -767,9 +767,8 @@ export class RateCardForm implements OnInit {
     this.slabs.markAsPristine();
   }
 
-  /** A district picked without its city would save the whole state's rate, so it must have one. */
   protected canSaveLane(): boolean {
-    return !!this.laneTo.value && !!this.laneService.value && !!this.lanePackage.value && (!this.laneDistrict.value || !!this.laneCity.value);
+    return !!this.laneTo.value && !!this.laneService.value && !!this.lanePackage.value;
   }
 
   protected saveLane(): void {
@@ -783,7 +782,10 @@ export class RateCardForm implements OnInit {
     this.savingLane.set(true);
     this.service.saveLane(this.cardId!, {
       toZoneId: this.laneTo.value,
-      toStateId: (place ? place.toStateId : this.laneState.value) || null, toCityId: (place ? place.toCityId : this.laneCity.value) || null,
+      toStateId: (place ? place.toStateId : this.laneState.value) || null,
+      // A city's rate is the city's alone: the district is sent only for a whole district.
+      toDistrictId: (place ? place.toDistrictId : this.laneCity.value ? null : this.laneDistrict.value) || null,
+      toCityId: (place ? place.toCityId : this.laneCity.value) || null,
       serviceTypeId: this.laneService.value, packageTypeId: this.lanePackage.value, slabs
     }).subscribe({
       next: (c) => { this.savingLane.set(false); this.setCard(c); this.resetLane(); this.notify.success('Rates saved.'); },
@@ -793,7 +795,7 @@ export class RateCardForm implements OnInit {
 
   protected removeLane(l: RateLane): void {
     this.confirm.confirm({
-      title: 'Remove these rates?', message: `${l.toCityId || l.toStateId ? placeLabel(l.toStateName, l.toCityName) : l.toZoneCode} · ${l.serviceTypeCode} · ${l.packageTypeCode} — all its slabs.`,
+      title: 'Remove these rates?', message: `${l.toCityId || l.toStateId ? placeLabel(l.toStateName, l.toCityName, l.toDistrictName) : l.toZoneCode} · ${l.serviceTypeCode} · ${l.packageTypeCode} — all its slabs.`,
       confirmLabel: 'Remove', danger: true
     }).subscribe((ok) => {
       if (!ok) return;
