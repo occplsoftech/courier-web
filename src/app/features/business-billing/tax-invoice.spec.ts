@@ -73,7 +73,7 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toContain('4,919.40');
     expect(text).toContain('32,249.00');
     expect(text).toContain('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
-    expect(text).toContain('SGST @ 9%2,459.70CGST @ 9%2,459.70IGST @ 18%0.00Total GST');
+    expect(text).toContain('CGST @ 9%2,459.70SGST @ 9%2,459.70IGST @ 18%0.00Total GST');
     expect(text).toContain('Laptop-Surface');
     expect(text).toContain('Pay on time.');
   });

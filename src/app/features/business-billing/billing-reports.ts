@@ -19,7 +19,7 @@ export type ReportKind = 'proforma' | 'final';
 /**
  * Proforma invoice report and final invoice report, kept apart. Rows run in series order — final invoices by financial year
  * and running number (cancelled ones stay in their place so the series has no gaps), proformas by their PF number — with
- * the customer, GSTIN, taxable value, SGST / CGST / IGST, round-off, grand total and payment position. Exported as CSV.
+ * the customer, GSTIN, taxable value, CGST / SGST / IGST, round-off, grand total and payment position. Exported as CSV.
  */
 @Component({
   selector: 'app-billing-reports',
@@ -63,7 +63,7 @@ export type ReportKind = 'proforma' | 'final';
                   <td>{{ r.periodFrom | date: 'dd-MM-yy' }} – {{ r.periodTo | date: 'dd-MM-yy' }}</td>
                   <td class="n">{{ r.shipmentsCount }}</td><td class="n">{{ r.totalWeight | number: '1.0-3' }}</td>
                   <td class="n">{{ taxable(r) | number: '1.2-2' }}</td>
-                  <td class="n">{{ (r.sgstAmount ?? 0) | number: '1.2-2' }}</td><td class="n">{{ (r.cgstAmount ?? 0) | number: '1.2-2' }}</td>
+                  <td class="n">{{ (r.cgstAmount ?? 0) | number: '1.2-2' }}</td><td class="n">{{ (r.sgstAmount ?? 0) | number: '1.2-2' }}</td>
                   <td class="n">{{ (r.igstAmount ?? 0) | number: '1.2-2' }}</td><td class="n">{{ (r.gstAmount ?? 0) | number: '1.2-2' }}</td>
                   <td class="n">{{ (r.expenseAmount ?? 0) | number: '1.2-2' }}</td><td class="n">{{ (r.roundOff ?? 0) | number: '1.2-2' }}</td>
                   <td class="n"><strong>{{ r.totalAmount | number: '1.2-2' }}</strong></td>
@@ -127,7 +127,7 @@ export class BillingReports implements OnInit {
       { key: 'periodTo', header: 'Period to', type: 'date', exportOnly: true },
       { key: 'shipmentsCount', header: 'Bookings', type: 'int', total: true },
       { key: 'totalWeight', header: 'Weight', type: 'number', total: true },
-      money('taxable', 'Taxable', (r) => this.taxable(r)), money('sgstAmount', 'SGST'), money('cgstAmount', 'CGST'), money('igstAmount', 'IGST'),
+      money('taxable', 'Taxable', (r) => this.taxable(r)), money('cgstAmount', 'CGST'), money('sgstAmount', 'SGST'), money('igstAmount', 'IGST'),
       money('gstAmount', 'Total GST'), money('expenseAmount', 'Other ch.'), money('roundOff', 'Round off'), money('totalAmount', 'Grand total'),
       ...(final
         ? [{ key: 'dueDate', header: 'Due date', type: 'date' as const },
