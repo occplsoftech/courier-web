@@ -91,8 +91,8 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
               @if (s.gstType === 'IGST') {
                 <dt>IGST {{ s.gstPercent | number: '1.0-2' }}%</dt><dd>₹{{ s.igstAmount | number: '1.2-2' }}</dd>
               } @else {
-                <dt>SGST {{ s.gstPercent / 2 | number: '1.0-2' }}%</dt><dd>₹{{ s.sgstAmount | number: '1.2-2' }}</dd>
                 <dt>CGST {{ s.gstPercent / 2 | number: '1.0-2' }}%</dt><dd>₹{{ s.cgstAmount | number: '1.2-2' }}</dd>
+                <dt>SGST {{ s.gstPercent / 2 | number: '1.0-2' }}%</dt><dd>₹{{ s.sgstAmount | number: '1.2-2' }}</dd>
               }
             }
             @if (s.nonTaxableAmount) { <dt>Without GST</dt><dd>₹{{ s.nonTaxableAmount | number: '1.2-2' }}</dd> }

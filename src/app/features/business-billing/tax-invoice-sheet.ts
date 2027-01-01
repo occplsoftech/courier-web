@@ -302,7 +302,7 @@ export class TaxInvoiceSheet {
   protected readonly freightTotal = computed(() => round2(this.invoice().lines.reduce((s, l) => s + this.freight(l), 0)));
   protected readonly expenses = computed(() => round2(this.invoice().lines.reduce((s, l) => s + Number(l.expenseAmount || 0), 0)));
 
-  /** The summary of freight: taxable value, then SGST, CGST and IGST (the owner's order) at the invoice's rate, additional charges, round-off. */
+  /** The summary of freight: taxable value, then CGST, SGST and IGST (the owner's order) at the invoice's rate, additional charges, round-off. */
   protected readonly rows = computed<TaxRow[]>(() => {
     const i = this.invoice();
     const t = i.tax;
@@ -316,8 +316,8 @@ export class TaxInvoiceSheet {
       const pct = Number(t.gstPercent ?? 0);
       const half = pct / 2;
       rows.push(
-        { label: `SGST @ ${fmt(half)}%`, amount: Number(t.sgstAmount ?? 0) },
         { label: `CGST @ ${fmt(half)}%`, amount: Number(t.cgstAmount ?? 0) },
+        { label: `SGST @ ${fmt(half)}%`, amount: Number(t.sgstAmount ?? 0) },
         { label: `IGST @ ${fmt(pct)}%`, amount: Number(t.igstAmount ?? 0) },
         { label: 'Total GST', amount: Number(t.gstAmount ?? 0) });
       if (Number(t.expenseAmount ?? 0) > 0) rows.push({ label: 'Additional Charges (No GST)', amount: Number(t.expenseAmount) });
