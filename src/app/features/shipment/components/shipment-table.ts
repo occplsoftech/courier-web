@@ -5,9 +5,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from './shipment-status-badge';
-import { Shipment, CANCELLABLE_STATUSES } from '@core/models/shipment.model';
+import { Shipment } from '@core/models/shipment.model';
+import { canCancelShipment } from '../cancel-shipment';
 
-export interface ShipmentPerms { update: boolean; cancel: boolean; }
+/** `cancelDelivered`: may also cancel a delivered shipment. */
+export interface ShipmentPerms { update: boolean; cancel: boolean; cancelDelivered?: boolean; }
 export type ShipmentAction = 'view' | 'edit' | 'cancel';
 
 /** Shipment list table. Columns follow the backend list projection (ShipmentSummaryResponse). */
@@ -121,7 +123,7 @@ export class ShipmentTable {
 
   act(type: ShipmentAction, shipment: Shipment): void { this.action.emit({ type, shipment }); }
   isEditable(s: Shipment): boolean { return s.status === 'BOOKED'; }
-  isCancellable(s: Shipment): boolean { return CANCELLABLE_STATUSES.includes(s.status); }
+  isCancellable(s: Shipment): boolean { return canCancelShipment(s.status, !!this.perms().cancelDelivered); }
   branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 }

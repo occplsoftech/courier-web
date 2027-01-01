@@ -22,7 +22,8 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { switchBlocker, switchMessage } from './payment-mode-switch';
-import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, JourneyStep, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
+import { canCancelShipment, cancelShipmentPrompt } from './cancel-shipment';
+import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, JourneyStep, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { AddPodInput, ShipmentPodCard } from './components/shipment-pod-card';
@@ -181,7 +182,7 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <app-button variant="stroked" icon="local_shipping" (pressed)="forward()">Forward to courier</app-button>
           }
           @if (can().cancel && cancellable()) {
-            <app-button variant="danger" icon="cancel" (pressed)="cancel()">Cancel</app-button>
+            <app-button variant="danger" icon="cancel" (pressed)="cancel()" data-cancel-shipment>Cancel shipment</app-button>
           }
           @if (canUndoDelivery()) {
             <app-button variant="danger" icon="undo" [loading]="undoBusy()" (pressed)="undoDelivery()" data-undo-delivery>Mark not delivered</app-button>
@@ -976,7 +977,8 @@ export class ShipmentView implements OnInit {
 
   readonly canResolve = computed(() => this.shipment()?.forward?.state === 'UNKNOWN'
     && this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.HUB_MANAGER]));
-  readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
+  readonly cancellable = computed(() => !!this.shipment() && canCancelShipment(this.shipment()!.status,
+    this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER])));
   /** Commission is a company-level figure — hidden for branch-level roles tracking
    *  someone else's shipment (BRANCH_MANAGER, BOOKING_OPERATOR, etc). */
   readonly rateInput = signal<number | null>(null);
@@ -1489,14 +1491,10 @@ export class ShipmentView implements OnInit {
   }
 
   cancel(): void {
-    this.confirmDialog.prompt({
-      title: 'Cancel shipment',
-      message: `"${this.shipment()!.shipmentNumber}" will be cancelled. This cannot be undone once it has left the branch.`,
-      label: 'Reason', placeholder: 'Booked in error, customer request…',
-      confirmLabel: 'Cancel Shipment', danger: true
-    }).subscribe((reason) => {
-      if (!reason) return;
-      this.service.cancel(this.id, reason).subscribe({
+    const s = this.shipment()!;
+    this.confirmDialog.prompt(cancelShipmentPrompt(s.shipmentNumber, s.status)).subscribe((reason) => {
+      if (!reason?.trim()) return;
+      this.service.cancel(this.id, reason.trim()).subscribe({
         next: () => { this.notify.success('Shipment cancelled.'); this.load(); },
         error: (e) => this.notify.error(e?.error?.message ?? 'Could not cancel the shipment.')
       });
