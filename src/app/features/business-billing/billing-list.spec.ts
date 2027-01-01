@@ -3,10 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { PermissionService } from '@core/auth/permission.service';
+import { NotificationService } from '@core/services/notification.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
-import { BillingList, nextDay } from './billing-list';
+import { BillingList, cancelMessage, nextDay } from './billing-list';
 
 describe('nextDay', () => {
   it('moves to the next day across month and year ends', () => {
@@ -43,5 +46,92 @@ describe('BillingList: cancelled invoices', () => {
   it('when only cancelled ones match, says where to find them', () => {
     const { el } = open([inv('b2', 'CANCELLED')]);
     expect(el.querySelector('[data-cancelled-hidden]')!.textContent).toContain('1 cancelled invoice(s) match');
+  });
+});
+
+describe('BillingList: select and cancel', () => {
+  const inv = (id: string, over: object = {}) => ({ id, invoiceNumber: id.toUpperCase(), status: 'UNPAID', approvalStatus: 'PENDING', proforma: true,
+    customerName: 'Aexonic', invoiceDate: '2026-12-01', periodFrom: '2026-11-01', periodTo: '2026-11-30', shipmentsCount: 1,
+    totalAmount: 100, prepaidAmount: 0, amountPaid: 0, balance: 100, ...over });
+  function open(list: any[], { allowed = true, yes = true, refuse = [] as string[] } = {}) {
+    let rows = list;
+    const cancel = vi.fn((id: string) => {
+      if (refuse.includes(id)) return throwError(() => ({ error: { message: 'Refused.' } }));
+      rows = rows.map((r) => (r.id === id ? { ...r, status: 'CANCELLED' } : r));
+      return of({});
+    });
+    const confirm = vi.fn((_: { title: string; message: string }) => of(yes));
+    const notify = { success: vi.fn(), error: vi.fn() };
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: BusinessBillingService, useValue: { invoices: () => of(rows), cancel } },
+      { provide: PermissionService, useValue: { canAccess: () => allowed } },
+      { provide: DialogService, useValue: { confirm } }, { provide: NotificationService, useValue: notify },
+      { provide: BusinessCustomerService, useValue: { businessCustomers: () => of({ content: [] }) } }] });
+    const f = TestBed.createComponent(BillingList);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const c = f.componentInstance as unknown as Record<string, any>;
+    const box = (label: string) => el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const click = (label: string) => { box(label).click(); f.detectChanges(); };
+    const run = () => { c['cancelSelected'](); f.detectChanges(); };
+    return { f, c, el, box, click, run, cancel, confirm, notify, picked: () => c['selected']().map((r: { id: string }) => r.id) };
+  }
+
+  it('ticks rows without opening them, and shows how many and how much', () => {
+    const p = open([inv('a1'), inv('b2', { totalAmount: 50 })]);
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    expect(p.el.querySelector('[data-selection-bar]')).toBeNull();
+    p.click('Select A1'); p.click('Select B2');
+    expect(p.el.querySelector('[data-selection-bar]')!.textContent).toContain('2 selected');
+    expect(p.el.querySelector('[data-selection-bar]')!.textContent).toContain('150.00');
+    expect(opened).not.toHaveBeenCalled();
+    opened.mockRestore();
+  });
+
+  it('select all takes this page only, and leaves out one with a payment', () => {
+    const p = open([inv('paid', { amountPaid: 10 }), ...Array.from({ length: 24 }, (_, i) => inv('n' + i))]);
+    expect(p.box('Select PAID').disabled).toBe(true);
+    p.click('Select all on this page');
+    expect(p.picked()).toHaveLength(19);
+    expect(p.picked()).not.toContain('paid');
+  });
+
+  it('cancels the ticked ones after the confirmation, and clears the selection', () => {
+    const p = open([inv('a1'), inv('b2', { proforma: false }), inv('c3')]);
+    p.click('Select A1'); p.click('Select B2'); p.run();
+    expect(p.confirm.mock.calls[0][0].message).toContain('1 proforma(s) and 1 final invoice(s): A1, B2.');
+    expect(p.cancel.mock.calls.map((x) => x[0])).toEqual(['a1', 'b2']);
+    expect(p.c['rows']().map((r: { id: string }) => r.id)).toEqual(['c3']);
+    expect(p.picked()).toEqual([]);
+    expect(p.notify.success).toHaveBeenCalledWith('2 cancelled. Their bookings can be billed again.');
+    expect(p.notify.error).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the confirmation is refused', () => {
+    const p = open([inv('a1')], { yes: false });
+    p.click('Select A1'); p.run();
+    expect(p.cancel).not.toHaveBeenCalled();
+    expect(p.picked()).toEqual(['a1']);
+  });
+
+  it('carries on after one the server refuses, names it and keeps it ticked', () => {
+    const p = open([inv('a1'), inv('b2'), inv('c3')], { refuse: ['b2'] });
+    p.click('Select all on this page'); p.run();
+    expect(p.cancel).toHaveBeenCalledTimes(3);
+    expect(p.notify.success).not.toHaveBeenCalled();
+    expect(p.notify.error).toHaveBeenCalledWith('2 cancelled, 1 not cancelled. B2: Refused.');
+    expect(p.picked()).toEqual(['b2']);
+    expect(p.c['cancelling']()).toBe(false);
+  });
+
+  it('has no tick boxes for someone who may not cancel', () => {
+    expect(open([inv('a1')], { allowed: false }).el.querySelector('input[type=checkbox]')).toBeNull();
+  });
+
+  it('the confirmation lists the first 10, and speaks of the number only for final invoices', () => {
+    const m = cancelMessage(Array.from({ length: 12 }, (_, i) => ({ invoiceNumber: 'PF' + i, proforma: true })));
+    expect(m).toContain('PF9 and 2 more');
+    expect(m).not.toContain('next invoice');
+    expect(cancelMessage([{ invoiceNumber: 'X', proforma: false }])).toContain('given to the next invoice');
   });
 });

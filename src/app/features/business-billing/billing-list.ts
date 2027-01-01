@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { catchError, concatMap, from, map, of, toArray } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -17,6 +18,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
@@ -87,6 +89,16 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
         <app-input [control]="toFilter" label="To" type="date" />
       </div>
 
+      @if (selected().length) {
+        <div class="bar" data-selection-bar>
+          <span><strong>{{ selected().length }} selected</strong> · ₹{{ selectedTotal() | number: '1.2-2' }}</span>
+          <span class="bar__act">
+            <app-button variant="stroked" icon="close" [disabled]="cancelling()" (pressed)="clearSelection()">Clear</app-button>
+            <app-button variant="danger" icon="block" [loading]="cancelling()" (pressed)="cancelSelected()">Cancel selected</app-button>
+          </span>
+        </div>
+      }
+
       <app-card>
         @if (loading()) { <p class="empty">Loading…</p> }
         @else if (!rows().length && hiddenCancelled()) {
@@ -95,11 +107,25 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
         @else if (!rows().length) { <p class="empty">No invoices yet. Proformas are raised automatically when a billing cycle closes, or use Generate proforma.</p> }
         @else {
           <div class="tw"><table class="t">
-            <thead><tr><th>Invoice / proforma</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
+            <thead><tr>
+              @if (canCancel()) {
+                <th class="sel"><input type="checkbox" aria-label="Select all on this page" [disabled]="cancelling() || !pageChoosable().length"
+                  [checked]="pageAllSelected()" [indeterminate]="pageSomeSelected() && !pageAllSelected()" (change)="selectPage($event)" /></th>
+              }
+              <th>Invoice / proforma</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
               <th class="n">Received</th><th class="n">Balance</th><th>Approval</th><th>Payment</th></tr></thead>
             <tbody>
               @for (r of rowsPager.rows(); track r.id) {
-                <tr (click)="open(r)">
+                <tr (click)="open(r)" [class.on]="selectedIds().has(r.id)">
+                  @if (canCancel()) {
+                    <td class="sel" (click)="$event.stopPropagation()">
+                      @if (r.status !== 'CANCELLED') {
+                        <input type="checkbox" [attr.aria-label]="'Select ' + r.invoiceNumber" [checked]="selectedIds().has(r.id)"
+                          [disabled]="cancelling() || !cancellable(r)" [title]="cancellable(r) ? '' : 'Has a payment recorded, so it cannot be cancelled'"
+                          (change)="selectRow(r, $event)" />
+                      }
+                    </td>
+                  }
                   <td><strong>{{ r.invoiceNumber }}</strong>
                     <div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}
                       @if (r.proforma && r.plannedInvoiceNumber) { · to be {{ r.plannedInvoiceNumber }} }
@@ -136,6 +162,10 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
     .t th { text-align:left; font:600 15px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--surface-border); }
     .t td { padding:10px; border-bottom:1px solid var(--surface-border); vertical-align:top; } .t .n { text-align:right; }
     .t tbody tr { cursor:pointer; } .t tbody tr:hover { background:var(--surface-muted); }
+    .t .sel { width:44px; text-align:center; cursor:default; } .sel input { width:18px; height:18px; cursor:pointer; accent-color:var(--brand-600); }
+    .sel input:disabled { cursor:not-allowed; } .t tbody tr.on { background:var(--brand-50); }
+    .bar { position:sticky; top:8px; z-index:2; box-shadow:var(--shadow-clay-sm); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; padding:10px 14px; background:var(--brand-50); border-radius:var(--r-field); font:400 17px var(--font-sans); }
+    .bar__act { display:flex; flex-wrap:wrap; gap:10px; }
     .sub { font:400 15px var(--font-sans); color:var(--content-muted); } .due { color:var(--danger); font-weight:700; }
     @media (max-width:860px){ .sums, .filters, .gen { grid-template-columns:1fr; } }
   `]
@@ -149,6 +179,7 @@ export class BillingList implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
+  private readonly confirm = inject(DialogService);
 
   protected readonly rows = signal<InvoiceSummary[]>([]);
   /** Cancelled invoices are listed only when Payment status asks for them; this many were left out. */
@@ -181,6 +212,18 @@ export class BillingList implements OnInit {
   protected readonly genCustomerId = signal('');
 
   protected readonly canCreate = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_CREATE'] }));
+  protected readonly canCancel = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_DELETE'] }));
+
+  /** Ticked rows, kept across pages; only rows still in the list and still cancellable count. */
+  private readonly ticked = signal<ReadonlySet<string>>(new Set());
+  protected readonly cancelling = signal(false);
+  protected readonly selected = computed(() => this.rows().filter((r) => this.ticked().has(r.id) && this.cancellable(r)));
+  protected readonly selectedIds = computed<ReadonlySet<string>>(() => new Set(this.selected().map((r) => r.id)));
+  protected readonly selectedTotal = computed(() => this.selected().reduce((a, r) => a + r.totalAmount, 0));
+  protected readonly pageChoosable = computed(() => this.rowsPager.rows().filter((r) => this.cancellable(r)));
+  protected readonly pageSomeSelected = computed(() => this.pageChoosable().some((r) => this.selectedIds().has(r.id)));
+  protected readonly pageAllSelected = computed(() => this.pageChoosable().length > 0 && this.pageChoosable().every((r) => this.selectedIds().has(r.id)));
+
   protected readonly live = computed(() => this.rows().filter((r) => r.status !== 'CANCELLED'));
   protected readonly totalInvoiced = computed(() => this.live().reduce((a, r) => a + r.totalAmount, 0));
   protected readonly totalReceived = computed(() => this.live().reduce((a, r) => a + r.prepaidAmount + r.amountPaid, 0));
@@ -238,6 +281,44 @@ export class BillingList implements OnInit {
       .subscribe({ next: (u) => this.unbilled.set(u), error: () => this.unbilled.set(null) });
   }
 
+  /** The server's own rule: a cancelled invoice is done, and one with a payment recorded cannot be cancelled. */
+  protected cancellable(r: InvoiceSummary): boolean { return r.status !== 'CANCELLED' && !(r.amountPaid > 0); }
+  protected selectRow(r: InvoiceSummary, e: Event): void { this.tick([r], (e.target as HTMLInputElement).checked); }
+  protected selectPage(e: Event): void { this.tick(this.pageChoosable(), (e.target as HTMLInputElement).checked); }
+  protected clearSelection(): void { this.ticked.set(new Set()); }
+  private tick(list: InvoiceSummary[], on: boolean): void {
+    const next = new Set(this.selectedIds());
+    list.forEach((r) => (on ? next.add(r.id) : next.delete(r.id)));
+    this.ticked.set(next);
+  }
+
+  /** Cancels the ticked invoices one after another; one that is refused stays ticked and does not stop the rest. */
+  protected cancelSelected(): void {
+    const list = this.selected();
+    if (!list.length || this.cancelling()) return;
+    this.confirm.confirm({
+      title: `Cancel ${list.length} selected?`, message: cancelMessage(list), confirmLabel: `Yes, cancel ${list.length}`, danger: true
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.cancelling.set(true);
+      from(list).pipe(
+        concatMap((r) => this.billing.cancel(r.id).pipe(
+          map(() => ({ r, error: '' })),
+          catchError((e) => of({ r, error: (e?.error?.message as string) || 'could not be cancelled' })))),
+        toArray()
+      ).subscribe((results) => {
+        const failed = results.filter((x) => x.error);
+        const done = results.length - failed.length;
+        this.cancelling.set(false);
+        this.ticked.set(new Set(failed.map((x) => x.r.id)));
+        // One message: a second one would replace the first on screen.
+        if (failed.length) this.notify.error(`${done} cancelled, ${failed.length} not cancelled. ` + failed.map((x) => `${x.r.invoiceNumber}: ${x.error}`).join(' '));
+        else this.notify.success(`${done} cancelled. Their bookings can be billed again.`);
+        this.load();
+      });
+    });
+  }
+
   protected onSearch(t: string): void { this.search = t; this.load(); }
   protected approvalLabel(s: ApprovalStatus): string { return APPROVAL_LABELS[s]; }
   protected label(s: InvoiceStatus): string { return INVOICE_STATUS_LABELS[s]; }
@@ -274,6 +355,16 @@ export class BillingList implements OnInit {
       error: (e) => { this.running.set(false); this.notify.error(e?.error?.message ?? 'Could not run the billing cycle.'); }
     });
   }
+}
+
+/** What the confirmation says: how many of each kind, which ones (the first 10), and what cancelling does. */
+export function cancelMessage(list: Pick<InvoiceSummary, 'invoiceNumber' | 'proforma'>[]): string {
+  const finals = list.filter((r) => !r.proforma).length;
+  const proformas = list.length - finals;
+  const kinds = [proformas ? `${proformas} proforma(s)` : '', finals ? `${finals} final invoice(s)` : ''].filter(Boolean).join(' and ');
+  const names = list.slice(0, 10).map((r) => r.invoiceNumber).join(', ') + (list.length > 10 ? ` and ${list.length - 10} more` : '');
+  return `${kinds}: ${names}. Their bookings become billable again.`
+    + (finals ? ' The number of a cancelled final invoice is given to the next invoice.' : '') + ' This cannot be undone.';
 }
 
 /** 'YYYY-MM-DD' + 1 day, as 'YYYY-MM-DD' (UTC arithmetic, no time-zone drift). */
