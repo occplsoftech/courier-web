@@ -73,7 +73,7 @@ describe('ProformaLineEditDialog', () => {
     const { f } = open();
     const text = (f.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('Edit booking 4002025142511');
-    expect(sums(f)).toEqual(['Total before GST ₹500.00', 'SGST @ 9% ₹45.00', 'CGST @ 9% ₹45.00', 'Total with GST ₹590.00']);
+    expect(sums(f)).toEqual(['Total before GST ₹500.00', 'CGST @ 9% ₹45.00', 'SGST @ 9% ₹45.00', 'Total with GST ₹590.00']);
     expect((f.nativeElement as HTMLElement).querySelectorAll('input').length).toBe(4 + 8);
   });
 
@@ -98,7 +98,7 @@ describe('ProformaLineEditDialog', () => {
       ['docket', 0, '650.00', '58.50', '767.00'], ['packing', 50, '700.00', '63.00', '826.00']] as const) {
       cmp.form.get(['charges', key])!.setValue(value);
       f.detectChanges();
-      expect(sums(f), key).toEqual([`Total before GST ₹${total}`, `SGST @ 9% ₹${half}`, `CGST @ 9% ₹${half}`, `Total with GST ₹${all}`]);
+      expect(sums(f), key).toEqual([`Total before GST ₹${total}`, `CGST @ 9% ₹${half}`, `SGST @ 9% ₹${half}`, `Total with GST ₹${all}`]);
     }
   });
 

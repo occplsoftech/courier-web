@@ -168,14 +168,14 @@ export class ProformaLineEditDialog {
     const ch = (this.value().charges ?? {}) as Record<string, number | null>;
     return money(LINE_CHARGE_FIELDS.reduce((s, f) => s + Number(ch[f.key] ?? 0), 0));
   });
-  /** SGST and CGST at half the rate each, or IGST, as the invoice prints them. */
+  /** CGST and SGST at half the rate each, or IGST, as the invoice prints them. */
   protected readonly gst = computed<{ label: string; amount: number }[]>(() => {
     const tax = this.data.tax;
     if (tax?.gstPercent == null) return [];
     const pct = Number(tax.gstPercent);
     const gst = lineGst(this.line, this.was, this.total(), pct);
     if (!tax.intraState) return [{ label: `IGST @ ${pct}%`, amount: gst }];
-    return ['SGST', 'CGST'].map((n) => ({ label: `${n} @ ${pct / 2}%`, amount: money(gst / 2) }));
+    return ['CGST', 'SGST'].map((n) => ({ label: `${n} @ ${pct / 2}%`, amount: money(gst / 2) }));
   });
   protected readonly withGst = computed(() => money(this.total() + this.gst().reduce((s, g) => s + g.amount, 0)));
   protected readonly repriced = computed(() => {

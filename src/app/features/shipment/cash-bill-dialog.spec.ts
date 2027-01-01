@@ -74,7 +74,7 @@ describe('CashBillDialog', () => {
     type('5');
     expect(api.get).toHaveBeenLastCalledWith('/shipments/s1/cash-bill', { gst: true, gstPercent: 5 });
     expect(text()).toContain('CGST 2.5%');
-    expect(text().indexOf('SGST 2.5%')).toBeLessThan(text().indexOf('CGST 2.5%'));
+    expect(text().indexOf('CGST 2.5%')).toBeLessThan(text().indexOf('SGST 2.5%'));
     const calls = api.get.mock.calls.length;
     type('0');
     type('41');

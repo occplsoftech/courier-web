@@ -24,7 +24,7 @@ describe('cash bill print', () => {
     expect(h).toContain('Duplicate for Supplier');
     expect(h).toContain('CGST @ 9%');
     expect(h).toContain('SGST @ 9%');
-    expect(h.indexOf('SGST @')).toBeLessThan(h.indexOf('CGST @'));
+    expect(h.indexOf('CGST @')).toBeLessThan(h.indexOf('SGST @'));
     expect(h).not.toContain('IGST');
     expect(h).toContain('22-12-2026');
     expect(h).toContain('Two Hundred And Twenty Five Rupees Only');
