@@ -96,21 +96,23 @@ export interface RateSlab {
 }
 
 /**
- * Where a lane's rate applies: one city, one whole state, or (none of these) the whole to zone. A delivery takes the city's
- * rate first, then the state's, then the zones'.
+ * Where a lane's rate applies: one city, one whole district, one whole state, or (none of these) the whole to zone. A delivery
+ * takes the city's rate first, then the district's, the state's, then the zones'.
  */
 export interface LanePlace {
   toStateId?: string | null; toStateName?: string | null;
+  toDistrictId?: string | null; toDistrictName?: string | null;
   toCityId?: string | null; toCityName?: string | null;
 }
 
-/** "Amravati, Maharashtra", "All of Maharashtra", or "—" for the whole to zone. */
-export function placeLabel(state?: string | null, city?: string | null): string {
+/** "Amravati, Maharashtra", "All of Amravati district, Maharashtra", "All of Maharashtra", or "—" for the whole to zone. */
+export function placeLabel(state?: string | null, city?: string | null, district?: string | null): string {
   if (city) return state ? `${city}, ${state}` : city;
+  if (district) return `All of ${district} district${state ? `, ${state}` : ''}`;
   return state ? `All of ${state}` : '—';
 }
 
-/** Every slab of one city, state or to zone × service type × package type. */
+/** Every slab of one city, district, state or to zone × service type × package type. */
 export interface RateLane extends LanePlace {
   toZoneId: string; toZoneCode: string | null;
   serviceTypeId: string; serviceTypeCode: string | null;
@@ -182,6 +184,7 @@ export interface RateCardRequest {
 export interface LaneRequest {
   toZoneId: string;
   toStateId?: string | null;
+  toDistrictId?: string | null;
   toCityId?: string | null;
   serviceTypeId: string;
   packageTypeId: string;
@@ -277,7 +280,7 @@ export interface TariffImportResult {
     packageTypeId: string; packageTypeCode: string; slabCount: number; summary: string;
     /** The card already has rates for this lane; importing replaces them. */
     replaces: boolean;
-    stateName?: string | null; cityName?: string | null;
+    stateName?: string | null; districtName?: string | null; cityName?: string | null;
   }[];
   errors: { row: number | null; message: string }[];
   warnings: { row: number | null; message: string }[];

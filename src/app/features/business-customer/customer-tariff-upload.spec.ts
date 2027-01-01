@@ -54,7 +54,7 @@ describe('CustomerTariffUploadPage', () => {
     expect(text()).toContain('the first weight band');
     expect(text()).toContain('≤5 kg 650/box');
     expect(text()).toContain('Kolkata, West Bengal');
-    expect(text()).toContain("the city's rate first");
+    expect(text()).toContain("the city's rate first, then the district's, then the state's");
     expect(text()).toContain('charges (fuel, docket…) of company card PUNE_CASH');
     const upload = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button'))
       .find((b) => b.textContent?.includes('Upload 2 lane(s)'))!;
