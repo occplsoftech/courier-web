@@ -712,6 +712,8 @@ export interface ShipmentEditFormRequest {
   crossingCharge: number | null;
   /** MSRTC only; null keeps it. */
   deliveryBranchId: string | null;
+  /** Old-software imports only: the charged weight (kg). Left out, the saved one is kept while the parcels are unchanged. */
+  chargeableWeight?: number;
 }
 
 /** Fields of a booking that an edit may have to leave alone. */

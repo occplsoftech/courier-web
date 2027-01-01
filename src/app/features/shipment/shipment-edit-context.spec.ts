@@ -32,6 +32,8 @@ describe('saving an edit from a booking screen', () => {
 
   it('drops a typed final amount, and a typed rate on another service, when what prices it changes', () => {
     expect(toUpdateRequest(ctx, { ...body, items: [{ itemName: 'Books', quantity: 1, weight: 2 }] }).form!.finalAmount).toBeNull();
+    expect(toUpdateRequest(ctx, body).form).not.toHaveProperty('chargeableWeight');
+    expect(toUpdateRequest(ctx, body, null, 7).form!.chargeableWeight).toBe(7);
     const other = toUpdateRequest(ctx, { ...body, serviceTypeId: 'air' });
     expect(other.ratePerKgOverride).toBeNull();
     expect(other.form!.finalAmount).toBeNull();

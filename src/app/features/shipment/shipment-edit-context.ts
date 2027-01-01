@@ -10,6 +10,8 @@ export interface EditSave {
   body: CreateShipmentRequest;
   /** The total the screen shows; left out when it does not work out the whole amount. */
   amount?: number | null;
+  /** The charged weight (kg) of an old-software import, as the screen shows it. */
+  chargeableWeight?: number | null;
   /** Work that needs the saved shipment, such as uploading the photo picked on the screen. */
   afterSave?: (saved: ShipmentResponse) => void;
 }
@@ -107,7 +109,7 @@ const has = <K extends keyof CreateShipmentRequest>(b: CreateShipmentRequest, ke
  * value, so opening and saving a shipment changes only what was changed on the screen.
  */
 export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'form' | 'branchId' | 'bookingDate'>, b: CreateShipmentRequest,
-                                kept?: { amount: number; reason: string } | null): UpdateShipmentRequest {
+                                kept?: { amount: number; reason: string } | null, chargeableWeight?: number | null): UpdateShipmentRequest {
   const { shipment: s, form: f } = ctx;
   const branchId = ctx.branchId();
   const bookingDate = b.bookingDate || ctx.bookingDate();
@@ -158,7 +160,8 @@ export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'for
       paymentMethod: b.paymentMethod ?? null, paymentReference: b.paymentReference ?? null,
       crossing: has(b, 'crossing') ? !!b.crossing : null,
       crossingBranchIds: b.crossing ? b.crossingBranchIds ?? null : null, crossingCharge: b.crossing ? b.crossingCharge ?? null : null,
-      deliveryBranchId: b.deliveryBranchId ?? null
+      deliveryBranchId: b.deliveryBranchId ?? null,
+      ...(chargeableWeight ? { chargeableWeight } : {})
     }
   };
 }
