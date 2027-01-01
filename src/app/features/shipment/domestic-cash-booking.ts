@@ -424,6 +424,12 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 </div>
                 <app-button data-nav-skip variant="stroked" icon="add" (pressed)="addRow()">Add Package</app-button>
               }
+              @if (imported) {
+                <label class="f f--narrow"><span class="f__l">Charged Weight (kg)</span>
+                  <input class="f__i" type="number" min="0" step="0.001" data-charged-weight [value]="chargedKg() ?? ''" (input)="chargedKg.set(num($event))" /></label>
+                <p class="muted" data-charged-note>From the old software. {{ chargedNote() }}
+                  After saving a new weight, use Recalculate charges to price it.</p>
+              }
               <div class="weights">
                 <span>Actual: <strong>{{ weights().actual | number: '1.3-3' }} kg</strong></span>
                 @if (itemType() !== 'DOCUMENT') { <span>Volumetric (÷{{ divisorFor(modeId()) }}): <strong>{{ weights().volumetric | number: '1.3-3' }} kg</strong></span> }
@@ -488,7 +494,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                         <span class="mode__err">{{ m.error }}</span>
                       } @else {
                         @if (showRates() && !kept && !m.pending) { <span class="mode__meta">Rate: <strong>₹ {{ m.estimate | number: '1.0-0' }}</strong></span> }
-                        <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ m.chargeable | number: '1.3-3' }} kg</span>
+                        <span class="mode__meta mode__meta--cw">Chargeable Weight: {{ (imported ? weightsFor(m.serviceTypeId).chargeable : m.chargeable) | number: '1.3-3' }} kg</span>
                         <span class="mode__meta">Time to Deliver: {{ m.days != null ? m.days + ' day' + (m.days === 1 ? '' : 's') : 'N/A' }}</span>
                         @if (cargoNote(m)) { <span class="mode__note">You can ship up to {{ cargoMin }} kg for this same amount.</span> }
                       }
@@ -1041,10 +1047,21 @@ export class DomesticCashBooking implements OnInit {
   /** Weights with the chosen mode's volumetric divisor (5000 until a mode is chosen). */
   protected readonly weights = computed(() => this.weightsFor(this.modeId()));
 
+  /** An old-software import: its charged weight came with the old file, so it is shown as saved and can be corrected. */
+  protected readonly imported = this.kept && this.edit?.form.bookedVia === 'OLD_SOFTWARE';
+  /** The charged weight as saved or typed; blank goes by the parcels. */
+  protected readonly chargedKg = signal<number | null>(this.imported ? this.edit!.shipment.chargeableWeight : null);
+  /** What the parcels alone come to, where it differs from what is charged. */
+  protected readonly chargedNote = computed(() => {
+    const w = this.weights();
+    const own = chargeableKg(this.itemType() === 'DOCUMENT', w.actual, w.volumetric);
+    return own === w.chargeable ? '' : `The packages above come to ${own} kg, but the old software often kept the weight of one package only: check the box sizes and weights before lowering it.`;
+  });
+
   /** The client's minimum weight, not the parcel's own, is what is charged on the chosen mode. */
   protected readonly minimumRaised = computed(() => {
     const w = this.weights();
-    return w.chargeable > chargeableKg(this.itemType() === 'DOCUMENT', w.actual, w.volumetric);
+    return !this.imported && w.chargeable > chargeableKg(this.itemType() === 'DOCUMENT', w.actual, w.volumetric);
   });
 
   /** Service Type id -> its volumetric divisor (null = 5000). */
@@ -1065,6 +1082,13 @@ export class DomesticCashBooking implements OnInit {
     const doc = this.itemType() === 'DOCUMENT';
     const actual = doc ? (this.docWeightGrams() ?? 0) / 1000 : actualKg(this.rows());
     const volumetric = doc ? 0 : volumetricKg(this.rows(), this.divisorFor(serviceTypeId));
+    if (this.imported) {
+      // As the server saves it: the saved weight as it is, a typed one rounded like any other, never below the parcels' own.
+      const typed = this.chargedKg();
+      const own = chargeableKg(doc, actual, volumetric);
+      const chargeable = !typed ? own : typed === this.edit!.shipment.chargeableWeight && typed >= own ? typed : Math.max(own, chargeableKg(doc, typed, 0));
+      return { actual: round3(actual), volumetric: round3(volumetric), chargeable };
+    }
     return { actual: round3(actual), volumetric: round3(volumetric), chargeable: atLeastKg(doc, chargeableKg(doc, actual, volumetric), this.minimumKg(serviceTypeId)) };
   }
   private minimumKg(serviceTypeId: string | null): number | null {
@@ -2476,7 +2500,8 @@ export class DomesticCashBooking implements OnInit {
     }
     if (this.carriersExpired()) { this.previewOpen.set(false); return; }
     if (this.edit) {
-      if (!this.edit.saving()) this.edit.save({ body: this.buildEdit(), amount: this.finalAmount() });
+      if (!this.edit.saving()) this.edit.save({ body: this.buildEdit(), amount: this.finalAmount(),
+        ...(this.imported ? { chargeableWeight: this.weights().chargeable } : {}) });
       return;
     }
     this.busy.set(true);

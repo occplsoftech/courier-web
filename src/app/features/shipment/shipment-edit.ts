@@ -288,7 +288,7 @@ export class ShipmentEdit implements OnInit {
       kept = { amount, reason: this.keptReason().trim() };
     }
     const context = { shipment: s, form: f, branchId: this.branchId, bookingDate: this.bookingDate };
-    const body = toUpdateRequest(context, edit.body, kept);
+    const body = toUpdateRequest(context, edit.body, kept, edit.chargeableWeight);
     if (!f.warnings.length || !moneyMayChange(context, edit, body)) { this.send(body, edit); return; }
     this.dialogs.confirm({ title: 'Save these changes?', message: f.warnings.join(' '), confirmLabel: 'Save', danger: true })
       .subscribe((ok) => { if (ok) this.send(body, edit); });
