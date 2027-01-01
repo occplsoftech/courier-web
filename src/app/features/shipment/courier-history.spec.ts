@@ -37,4 +37,11 @@ describe('courierHistory', () => {
   it('shows our own steps alone before the first scan', () => {
     expect(run(own, track()).map((l) => l.title)).toEqual(['Handed to Blue Dart', 'Booked']);
   });
+
+  it('says where the manifest goes on the steps that send it off, not where it is received', () => {
+    const on = { branchId: 'pn', manifestTo: 'NASHIK HUB' };
+    const lines = run([step('MANIFEST_CREATED', '2026-12-22T06:00:00Z', on), step('DISPATCHED', '2026-12-22T07:00:00Z', { ...on, remarks: 'Left late' }),
+      step('IN_SCAN', '2026-12-23T07:00:00Z', on)], track());
+    expect(lines.map((l) => l.note)).toEqual(['HO PUNE', 'HO PUNE · To: NASHIK HUB · Left late', 'HO PUNE · To: NASHIK HUB']);
+  });
 });

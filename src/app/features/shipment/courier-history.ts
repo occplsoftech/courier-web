@@ -8,6 +8,11 @@ const TITLES: Record<string, string> = {
   IN_SCAN: 'Received at branch', OUT_FOR_DELIVERY: 'Out for delivery', DELIVERED: 'Delivered', RETURNED: 'Returned to sender',
   CANCELLED: 'Cancelled'
 };
+/** "To: NASHIK HUB" on the steps that send the parcel off (manifest made, dispatched); null on the others. */
+export function manifestTo(h: Pick<ShipmentStatusHistoryEntry, 'status' | 'manifestTo'>): string | null {
+  return h.manifestTo && (h.status === 'MANIFEST_CREATED' || h.status === 'DISPATCHED') ? `To: ${h.manifestTo}` : null;
+}
+
 const DELIVERED = /^(shipment )?delivered\.?$/i;
 const readable = (v: string | null | undefined): boolean => /^\d{4}-\d\d-\d\dT/.test(v ?? '') && !isNaN(new Date(v!).getTime());
 
@@ -27,7 +32,7 @@ export function courierHistory(history: ShipmentStatusHistoryEntry[], tracking: 
     at: h.changedAt, readable: readable(h.changedAt), courier: false, status: h.status, step: h.step ?? null,
     // "Out for delivery again (attempt 2)" keeps its words and names the holder after them.
     title: i === handed && holder ? (h.title ? `${h.title} · ${holder}` : `Handed to ${holder}`) : h.title || (TITLES[h.status] ?? h.status),
-    note: [branch(h.branchId), h.remarks].filter(Boolean).join(' · ') || null
+    note: [branch(h.branchId), manifestTo(h), h.remarks].filter(Boolean).join(' · ') || null
   }));
   const scans = tracking.scans.map((s): HistoryLine => ({
     at: s.at ?? '', readable: readable(s.at), courier: true, status: null, step: null, title: s.status || 'Scanned', note: s.location ?? null
