@@ -307,6 +307,30 @@ describe('MasterForm', () => {
       expect(component.groups().some((g) => g.fields.some((f) => f.key === 'areaId'))).toBe(false);
     });
 
+    it('edit: shows the saved place, moves the pincode to another area, or keeps the old one', () => {
+      build(MASTER_DEFINITIONS.pincodes, record({ code: '602103', name: 'Sembarambakkam', areaId: 'area-old', areaName: '10TK',
+        districtId: 'd-old', districtName: 'Ganganagar', stateId: 'st-rj', stateName: 'Rajasthan' }));
+      const text = () => fixture.nativeElement.textContent as string;
+      const picker = () => fixture.nativeElement.querySelector('app-pincode-area-picker');
+      expect(text()).toContain('10TK, Ganganagar, Rajasthan');
+      expect(picker()).toBeNull();
+      component.togglePlaceChange();
+      fixture.detectChanges();
+      expect(picker()).not.toBeNull();
+      component.controlFor('areaId').setValue(null);
+      component.submit();
+      expect(component.blocked()).toBe('Pick the Area for this pincode, or add a new one, then save.');
+      let payload: Record<string, unknown> | undefined;
+      component.saved.subscribe((p) => (payload = p));
+      component.controlFor('areaId').setValue('area-new');
+      component.submit();
+      expect(payload!['areaId']).toBe('area-new');
+      expect(payload!['version']).toBe(7);
+      component.togglePlaceChange();
+      component.submit();
+      expect(payload!['areaId']).toBe('area-old');
+    });
+
     it('shows the Area picker when the lookup itself fails', () => {
       typePincode('411001').flush({ success: false }, { status: 500, statusText: 'Server Error' });
       expect(areaShown()).toBe(true);

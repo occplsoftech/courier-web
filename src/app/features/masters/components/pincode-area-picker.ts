@@ -20,7 +20,7 @@ export function areaCode(name: string, pincode: string | null): string {
 }
 
 /**
- * Pincode create form only: choose the pincode's Area by State → District → City → Area, or add a new Area in the
+ * Pincode form: choose the pincode's Area by State → District → City → Area, or add a new Area in the
  * chosen city when the locality is not in the master yet. Each list is narrowed by the one before it, so no list hits
  * the server's 100-row page cap. The chosen or new area's id is written to `control` (the form's `areaId`).
  */
@@ -75,6 +75,10 @@ export class PincodeAreaPicker implements OnInit {
   /** The pincode being added, for the new area's code. */
   readonly pincode = input<string | null>(null);
 
+  /** Editing: the state and district the pincode is in now, chosen to start with. Without them, Maharashtra. */
+  readonly startStateId = input<string | null>(null);
+  readonly startDistrictId = input<string | null>(null);
+
   protected readonly state = new FormControl<string | null>(null);
   protected readonly district = new FormControl<string | null>(null);
   protected readonly city = new FormControl<string | null>(null);
@@ -89,11 +93,16 @@ export class PincodeAreaPicker implements OnInit {
   protected readonly saving = signal(false);
 
   ngOnInit(): void {
+    const startState = this.startStateId();
     this.load('states', {}, this.states, (opts) => {
-      const mh = opts.find((o) => o.label.toLowerCase().startsWith('maharashtra'));
-      if (mh && !this.state.value) this.state.setValue(mh.value);
+      const first = startState ? opts.find((o) => o.value === startState)
+        : opts.find((o) => o.label.toLowerCase().startsWith('maharashtra'));
+      if (first && !this.state.value) this.state.setValue(first.value);
     });
-    this.cascade(this.state, this.district, this.districts, 'districts', 'stateId', [this.city]);
+    this.cascade(this.state, this.district, this.districts, 'districts', 'stateId', [this.city], (opts) => {
+      const start = this.startDistrictId();
+      if (start && this.state.value === startState && !this.district.value && opts.some((o) => o.value === start)) this.district.setValue(start);
+    });
     this.cascade(this.district, this.city, this.cities, 'cities', 'districtId', []);
     this.city.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => {
       // Only a real change of city clears the area: the cascade resetting an empty city must not drop an area the
@@ -140,12 +149,13 @@ export class PincodeAreaPicker implements OnInit {
   }
 
   private cascade(parent: FormControl<string | null>, child: FormControl<string | null>, opts: ReturnType<typeof signal<MasterOption[]>>,
-                  key: MasterKey, param: string, below: FormControl<string | null>[]): void {
+                  key: MasterKey, param: string, below: FormControl<string | null>[],
+                  then?: (opts: MasterOption[]) => void): void {
     parent.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => {
       child.setValue(null);
       for (const c of below) c.setValue(null);
       opts.set([]);
-      if (id) this.load(key, { [param]: id }, opts);
+      if (id) this.load(key, { [param]: id }, opts, then);
     });
   }
 
