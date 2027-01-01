@@ -658,6 +658,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
   /** Domestic (CASH): the final amount (GST included) typed instead of the system's, and why (V192). */
   finalAmount?: number | null;
   finalAmountReason?: string | null;
+  /** An edit only: the freight typed instead of the calculated one (then no `finalAmount`); GST and the total follow it. */
+  freightAmount?: number | null;
   /** Omit for the normal flow. MSRTC requires `deliveryBranchId`. */
   flowType?: FlowType;
   deliveryBranchId?: string | null;
@@ -703,6 +705,8 @@ export interface ShipmentEditFormRequest {
   additionalCharges: { code: string; amount: number | null }[] | null;
   /** null charges the calculated amount. */
   finalAmount: number | null;
+  /** The typed freight: GST and the total follow it, and `finalAmount` is not read. Left out: the calculated freight. */
+  freightAmount?: number | null;
   finalAmountReason: string | null;
   paymentMethod: CounterPaymentMethod | null;
   paymentReference: string | null;

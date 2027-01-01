@@ -23,6 +23,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CarrierOption, CarrierOptions, CreateShipmentRequest, EditLock, ShipmentItem, ShipmentItemRequest, ShipmentResponse } from '@core/models/shipment.model';
 import { PACKAGE_KIND_LABELS, PackageKind, packageTypeOf, savedKind } from '@shared/utils/package-kind';
 import { EditLockNote, SHIPMENT_EDIT, contactOk, joinRemarks, splitRemarks } from './shipment-edit-context';
+import { roundTo } from './round-off';
 import { ShipmentPrintService } from './shipment-print.service';
 import { ShipmentService } from './shipment.service';
 import { CustomerService } from '@features/customer/customer.service';
@@ -296,14 +297,20 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (chosen(); as m) {
                 @if (m.pending) { <p class="sum__note" data-rate-pending-note>Rate pending: No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</p> }
                 @if (showRates() && !kept) {
-                <div class="sum__row"><span>Freight</span><span>{{ m.pending ? 'Rate pending' : '₹' + (m.freight | number: '1.2-2') }}</span></div>
+                @if (edit && amountOn() && !m.pending) {
+                  <label class="sum__row sum__row--edit"><span>Freight (₹)</span>
+                    <input class="f__i" type="text" inputmode="decimal" autocomplete="off" data-freight [disabled]="!!lock('finalAmount')"
+                           [value]="freightText() ?? shownFreight(m).toFixed(2)" (input)="setEditedFreight($event)" /></label>
+                } @else {
+                  <div class="sum__row"><span>Freight</span><span>{{ m.pending ? 'Rate pending' : '₹' + (shownFreight(m) | number: '1.2-2') }}</span></div>
+                }
                 @if (odaOf(m)) { <div class="sum__row"><span>ODA</span><span>₹{{ odaOf(m) | number: '1.2-2' }}</span></div> }
                 @if (m.extras) { <div class="sum__row"><span>Other Charges</span><span>₹{{ m.extras | number: '1.2-2' }}</span></div> }
                 @if (fovApplied()) { <div class="sum__row"><span>FOV</span><span>₹{{ fov() | number: '1.2-2' }}</span></div> }
                 @if (codFee()) { <div class="sum__row"><span>COD Charge</span><span>₹{{ codFee() | number: '1.2-2' }}</span></div> }
                 @for (x of pickedCharges(); track x.code) { <div class="sum__row"><span>{{ x.name }}</span><span>₹{{ x.amount | number: '1.2-2' }}</span></div> }
                 @if (fuel()) { <div class="sum__row"><span>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</span><span>₹{{ fuel() | number: '1.2-2' }}</span></div> }
-                @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <div class="sum__row" data-gst-row><span>{{ g.label }}</span><span>₹{{ g.amount | number: '1.2-2' }}</span></div> }
+                @for (g of gst.lines(shownGst(m)); track g.label) { <div class="sum__row" data-gst-row><span>{{ g.label }}</span><span>₹{{ g.amount | number: '1.2-2' }}</span></div> }
                 }
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>To collect from the receiver</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
@@ -638,7 +645,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <div class="amt">
                   <label class="f f--narrow"><span class="f__l">Final Amount (₹)</span>
                     <input class="f__i amt__i" type="text" inputmode="decimal" autocomplete="off" data-final-amount [disabled]="!!lock('finalAmount')"
-                           [class.f__i--bad]="!!amountError() && !amountError()!.startsWith('Enter the reason')"
+                           [class.f__i--bad]="!!amountError() && !freightText() && !amountError()!.startsWith('Enter the reason')"
                            [value]="amountText() ?? systemAmount()" (input)="setEditedAmount($event)" /></label>
                   <p class="amt__hint">System amount ₹{{ systemAmount() | number: '1.0-0' }} · allowed ₹{{ amountMin() | number: '1.0-2' }} – ₹{{ amountMax() | number: '1.0-2' }}
                     @if (amountEdited()) { · <button type="button" class="amt__reset" (click)="resetAmount()">Use system amount</button> }</p>
@@ -748,14 +755,14 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if ((d()['ucode'] ?? '').trim(); as u) { <tr><td>U Code</td><td>{{ u }}</td></tr> }
                 <tr><td>Payment</td><td>{{ paymentLabel() }}@if (isPaidMode()) { · {{ payMethodLabel() }}@if (payMethod() === 'UPI_QR' && upiAdminName()) { → {{ upiAdminName() }} } }</td></tr>
                 @if (chosen(); as m) {
-                  <tr><td>Freight</td><td>₹ {{ m.freight | number: '1.2-2' }}</td></tr>
+                  <tr><td>Freight</td><td>₹ {{ shownFreight(m) | number: '1.2-2' }}</td></tr>
                   @if (odaOf(m)) { <tr><td>ODA</td><td>₹ {{ odaOf(m) | number: '1.2-2' }}</td></tr> }
                   @if (m.extras) { <tr><td>Other Charges</td><td>₹ {{ m.extras | number: '1.2-2' }}</td></tr> }
                   @if (fovApplied()) { <tr><td>FOV (risk cover)</td><td>₹ {{ fov() | number: '1.2-2' }}</td></tr> }
                   @if (codFee()) { <tr><td>COD Charge</td><td>₹ {{ codFee() | number: '1.2-2' }}</td></tr> }
                   @for (x of pickedCharges(); track x.code) { <tr><td>{{ x.name }}</td><td>₹ {{ x.amount | number: '1.2-2' }}</td></tr> }
                   @if (fuel()) { <tr><td>Fuel Surcharge{{ typedFuel() == null ? ' ' + modeSettings()?.fuelPercent + '%' : '' }}</td><td>₹ {{ fuel() | number: '1.2-2' }}</td></tr> }
-                  @for (g of gst.lines(gstOf(m) + fovGst()); track g.label) { <tr><td>{{ g.label }}</td><td>₹ {{ g.amount | number: '1.2-2' }}</td></tr> }
+                  @for (g of gst.lines(shownGst(m)); track g.label) { <tr><td>{{ g.label }}</td><td>₹ {{ g.amount | number: '1.2-2' }}</td></tr> }
                   @if (amountEdited()) {
                     <tr><td>System amount</td><td>₹ {{ systemAmount() | number: '1.0-0' }}</td></tr>
                     <tr class="inv__total"><td>Final Amount</td><td>₹ {{ finalAmount() | number: '1.0-2' }}</td></tr>
@@ -809,6 +816,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
     .sec__aside { margin-left: auto; font: 400 16px var(--font-sans); color: var(--content-muted); }
     .sum { display: flex; flex-direction: column; }
     .sum__row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--surface-border); font: 400 16px var(--font-sans); color: var(--content-fg); }
+    .sum__row--edit { align-items: center; }
+    .sum__row--edit .f__i { width: 140px; text-align: right; }
     .sum__row span:first-child { color: var(--content-muted); }
     .sum__row span:last-child { text-align: right; }
     .sum__tot { display: flex; justify-content: space-between; padding-top: 10px; font: 700 25px var(--font-sans); color: var(--content-fg); }
@@ -1407,7 +1416,10 @@ export class DomesticCashBooking implements OnInit {
   /** What the shipper pays on a mode: its rate plus FOV, the COD charge, the ticked charges and fuel, with their GST. */
   protected totalOf(m: ModeRate): number {
     if (this.kept) return this.edit!.form.netAmount ?? 0;
-    return Math.round(m.freight + this.odaOf(m) + m.extras + this.gstOf(m) + this.fov() + this.codFee() + this.pickedTotal() + this.fuelOf(m) + this.fovGst());
+    return Math.round(this.exactTotalOf(m));
+  }
+  private exactTotalOf(m: ModeRate): number {
+    return m.freight + this.odaOf(m) + m.extras + this.gstOf(m) + this.fov() + this.codFee() + this.pickedTotal() + this.fuelOf(m) + this.fovGst();
   }
   protected setCodAmount(e: Event): void {
     const el = e.target as HTMLInputElement;
@@ -1467,6 +1479,19 @@ export class DomesticCashBooking implements OnInit {
    *  from the number so clearing the box leaves it empty instead of snapping back to the system amount. */
   protected readonly amountText = signal<string | null>(null);
   protected readonly amountReason = signal('');
+  /** An edit: the freight as typed (null: untouched). While it is set the final amount is worked out from it, not typed. */
+  protected readonly freightText = signal<string | null>(null);
+  /** The typed freight; null when untouched, NaN when it is not an amount. */
+  private readonly typedFreight = computed(() => {
+    const t = this.freightText()?.trim().replace(/,/g, '');
+    return t === undefined ? null : /^\d+(\.\d{0,2})?$/.test(t) ? Number(t) : NaN;
+  });
+  /** A freight other than the calculated one, also when the total rounds to the same amount. */
+  private readonly freightEdited = computed(() => {
+    const v = this.typedFreight();
+    return v !== null && (Number.isNaN(v) || Math.abs(v - (this.chosen()?.freight ?? 0)) >= 0.005);
+  });
+  private readonly roundOffRule = signal<string>('NEAREST_ONE');
   /** How far the final amount may go below / above the system's (Settings → Finance, the server's same limits). */
   protected readonly amountMaxDown = signal(10);
   protected readonly amountMaxUp = signal(50);
@@ -1474,7 +1499,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly amountOn = computed(() => !this.kept && (!this.credit || (!!this.edit && this.showRates())));
   protected readonly amountEdited = computed(() => {
     const v = this.editedAmount();
-    return !this.kept && (!this.credit || !!this.edit) && v !== null && (Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
+    return !this.kept && (!this.credit || !!this.edit) && v !== null && (this.freightEdited() || Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
   });
   protected readonly amountMin = computed(() => Math.ceil(this.systemAmount() * (100 - this.amountMaxDown())) / 100);
   protected readonly amountMax = computed(() => Math.floor(this.systemAmount() * (100 + this.amountMaxUp())) / 100);
@@ -1488,20 +1513,46 @@ export class DomesticCashBooking implements OnInit {
   private focusAmountProblem(): void {
     const e = this.amountError();
     if (!e) return;
-    this.focusLater(e.startsWith('Enter the reason') ? '[data-amount-reason]' : '[data-final-amount]');
+    this.focusLater(e.startsWith('Enter the reason') ? '[data-amount-reason]' : this.freightText() !== null ? '[data-freight]' : '[data-final-amount]');
   }
   protected setEditedAmount(e: Event): void {
     const raw = (e.target as HTMLInputElement).value;
     const v = raw.trim().replace(/,/g, '');
+    this.freightText.set(null);
     this.amountText.set(raw);
     // Empty or not a number: still "edited" (as 0 / NaN) so the box shows what was typed and saving is refused.
     this.editedAmount.set(v === '' ? 0 : /^\d*\.?\d*$/.test(v) ? Number(v) : NaN);
   }
-  protected resetAmount(): void { this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); }
+  /** A typed freight: GST goes up or down with it, and the total is rounded as the server rounds it. */
+  protected setEditedFreight(e: Event): void {
+    this.freightText.set((e.target as HTMLInputElement).value);
+    const m = this.chosen();
+    const v = this.typedFreight();
+    if (!m || v === null) return;
+    const total = this.freightEdited() && !Number.isNaN(v) ? roundTo(this.exactTotalOf(m) + this.withGst(v - m.freight), this.roundOffRule()) : this.totalOf(m);
+    this.editedAmount.set(total);
+    this.amountText.set(String(total));
+  }
+  private withGst(change: number): number { return change + Math.round(change * this.gstPercent()) / 100; }
+  /** The freight shown: as typed, as saved with an agreed amount, or what a typed final amount leaves for it. */
+  protected shownFreight(m: ModeRate): number {
+    const v = this.typedFreight();
+    if (v !== null) return Number.isNaN(v) ? m.freight : v;
+    if (!this.edit || !this.amountEdited()) return m.freight;
+    if (this.amountAsSaved() && this.edit.charge?.freight != null) return this.edit.charge.freight;
+    return m.freight + Math.round((this.finalAmount() - this.systemAmount()) * 10000 / (100 + this.gstPercent())) / 100;
+  }
+  protected shownGst(m: ModeRate): number {
+    const system = this.gstOf(m) + this.fovGst();
+    if (!this.edit || !this.amountEdited()) return system;
+    if (this.amountAsSaved() && this.edit.charge?.gstAmount != null) return this.edit.charge.gstAmount;
+    return system + Math.round((this.shownFreight(m) - m.freight) * this.gstPercent()) / 100;
+  }
+  protected resetAmount(): void { this.freightText.set(null); this.editedAmount.set(null); this.amountText.set(null); this.amountReason.set(''); }
   /** An edit: the final amount agreed before, on the same calculated amount. The server keeps it without a new check. */
   private amountAsSaved(): boolean {
     const f = this.edit?.form;
-    return !!f && f.systemNetAmount != null && this.editedAmount() === f.netAmount && this.priceInputs() === this.savedPriceInputs
+    return !!f && this.freightText() === null && f.systemNetAmount != null && this.editedAmount() === f.netAmount && this.priceInputs() === this.savedPriceInputs
       && this.amountReason().trim() !== '';
   }
   /** What the person editing can change that prices the shipment. */
@@ -1526,6 +1577,7 @@ export class DomesticCashBooking implements OnInit {
     if (!this.amountEdited() || this.amountAsSaved()) return null;
     const v = this.editedAmount() ?? 0;
     const typed = (this.amountText() ?? String(v)).trim();
+    if (Number.isNaN(this.typedFreight())) return 'Enter the freight as an amount, e.g. 850 or 850.50, or press "Use system amount".';
     if (typed === '') return 'Enter the final amount, or press "Use system amount".';
     if (Number.isNaN(v)) return 'The final amount must be a number, e.g. 850 or 850.50.';
     if (!(v > 0)) return 'Enter a final amount above 0.';
@@ -1726,11 +1778,12 @@ export class DomesticCashBooking implements OnInit {
     this.settings.get().subscribe({
       next: (d) => {
         const finance = (d as { finance?: { gstPercentage?: number; upiId?: string | null; upiPayeeName?: string | null;
-          netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number } })?.finance;
+          netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number; roundOffRule?: string } })?.finance;
         const gst = finance?.gstPercentage;
         if (gst != null) this.companyGst.set(Number(gst));
         if (finance?.netAmountMaxDecreasePercent != null) this.amountMaxDown.set(Number(finance.netAmountMaxDecreasePercent));
         if (finance?.netAmountMaxIncreasePercent != null) this.amountMaxUp.set(Number(finance.netAmountMaxIncreasePercent));
+        if (finance?.roundOffRule) this.roundOffRule.set(finance.roundOffRule);
         this.upiId.set(finance?.upiId || null);
         this.upiPayee.set(finance?.upiPayeeName || null);
       },
@@ -2291,7 +2344,8 @@ export class DomesticCashBooking implements OnInit {
       paymentMethod: this.isPaidMode() ? this.payMethod() : null,
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
       paymentReceivedBy: !this.edit && this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.upiReceivedBy() : null,
-      finalAmount: this.amountEdited() ? this.editedAmount() : null,
+      finalAmount: this.amountEdited() && !this.freightEdited() ? this.editedAmount() : null,
+      ...(this.edit && this.freightEdited() ? { freightAmount: this.typedFreight() } : {}),
       finalAmountReason: this.amountEdited() ? this.amountReason().trim() : null
     };
   }

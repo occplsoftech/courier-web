@@ -36,6 +36,7 @@ import {
 import { isDocumentLabel } from '@shared/utils/chargeable-weight';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
+import { roundTo } from './round-off';
 import { VoiceMicButton } from './components/voice-mic-button';
 import { MatDialog } from '@angular/material/dialog';
 import { CounterPaymentMethod } from '@core/models/shipment.model';
@@ -594,26 +595,26 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                   </div>
                 }
                 <app-charge-summary [charges]="{
-                  freight: freightCalc() ? effectiveBaseFreight() : p.chargeBreakup.freight, fuelCharge: p.chargeBreakup.fuelCharge,
+                  freight: shownFreight(), fuelCharge: p.chargeBreakup.fuelCharge,
                   handlingCharge: p.chargeBreakup.handlingCharge,
                   odaCharge: noFovOda() ? 0 : odaChargeOverride() ?? freightCalc()?.odaCharge ?? p.chargeBreakup.odaCharge,
                   insuranceCharge: finalInsuranceCharge(),
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
-                  gstAmount: gstTotal(p), gstLines: gst.lines(gstTotal(p)),
-                  discountAmount: p.chargeBreakup.discount, roundOff: computedRoundOff(),
+                  gstAmount: shownGst(p), gstLines: gst.lines(shownGst(p)),
+                  discountAmount: p.chargeBreakup.discount, roundOff: shownRoundOff(),
                   otherCharges: otherCharges(),
                   appointmentDeliveryCharge: c('appointmentDelivery').value ? appointmentDeliveryCharge() : undefined,
                   doorDeliveryCharge: c('deliveryType').value === 'DOOR' ? doorDeliveryCharge() : undefined,
                   toPayCharge: toPayCharge(),
                   codCharge: codFee(),
-                  netAmount: manualNetAmount() ?? computedNetAmount()
-                }" [editable]="!lock('charges')" [hideOda]="noFovOda()" (netAmountChange)="onManualNetAmountChange($event)"
+                  netAmount: agreedAmount() ?? computedNetAmount()
+                }" [editable]="!lock('charges')" [editableFreight]="!!edit && !lock('charges') && !lock('finalAmount')" (freightChange)="onFreightChange($event)" [hideOda]="noFovOda()" (netAmountChange)="onManualNetAmountChange($event)"
                   (otherChargesChange)="otherCharges.set($event)"
                   (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
-                @if (edit && manualNetAmount() !== null) {
+                @if (edit && agreedAmount() !== null) {
                   <label class="fld"><span class="fld__l">Reason for changing the amount</span>
                     <input class="fld__i" data-amount-reason maxlength="255" [value]="amountReason()" (input)="amountReason.set($any($event.target).value)" /></label>
                 }
@@ -638,7 +639,7 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               @if (isPaidMode() && lock('paymentMethod')) {
                 <p class="hint">Customer paid by {{ ({ RAZORPAY: 'Razorpay', CASH: 'Cash', UPI_QR: 'UPI QR' })[payMethod()] }}. <app-edit-lock field="paymentMethod" /></p>
               } @else if (isPaidMode()) {
-                <app-counter-payment [amount]="manualNetAmount() ?? computedNetAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
+                <app-counter-payment [amount]="agreedAmount() ?? computedNetAmount()" [upiId]="upiId()" [payeeName]="upiPayee()"
                   [note]="'Courier booking'" [(method)]="payMethod" [(reference)]="payRef" />
               }
             </div>
@@ -988,6 +989,8 @@ export class ShipmentCreate implements OnInit {
 
   /** An edit saves the typed Net Amount (within the booking limits), so it needs a reason. */
   protected readonly amountReason = signal('');
+  /** An edit: the freight typed instead of the calculated one; GST and the net amount follow it. Typing a net amount clears it. */
+  protected readonly typedFreight = signal<number | null>(null);
 
   /** A Paid booking: the customer pays at the counter by Razorpay QR, cash or the company's UPI QR. */
   protected isPaidMode(): boolean {
@@ -2025,12 +2028,7 @@ export class ShipmentCreate implements OnInit {
    *  `RoundingRule.apply` (HALF_UP) exactly so this preview matches what
    *  `ShipmentServiceImpl.roundOffRule` persists. */
   protected applyRoundOffRule(amount: number): number {
-    switch (this.companyRoundOffRule()) {
-      case 'NEAREST_ONE': return Math.round(amount);
-      case 'NEAREST_FIVE': return Math.round(amount / 5) * 5;
-      case 'NEAREST_TEN': return Math.round(amount / 10) * 10;
-      default: return Math.round(amount * 100) / 100;
-    }
+    return roundTo(amount, this.companyRoundOffRule());
   }
 
   /** Freshly recomputed Round Off — replaces the Pricing Engine's own (now-stale once any
@@ -2061,7 +2059,33 @@ export class ShipmentCreate implements OnInit {
       this.notify.error(`Net Amount cannot be increased by more than ${this.netAmountMaxIncreasePercent()}% — maximum ₹${maxAllowed.toFixed(2)}.`);
       value = maxAllowed;
     }
+    this.typedFreight.set(null);
     this.manualNetAmount.set(value);
+  }
+  protected onFreightChange(value: number): void {
+    this.manualNetAmount.set(null);
+    this.typedFreight.set(Math.abs(value - this.clientFreight()) < 0.005 ? null : Math.max(0, Math.round(value * 100) / 100));
+  }
+  /** What a typed freight adds before rounding, with its GST. */
+  private typedFreightChange(): number {
+    const typed = this.typedFreight();
+    return typed === null ? 0 : (typed - this.clientFreight()) * (1 + this.gstPercentage() / 100);
+  }
+  /** The net amount agreed instead of the calculated one: typed, or from a typed freight. Null: the calculated one. */
+  protected agreedAmount(): number | null {
+    return this.typedFreight() === null ? this.manualNetAmount() : this.applyRoundOffRule(this.preRoundNetAmount() + this.typedFreightChange());
+  }
+  /** On an edit, the freight a typed net amount leaves, as the server splits it. */
+  protected shownFreight(): number {
+    const manual = this.edit ? this.manualNetAmount() : null;
+    return this.typedFreight() ?? (manual === null ? this.clientFreight()
+      : this.clientFreight() + (manual - this.computedNetAmount()) / (1 + this.gstPercentage() / 100));
+  }
+  protected shownGst(p: PricingResponse): number {
+    return this.gstTotal(p) + (this.shownFreight() - this.clientFreight()) * this.gstPercentage() / 100;
+  }
+  protected shownRoundOff(): number {
+    return this.typedFreight() === null ? this.computedRoundOff() : this.agreedAmount()! - this.preRoundNetAmount() - this.typedFreightChange();
   }
 
   /** `freightCalc().baseFreight` unless the operator raised Rate/KG above the matched
@@ -2291,6 +2315,7 @@ export class ShipmentCreate implements OnInit {
     this.pricing.set(null);
     this.pricingError.set(null);
     this.manualNetAmount.set(null);
+    this.typedFreight.set(null);
     this.odaChargeOverride.set(null);
     this.pricingTrigger$.next();
   }
@@ -2312,6 +2337,7 @@ export class ShipmentCreate implements OnInit {
     this.freightCalc.set(null);
     this.freightCalcError.set(null);
     this.manualNetAmount.set(null);
+    this.typedFreight.set(null);
     this.odaChargeOverride.set(null);
     this.ratePerKgOverride.set(null);
     this.freightTrigger$.next();
@@ -2570,7 +2596,8 @@ export class ShipmentCreate implements OnInit {
   /** The same body for a saved shipment, with what only an edit changes. */
   private saveEdit(body: CreateShipmentRequest): void {
     const { shipment: s, form: f } = this.edit!;
-    const typed = this.manualNetAmount();
+    const typed = this.agreedAmount();
+    const freight = this.typedFreight();
     if (typed !== null && !this.amountReason().trim()) { this.notify.error('Enter the reason for changing the amount.'); return; }
     const crossing = this.busCrossing();
     const hadCrossing = this.savedBusCrossing();
@@ -2578,7 +2605,7 @@ export class ShipmentCreate implements OnInit {
     const ewayBillFile = this.selectedEwayBillFile();
     this.edit!.save({
       body: {
-        ...body, finalAmount: typed === null ? null : Math.round(typed * 100) / 100, finalAmountReason: typed === null ? null : this.amountReason().trim(),
+        ...body, finalAmount: typed === null || freight !== null ? null : Math.round(typed * 100) / 100, ...(freight === null ? {} : { freightAmount: freight }), finalAmountReason: typed === null ? null : this.amountReason().trim(),
         // An MSRTC shipment crosses by bus depots, saved on their own below.
         crossing: this.isMsrtc ? undefined : !!body.crossing,
         numberOfPackages: body.numberOfPackages === pieces(savedItems(s)) ? s.numberOfPackages : body.numberOfPackages,
