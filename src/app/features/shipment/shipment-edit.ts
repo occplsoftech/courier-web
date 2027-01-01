@@ -115,10 +115,15 @@ const FULL_SCREENS: readonly BookingScreen[] = ['SHIPMENT_BOOKING', 'BUSINESS_BO
                 <input class="fld__i" data-edit-remarks maxlength="500" [value]="remarks()" (input)="remarks.set(val($event))" /></label>
             }
             @if (f.priceKept && !amountsHidden()) {
+              @if (savedFreight() !== null) {
+                <label class="fld"><span class="fld__l">Freight (₹)</span>
+                  <input class="fld__i" inputmode="decimal" data-kept-freight [disabled]="!!f.locks.finalAmount" [value]="keptFreight()" (input)="keptFreight.set(val($event))" />
+                  @if (freightChanged()) { <span class="fld__h">GST and the final amount are worked out from it when you save.</span> }</label>
+              }
               <label class="fld"><span class="fld__l">Final Amount (₹)</span>
-                <input class="fld__i" inputmode="decimal" data-kept-amount [disabled]="!!f.locks.finalAmount" [value]="keptAmount()" (input)="keptAmount.set(val($event))" />
+                <input class="fld__i" inputmode="decimal" data-kept-amount [disabled]="!!f.locks.finalAmount || freightChanged()" [value]="keptAmount()" (input)="keptAmount.set(val($event))" />
                 <app-edit-lock field="finalAmount" [locks]="f.locks" /></label>
-              @if (keptChanged()) {
+              @if (keptChanged() || freightChanged()) {
                 <label class="fld fld--wide"><span class="fld__l">Reason for changing the amount</span>
                   <input class="fld__i" maxlength="255" data-kept-reason [value]="keptReason()" (input)="keptReason.set(val($event))" /></label>
               }
@@ -148,6 +153,7 @@ const FULL_SCREENS: readonly BookingScreen[] = ['SHIPMENT_BOOKING', 'BUSINESS_BO
     .fld__l { font:500 16px var(--font-sans); color:var(--content-fg); }
     .fld__i { width:100%; box-sizing:border-box; height:42px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 17px var(--font-sans); color:var(--content-fg); }
+    .fld__h { font:400 15px var(--font-sans); color:var(--content-muted); }
     .fld__i:disabled { background:var(--surface-muted); color:var(--content-muted); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
   `]
@@ -183,6 +189,11 @@ export class ShipmentEdit implements OnInit {
   /** A shipment that keeps its price: the final amount as typed, and why it differs. */
   protected readonly keptAmount = signal('');
   protected readonly keptReason = signal('');
+  /** Its freight, which can be typed instead of the final amount; null when there is no charge to read it from. */
+  protected readonly savedFreight = signal<number | null>(null);
+  protected readonly keptFreight = signal('');
+  protected readonly freightChanged = computed(() => this.savedFreight() !== null
+    && (!this.keptFreight().trim() || !(Math.abs(Number(this.keptFreight()) - this.savedFreight()!) < 0.005)));
   protected readonly keptChanged = computed(() => Math.abs(Number(this.keptAmount()) - (this.form()?.netAmount ?? 0)) >= 0.005
     || !this.keptAmount().trim());
   /** Branch staff book Credit and Quick shipments without seeing the client's rates; nor any credit (To Be Billed)
@@ -255,6 +266,8 @@ export class ShipmentEdit implements OnInit {
         this.amountsHidden.set(!!charge?.amountsHidden);
         this.keptAmount.set(f.netAmount == null ? '' : String(f.netAmount));
         this.keptReason.set('');
+        this.savedFreight.set(charge?.freight ?? null);
+        this.keptFreight.set(charge?.freight == null ? '' : String(charge.freight));
         const label = packageTypes.find((o) => o.value === s.packageTypeId)?.label ?? '';
         const context: ShipmentEditContext = {
           laptop: isLaptopLabel(label),
@@ -280,8 +293,12 @@ export class ShipmentEdit implements OnInit {
     const f = this.form();
     if (!s || !f || this.saving()) return;
     if (!edit.body.bookingDate && !this.bookingDate()) { this.notify.error('Enter the booking date.'); return; }
-    let kept: { amount: number; reason: string } | null = null;
-    if (f.priceKept && this.keptChanged()) {
+    let kept: { amount: number; freight?: number; reason: string } | null = null;
+    if (f.priceKept && this.freightChanged()) {
+      if (!/^\d+(\.\d{1,2})?$/.test(this.keptFreight().trim())) { this.notify.error('Enter the freight as an amount, e.g. 850 or 850.50.'); return; }
+      if (!this.keptReason().trim()) { this.notify.error('Enter the reason for changing the freight.'); return; }
+      kept = { amount: 0, freight: Number(this.keptFreight()), reason: this.keptReason().trim() };
+    } else if (f.priceKept && this.keptChanged()) {
       const amount = Number(this.keptAmount());
       if (!/^\d+(\.\d{1,2})?$/.test(this.keptAmount().trim()) || !(amount > 0)) { this.notify.error('Enter a final amount above 0, e.g. 850 or 850.50.'); return; }
       if (!this.keptReason().trim()) { this.notify.error('Enter the reason for changing the amount.'); return; }

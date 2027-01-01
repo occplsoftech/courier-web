@@ -53,7 +53,13 @@ export interface ChargeSummaryData {
   imports: [DecimalPipe],
   template: `
     <dl class="kv">
-      @if (charges().freight) {
+      @if (editableFreight()) {
+        <dt>Freight</dt>
+        <dd class="mono">
+          <input class="net-input" type="number" step="0.01" min="0" data-freight aria-label="Freight"
+                 [value]="round2(charges().freight)" (change)="onFreightInput($event)" />
+        </dd>
+      } @else if (charges().freight) {
         <dt>Freight</dt><dd class="mono">{{ charges().freight | number: '1.2-2' }}</dd>
       }
       @if (charges().fuelCharge) {
@@ -161,6 +167,9 @@ export class ChargeSummary {
   /** No ODA box: a document has no ODA charge. */
   readonly hideOda = input<boolean>(false);
   readonly netAmountChange = output<number>();
+  /** The freight can be typed (an edit); the caller works GST and the net amount out from it. */
+  readonly editableFreight = input<boolean>(false);
+  readonly freightChange = output<number>();
   /** Emits the typed Other Charges amount — unlike {@link netAmountChange}, this one IS
    *  sent to the server (see `ShipmentCreate.otherCharges` form control). */
   readonly otherChargesChange = output<number>();
@@ -185,6 +194,13 @@ export class ChargeSummary {
    *  isn't DOOR (create) or the persisted shipment never had one (view). */
   protected showDoorDeliveryCharge(): boolean {
     return this.charges().doorDeliveryCharge !== undefined;
+  }
+
+  protected round2(v: number): number { return Math.round(v * 100) / 100; }
+  /** On leaving the box, not per key: the net amount moves with it. */
+  protected onFreightInput(e: Event): void {
+    const raw = (e.target as HTMLInputElement).value;
+    if (raw !== '' && !Number.isNaN(Number(raw))) this.freightChange.emit(Number(raw));
   }
 
   protected onNetAmountInput(e: Event): void {

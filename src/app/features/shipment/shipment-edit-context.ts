@@ -107,7 +107,7 @@ const has = <K extends keyof CreateShipmentRequest>(b: CreateShipmentRequest, ke
  * value, so opening and saving a shipment changes only what was changed on the screen.
  */
 export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'form' | 'branchId' | 'bookingDate'>, b: CreateShipmentRequest,
-                                kept?: { amount: number; reason: string } | null): UpdateShipmentRequest {
+                                kept?: { amount: number; freight?: number | null; reason: string } | null): UpdateShipmentRequest {
   const { shipment: s, form: f } = ctx;
   const branchId = ctx.branchId();
   const bookingDate = b.bookingDate || ctx.bookingDate();
@@ -138,8 +138,10 @@ export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'for
   };
   let finalAmount = b.finalAmount ?? null;
   let finalAmountReason = b.finalAmountReason ?? null;
+  let freightAmount = b.freightAmount ?? null;
   if (kept) {
-    finalAmount = kept.amount;
+    freightAmount = kept.freight ?? null;
+    finalAmount = freightAmount === null ? kept.amount : null;
     finalAmountReason = kept.reason || null;
   } else if (!has(b, 'finalAmount') && typed && samePriceInputs(s, f, b, branchId, bookingDate)) {
     finalAmount = f.netAmount ?? null;
@@ -154,7 +156,7 @@ export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'for
       ucode: has(b, 'ucode') ? b.ucode ?? null : s.ucode ?? null,
       returnPickup: has(b, 'returnPickup') ? !!b.returnPickup : !!s.returnPickup,
       additionalCharges: b.additionalCharges ?? null,
-      finalAmount, finalAmountReason,
+      finalAmount, finalAmountReason, ...(freightAmount === null ? {} : { freightAmount }),
       paymentMethod: b.paymentMethod ?? null, paymentReference: b.paymentReference ?? null,
       crossing: has(b, 'crossing') ? !!b.crossing : null,
       crossingBranchIds: b.crossing ? b.crossingBranchIds ?? null : null, crossingCharge: b.crossing ? b.crossingCharge ?? null : null,
@@ -167,6 +169,6 @@ export function toUpdateRequest(ctx: Pick<ShipmentEditContext, 'shipment' | 'for
 export function moneyMayChange(ctx: Pick<ShipmentEditContext, 'shipment' | 'form'>, edit: EditSave, body: UpdateShipmentRequest): boolean {
   const { shipment: s, form: f } = ctx;
   const amount = f.priceKept ? body.form?.finalAmount ?? f.netAmount : edit.amount;
-  return amount == null || !same(amount, f.netAmount) || !same(body.form?.codAmount, s.codAmount)
+  return body.form?.freightAmount != null || amount == null || !same(amount, f.netAmount) || !same(body.form?.codAmount, s.codAmount)
     || (body.form?.businessCustomerId ?? null) !== (f.businessCustomerId ?? null) || body.paymentModeId !== s.paymentModeId;
 }

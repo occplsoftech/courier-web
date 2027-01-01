@@ -80,6 +80,66 @@ describe('Cash and Credit Booking editing a saved shipment', () => {
     expect(c['editedAmount']()).toBeNull();
   });
 
+  const signIn = () => (TestBed.inject(AuthService) as unknown as { _user: { set: (u: unknown) => void } })._user
+    .set({ userId: 'u', companyId: 'c', email: 'x@y.z', displayName: 'X', roles: ['COMPANY_ADMIN'] });
+  const type = (box: HTMLInputElement, v: string) => { box.value = v; box.dispatchEvent(new Event('input')); };
+
+  it('the freight can be typed: GST and the total follow it, a reason is needed, and it is what is saved', () => {
+    const { c, el, fx, saved } = make(shipment({ insuranceApplicable: false }), form());
+    signIn();
+    c['companyGst'].set(18);
+    c['amountMaxUp'].set(300);
+    c['roundOffRule'].set('NEAREST_FIVE');
+    c['modes'].set([{ serviceTypeId: 'svc', label: 'Air', total: 885, freight: 750, oda: 0, extras: 0, gst: 135, estimate: 885, days: 1, chargeable: 10 }]);
+    fx.detectChanges();
+    const freight = () => el.querySelector<HTMLInputElement>('[data-freight]')!;
+    const gst = () => Array.from(el.querySelectorAll('[data-gst-row] span:last-child')).reduce((t, x) => t + Number(x.textContent!.replace(/[₹,]/g, '')), 0);
+    expect(freight().value).toBe('750.00');
+
+    type(freight(), '900.50');
+    fx.detectChanges();
+    expect(gst()).toBeCloseTo(162.09, 2);
+    expect(c['finalAmount']()).toBe(1065); // 1,062.59
+    expect(el.querySelector<HTMLInputElement>('[data-final-amount]')!.value).toBe('1065');
+    expect(c['amountError']()).toContain('Enter the reason');
+    c['amountReason'].set('Agreed on call');
+    expect(c['amountError']()).toBeNull();
+    expect(c['buildEdit']()).toMatchObject({ freightAmount: 900.5, finalAmount: null, finalAmountReason: 'Agreed on call' });
+
+    type(freight(), '');
+    expect(c['amountError']()).toContain('Enter the freight');
+    type(freight(), '751'); // the total rounds to the same amount: still a changed freight
+    fx.detectChanges();
+    expect(c['buildEdit']().freightAmount).toBe(751);
+
+    type(el.querySelector<HTMLInputElement>('[data-final-amount]')!, '1003'); // typing the final amount takes over: +118 is 100 and 18
+    fx.detectChanges();
+    expect(freight().value).toBe('850.00');
+    expect(gst()).toBeCloseTo(153, 2);
+    expect(c['buildEdit']()).toMatchObject({ finalAmount: 1003 });
+    expect(c['buildEdit']().freightAmount).toBeUndefined();
+
+    type(freight(), '750');
+    fx.detectChanges();
+    expect(c['amountEdited']()).toBe(false);
+    expect(c['buildEdit']()).toMatchObject({ finalAmount: null, finalAmountReason: null });
+    expect(saved).toEqual([]);
+  });
+
+  it('opens with the freight and GST saved with an agreed amount', () => {
+    const { ctx } = context(shipment(), form({ netAmount: 2800, systemNetAmount: 1000, finalAmountReason: 'Agreed' }));
+    TestBed.configureTestingModule({ providers: [...providers, { provide: SHIPMENT_EDIT, useValue: { ...ctx, charge: { freight: 2275.42, gstAmount: 427.12 } } }] });
+    signIn();
+    const fx = TestBed.createComponent(DomesticCashBooking);
+    fx.detectChanges();
+    const c = fx.componentInstance as unknown as Record<string, any>;
+    c['modes'].set([{ serviceTypeId: 'svc', label: 'Air', total: 885, freight: 750, oda: 0, extras: 0, gst: 135, estimate: 885, days: 1, chargeable: 10 }]);
+    fx.detectChanges();
+    expect((fx.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-freight]')!.value).toBe('2275.42');
+    expect(c['shownGst'](c['chosen']())).toBe(427.12);
+    expect(c['buildEdit']()).toMatchObject({ finalAmount: 2800, finalAmountReason: 'Agreed' });
+  });
+
   it('keeps a typed rate per kg and typed Other Charges in the price', () => {
     const { c } = make(shipment(), form({ typedOtherCharges: 50, ratePerKgOverride: 100 }));
     const rate = (id: string) => ({ serviceTypeId: id, label: id, total: 90, freight: 90, oda: 0, extras: 30, gst: 0, estimate: 120, days: null, chargeable: 1.5 });
@@ -293,6 +353,20 @@ describe('ShipmentEdit', () => {
     c['keptReason'].set('Corrected');
     c['save']({ body: { ...shipment(), businessCustomerId: 'c1' } });
     expect(http.expectOne((r) => r.method === 'PUT').request.body.form).toMatchObject({ finalAmount: 350, finalAmountReason: 'Corrected' });
+  });
+
+  it('a kept price can be changed by its freight', async () => {
+    const { c, http, fx, el } = await setup(shipment(), form({ priceKept: true }));
+    expect(el.querySelector('[data-kept-freight]')).toBeNull(); // no charge on file
+    c['savedFreight'].set(250);
+    c['keptFreight'].set('320');
+    fx.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('[data-kept-amount]')!.disabled).toBe(true);
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' } });
+    http.expectNone((r) => r.method === 'PUT');
+    c['keptReason'].set('Corrected');
+    c['save']({ body: { ...shipment(), businessCustomerId: 'c1' } });
+    expect(http.expectOne((r) => r.method === 'PUT').request.body.form).toMatchObject({ freightAmount: 320, finalAmount: null, finalAmountReason: 'Corrected' });
   });
 
   it('tells branch staff that only the company admin edits after BOOKED', async () => {
