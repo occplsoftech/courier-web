@@ -30,8 +30,9 @@ import { BusinessBillingService } from './business-billing.service';
       <form [formGroup]="form" (ngSubmit)="save()">
         <app-card>
           <h2 class="h">Invoice series</h2>
-          <p class="note">Final invoices are numbered <strong>FY/MONTH/number</strong> and the number runs on through the financial year
-            (April to March), e.g. 2026-27/DEC/004 then 2026-27/JAN/005. A proforma only gets its number when you click Create invoice.
+          <p class="note">Final invoices are numbered <strong>FY/MONTH/number</strong> and the number starts again at 001 every month,
+            e.g. 2026-27/DEC/158 then 2026-27/JAN/001. <strong>Next invoice no.</strong> is for the current month. A proforma only gets
+            its number when you click Create invoice.
             @if (next()) { <br>Next final invoice today: <strong>{{ next() }}</strong> }</p>
           <div class="g">
             <app-input [control]="c.nextInvoiceNo" label="Next invoice no." type="number" [min]="1" [required]="true" errorMessage="Enter 1 or more" />

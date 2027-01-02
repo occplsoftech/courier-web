@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Invoice, InvoiceSummary } from '@core/models/customer-invoice.model';
 import { amountInWords } from './amount-in-words';
 import { finalOrder, proformaOrder } from './billing-reports';
+import { seriesMonthMatches } from './billing-invoice';
 import { properCase } from './proper-case';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 
@@ -247,14 +248,24 @@ describe('report order', () => {
   const s = (invoiceNumber: string, proformaNumber: string | null = null) => ({ invoiceNumber, proformaNumber, invoiceDate: '2026-12-01' }) as InvoiceSummary;
 
   it('sorts final invoices by FY and running number', () => {
-    const list = [s('2026-27/JAN/105'), s('2026-27/DEC/104'), s('2026-27/DEC/99'), s('2027-28/APR/1'), s('INV-OLD-1')];
+    // Every month starts again at 001: December's 158 comes before January's 001.
+    const list = [s('2026-27/JAN/002'), s('2026-27/JAN/001'), s('2026-27/DEC/158'), s('2026-27/DEC/99'), s('2027-28/APR/1'), s('INV-OLD-1')];
     expect(list.sort(finalOrder).map((r) => r.invoiceNumber))
-      .toEqual(['INV-OLD-1', '2026-27/DEC/99', '2026-27/DEC/104', '2026-27/JAN/105', '2027-28/APR/1']);
+      .toEqual(['INV-OLD-1', '2026-27/DEC/99', '2026-27/DEC/158', '2026-27/JAN/001', '2026-27/JAN/002', '2027-28/APR/1']);
   });
 
   it('sorts proformas by PF number', () => {
     const list = [s('PF/2026-27/0010'), s('PF/2026-27/0002'), s('x', 'PF/2025-26/0400')];
     expect(list.sort(proformaOrder).map((r) => r.proformaNumber || r.invoiceNumber))
       .toEqual(['PF/2025-26/0400', 'PF/2026-27/0002', 'PF/2026-27/0010']);
+  });
+});
+
+describe('seriesMonthMatches', () => {
+  it('re-suggests the number when the invoice date moves to another month', () => {
+    expect(seriesMonthMatches('2026-27/JAN/002', '2027-01-15')).toBe(true);
+    expect(seriesMonthMatches('2026-27/JAN/002', '2026-12-31')).toBe(false);
+    expect(seriesMonthMatches('2026-27/dec/159', '2026-12-31')).toBe(true);
+    expect(seriesMonthMatches('', '2026-12-31')).toBe(false);
   });
 });
