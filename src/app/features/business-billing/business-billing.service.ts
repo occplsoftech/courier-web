@@ -14,6 +14,8 @@ export class BusinessBillingService {
     return this.api.get<InvoiceSummary[]>(API.customerInvoices, filter);
   }
   invoice(id: string) { return this.api.get<Invoice>(`${API.customerInvoices}/${id}`); }
+  /** The whole invoice as .xlsx: details and GST, a row per shipment with every charge, payments. */
+  excel(id: string) { return this.api.getBlob(`${API.customerInvoices}/${id}/excel`); }
   /** `from` (optional) = first booking day; `asOf` = last booking day (default today). */
   unbilled(customerId: string, asOf?: string, from?: string) {
     return this.api.get<UnbilledSummary>(`${API.customerInvoices}/unbilled`, { customerId, asOf, from });
