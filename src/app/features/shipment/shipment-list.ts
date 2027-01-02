@@ -4,6 +4,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { RIGHT } from '@core/auth/right-access';
+import { cancelShipmentPrompt } from './cancel-shipment';
 import { AuthService } from '@core/auth/auth.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
@@ -145,7 +146,8 @@ export class ShipmentList implements OnInit {
     // Export: unchanged (always shown) for built-in roles; a created-role-only caller needs the Shipment Search EXPORT tick.
     export: !this.perms.onlyCreatedRoles() || this.perms.hasPermission('OPS_SHIPMENT_SEARCH_EXPORT')
   }));
-  readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));
+  readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel,
+    cancelDelivered: this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER]) }));
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Shipments' }]);
@@ -222,12 +224,9 @@ export class ShipmentList implements OnInit {
   }
 
   private cancel(shipment: Shipment): void {
-    this.confirm.prompt({
-      title: 'Cancel shipment', message: `"${shipment.shipmentNumber}" will be cancelled. This cannot be undone once it has left the branch.`,
-      label: 'Reason (optional)', placeholder: 'Booked in error, customer request…', confirmLabel: 'Cancel Shipment', danger: true
-    }).subscribe((reason) => {
-      if (reason === undefined) return;
-      this.service.cancel(shipment.id, reason).subscribe({
+    this.confirm.prompt(cancelShipmentPrompt(shipment.shipmentNumber, shipment.status)).subscribe((reason) => {
+      if (!reason?.trim()) return;
+      this.service.cancel(shipment.id, reason.trim()).subscribe({
         next: () => { this.notify.success('Shipment cancelled.'); this.load(); },
         error: (e) => this.notify.error(e?.error?.message ?? 'Could not cancel the shipment.')
       });
