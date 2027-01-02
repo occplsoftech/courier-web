@@ -67,6 +67,11 @@ export interface InvoiceLineBookingEdit {
   charges?: { [K in keyof InvoiceLineCharges]?: number | null } | null; reason?: string | null;
 }
 
+/** What "Send mail" opens with; `html` is the body as the customer will see it. */
+export interface InvoiceMailDraft { to: string; cc: string; subject: string; html: string; }
+
+export interface InvoiceMailRequest { to: string[]; cc: string[]; subject: string; pdf: boolean; excel: boolean; }
+
 export interface InvoicePayment {
   id: string; amount: number; paidOn: string; method: PaymentMethod; reference?: string | null;
   remarks?: string | null; proofName?: string | null; proofLink?: string | null; createdDate?: string | null;

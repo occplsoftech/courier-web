@@ -126,12 +126,20 @@ describe('Proforma edit: e-invoice QR code', () => {
 });
 
 describe('Final invoice: e-mail to the customer is sent by hand', () => {
-  it('offers Send e-mail until it was sent, then Resend', () => {
-    const made = setUp(proforma({ approvalStatus: 'APPROVED', proforma: false, emailStatus: 'NOT_SENT' }));
-    expect(made.el.textContent).toContain('Send e-mail');
+  it('Send mail opens the box for this invoice, on proformas too, and shows the invoice as sent', () => {
+    const final = { approvalStatus: 'APPROVED', proforma: false };
+    const made = setUp(proforma({ ...final, emailStatus: 'NOT_SENT' }));
     expect(made.el.textContent).toContain('Not e-mailed');
+    const open = vi.spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(proforma({ ...final, emailStatus: 'SENT', emailTo: 'a@b.in' })) } as never);
+    made.c['sendMail']();
+    made.f.detectChanges();
+    expect(open.mock.calls[0][1]?.data).toEqual({ id: 'i1', invoiceNumber: 'PF/2026-27/0001' });
+    expect(made.el.textContent).toContain('a@b.in');
     TestBed.resetTestingModule();
-    expect(setUp(proforma({ approvalStatus: 'APPROVED', proforma: false, emailStatus: 'SENT' })).el.textContent).toContain('Resend e-mail');
+    expect(setUp(proforma()).el.textContent).toContain('Send mail');
+    TestBed.resetTestingModule();
+    expect(setUp(proforma({ status: 'CANCELLED' })).el.textContent).not.toContain('Send mail');
   });
 
   it('the proforma does not promise an e-mail', () => {

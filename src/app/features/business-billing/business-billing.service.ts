@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
+  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceMailDraft, InvoiceMailRequest, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** Business customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -40,7 +40,10 @@ export class BusinessBillingService {
     return this.api.post<UploadedProof>(`${API.customerInvoices}/${id}/upload-proof`, form);
   }
   approve(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/approve`, {}); }
-  resendEmail(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/resend-email`, {}); }
+  /** The printed bill as a PDF, as attached to its e-mail. */
+  pdf(id: string) { return this.api.getBlob(`${API.customerInvoices}/${id}/pdf`); }
+  mailDraft(id: string) { return this.api.get<InvoiceMailDraft>(`${API.customerInvoices}/${id}/mail`); }
+  sendMail(id: string, body: InvoiceMailRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/mail`, body); }
   cancel(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/cancel`, {}); }
   /** Edit a proforma: final number and date it will take, PO details, credit period, remarks. */
   updateProforma(id: string, body: ProformaEdit) { return this.api.put<Invoice>(`${API.customerInvoices}/${id}`, body); }

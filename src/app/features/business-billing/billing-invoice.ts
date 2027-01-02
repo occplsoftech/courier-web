@@ -24,6 +24,7 @@ import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 import { MatDialog } from '@angular/material/dialog';
 import { eInvoiceDifferences, readEInvoiceFile, readSignedQr } from './e-invoice';
+import { SendMailData, SendMailDialog } from './send-mail-dialog';
 import { LineEditData, LineEditResult, ProformaLineEditDialog } from './proforma-line-edit-dialog';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
@@ -54,8 +55,8 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <app-button variant="stroked" icon="refresh" [loading]="refreshing()" (pressed)="refresh(true)">Refresh from bookings</app-button>
               <app-button icon="task_alt" [loading]="approving()" (pressed)="approve()">Create invoice</app-button>
             }
-            @if (canApprove() && inv()!.approvalStatus === 'APPROVED') {
-              <app-button variant="stroked" icon="forward_to_inbox" [loading]="approving()" (pressed)="resend()">{{ inv()!.emailStatus === 'SENT' ? 'Resend e-mail' : 'Send e-mail' }}</app-button>
+            @if (canApprove()) {
+              <app-button variant="stroked" icon="forward_to_inbox" (pressed)="sendMail()">Send mail</app-button>
             }
             <app-button variant="stroked" icon="print" (pressed)="print()">Print</app-button>
             @if (canCancel() && inv()!.payments.length === 0) { <app-button variant="stroked" icon="block" (pressed)="cancel()">Cancel invoice</app-button> }
@@ -75,7 +76,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               <strong>Proforma invoice.</strong> Edit sets the final invoice number and date; click a shipment number or ✎ to change
               its consignee, destination, weight, pieces or any charge — GST is worked out again and this proforma follows the change. <strong>Create invoice</strong> makes it final as
               <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }}. Payments can be recorded once it is final. It is e-mailed to the customer only if
-              that is switched on in Company Settings → Notification; otherwise use Send e-mail on the final invoice.
+              that is switched on in Company Settings → Notification; otherwise use Send mail.
             } @else {
               <strong>Final invoice</strong>@if (inv()!.proformaNumber && inv()!.proformaNumber !== inv()!.invoiceNumber) { (proforma {{ inv()!.proformaNumber }}) }
               created {{ (inv()!.finalizedAt || inv()!.approvedAt) | date: 'dd MMM yyyy, HH:mm' }} ·
@@ -472,12 +473,15 @@ export class BillingInvoice implements OnInit {
     });
   }
 
-  protected resend(): void {
-    this.approving.set(true);
-    this.billing.resendEmail(this.id).subscribe({
-      next: (i) => { this.approving.set(false); this.set(i);
-        this.notify.success(i.emailStatus === 'SENT' ? `E-mailed to ${i.emailTo}.` : `${EMAIL_LABELS[i.emailStatus]}${i.emailError ? ' — ' + i.emailError : ''}`); },
-      error: (e) => { this.approving.set(false); this.notify.error(e?.error?.message ?? 'Could not e-mail the invoice.'); }
+  /** "Send mail": the box with To, Cc, the files to attach and the preview. */
+  protected sendMail(): void {
+    const i = this.inv();
+    if (!i) return;
+    this.dialog.open<SendMailDialog, SendMailData, Invoice | undefined>(SendMailDialog,
+      { data: { id: i.id, invoiceNumber: i.invoiceNumber }, autoFocus: false, panelClass: 'app-dialog', maxWidth: '95vw' }).afterClosed().subscribe((sent) => {
+      if (!sent) return;
+      this.set(sent);
+      this.notify.success('Mail sent.');
     });
   }
 
