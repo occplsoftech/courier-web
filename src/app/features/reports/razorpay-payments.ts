@@ -18,6 +18,8 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from '@features/shipment/components/razorpay-qr-dialog';
+import { CompanyQrDialog, CompanyQrDialogData, companyQrMessage } from '@features/shipment/components/company-qr-dialog';
+import { ShipmentPayment } from '@core/models/shipment.model';
 import { monthStartIst } from './mis-report';
 import { MisColumnFilterButton } from './mis-column-filter';
 import { MisColumn, MisColumnFilter } from './mis-report.service';
@@ -140,6 +142,10 @@ const PAGE_SIZE = 50;
                       {{ checking() === r.shipmentId ? 'Checking…' : 'Check' }}</button>
                     @if (r.shipmentStatus !== 'CANCELLED') {
                       <button type="button" class="lnk" (click)="collect(r)" [attr.aria-label]="'Collect ' + r.shipmentNumber">Collect</button>
+                      @if (admin) {
+                        <button type="button" class="lnk" (click)="companyQr(r)"
+                                [attr.aria-label]="r.shipmentNumber + ' received on company QR'">Received on company QR</button>
+                      }
                     }
                   }
                 </td>
@@ -195,6 +201,8 @@ export class RazorpayPayments implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly companyWide = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER]);
+  /** Marking a Razorpay booking as paid on the company QR is the company admin's only (backend too). */
+  protected readonly admin = this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]);
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly status = signal<StatusFilter>('');
   protected readonly from = signal(monthStartIst());
@@ -288,6 +296,17 @@ export class RazorpayPayments implements OnInit {
       },
       error: (e) => { this.checking.set(null); this.notify.error(e?.error?.message ?? 'Could not check with Razorpay.'); }
     });
+  }
+
+  /** Paid into the company's own QR: once saved it is no Razorpay payment any more, so it leaves the list. */
+  protected companyQr(r: RazorpayPaymentRow): void {
+    this.dialog.open<CompanyQrDialog, CompanyQrDialogData, ShipmentPayment>(CompanyQrDialog,
+      { data: { shipmentId: r.shipmentId, shipmentNumber: r.shipmentNumber, amount: r.amount, bookingDate: r.bookingDate } })
+      .afterClosed().subscribe((p) => {
+        if (!p) return;
+        this.notify.success(companyQrMessage(r.shipmentNumber, p));
+        this.load(this.result()?.page ?? 0);
+      });
   }
 
   protected collect(r: RazorpayPaymentRow): void {

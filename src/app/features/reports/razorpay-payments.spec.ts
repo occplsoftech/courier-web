@@ -58,9 +58,11 @@ describe('RazorpayPayments', () => {
     expect(lines[0]).toContain('Pending');
     expect(lines[0]).toContain('QR expired');
     expect(lines[0]).toContain('Collect');
+    expect(lines[0]).toContain('Received on company QR');
     expect(lines[1]).toContain('pay_ABC');
     expect(lines[1]).toContain('Paid');
     expect(lines[1]).not.toContain('Collect');
+    expect(lines[1]).not.toContain('company QR');
     expect(el.querySelector('.stats')!.textContent).toContain('450.00');
     http.verify();
   });
@@ -70,6 +72,7 @@ describe('RazorpayPayments', () => {
     http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search')).flush({ success: true, data: result([row()]) });
     fixture.detectChanges();
     expect(el.querySelector('[aria-label="Branch"]')).toBeNull();
+    expect(el.textContent).not.toContain('Received on company QR');
     (el.querySelector('.stat--warn') as HTMLButtonElement).click();
     const req = http.expectOne((r) => r.url.endsWith('/shipment-payments/razorpay/search'));
     expect(req.request.body.status).toBe('PENDING');

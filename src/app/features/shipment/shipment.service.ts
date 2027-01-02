@@ -128,6 +128,10 @@ export class ShipmentService {
   confirmPaymentCheckout(id: string, body: { gatewayOrderId: string; paymentReference: string; signature: string }) {
     return this.api.post<ShipmentPayment>(`${API.shipments}/${id}/payment/confirm`, body);
   }
+  /** A pending Razorpay payment the customer made into the company's own QR: paid by UPI QR, wallet untouched (company admin). */
+  receivedOnCompanyQr(id: string, body: { reference: string; paidOn: string }) {
+    return this.api.post<ShipmentPayment>(`${API.shipments}/${id}/payment/company-qr`, body);
+  }
   /** Which booking screen edits this shipment, and what it needs beyond the shipment itself. */
   editForm(id: string) { return this.api.get<ShipmentEditForm>(`${API.shipments}/${id}/edit-form`); }
   update(id: string, body: UpdateShipmentRequest) {
