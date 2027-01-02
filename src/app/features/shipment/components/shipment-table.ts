@@ -8,7 +8,7 @@ import { ShipmentStatusBadge } from './shipment-status-badge';
 import { Shipment } from '@core/models/shipment.model';
 import { canCancelShipment } from '../cancel-shipment';
 
-/** `cancelDelivered`: may also cancel a delivered shipment. */
+/** `cancelDelivered`: may also cancel a delivered or in-scan shipment. */
 export interface ShipmentPerms { update: boolean; cancel: boolean; cancelDelivered?: boolean; }
 export type ShipmentAction = 'view' | 'edit' | 'cancel';
 
