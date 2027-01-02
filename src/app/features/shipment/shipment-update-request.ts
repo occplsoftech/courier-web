@@ -49,7 +49,7 @@ export function updateRequestFrom(s: ShipmentResponse, c: ShipmentCharge | null,
   };
 }
 
-/** The sender's details from a customer, as the booking screens fill them: default pickup address, else the billing address. */
+/** The sender's details from a customer, as the booking screens fill them: default pickup address, else the From address, else the billing address. */
 export function senderFrom(c: CustomerResponse): Partial<GridFields> {
   const text = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
   const pickups = c.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
@@ -58,7 +58,7 @@ export function senderFrom(c: CustomerResponse): Partial<GridFields> {
   return {
     senderName: c.companyName || c.displayName,
     senderContact: (c.mobile ?? '').replace(/\D/g, '').slice(-10),
-    senderAddress: a ? text(a.addressLine1, a.addressLine2, a.landmark) : text(c.billingAddressLine1, c.billingAddressLine2),
+    senderAddress: a ? text(a.addressLine1, a.addressLine2, a.landmark) : c.fromAddress?.trim() || text(c.billingAddressLine1, c.billingAddressLine2),
     ...(/^\d{6}$/.test(pincode) ? { pickupPincode: pincode } : {})
   };
 }

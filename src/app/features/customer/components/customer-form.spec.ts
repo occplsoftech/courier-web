@@ -138,6 +138,18 @@ describe('CustomerForm — the customer code can be changed on edit', () => {
     expect(emitted()!['fromPincode']).toBe('');
   });
 
+  it('sends the billing name, and blank to go back to the company name', () => {
+    form().form.patchValue({ billingName: ' Acme Traders Pvt Ltd ' });
+    expect(emitted()!['billingName']).toBe('Acme Traders Pvt Ltd');
+    form().form.patchValue({ billingName: '' });
+    expect(emitted()!['billingName']).toBe('');
+  });
+
+  it('sends the From address for booking apart from the billing address', () => {
+    form().form.patchValue({ billingAddressLine1: 'Head Office', fromAddress: ' Gate 4, Bhosari ' });
+    expect(emitted()).toMatchObject({ billingAddressLine1: 'Head Office', fromAddress: 'Gate 4, Bhosari' });
+  });
+
   it('a cleared code is sent as null, which keeps the current code', () => {
     form().form.patchValue({ customerCode: '' });
     expect(emitted()!['customerCode']).toBeNull();

@@ -79,6 +79,7 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
               <dt>Payment Mode</dt><dd>{{ paymentLabel(customer()!.defaultPaymentMode) }}</dd>
               <dt>Billing Frequency</dt><dd>{{ frequencyLabel(customer()!.billingFrequency) }}</dd>
               <dt>Billing Address</dt><dd>{{ billingAddress() || '—' }}</dd>
+              <dt>From Address (booking)</dt><dd>{{ customer()?.fromAddress || 'Same as billing address' }}</dd>
               <dt>From Pincode (booking)</dt><dd>{{ customer()?.fromPincode || (customer()?.billingPincode ? customer()?.billingPincode + ' (billing)' : '—') }}</dd>
             </dl>
           </app-card>
@@ -96,6 +97,7 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
             <dl class="kv">
               <dt>GST Number</dt><dd class="mono">{{ customer()!.gstNumber || '—' }}</dd>
               @if (customer()!.customerType === 'BUSINESS') {
+                <dt>Billing Name</dt><dd>{{ customer()!.billingName || customer()!.companyName || '—' }}</dd>
                 <dt>GST %</dt><dd>{{ customer()!.gstPercentage != null ? customer()!.gstPercentage + '%' : 'Company rate' }}</dd>
               }
               <dt>PAN Number</dt><dd class="mono">{{ customer()!.panNumber || '—' }}</dd>

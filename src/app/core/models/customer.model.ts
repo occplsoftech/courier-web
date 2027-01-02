@@ -40,6 +40,10 @@ export interface CustomerBusinessFields {
   billingPincode?: string | null;
   /** From pincode when booking this customer's shipments; blank = the billing pincode. */
   fromPincode?: string | null;
+  /** Name printed on this customer's invoices; blank = the company name. */
+  billingName?: string | null;
+  /** Sender address when booking this customer's shipments; blank = the billing address. */
+  fromAddress?: string | null;
 }
 
 /** List projection — mirrors backend `CustomerSummaryResponse` (GET /customers). */

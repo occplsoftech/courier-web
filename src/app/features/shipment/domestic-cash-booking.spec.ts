@@ -732,6 +732,21 @@ describe('DomesticCashBooking', () => {
         expect(c['d']().deliveryAddress).toBe('Returns Bay 2');
       });
 
+      it('uses the From address and its pincode, not the billing ones, when the client has no delivery address', () => {
+        const c = makeReverse();
+        c['fillClientSide']({ ...cust, addresses: [], fromAddress: 'Gate 4, Chakan', fromPincode: '410501' });
+        expect(c['d']().deliveryAddress).toBe('Gate 4, Chakan');
+        expect(c['toPincode']()).toBe('410501');
+      });
+
+      it('a forward booking starts at the From address, else the billing address', () => {
+        const forward = makeCredit();
+        forward['fillClientSide']({ ...cust, addresses: [], fromAddress: 'Gate 4, Chakan' });
+        expect(forward['d']().pickupAddress).toBe('Gate 4, Chakan');
+        forward['fillClientSide']({ ...cust, addresses: [] });
+        expect(forward['d']().pickupAddress).toBe('Plot 4, MIDC');
+      });
+
       it('books it as a return pickup, To Be Billed to the client', () => {
         const c = makeReverse();
         c['client'].set(cust);

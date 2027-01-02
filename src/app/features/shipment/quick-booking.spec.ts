@@ -87,6 +87,8 @@ describe('QuickBooking', () => {
     expect(body).toMatchObject({ manualShipmentNumber: 'AWB77', businessCustomerId: 'cust-1', paymentModeId: 'pm-tbb', serviceTypeId: 'svc-1',
       senderContact: '9890011122', senderAddress: 'MIDC Bhosari, Pune', destinationAreaId: 'area-9', declaredValue: 4000, numberOfPackages: 2 });
     expect(body.items).toEqual([{ itemName: 'Parcel', quantity: 2, weight: 1.5, declaredValue: 4000 }]);
+    c['client'].set({ ...c['client'](), fromAddress: 'Gate 4, Chakan' });
+    expect(c['buildRequest']('svc-1').senderAddress).toBe('Gate 4, Chakan');
   });
 
   it('books a laptop on the Laptop package type, offered only when the company has it', () => {

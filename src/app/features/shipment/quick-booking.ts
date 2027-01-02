@@ -908,7 +908,7 @@ export class QuickBooking {
     const kg = Math.round(Number(s.weightGrams)) / 1000;
     const value = Number(s.declaredValue);
     const lbh = this.size();
-    const senderAddress = [c?.billingAddressLine1, c?.billingAddressLine2, c?.billingCity].filter((x) => !!x?.trim()).join(', ')
+    const senderAddress = c?.fromAddress?.trim() || [c?.billingAddressLine1, c?.billingAddressLine2, c?.billingCity].filter((x) => !!x?.trim()).join(', ')
       || `${this.from().city ?? ''} ${s.fromPincode}`.trim();
     return {
       bookedVia: 'QUICK', bookingBranchId: this.bookingBranchId!, manualShipmentNumber: s.awbNumber.trim() || null,

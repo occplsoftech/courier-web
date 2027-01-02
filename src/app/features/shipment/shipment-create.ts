@@ -1706,7 +1706,7 @@ export class ShipmentCreate implements OnInit {
           this.businessPickupOptions.set(this.businessPickupAddresses.map((a) => ({ value: a.id, label: this.addressText(a) })));
           const preferred = this.businessPickupAddresses.find((a) => a.isDefaultPickup) ?? this.businessPickupAddresses[0];
           if (preferred) { this.businessPickupCtl.setValue(preferred.id, { emitEvent: false }); this.applyPickupAddress(preferred); }
-          else this.c('senderAddress').setValue(this.billingText(cust));
+          else this.c('senderAddress').setValue(cust.fromAddress?.trim() || this.billingText(cust));
         },
         error: () => this.notify.error('Could not load that customer.')
       });
