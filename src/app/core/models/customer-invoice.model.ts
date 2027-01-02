@@ -7,11 +7,11 @@
 export type InvoiceStatus = 'UNPAID' | 'PARTLY_PAID' | 'PAID' | 'CANCELLED';
 export type InvoiceSource = 'AUTO' | 'MANUAL';
 export type ApprovalStatus = 'PENDING_APPROVAL' | 'APPROVED';
-export type EmailStatus = 'NOT_SENT' | 'SENT' | 'FAILED' | 'NO_EMAIL';
+export type EmailStatus = 'NOT_SENT' | 'SENDING' | 'SENT' | 'FAILED' | 'NO_EMAIL';
 /** A pending invoice is a proforma; "Create invoice" turns it into the final tax invoice. */
 export const APPROVAL_LABELS: Record<ApprovalStatus, string> = { PENDING_APPROVAL: 'Proforma', APPROVED: 'Final invoice' };
 export const EMAIL_LABELS: Record<EmailStatus, string> = {
-  NOT_SENT: 'Not sent', SENT: 'E-mailed', FAILED: 'E-mail failed', NO_EMAIL: 'No e-mail on file'
+  NOT_SENT: 'Not sent', SENDING: 'Sending mail…', SENT: 'E-mailed', FAILED: 'E-mail failed', NO_EMAIL: 'No e-mail on file'
 };
 export type PaymentMethod = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER';
 
@@ -69,6 +69,15 @@ export interface InvoiceLineBookingEdit {
 
 /** What "Send mail" opens with; `html` is the body as the customer will see it. */
 export interface InvoiceMailDraft { to: string; cc: string; subject: string; html: string; }
+
+/** "Send mail" for several invoices: each one's address and subject, and the Cc for all. */
+export interface InvoiceMailDrafts {
+  cc: string; invoices: { id: string; invoiceNumber: string; customerName?: string | null; to: string; subject: string }[];
+}
+export interface InvoiceMailsRequest { invoices: { id: string; to: string[] }[]; cc: string[]; pdf: boolean; excel: boolean; }
+export interface InvoiceMailState {
+  id: string; emailStatus: EmailStatus; emailTo?: string | null; emailSentAt?: string | null; emailError?: string | null;
+}
 
 export interface InvoiceMailRequest { to: string[]; cc: string[]; subject: string; pdf: boolean; excel: boolean; }
 

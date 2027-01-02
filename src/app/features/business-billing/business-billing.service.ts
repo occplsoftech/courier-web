@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
+import { switchMap, takeWhile, timer } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceMailDraft, InvoiceMailRequest, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
+  ApprovalStatus, Invoice, InvoiceLineBookingEdit, InvoiceMailDraft, InvoiceMailDrafts, InvoiceMailRequest, InvoiceMailState, InvoiceMailsRequest, InvoiceSettings, InvoiceStatus, ProformaEdit, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** Business customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -44,6 +45,14 @@ export class BusinessBillingService {
   pdf(id: string) { return this.api.getBlob(`${API.customerInvoices}/${id}/pdf`); }
   mailDraft(id: string) { return this.api.get<InvoiceMailDraft>(`${API.customerInvoices}/${id}/mail`); }
   sendMail(id: string, body: InvoiceMailRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/mail`, body); }
+  mailDrafts(ids: string[]) { return this.api.post<InvoiceMailDrafts>(`${API.customerInvoices}/mail-drafts`, { ids }); }
+  sendMails(body: InvoiceMailsRequest) { return this.api.post<void>(`${API.customerInvoices}/mail`, body); }
+  /** How these invoices' mails are doing, every 2 seconds until none is being sent any more. */
+  watchMails(ids: string[]) {
+    return timer(1500, 2000).pipe(
+      switchMap(() => this.api.post<InvoiceMailState[]>(`${API.customerInvoices}/mail-status`, { ids })),
+      takeWhile((list) => list.some((s) => s.emailStatus === 'SENDING'), true));
+  }
   cancel(id: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/cancel`, {}); }
   /** Edit a proforma: final number and date it will take, PO details, credit period, remarks. */
   updateProforma(id: string, body: ProformaEdit) { return this.api.put<Invoice>(`${API.customerInvoices}/${id}`, body); }

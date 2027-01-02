@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 import { PermissionService } from '@core/auth/permission.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -88,12 +89,26 @@ describe('BillingList: select and cancel', () => {
     opened.mockRestore();
   });
 
-  it('select all takes this page only, and leaves out one with a payment', () => {
+  it('select all takes this page only; one with a payment can be mailed but stops cancelling', () => {
     const p = open([inv('paid', { amountPaid: 10 }), ...Array.from({ length: 24 }, (_, i) => inv('n' + i))]);
-    expect(p.box('Select PAID').disabled).toBe(true);
     p.click('Select all on this page');
-    expect(p.picked()).toHaveLength(19);
-    expect(p.picked()).not.toContain('paid');
+    expect(p.picked()).toHaveLength(20);
+    expect(p.el.querySelector('[data-selection-bar]')!.textContent).toContain('1 of them has a payment');
+    p.run();
+    expect(p.confirm).not.toHaveBeenCalled();
+    p.click('Select PAID');
+    p.run();
+    expect(p.confirm).toHaveBeenCalled();
+  });
+
+  it('Send mail opens the box for the ticked ones, then clears the selection and loads the list again', () => {
+    const p = open([inv('a1', { emailStatus: 'FAILED' }), inv('b2', { amountPaid: 100 }), inv('c3')]);
+    expect(p.el.textContent).toContain('E-mail failed');
+    const dialog = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of(true) } as never);
+    p.click('Select A1'); p.click('Select B2');
+    p.c['mailSelected']();
+    expect(dialog.mock.calls[0][1]?.data).toEqual({ ids: ['a1', 'b2'] });
+    expect(p.picked()).toEqual([]);
   });
 
   it('cancels the ticked ones after the confirmation, and clears the selection', () => {

@@ -131,11 +131,19 @@ describe('Final invoice: e-mail to the customer is sent by hand', () => {
     const made = setUp(proforma({ ...final, emailStatus: 'NOT_SENT' }));
     expect(made.el.textContent).toContain('Not e-mailed');
     const open = vi.spyOn(TestBed.inject(MatDialog), 'open')
-      .mockReturnValue({ afterClosed: () => of(proforma({ ...final, emailStatus: 'SENT', emailTo: 'a@b.in' })) } as never);
+      .mockReturnValue({ afterClosed: () => of(proforma({ ...final, emailStatus: 'SENDING', emailTo: 'a@b.in' })) } as never);
+    vi.useFakeTimers();
     made.c['sendMail']();
     made.f.detectChanges();
     expect(open.mock.calls[0][1]?.data).toEqual({ id: 'i1', invoiceNumber: 'PF/2026-27/0001' });
-    expect(made.el.textContent).toContain('a@b.in');
+    expect(made.el.textContent).toContain('Sending mail… to a@b.in');
+    const said = vi.spyOn(made.c['notify'], 'error').mockImplementation(() => undefined);
+    vi.advanceTimersByTime(1500);
+    made.http.expectOne(URL.replace('/i1', '/mail-status')).flush({ success: true, data: [{ id: 'i1', emailStatus: 'FAILED', emailTo: 'a@b.in', emailError: 'mailbox full' }] });
+    made.f.detectChanges();
+    vi.useRealTimers();
+    expect(said).toHaveBeenCalledWith('The mail was not sent: mailbox full');
+    expect(made.el.textContent).toContain('E-mail failed to a@b.in');
     TestBed.resetTestingModule();
     expect(setUp(proforma()).el.textContent).toContain('Send mail');
     TestBed.resetTestingModule();

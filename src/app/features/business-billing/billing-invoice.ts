@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -39,7 +39,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiCard, UiInput, UiSelect, UiLoader, TaxInvoiceSheet],
+  imports: [NgTemplateOutlet, ReactiveFormsModule, DatePipe, DecimalPipe, UiButton, UiCard, UiInput, UiSelect, UiLoader, TaxInvoiceSheet],
   template: `
     <div class="page inv-page">
       <header class="page__head inv-noprint">
@@ -77,12 +77,14 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
               its consignee, destination, weight, pieces or any charge — GST is worked out again and this proforma follows the change. <strong>Create invoice</strong> makes it final as
               <strong>{{ inv()!.suggestedInvoiceNumber }}</strong> dated {{ inv()!.invoiceDate | date: 'dd MMM yyyy' }}. Payments can be recorded once it is final. It is e-mailed to the customer only if
               that is switched on in Company Settings → Notification; otherwise use Send mail.
+              @if (inv()!.emailStatus !== 'NOT_SENT') { <br /><ng-container [ngTemplateOutlet]="mailLine" /> }
             } @else {
               <strong>Final invoice</strong>@if (inv()!.proformaNumber && inv()!.proformaNumber !== inv()!.invoiceNumber) { (proforma {{ inv()!.proformaNumber }}) }
               created {{ (inv()!.finalizedAt || inv()!.approvedAt) | date: 'dd MMM yyyy, HH:mm' }} ·
-              {{ inv()!.emailStatus === 'NOT_SENT' ? 'Not e-mailed' : emailLabel() }}@if (inv()!.emailTo) { to {{ inv()!.emailTo }} }@if (inv()!.emailSentAt) { on {{ inv()!.emailSentAt | date: 'dd MMM yyyy, HH:mm' }} }
-              @if (inv()!.emailError) { — {{ inv()!.emailError }} }
+              <ng-container [ngTemplateOutlet]="mailLine" />
             }
+            <ng-template #mailLine>{{ inv()!.emailStatus === 'NOT_SENT' ? 'Not e-mailed' : emailLabel() }}@if (inv()!.emailTo) { to {{ inv()!.emailTo }} }@if (inv()!.emailSentAt) { on {{ inv()!.emailSentAt | date: 'dd MMM yyyy, HH:mm' }} }
+              @if (inv()!.emailError) { — {{ inv()!.emailError }} }</ng-template>
           </div>
         }
         @if (editing()) {
@@ -296,6 +298,7 @@ export class BillingInvoice implements OnInit {
     this.billing.invoice(this.id).subscribe({
       next: (i) => {
         this.set(i); this.loading.set(false);
+        if (i.emailStatus === 'SENDING') this.followMail();
         // A proforma follows its bookings: pick up any edit made since it was generated.
         if (i.proforma && i.status !== 'CANCELLED' && this.canApprove()) this.refresh(false);
       },
@@ -481,7 +484,17 @@ export class BillingInvoice implements OnInit {
       { data: { id: i.id, invoiceNumber: i.invoiceNumber }, autoFocus: false, panelClass: 'app-dialog', maxWidth: '95vw' }).afterClosed().subscribe((sent) => {
       if (!sent) return;
       this.set(sent);
-      this.notify.success('Mail sent.');
+      if (sent.emailStatus === 'SENDING') this.followMail();
+    });
+  }
+
+  /** The mail goes out in the background: shows on the page, and says once, how it ended. */
+  private followMail(): void {
+    this.billing.watchMails([this.id]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([s]) => {
+      if (!s) return;
+      this.inv.update((i) => i && { ...i, emailStatus: s.emailStatus, emailTo: s.emailTo, emailSentAt: s.emailSentAt, emailError: s.emailError });
+      if (s.emailStatus === 'SENT') this.notify.success(`Mail sent to ${s.emailTo}.`);
+      if (s.emailStatus === 'FAILED') this.notify.error(`The mail was not sent: ${s.emailError ?? 'please try again.'}`);
     });
   }
 

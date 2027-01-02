@@ -4,13 +4,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { catchError, concatMap, from, map, of, toArray } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import {
-  APPROVAL_LABELS, ApprovalStatus, INVOICE_STATUS_LABELS, InvoiceStatus, InvoiceSummary, UnbilledSummary
+  APPROVAL_LABELS, ApprovalStatus, EMAIL_LABELS, INVOICE_STATUS_LABELS, InvoiceStatus, InvoiceSummary, UnbilledSummary
 } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -22,7 +23,10 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
+import { SendMailsData, SendMailsDialog } from './send-mails-dialog';
 
+/** The server's limit for one "Send mail". */
+const MAX_MAILS = 100;
 const APPROVAL_OPTS: SelectOption[] = (Object.keys(APPROVAL_LABELS) as ApprovalStatus[]).map((s) => ({ value: s, label: APPROVAL_LABELS[s] }));
 const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as InvoiceStatus[])
   .map((s) => ({ value: s, label: INVOICE_STATUS_LABELS[s] }));
@@ -94,8 +98,10 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
           <span><strong>{{ selected().length }} selected</strong> · ₹{{ selectedTotal() | number: '1.2-2' }}</span>
           <span class="bar__act">
             <app-button variant="stroked" icon="close" [disabled]="cancelling()" (pressed)="clearSelection()">Clear</app-button>
-            <app-button variant="danger" icon="block" [loading]="cancelling()" (pressed)="cancelSelected()">Cancel selected</app-button>
+            @if (canMail()) { <app-button icon="forward_to_inbox" [disabled]="cancelling()" (pressed)="mailSelected()">Send mail</app-button> }
+            @if (canCancel()) { <app-button variant="danger" icon="block" [disabled]="selectedPaid() > 0" [loading]="cancelling()" (pressed)="cancelSelected()">Cancel selected</app-button> }
           </span>
+          @if (canCancel() && selectedPaid()) { <span class="sub bar__note">{{ selectedPaid() }} of them has a payment recorded, so these cannot be cancelled together.</span> }
         </div>
       }
 
@@ -108,7 +114,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
         @else {
           <div class="tw"><table class="t">
             <thead><tr>
-              @if (canCancel()) {
+              @if (canSelect()) {
                 <th class="sel"><input type="checkbox" aria-label="Select all on this page" [disabled]="cancelling() || !pageChoosable().length"
                   [checked]="pageAllSelected()" [indeterminate]="pageSomeSelected() && !pageAllSelected()" (change)="selectPage($event)" /></th>
               }
@@ -117,11 +123,11 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
             <tbody>
               @for (r of rowsPager.rows(); track r.id) {
                 <tr (click)="open(r)" [class.on]="selectedIds().has(r.id)">
-                  @if (canCancel()) {
+                  @if (canSelect()) {
                     <td class="sel" (click)="$event.stopPropagation()">
                       @if (r.status !== 'CANCELLED') {
                         <input type="checkbox" [attr.aria-label]="'Select ' + r.invoiceNumber" [checked]="selectedIds().has(r.id)"
-                          [disabled]="cancelling() || !cancellable(r)" [title]="cancellable(r) ? '' : 'Has a payment recorded, so it cannot be cancelled'"
+                          [disabled]="cancelling() || !choosable(r)" [title]="choosable(r) ? '' : 'Has a payment recorded, so it cannot be cancelled'"
                           (change)="selectRow(r, $event)" />
                       }
                     </td>
@@ -129,7 +135,8 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
                   <td><strong>{{ r.invoiceNumber }}</strong>
                     <div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}
                       @if (r.proforma && r.plannedInvoiceNumber) { · to be {{ r.plannedInvoiceNumber }} }
-                      @if (!r.proforma && r.proformaNumber && r.proformaNumber !== r.invoiceNumber) { · from {{ r.proformaNumber }} }</div></td>
+                      @if (!r.proforma && r.proformaNumber && r.proformaNumber !== r.invoiceNumber) { · from {{ r.proformaNumber }} }
+                      @if (mailNote(r); as m) { · <span [class.due]="r.emailStatus === 'FAILED'">{{ m }}</span> }</div></td>
                   <td>{{ r.customerName || '—' }}</td>
                   <td>{{ r.periodFrom | date: 'dd MMM' }} – {{ r.periodTo | date: 'dd MMM yyyy' }}</td>
                   <td class="n">{{ r.shipmentsCount }}</td>
@@ -165,6 +172,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
     .t .sel { width:44px; text-align:center; cursor:default; } .sel input { width:18px; height:18px; cursor:pointer; accent-color:var(--brand-600); }
     .sel input:disabled { cursor:not-allowed; } .t tbody tr.on { background:var(--brand-50); }
     .bar { position:sticky; top:8px; z-index:2; box-shadow:var(--shadow-clay-sm); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; padding:10px 14px; background:var(--brand-50); border-radius:var(--r-field); font:400 17px var(--font-sans); }
+    .bar__note { flex-basis:100%; }
     .bar__act { display:flex; flex-wrap:wrap; gap:10px; }
     .sub { font:400 15px var(--font-sans); color:var(--content-muted); } .due { color:var(--danger); font-weight:700; }
     @media (max-width:860px){ .sums, .filters, .gen { grid-template-columns:1fr; } }
@@ -180,6 +188,7 @@ export class BillingList implements OnInit {
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly confirm = inject(DialogService);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly rows = signal<InvoiceSummary[]>([]);
   /** Cancelled invoices are listed only when Payment status asks for them; this many were left out. */
@@ -214,13 +223,17 @@ export class BillingList implements OnInit {
   protected readonly canCreate = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_CREATE'] }));
   protected readonly canCancel = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_DELETE'] }));
 
-  /** Ticked rows, kept across pages; only rows still in the list and still cancellable count. */
+  protected readonly canMail = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_UPDATE'] }));
+  protected readonly canSelect = computed(() => this.canMail() || this.canCancel());
+
+  /** Ticked rows, kept across pages; only rows still in the list that can be mailed or cancelled count. */
   private readonly ticked = signal<ReadonlySet<string>>(new Set());
   protected readonly cancelling = signal(false);
-  protected readonly selected = computed(() => this.rows().filter((r) => this.ticked().has(r.id) && this.cancellable(r)));
+  protected readonly selected = computed(() => this.rows().filter((r) => this.ticked().has(r.id) && this.choosable(r)));
+  protected readonly selectedPaid = computed(() => this.selected().filter((r) => !this.cancellable(r)).length);
   protected readonly selectedIds = computed<ReadonlySet<string>>(() => new Set(this.selected().map((r) => r.id)));
   protected readonly selectedTotal = computed(() => this.selected().reduce((a, r) => a + r.totalAmount, 0));
-  protected readonly pageChoosable = computed(() => this.rowsPager.rows().filter((r) => this.cancellable(r)));
+  protected readonly pageChoosable = computed(() => this.rowsPager.rows().filter((r) => this.choosable(r)));
   protected readonly pageSomeSelected = computed(() => this.pageChoosable().some((r) => this.selectedIds().has(r.id)));
   protected readonly pageAllSelected = computed(() => this.pageChoosable().length > 0 && this.pageChoosable().every((r) => this.selectedIds().has(r.id)));
 
@@ -283,6 +296,21 @@ export class BillingList implements OnInit {
 
   /** The server's own rule: a cancelled invoice is done, and one with a payment recorded cannot be cancelled. */
   protected cancellable(r: InvoiceSummary): boolean { return r.status !== 'CANCELLED' && !(r.amountPaid > 0); }
+  /** Any live invoice can be mailed, a paid one too; someone who may only cancel ticks what can be cancelled. */
+  protected choosable(r: InvoiceSummary): boolean { return this.canMail() ? r.status !== 'CANCELLED' : this.cancellable(r); }
+  protected mailNote(r: InvoiceSummary): string { return r.emailStatus && r.emailStatus !== 'NOT_SENT' ? EMAIL_LABELS[r.emailStatus] : ''; }
+
+  /** "Send mail" for the ticked invoices: one mail each. */
+  protected mailSelected(): void {
+    const ids = this.selected().map((r) => r.id);
+    if (ids.length > MAX_MAILS) { this.notify.error(`Choose at most ${MAX_MAILS} invoices at a time; ${ids.length} are selected.`); return; }
+    this.dialog.open<SendMailsDialog, SendMailsData, boolean>(SendMailsDialog,
+      { data: { ids }, autoFocus: false, panelClass: 'app-dialog', maxWidth: '95vw' }).afterClosed().subscribe((sent) => {
+      if (!sent) return;
+      this.clearSelection();
+      this.load();
+    });
+  }
   protected selectRow(r: InvoiceSummary, e: Event): void { this.tick([r], (e.target as HTMLInputElement).checked); }
   protected selectPage(e: Event): void { this.tick(this.pageChoosable(), (e.target as HTMLInputElement).checked); }
   protected clearSelection(): void { this.ticked.set(new Set()); }
@@ -295,7 +323,7 @@ export class BillingList implements OnInit {
   /** Cancels the ticked invoices one after another; one that is refused stays ticked and does not stop the rest. */
   protected cancelSelected(): void {
     const list = this.selected();
-    if (!list.length || this.cancelling()) return;
+    if (!list.length || this.selectedPaid() || this.cancelling()) return;
     this.confirm.confirm({
       title: `Cancel ${list.length} selected?`, message: cancelMessage(list), confirmLabel: `Yes, cancel ${list.length}`, danger: true
     }).subscribe((ok) => {
