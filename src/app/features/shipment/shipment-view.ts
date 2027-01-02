@@ -69,6 +69,7 @@ const TIMELINE_ICONS: Record<string, string> = {
  *  their own endpoints. */
 import { ShipmentPayment } from '@core/models/shipment.model';
 import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './components/razorpay-qr-dialog';
+import { CompanyQrDialog, CompanyQrDialogData, companyQrMessage } from './components/company-qr-dialog';
 
 @Component({
   selector: 'app-shipment-view',
@@ -137,6 +138,9 @@ import { RazorpayQrDialog, RazorpayQrDialogData, RazorpayQrResult } from './comp
             <mat-icon>payments</mat-icon>
             <span><b>Payment pending</b> · Razorpay · ₹{{ cp.amount | number: '1.2-2' }}</span>
             <span class="sv__spacer"></span>
+            @if (isCompanyLevel()) {
+              <app-button variant="stroked" icon="check" (pressed)="receivedOnCompanyQr()">Received on company QR</app-button>
+            }
             <app-button variant="primary" icon="qr_code_2" (pressed)="showPaymentQr()">Pay with Razorpay</app-button>
           </div>
         }
@@ -1104,6 +1108,19 @@ export class ShipmentView implements OnInit {
       .afterClosed().subscribe((result) => {
         if (result === 'PAID') this.notify.success(`Payment received. Shipment ${s.shipmentNumber} is paid.`);
         this.loadCounterPayment();
+      });
+  }
+
+  /** The customer paid into the company's own QR instead of Razorpay: take the UTR and mark it paid. */
+  protected receivedOnCompanyQr(): void {
+    const s = this.shipment(), due = this.razorpayDue();
+    if (!s || !due) return;
+    this.matDialog.open<CompanyQrDialog, CompanyQrDialogData, ShipmentPayment>(CompanyQrDialog,
+      { data: { shipmentId: s.id, shipmentNumber: s.shipmentNumber, amount: due.amount, bookingDate: s.bookingDate } })
+      .afterClosed().subscribe((p) => {
+        if (!p) return;
+        this.notify.success(companyQrMessage(s.shipmentNumber, p));
+        this.counterPayment.set(p);
       });
   }
 
