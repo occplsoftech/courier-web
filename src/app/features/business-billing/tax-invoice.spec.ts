@@ -75,8 +75,14 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toContain('32,249.00');
     expect(text).toContain('Thirty Two Thousand Two Hundred And Forty Nine Rupees Only');
     expect(text).toContain('CGST @ 9%2,459.70SGST @ 9%2,459.70IGST @ 18%0.00Total GST');
-    expect(text).toContain('Laptop-Surface');
     expect(text).toContain('Pay on time.');
+  });
+
+  it('shows Laptop in place of the service type for a laptop booking', () => {
+    const modes = ['SURFACE', 'LAPTOP-SURFACE', 'LAPTOP-PREMIUM', 'LAPTOP', 'AIR CARGO', undefined];
+    const el = render(sample({ lines: modes.map((mode, n) => ({ ...sample().lines[0], id: 'm' + n, mode })) }));
+    const shown = Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((tr) => tr.querySelectorAll('td')[6].textContent!.trim());
+    expect(shown).toEqual(['Surface', 'Laptop', 'Laptop', 'Laptop', 'Air Cargo', '']);
   });
 
   it('prints the company PAN on the proforma and the tax invoice, and no weight in the booking summary', () => {
