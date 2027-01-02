@@ -200,7 +200,7 @@ function round2(n: number): number { return Math.round(n * 100) / 100; }
 /** Final invoices by financial year and running number; older numbers (before the series) by date and number. */
 export function finalOrder(a: InvoiceSummary, b: InvoiceSummary): number {
   const sa = seriesKey(a.invoiceNumber), sb = seriesKey(b.invoiceNumber);
-  if (sa && sb) return sa.fy === sb.fy ? sa.no - sb.no : sa.fy.localeCompare(sb.fy);
+  if (sa && sb) return sa.fy !== sb.fy ? sa.fy.localeCompare(sb.fy) : sa.month !== sb.month ? sa.month - sb.month : sa.no - sb.no;
   if (sa || sb) return sa ? 1 : -1;
   return a.invoiceDate === b.invoiceDate ? a.invoiceNumber.localeCompare(b.invoiceNumber) : a.invoiceDate.localeCompare(b.invoiceDate);
 }
@@ -209,7 +209,10 @@ export function proformaOrder(a: InvoiceSummary, b: InvoiceSummary): number {
   return (a.proformaNumber || a.invoiceNumber).localeCompare(b.proformaNumber || b.invoiceNumber, undefined, { numeric: true });
 }
 
-function seriesKey(n: string): { fy: string; no: number } | null {
-  const m = /^(\d{4}-\d{2})\/[A-Z]{3}\/(\d+)$/i.exec(n ?? '');
-  return m ? { fy: m[1], no: Number(m[2]) } : null;
+/** The financial year's months in order: the number starts again at 1 every month (2026-27/DEC/158, then 2026-27/JAN/001). */
+const FY_MONTHS = ['APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'JAN', 'FEB', 'MAR'];
+
+function seriesKey(n: string): { fy: string; month: number; no: number } | null {
+  const m = /^(\d{4}-\d{2})\/([A-Z]{3})\/(\d+)$/i.exec(n ?? '');
+  return m ? { fy: m[1], month: FY_MONTHS.indexOf(m[2].toUpperCase()), no: Number(m[3]) } : null;
 }

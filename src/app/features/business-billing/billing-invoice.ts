@@ -274,9 +274,14 @@ export class BillingInvoice implements OnInit {
     this.breadcrumb.set([{ label: 'Business Customer' }, { label: 'Billing', route: '/business-customer/billing' }, { label: 'Invoice' }]);
     this.load();
     // Date changed on Edit: the number follows it (FY and month), unless the series was typed by hand.
+    // A new date suggests the next number of that date's month (the series starts again every month: a December date gives
+    // 2026-27/DEC/159, a January one 2026-27/JAN/002). A number typed for the same month is kept.
     this.eDate.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((d) => {
-      if (!this.editing() || !d || this.numberTyped) return;
-      this.billing.nextNumber(d).subscribe({ next: (r) => { this.eNumber.setValue(r.invoiceNumber, { emitEvent: false }); } });
+      if (!this.editing() || !d || (this.numberTyped && seriesMonthMatches(this.eNumber.value, d))) return;
+      this.billing.nextNumber(d).subscribe({ next: (r) => {
+        this.eNumber.setValue(r.invoiceNumber, { emitEvent: false });
+        this.numberTyped = false;
+      } });
     });
     this.eNumber.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { this.numberTyped = true; });
   }
@@ -499,4 +504,13 @@ export class BillingInvoice implements OnInit {
       });
     });
   }
+}
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/** True when a series number (2026-27/DEC/159) is for the month of {@code date} (yyyy-MM-dd). */
+export function seriesMonthMatches(number: string, date: string): boolean {
+  const m = /^\d{4}-\d{2}\/([A-Za-z]{3})\//.exec((number ?? '').trim());
+  const month = Number(date?.slice(5, 7));
+  return !!m && month >= 1 && month <= 12 && m[1].toUpperCase() === MONTHS[month - 1];
 }
