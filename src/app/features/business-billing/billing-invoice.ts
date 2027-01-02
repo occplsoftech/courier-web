@@ -258,7 +258,7 @@ export class BillingInvoice implements OnInit {
   /** The same for the saved proforma: a charge edited after the IRN was generated shows up here. */
   protected readonly savedDiffs = computed(() => {
     const i = this.inv();
-    return i ? eInvoiceDifferences(i.signedQr, i, i.plannedInvoiceNumber || i.suggestedInvoiceNumber || '', i.invoiceDate) : [];
+    return i ? eInvoiceDifferences(i.signedQr, i, i.suggestedInvoiceNumber || i.plannedInvoiceNumber || '', i.invoiceDate) : [];
   });
   protected readonly eRemarks = new FormControl<string>('', { nonNullable: true });
   protected readonly proof = signal<File | null>(null);
@@ -316,8 +316,8 @@ export class BillingInvoice implements OnInit {
     const i = this.inv();
     if (!i) return;
     this.eDate.setValue(i.invoiceDate, { emitEvent: false });
-    this.eNumber.setValue(i.plannedInvoiceNumber || i.suggestedInvoiceNumber || '', { emitEvent: false });
-    this.numberTyped = !!i.plannedInvoiceNumber;
+    this.eNumber.setValue(i.suggestedInvoiceNumber || i.plannedInvoiceNumber || '', { emitEvent: false });
+    this.numberTyped = !!i.plannedInvoiceNumber && i.plannedInvoiceNumber === i.suggestedInvoiceNumber;
     this.eCredit.setValue(i.creditDays ?? 0);
     this.ePo.setValue(i.poNumber ?? '');
     this.ePoDate.setValue(i.poDate ?? '');
