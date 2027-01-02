@@ -78,10 +78,19 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toContain('Pay on time.');
   });
 
+  it('shows the from city before the destination, blank when unknown', () => {
+    const el = render(sample({ lines: ['PUNE CITY', 'Mumbai', null].map((originCity, n) => ({ ...sample().lines[0], id: 'f' + n, originCity })) }));
+    const head = Array.from(el.querySelectorAll('.ti-lines thead tr')[1].children).map((h) => h.textContent!.trim());
+    expect(head.slice(3, 6)).toEqual(['Consignee', 'From City', 'Destination']);
+    expect(Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((t) => t.children[4].textContent!.trim())).toEqual(['Pune City', 'Mumbai', '']);
+    const widths = Array.from(el.querySelectorAll('.ti-lines tr')).map((t) => Array.from(t.children).reduce((w, c) => w + (c as HTMLTableCellElement).colSpan, 0));
+    expect(new Set(widths).size).toBe(1);
+  });
+
   it('shows Laptop with the service type for a laptop booking', () => {
     const modes = ['SURFACE', 'LAPTOP-SURFACE', 'LAPTOP-PREMIUM', 'LAPTOP', 'AIR CARGO', undefined];
     const el = render(sample({ lines: modes.map((mode, n) => ({ ...sample().lines[0], id: 'm' + n, mode })) }));
-    const shown = Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((tr) => tr.querySelectorAll('td')[6].textContent!.trim());
+    const shown = Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((tr) => tr.querySelectorAll('td')[7].textContent!.trim());
     expect(shown).toEqual(['Surface', 'Laptop + Surface', 'Laptop + Premium', 'Laptop', 'Air Cargo', '']);
   });
 
@@ -151,7 +160,7 @@ describe('TaxInvoiceSheet', () => {
       ['DUBAI, UNITED ARAB EMIRATES', undefined], [undefined, '413512']] as const;
     const el = render(sample({ lines: to.map(([destinationCity, destinationPincode], n) =>
       ({ ...line, id: `l${n}`, destinationCity, destinationPincode })) } as Partial<Invoice>));
-    expect(Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((t) => t.children[4].textContent!.trim()))
+    expect(Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((t) => t.children[5].textContent!.trim()))
       .toEqual(['Latur', 'Latur', 'Latur', 'Dubai, United Arab Emirates', '413512']);
     expect(getComputedStyle(el.querySelector('.ti-date')!).whiteSpace).toBe('nowrap');
   });
@@ -165,12 +174,12 @@ describe('TaxInvoiceSheet', () => {
     ] });
     const el = render(inv);
     const heads = Array.from(el.querySelectorAll('.ti-lines thead tr:last-child th')).map((t) => t.textContent!.trim());
-    expect(heads).toEqual(['Sr. No.', 'Date', 'Shipment No.', 'Consignee', 'Destination', 'Weight (kg)', 'Mode',
+    expect(heads).toEqual(['Sr. No.', 'Date', 'Shipment No.', 'Consignee', 'From City', 'Destination', 'Weight (kg)', 'Mode',
       'Freight', 'Docket', 'Mathadi', 'Fuel Surcharge', 'Other', 'Total', 'Sub Total']);
     const first = Array.from(el.querySelectorAll('.ti-lines tbody tr')[0].querySelectorAll('td')).map((t) => t.textContent!.trim());
-    expect(first.slice(7)).toEqual(['13,000.00', '100.00', '50.00', '400.00', '115.00', '13,665.00', '13,665.00']);
+    expect(first.slice(8)).toEqual(['13,000.00', '100.00', '50.00', '400.00', '115.00', '13,665.00', '13,665.00']);
     const second = Array.from(el.querySelectorAll('.ti-lines tbody tr')[1].querySelectorAll('td')).map((t) => t.textContent!.trim());
-    expect(second.slice(7)).toEqual(['', '', '', '', '', '13,665.00', '13,665.00']);
+    expect(second.slice(8)).toEqual(['', '', '', '', '', '13,665.00', '13,665.00']);
     expect(el.querySelector('.ti-lines')!.classList).toContain('ti-lines--wide');
   });
 

@@ -44,6 +44,8 @@ export interface InvoiceLine {
   /** Additional charges added after booking (no GST), included in `amount`, and their reasons. */
   expenseAmount?: number; expenseNote?: string | null;
   amount: number;
+  /** The pickup pincode's city. */
+  originCity?: string | null;
   /** "TO" and "MODE" on the invoice, and the freight charge before GST ("Freight Ch."). */
   destinationCity?: string | null; mode?: string | null; taxableAmount?: number | null;
   /** The charges in the invoice's columns, adding up to `taxableAmount`; null on lines raised before the breakup. */

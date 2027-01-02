@@ -20,7 +20,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
  * The business customer's tax invoice in the company's format (the owner's sample 2026-27/DEC/104):
  * page 1 — company and customer details, invoice no. / date / service period / credit period / due date, PO, SAC, place of
  * supply, bank details, the summary of freight with CGST + SGST or IGST, round-off, grand total in words, signatures;
- * page 2 — one row per shipment (date, shipment no., consignee, destination, weight, mode, the charge breakup — freight,
+ * page 2 — one row per shipment (date, shipment no., consignee, from city, destination, weight, mode, the charge breakup — freight,
  * docket, mathadi, packing, fuel surcharge, FOV, ODA, other; columns that are zero on every line are left out — and the
  * total) and the terms. A proforma prints "PROFORMA INVOICE"; while editable a shipment number
  * or ✎ edits the line's booking and charges in a small form (`edit`, IS015) and ✕ takes a shipment off it (`remove`).
@@ -146,9 +146,9 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
     <section class="ti-page ti-page--lines">
       <table class="ti-grid ti-lines" [class.ti-lines--wide]="chargeCols().length > 0">
         <thead>
-          <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th [attr.colspan]="5 + chargeCols().length">{{ co?.name }}</th>
+          <tr class="ti-lines__head"><th colspan="4">{{ i.invoiceNumber }}</th><th [attr.colspan]="6 + chargeCols().length">{{ co?.name }}</th>
             @if (editable()) { <th class="ti-x"></th> }</tr>
-          <tr><th>Sr. No.</th><th>Date</th><th>Shipment No.</th><th>Consignee</th><th>Destination</th><th class="n">Weight (kg)</th><th>Mode</th>
+          <tr><th>Sr. No.</th><th>Date</th><th>Shipment No.</th><th>Consignee</th><th>From City</th><th>Destination</th><th class="n">Weight (kg)</th><th>Mode</th>
             @for (c of chargeCols(); track c.key) { <th class="n">{{ c.label }}</th> }
             <th class="n">{{ chargeCols().length ? 'Total' : 'Freight Charges' }}</th><th class="n">Sub Total</th>
             @if (editable()) { <th class="ti-x"></th> }</tr>
@@ -165,6 +165,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
                 } @else { {{ l.shipmentNumber }} }
               </td>
               <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
+              <td>{{ proper(l.originCity) }}</td>
               <td>{{ destination(l) }}</td>
               <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
               <td>{{ mode(l) }}</td>
@@ -187,7 +188,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
           }
         </tbody>
         <tfoot>
-          <tr><td colspan="5" class="ti-c">Total</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
+          <tr><td colspan="6" class="ti-c">Total</td><td class="n">{{ i.totalWeight | number: '1.0-3' }}</td><td></td>
             @for (c of chargeCols(); track c.key) { <td class="n">{{ chargeTotal(c.key) | number: '1.2-2' }}</td> }
             <td class="n">{{ freightTotal() | number: '1.2-2' }}</td><td class="n">{{ freightTotal() + expenses() | number: '1.2-2' }}</td>
             @if (editable()) { <td class="ti-x"></td> }</tr>
@@ -251,7 +252,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
       .ti-lines thead { display:table-header-group; }
       .ti-lines tfoot { display:table-row-group; } /* the total once, after the last shipment, not on every page */
       .ti-lines tr { break-inside:avoid; }
-      .ti-lines--wide { font-size:8.5px; } .ti-lines--wide td, .ti-lines--wide th { padding:3px 3px; }
+      .ti-lines--wide { font-size:8px; } .ti-lines--wide td, .ti-lines--wide th { padding:3px 2px; }
       .ti-x { display:none; }
     }
   `]
