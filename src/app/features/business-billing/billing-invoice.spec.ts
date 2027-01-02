@@ -138,3 +138,23 @@ describe('Final invoice: e-mail to the customer is sent by hand', () => {
     expect(setUp(proforma()).el.textContent).toContain('only if');
   });
 });
+
+describe('Download Excel', () => {
+  it('saves the whole invoice under its number, and can be used again after a failure', () => {
+    const { http, f, el } = setUp(proforma());
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const press = () => el.querySelector<HTMLButtonElement>('[data-excel] button')!.click();
+    press();
+    press();
+    http.expectOne(`${URL}/excel`).flush(new Blob(['{}']), { status: 500, statusText: 'Error' });
+    f.detectChanges();
+    expect(names).toEqual([]);
+    press();
+    http.expectOne(`${URL}/excel`).flush(new Blob(['x']));
+    expect(names).toEqual(['PF-2026-27-0001.xlsx']);
+    vi.restoreAllMocks();
+  });
+});

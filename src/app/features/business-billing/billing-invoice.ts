@@ -20,6 +20,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AuthService } from '@core/auth/auth.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { BusinessBillingService } from './business-billing.service';
+import { blobErrorMessage, saveBlob } from '@shared/utils/blob-download.util';
 import { TaxInvoiceSheet } from './tax-invoice-sheet';
 import { MatDialog } from '@angular/material/dialog';
 import { eInvoiceDifferences, readEInvoiceFile, readSignedQr } from './e-invoice';
@@ -46,6 +47,7 @@ const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, labe
           @if (inv()?.remarks) { <p class="text-caption">{{ inv()!.remarks }}</p> }</div>
         <div class="page__actions">
           <app-button variant="stroked" (pressed)="back()">Back</app-button>
+          @if (inv()) { <app-button variant="stroked" icon="download" [loading]="downloading()" (pressed)="downloadExcel()" data-excel>Download Excel</app-button> }
           @if (inv() && inv()!.status !== 'CANCELLED') {
             @if (canApprove() && inv()!.approvalStatus === 'PENDING_APPROVAL') {
               <app-button variant="stroked" icon="edit" (pressed)="openEdit()">Edit</app-button>
@@ -231,6 +233,7 @@ export class BillingInvoice implements OnInit {
   protected readonly paying = signal(false);
   protected readonly approving = signal(false);
   protected readonly refreshing = signal(false);
+  protected readonly downloading = signal(false);
   protected readonly editing = signal(false);
   protected readonly savingEdit = signal(false);
   protected readonly eNumber = new FormControl<string>('', { nonNullable: true });
@@ -379,6 +382,20 @@ export class BillingInvoice implements OnInit {
   protected methodLabel(m: PaymentMethod): string { return PAYMENT_METHOD_LABELS[m] ?? m; }
   protected back(): void { this.router.navigate(['/business-customer/billing']); }
   protected print(): void { window.print(); }
+
+  /** Everything on this invoice as one Excel file, named after its number ("2026-27-DEC-105.xlsx"). */
+  protected downloadExcel(): void {
+    const i = this.inv();
+    if (!i || this.downloading()) return;
+    this.downloading.set(true);
+    this.billing.excel(i.id).subscribe({
+      next: (b) => { this.downloading.set(false); saveBlob(b, `${i.invoiceNumber.replace(/[^A-Za-z0-9-]+/g, '-')}.xlsx`); },
+      error: (e) => {
+        this.downloading.set(false);
+        void blobErrorMessage(e, 'The Excel file could not be downloaded. Please try again.').then((m) => this.notify.error(m));
+      }
+    });
+  }
 
   /** Uploads the chosen proof (if any) first, then records the receipt — `full` takes the whole balance. */
   protected pay(full: boolean): void {
