@@ -29,7 +29,7 @@ describe('Cancel a delivered shipment', () => {
   it('is for managers only; on the way it is for nobody, and before dispatch for everyone as before', () => {
     expect(canCancelShipment('DELIVERED', true)).toBe(true);
     expect(canCancelShipment('DELIVERED', false)).toBe(false);
-    for (const s of ['DISPATCHED', 'IN_SCAN', 'OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED', 'FORWARDED'] as ShipmentStatus[]) {
+    for (const s of ['DISPATCHED', 'OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED', 'FORWARDED'] as ShipmentStatus[]) {
       expect(canCancelShipment(s, true)).toBe(false);
     }
     expect(canCancelShipment('BOOKED', false)).toBe(true);
@@ -41,6 +41,15 @@ describe('Cancel a delivered shipment', () => {
     expect(view('DELIVERED', ['BRANCH_MANAGER']).c['cancellable']()).toBe(true);
     TestBed.resetTestingModule();
     expect(view('DELIVERED', ['OPERATOR']).c['cancellable']()).toBe(false);
+  });
+
+  it('is offered in scan at a branch to the same people (owner, 2027-01-02), and says to use a DRS if it must still be delivered', () => {
+    expect(canCancelShipment('IN_SCAN', true)).toBe(true);
+    expect(canCancelShipment('IN_SCAN', false)).toBe(false);
+    expect(cancelShipmentPrompt('BC0001-000013', 'IN_SCAN').message).toContain('put it on a DRS');
+    expect(view('IN_SCAN', ['COMPANY_ADMIN']).c['cancellable']()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(view('IN_SCAN', ['OPERATOR']).c['cancellable']()).toBe(false);
   });
 
   it('is offered in the list only with that permission', () => {
