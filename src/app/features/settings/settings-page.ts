@@ -274,14 +274,20 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </div>
                 </div>
                 <div class="dcw">
-                  <label class="text-caption">Net Amount edit bounds (Shipment Booking's editable preview)</label>
+                  <span class="text-caption">Net Amount edit bounds (Shipment Booking's editable preview)</span>
+                  <div class="rzp__row2">
+                    <div class="rzp__field">
+                      <label class="text-caption" for="net-down-input">Max decrease % (0 to 100)</label>
+                      <input id="net-down-input" class="dcw__i" type="number" min="0" max="100" step="0.01"
+                             [value]="netAmountMaxDecreaseInput() ?? ''" (input)="onNetAmountMaxDecreaseInput($event)" />
+                    </div>
+                    <div class="rzp__field">
+                      <label class="text-caption" for="net-up-input">Max increase % (0 to 999.99)</label>
+                      <input id="net-up-input" class="dcw__i" type="number" min="0" max="999.99" step="0.01"
+                             [value]="netAmountMaxIncreaseInput() ?? ''" (input)="onNetAmountMaxIncreaseInput($event)" />
+                    </div>
+                  </div>
                   <div class="dcw__row">
-                    <input class="dcw__i" type="number" min="0" max="100" step="0.01"
-                           placeholder="Max decrease %"
-                           [value]="netAmountMaxDecreaseInput() ?? ''" (input)="onNetAmountMaxDecreaseInput($event)" />
-                    <input class="dcw__i" type="number" min="0" max="999.99" step="0.01"
-                           placeholder="Max increase %"
-                           [value]="netAmountMaxIncreaseInput() ?? ''" (input)="onNetAmountMaxIncreaseInput($event)" />
                     <button type="button" class="dcw__save" [disabled]="savingNetAmountBounds()"
                             (click)="saveNetAmountBounds()">{{ savingNetAmountBounds() ? 'Saving…' : 'Save' }}</button>
                   </div>
@@ -707,7 +713,16 @@ export class SettingsPage implements OnInit {
   saveNetAmountBounds(): void {
     const decrease = this.netAmountMaxDecreaseInput();
     const increase = this.netAmountMaxIncreaseInput();
-    if (decrease == null || increase == null) return;
+    // The server's limits: it refuses both values when either is outside them.
+    const ok = (v: number | null, max: number): v is number => v != null && v >= 0 && v <= max && Number(v.toFixed(2)) === v;
+    if (!ok(decrease, 100)) {
+      this.notify.error('Max decrease must be from 0 to 100 %, with up to 2 decimals.');
+      return;
+    }
+    if (!ok(increase, 999.99)) {
+      this.notify.error('Max increase must be from 0 to 999.99 %, with up to 2 decimals.');
+      return;
+    }
     this.savingNetAmountBounds.set(true);
     this.service.patchSection('finance', {
       netAmountMaxDecreasePercent: decrease, netAmountMaxIncreasePercent: increase
