@@ -19,3 +19,8 @@ export function codCharge(amount: number | null | undefined): number {
 export function isCodOption(label: string | null | undefined): boolean {
   return !!label && (/\(COD\)\s*$/i.test(label) || /cash on delivery/i.test(label));
 }
+
+/** True for the payment-mode option that is Free Of Cost (FOC): every charge is 0. By its code, as the server (`PaymentMode.isFreeOfCost`). */
+export function isFreeOption(label: string | null | undefined): boolean {
+  return /\(FOC\)\s*$/i.test(label ?? '');
+}
