@@ -29,7 +29,7 @@ import {
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { collectionAmountError } from './collection-amount';
-import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption } from './fov';
+import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, isCodOption, isFreeOption } from './fov';
 import {
   BookingChargeCode, BookingChargeService as ChargeMasterService, ChargeQuoteLine, CustomerChargeSettings, customerCft, customerFov, customerFuel, quotedAmount
 } from '@features/charges-master/booking-charge.service';
@@ -541,6 +541,8 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
             <div class="sum__body">
               @if (hideAmounts()) {
                 <!-- Credit booking by a branch-level user: no rate, freight factor or charges (the server sends none either). -->
+              } @else if (isFree()) {
+                <!-- Free of cost: no rate and no charges to type. -->
               } @else if (freightCalc()?.ratePending) {
                 <p class="hint" data-rate-pending-note>Rate pending: No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</p>
               } @else if (freightCalc(); as f) {
@@ -571,6 +573,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <p class="err">Your account has no branch assigned — ask an admin before booking.</p>
               } @else if (!readyToPrice()) {
                 <p class="hint">{{ isMsrtc ? 'Select the delivery branch' : 'Enter a destination pincode' }} and add at least one item's weight to see pricing.</p>
+              } @else if (isFree()) {
+                <p class="hint" data-free-note>Free of cost (FOC): nothing is charged for this shipment.</p>
+                <p class="sum__val" data-free-amount>Net Amount ₹0.00</p>
               } @else if (pricingLoading()) {
                 <p class="hint">Pricing…</p>
               } @else if (pricingError()) {
@@ -1833,6 +1838,11 @@ export class ShipmentCreate implements OnInit {
     const id = this.c('paymentModeId').value;
     return isCodOption(this.paymentModeOptions().find((o) => o.value === id)?.label);
   }
+  /** Free of cost (FOC): the server charges 0, whatever is typed. */
+  protected isFree(): boolean {
+    const id = this.c('paymentModeId').value;
+    return isFreeOption(this.paymentModeOptions().find((o) => o.value === id)?.label);
+  }
   /** A client's credit booking may also carry an amount the rider collects for the client. */
   protected creditCollect(): boolean {
     return !!this.selectedBusinessCustomer() && this.creditModeIds().has(this.c('paymentModeId').value);
@@ -2041,6 +2051,7 @@ export class ShipmentCreate implements OnInit {
   /** Freshly recomputed, rounded Net Amount — what actually gets persisted (before any
    *  {@link manualNetAmount} preview override). */
   protected computedNetAmount(): number {
+    if (this.isFree()) return 0;
     return this.applyRoundOffRule(this.preRoundNetAmount());
   }
 
@@ -2073,6 +2084,7 @@ export class ShipmentCreate implements OnInit {
   }
   /** The net amount agreed instead of the calculated one: typed, or from a typed freight. Null: the calculated one. */
   protected agreedAmount(): number | null {
+    if (this.isFree()) return null;
     return this.typedFreight() === null ? this.manualNetAmount() : this.applyRoundOffRule(this.preRoundNetAmount() + this.typedFreightChange());
   }
   /** On an edit, the freight a typed net amount leaves, as the server splits it. */
@@ -2597,7 +2609,7 @@ export class ShipmentCreate implements OnInit {
   private saveEdit(body: CreateShipmentRequest): void {
     const { shipment: s, form: f } = this.edit!;
     const typed = this.agreedAmount();
-    const freight = this.typedFreight();
+    const freight = this.isFree() ? null : this.typedFreight();
     if (typed !== null && !this.amountReason().trim()) { this.notify.error('Enter the reason for changing the amount.'); return; }
     const crossing = this.busCrossing();
     const hadCrossing = this.savedBusCrossing();

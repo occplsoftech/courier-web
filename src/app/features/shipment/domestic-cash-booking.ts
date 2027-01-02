@@ -31,7 +31,7 @@ import { BusinessCustomerService } from '@features/business-customer/business-cu
 import { CustomerAddress, CustomerResponse } from '@core/models/customer.model';
 import { FreightCalculationService } from './freight-calculation.service';
 import { collectionAmountError } from './collection-amount';
-import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, FOV_MINIMUM, FOV_PERCENT, isCodOption } from './fov';
+import { codCharge, COD_MINIMUM, COD_PERCENT, fovCharge, FOV_MINIMUM, FOV_PERCENT, isCodOption, isFreeOption } from './fov';
 import { SettingsService } from '@features/settings/settings.service';
 import { MatDialog } from '@angular/material/dialog';
 import { CounterPaymentMethod } from '@core/models/shipment.model';
@@ -294,7 +294,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
               <div class="sum__row"><span>Type</span><span>{{ itemTypeLabel() }}</span></div>
               <div class="sum__row"><span>Chargeable</span><span>{{ weights().chargeable ? (weights().chargeable | number: '1.3-3') + ' kg' : '—' }}</span></div>
               <div class="sum__row"><span>Mode</span><span>{{ chosen() ? chosen()!.label + (chosen()!.days != null ? ' · ' + chosen()!.days + ' days' : '') : '—' }}</span></div>
-              @if (chosen(); as m) {
+              @if (free()) {
+                <p class="sum__note" data-free-note>Free of cost (FOC): nothing is charged for this shipment.</p>
+              } @else if (chosen(); as m) {
                 @if (m.pending) { <p class="sum__note" data-rate-pending-note>Rate pending: No rate is set up for this client on this service. It can be booked now; it is priced and invoiced once the rate is set up.</p> }
                 @if (showRates() && !kept) {
                 @if (edit && amountOn() && !m.pending) {
@@ -315,9 +317,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 @if (isCod() && codAmount()) { <div class="sum__row"><span>To collect from the receiver</span><span>₹{{ codAmount() | number: '1.0-0' }}</span></div> }
                 @if (cargoNote(m)) { <p class="sum__note">Cargo: you can ship up to {{ cargoMin }} kg for this same amount.</p> }
               }
-              @if (showRates() && !kept) {
+              @if (showRates() && (!kept || free())) {
                 @if (amountEdited()) { <div class="sum__row"><span>System amount</span><span class="sum__was">₹{{ systemAmount() | number: '1.0-0' }}</span></div> }
-                <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen()?.pending ? 'Rate pending' : chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
+                <div class="sum__tot"><span>{{ amountEdited() ? 'Final Amount' : 'Total' }}</span><span>{{ chosen()?.pending && !free() ? 'Rate pending' : chosen() ? '₹' + (finalAmount() | number: '1.0-2') : '—' }}</span></div>
               }
               @if (keptCharges(); as k) {
                 <!-- A kept price (booked in the portal or the old software) is not re-priced here: show what was saved, read-only. -->
@@ -754,7 +756,9 @@ const NOT_AUTOMATIC: readonly BookingChargeCode[] = ['COD', 'TO_PAY', 'INSTALLAT
                 <tr><td>Package Value</td><td>₹ {{ d()['packageValue'] }}</td></tr>
                 @if ((d()['ucode'] ?? '').trim(); as u) { <tr><td>U Code</td><td>{{ u }}</td></tr> }
                 <tr><td>Payment</td><td>{{ paymentLabel() }}@if (isPaidMode()) { · {{ payMethodLabel() }}@if (payMethod() === 'UPI_QR' && upiAdminName()) { → {{ upiAdminName() }} } }</td></tr>
-                @if (chosen(); as m) {
+                @if (free()) {
+                  <tr class="inv__total"><td>Total</td><td>₹ 0</td></tr>
+                } @else if (chosen(); as m) {
                   <tr><td>Freight</td><td>₹ {{ shownFreight(m) | number: '1.2-2' }}</td></tr>
                   @if (odaOf(m)) { <tr><td>ODA</td><td>₹ {{ odaOf(m) | number: '1.2-2' }}</td></tr> }
                   @if (m.extras) { <tr><td>Other Charges</td><td>₹ {{ m.extras | number: '1.2-2' }}</td></tr> }
@@ -955,7 +959,7 @@ export class DomesticCashBooking implements OnInit {
    */
   protected readonly keptCharges = computed(() => {
     const c = this.edit?.charge;
-    if (!this.kept || !c || c.amountsHidden || !this.showRates()) return null;
+    if (!this.kept || this.free() || !c || c.amountsHidden || !this.showRates()) return null;
     const optional: [string, number | null | undefined][] = [
       ['Fuel Surcharge', c.fuelCharge], ['FOV / Insurance', c.insuranceCharge], ['ODA', c.odaCharge],
       ['Handling', c.handlingCharge],
@@ -1459,6 +1463,8 @@ export class DomesticCashBooking implements OnInit {
   protected readonly paymentOptions = signal<SelectOption[]>([]);
   protected readonly paymentModeId = signal<string | null>(null);
   protected readonly paymentLabel = computed(() => this.paymentOptions().find((o) => o.value === this.paymentModeId())?.label ?? '—');
+  /** Free of cost (FOC): the server charges 0, so no charges are shown and no amount can be typed. */
+  protected readonly free = computed(() => isFreeOption(this.paymentLabel()));
   /** A Paid booking (not credit): the customer pays at the counter by Razorpay QR, cash or the company's UPI QR. */
   protected readonly isPaidMode = computed(() => !this.credit && /\(PAID\)$/i.test(this.paymentLabel()));
   protected readonly payMethod = signal<CounterPaymentMethod>('CASH');
@@ -1472,7 +1478,7 @@ export class DomesticCashBooking implements OnInit {
   protected readonly upiId = signal<string | null>(null);
   protected readonly upiPayee = signal<string | null>(null);
   /** The system's total for the chosen mode (rate + FOV + COD charge, with GST). */
-  protected readonly systemAmount = computed(() => { const m = this.chosen(); return m ? this.totalOf(m) : 0; });
+  protected readonly systemAmount = computed(() => { const m = this.chosen(); return m && !this.free() ? this.totalOf(m) : 0; });
   /** Domestic (CASH) only: the final amount the operator typed instead, and why; null = the system's. */
   protected readonly editedAmount = signal<number | null>(null);
   /** What is typed in the Final Amount box, as typed (null: untouched, the box shows the system amount). Kept apart
@@ -1496,10 +1502,10 @@ export class DomesticCashBooking implements OnInit {
   protected readonly amountMaxDown = signal(10);
   protected readonly amountMaxUp = signal(50);
   /** Where the final amount can be typed: a cash booking, and an edit by someone who sees the rates. */
-  protected readonly amountOn = computed(() => !this.kept && (!this.credit || (!!this.edit && this.showRates())));
+  protected readonly amountOn = computed(() => !this.kept && !this.free() && (!this.credit || (!!this.edit && this.showRates())));
   protected readonly amountEdited = computed(() => {
     const v = this.editedAmount();
-    return !this.kept && (!this.credit || !!this.edit) && v !== null && (this.freightEdited() || Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
+    return !this.kept && !this.free() && (!this.credit || !!this.edit) && v !== null && (this.freightEdited() || Number.isNaN(v) || Math.abs(v - this.systemAmount()) >= 0.005);
   });
   protected readonly amountMin = computed(() => Math.ceil(this.systemAmount() * (100 - this.amountMaxDown())) / 100);
   protected readonly amountMax = computed(() => Math.floor(this.systemAmount() * (100 + this.amountMaxUp())) / 100);
@@ -2345,7 +2351,7 @@ export class DomesticCashBooking implements OnInit {
       paymentReference: this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.payRef().trim() || null : null,
       paymentReceivedBy: !this.edit && this.isPaidMode() && this.payMethod() === 'UPI_QR' ? this.upiReceivedBy() : null,
       finalAmount: this.amountEdited() && !this.freightEdited() ? this.editedAmount() : null,
-      ...(this.edit && this.freightEdited() ? { freightAmount: this.typedFreight() } : {}),
+      ...(this.edit && !this.free() && this.freightEdited() ? { freightAmount: this.typedFreight() } : {}),
       finalAmountReason: this.amountEdited() ? this.amountReason().trim() : null
     };
   }
