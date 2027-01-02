@@ -2471,7 +2471,7 @@ export class DomesticCashBooking implements OnInit {
   }
 
   private fillClientSide(cust: CustomerResponse): void {
-    const billing = [cust.billingAddressLine1, cust.billingAddressLine2].filter(Boolean).join(', ');
+    const own = cust.fromAddress?.trim() || [cust.billingAddressLine1, cust.billingAddressLine2].filter(Boolean).join(', ');
     const name = cust.companyName || cust.displayName;
     const contact = (cust.mobile ?? '').replace(/\D/g, '').slice(-10);
     if (this.reverse()) {
@@ -2479,16 +2479,17 @@ export class DomesticCashBooking implements OnInit {
         .sort((a, b) => Number(b.isDefaultDelivery) - Number(a.isDefaultDelivery));
       this.returnAddresses.set(delivery);
       this.returnAddressId.set(delivery[0]?.id ?? '');
-      this.d.update((d) => ({ ...d, deliveryName: name, deliveryAddress: delivery[0] ? this.addressText(delivery[0]) : billing,
+      this.d.update((d) => ({ ...d, deliveryName: name, deliveryAddress: delivery[0] ? this.addressText(delivery[0]) : own,
         deliveryContact: contact, deliveryEmail: cust.email ?? '' }));
-      if (cust.billingPincode && PINCODE.test(cust.billingPincode)) this.lookup('to', cust.billingPincode);
+      const pin = cust.fromAddress?.trim() ? bookingFromPincode(cust) : cust.billingPincode;
+      if (pin && PINCODE.test(pin)) this.lookup('to', pin);
       return;
     }
     this.returnAddresses.set([]);
     this.returnAddressId.set('');
     const pickup = cust.addresses.filter((a) => a.status === 'ACTIVE' && a.addressUsage !== 'DELIVERY');
     const addr = pickup.find((a) => a.isDefaultPickup) ?? pickup[0];
-    this.d.update((d) => ({ ...d, pickupName: name, pickupAddress: addr ? this.addressText(addr) : billing,
+    this.d.update((d) => ({ ...d, pickupName: name, pickupAddress: addr ? this.addressText(addr) : own,
       pickupContact: contact, pickupEmail: cust.email ?? '' }));
     const from = bookingFromPincode(cust);
     if (PINCODE.test(from)) this.lookup('from', from);

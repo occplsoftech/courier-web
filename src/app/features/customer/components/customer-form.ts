@@ -115,7 +115,12 @@ function upperPattern(pattern: RegExp) {
       <app-card title="Payment &amp; Billing" subtitle="Default payment mode (a booking can still override it) and how often this customer is invoiced.">
         <div class="grid">
           <app-input [control]="c('contactPerson')" label="Contact Person" placeholder="Asha Shah" [maxLength]="150" />
-          <div></div>
+          @if (isBusiness()) {
+            <div class="code-edit">
+              <app-input [control]="c('billingName')" label="Billing Name" placeholder="Same as company name" [maxLength]="200" />
+              <span class="cform__hint">Printed on this customer's invoices. Leave blank to use the company name.</span>
+            </div>
+          } @else { <div></div> }
           <app-select [control]="c('defaultPaymentMode')" label="Payment Mode" [options]="paymentModes" />
           <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" />
           @if (isBusiness()) {
@@ -142,7 +147,7 @@ function upperPattern(pattern: RegExp) {
         </app-card>
       }
 
-      <app-card title="Billing Address" subtitle="Where invoices are addressed. Pickup and delivery addresses are added after the customer is created.">
+      <app-card title="Billing Address" subtitle="Printed on invoices. Pickup and delivery addresses are added after the customer is created.">
         <div class="grid">
           <app-input [control]="c('billingAddressLine1')" label="Address Line 1" [maxLength]="255" />
           <app-input [control]="c('billingAddressLine2')" label="Address Line 2" [maxLength]="255" />
@@ -152,8 +157,9 @@ function upperPattern(pattern: RegExp) {
         </div>
       </app-card>
 
-      <app-card title="Booking" subtitle="Where this customer's shipments start. Leave blank to use the billing pincode.">
+      <app-card title="Booking" subtitle="Where this customer's shipments start, when it is not the billing address. Leave blank to use the billing address and pincode.">
         <div class="grid">
+          <app-input [control]="c('fromAddress')" label="From Address" [maxLength]="500" placeholder="Same as billing address" />
           <app-input [control]="c('fromPincode')" label="From Pincode" [maxLength]="6" [placeholder]="c('billingPincode').value || '411001'" />
         </div>
       </app-card>
@@ -278,7 +284,7 @@ export class CustomerForm {
       gstPercentage: cust.gstPercentage ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? '',
-      fromPincode: cust.fromPincode ?? ''
+      fromPincode: cust.fromPincode ?? '', billingName: cust.billingName ?? '', fromAddress: cust.fromAddress ?? ''
     }, { emitEvent: true });
     this.typeValue.set(cust.customerType);
     this.form.markAsPristine();
@@ -312,7 +318,9 @@ export class CustomerForm {
       billingCity: ['', Validators.maxLength(100)],
       billingState: ['', Validators.maxLength(100)],
       billingPincode: ['', Validators.pattern(PINCODE)],
-      fromPincode: ['', Validators.pattern(PINCODE)]
+      fromPincode: ['', Validators.pattern(PINCODE)],
+      billingName: ['', Validators.maxLength(200)],
+      fromAddress: ['', Validators.maxLength(500)]
     });
   }
 
@@ -339,7 +347,9 @@ export class CustomerForm {
       gstPercentage: v.gstPercentage == null || v.gstPercentage === '' ? null : Number(v.gstPercentage),
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
       billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode),
-      fromPincode: (v.fromPincode ?? '').trim()
+      fromPincode: (v.fromPincode ?? '').trim(),
+      billingName: (v.billingName ?? '').trim(),
+      fromAddress: (v.fromAddress ?? '').trim()
     };
 
     if (this.isBusiness()) this.zoneTypePicked.emit(this.zoneType());
