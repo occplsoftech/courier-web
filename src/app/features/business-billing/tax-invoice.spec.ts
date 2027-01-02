@@ -78,11 +78,11 @@ describe('TaxInvoiceSheet', () => {
     expect(text).toContain('Pay on time.');
   });
 
-  it('shows Laptop in place of the service type for a laptop booking', () => {
+  it('shows Laptop with the service type for a laptop booking', () => {
     const modes = ['SURFACE', 'LAPTOP-SURFACE', 'LAPTOP-PREMIUM', 'LAPTOP', 'AIR CARGO', undefined];
     const el = render(sample({ lines: modes.map((mode, n) => ({ ...sample().lines[0], id: 'm' + n, mode })) }));
     const shown = Array.from(el.querySelectorAll('.ti-lines tbody tr')).map((tr) => tr.querySelectorAll('td')[6].textContent!.trim());
-    expect(shown).toEqual(['Surface', 'Laptop', 'Laptop', 'Laptop', 'Air Cargo', '']);
+    expect(shown).toEqual(['Surface', 'Laptop + Surface', 'Laptop + Premium', 'Laptop', 'Air Cargo', '']);
   });
 
   it('prints the company PAN on the proforma and the tax invoice, and no weight in the booking summary', () => {

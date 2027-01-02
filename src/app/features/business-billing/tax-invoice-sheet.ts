@@ -278,8 +278,8 @@ export class TaxInvoiceSheet {
 
   protected readonly proper = properCase;
 
-  /** The service type, or for a laptop booking (saved as "LAPTOP-SURFACE") the package type alone: "Laptop". */
-  protected mode(l: InvoiceLine): string { return /^LAPTOP(-|$)/i.test(l.mode ?? '') ? 'Laptop' : properCase(l.mode); }
+  /** The service type; for a laptop booking (saved as "LAPTOP-SURFACE") with the package type before it: "Laptop + Surface". */
+  protected mode(l: InvoiceLine): string { return properCase(l.mode?.replace(/^LAPTOP-/i, 'LAPTOP + ')); }
 
   protected charge(l: InvoiceLine, key: keyof InvoiceLineCharges): number { return Number(l.charges?.[key] ?? 0); }
 
