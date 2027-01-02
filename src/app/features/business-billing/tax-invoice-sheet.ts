@@ -167,7 +167,7 @@ const CHARGE_COLUMNS: { key: keyof InvoiceLineCharges; label: string }[] = [
               <td>{{ l.consignee || '' }}@if (l.expenseAmount) { <div class="ti-note">+ ₹{{ l.expenseAmount | number: '1.2-2' }}@if (l.expenseNote) { ({{ l.expenseNote }})}</div> }</td>
               <td>{{ destination(l) }}</td>
               <td class="n">{{ l.actualWeight | number: '1.0-3' }}</td>
-              <td>{{ proper(l.mode) }}</td>
+              <td>{{ mode(l) }}</td>
               @for (c of chargeCols(); track c.key) {
                 <td class="n">@if (l.charges) { {{ charge(l, c.key) | number: '1.2-2' }} }</td>
               }
@@ -277,6 +277,9 @@ export class TaxInvoiceSheet {
   protected readonly qr = computed(() => qrPath(this.invoice().signedQr));
 
   protected readonly proper = properCase;
+
+  /** The service type, or for a laptop booking (saved as "LAPTOP-SURFACE") the package type alone: "Laptop". */
+  protected mode(l: InvoiceLine): string { return /^LAPTOP(-|$)/i.test(l.mode ?? '') ? 'Laptop' : properCase(l.mode); }
 
   protected charge(l: InvoiceLine, key: keyof InvoiceLineCharges): number { return Number(l.charges?.[key] ?? 0); }
 
